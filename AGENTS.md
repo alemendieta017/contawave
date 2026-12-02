@@ -99,15 +99,19 @@ La lógica backend se estructura en **Bounded Contexts (módulos funcionales)** 
 
 ## 4. Persistencia, Migraciones TypeORM y Mantenimiento de Seeds
 
+> [!IMPORTANT]
+> Para cualquier tarea que involucre migraciones, seeds, Docker o despliegue en desarrollo/producción, consulta y sigue obligatoriamente la skill del proyecto **[`contawave-deployment`](.agents/skills/contawave-deployment/SKILL.md)**.
+
 Cualquier cambio estructural en la base de datos (entidades TypeORM `@Entity`, columnas, relaciones, restricciones, enums o tablas eliminadas/creadas) **exige obligatoriamente**:
 
 1. **Migraciones TypeORM Versionadas:**
-   - Crear el archivo de migración TypeORM correspondiente en `backend/src/infrastructure/database/migrations/` con timestamp secuencial.
+   - Crear el archivo de migración TypeORM correspondiente en `backend/src/infrastructure/database/migrations/` con timestamp secuencial (`npm run migration:generate --workspace=backend` o `migration:create`).
    - Toda migración debe implementar tanto `up(queryRunner)` como `down(queryRunner)` para garantizar reversibilidad segura.
    - **Prohibido** dejar cambios de esquema que dependan únicamente de `synchronize: true`.
 2. **Mantenimiento y Coherencia de Seeds:**
-   - Si se alteran entidades, relaciones, planes de cuentas o períodos, los seeders (`backend/src/infrastructure/database/seeds/`) deben actualizarse inmediatamente para mantener coherencia con el esquema.
-   - Para aplicar cambios de esquema en desarrollo local, ejecutar `npm run migration:run --workspace=backend` (`exit code 0`), preservando los datos existentes. **No ejecutar `npm run db:reset`** de forma automática salvo solicitud explícita del usuario.
+   - Si se alteran entidades, relaciones, planes de cuentas o períodos, los seeders (`backend/src/infrastructure/database/seeds/`, incluyendo `default.scenario.ts` y `base.scenario.ts`) deben actualizarse inmediatamente para mantener coherencia con el esquema.
+   - Para aplicar cambios de esquema en desarrollo local, ejecutar `npm run migration:run --workspace=backend` (`exit code 0`), preservando los datos existentes. **No ejecutar `npm run db:reset --workspace=backend` ni `npm run db:drop --workspace=backend`** de forma automática salvo solicitud explícita del usuario.
+   - Cuando el usuario solicite validar la ruta completa de migraciones limpias y seeds (o en entornos desechables/CI), ejecutar `npm run db:drop --workspace=backend && npm run migration:run --workspace=backend && npm run db:seed --workspace=backend` (o `npm run db:reset --workspace=backend`).
 
 ---
 
@@ -132,3 +136,12 @@ npm run validate
 ```
 
 _(Ejecuta: `npm run type-check && npm run lint && npm test`)_.
+
+---
+
+## 7. Despliegue, Entornos y Operaciones (Skill del Proyecto)
+
+Para desplegar ContaWave en **desarrollo** (`docker-compose.yml`, puertos custom, reinicio de `shared/` en `frontend`) o **producción** (`backend/Dockerfile`, `frontend/Dockerfile` con `--build-arg NEXT_PUBLIC_API_URL`, `JWT_SECRET`, `migrationsRun: true`), así como para operar migraciones TypeORM y escenarios de seed (`default`, `base`), **carga y sigue siempre la skill**:
+
+- **Skill:** [`contawave-deployment`](.agents/skills/contawave-deployment/SKILL.md)
+- **Referencia de variables y troubleshooting:** [`env-and-troubleshooting.md`](.agents/skills/contawave-deployment/references/env-and-troubleshooting.md)
