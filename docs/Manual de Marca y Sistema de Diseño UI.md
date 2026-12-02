@@ -30,7 +30,7 @@ Ubicación en el proyecto: `frontend/public/brand/` (y respaldos en `C:\Users\am
 
 ### 2.2 Reglas Críticas de Legibilidad
 
-- **Problema conocido en fondos oscuros:** El lado izquierdo del isotipo _Wave C_ posee un degradado violeta muy oscuro (`#231238`). Si se coloca directamente sobre fondos oscuros (`#231238` o `#120820`), su silueta izquierda se pierde.
+- **Problema conocido en fondos oscuros:** El lado izquierdo del isotipo _Wave C_ posee un degradado violeta muy oscuro (`#231238`). Si se coloca directamente sobre fondos oscuros (`#020617`, `#0F172A` o `#231238`), su silueta izquierda se pierde.
 - **Solución obligatoria:**
   - En **presentaciones o tarjetas oscuras**, encerrar el isotipo dentro de un contenedor circular o redondeado en **Brand Card (`#F4EEFB`)** con borde sutil `#B56CE2` o sobre fondo blanco `#FFFFFF`.
   - En **componentes UI de la app en Dark Mode** (como el wordmark horizontal o cuadrado), aplicar el tratamiento CSS oficial definido en `BrandLogo.tsx`:
@@ -52,29 +52,33 @@ Ubicación en el proyecto: `frontend/public/brand/` (y respaldos en `C:\Users\am
 
 | Token            | HEX       | HSL (`globals.css`) | Peso / Rol Visual                                                                                            |
 | ---------------- | --------- | ------------------- | ------------------------------------------------------------------------------------------------------------ |
-| **Brand Deep**   | `#231238` | `267 51% 15%`       | **Color dominante (60%).** Texto principal en Light Mode, superficies primarias y autoridad financiera.      |
-| **Brand Vivid**  | `#7C3AED` | `262 83% 58%`       | **Acento primario.** Botones de acción principal, foco (`ring`), estados activos e indicadores clave.        |
-| **Brand Wave**   | `#B56CE2` | `277 68% 65%`       | **Acento secundario.** Extremo luminoso de gradientes, detalles de olas y gráficos.                          |
-| **Brand Card**   | `#F4EEFB` | `268 59% 96%`       | **Superficie suave.** Fondos de tarjetas secundarias, badges neutros y contenedores de contraste.            |
+| **Brand Deep**   | `#231238` | `267 51% 15%`       | **Color dominante en Light Mode.** Texto principal, encabezados y autoridad financiera.                      |
+| **Brand Vivid**  | `#9333EA` | `271 81% 56%`       | **Acento primario.** Botones de acción principal, foco (`ring`), estados activos e indicadores clave.        |
+| **Brand Wave**   | `#C85FE0` | `289 68% 63%`       | **Acento secundario.** Extremo luminoso de gradientes, detalles de olas y gráficos.                          |
+| **Brand Card**   | `#F5EEFB` | `272 62% 96%`       | **Superficie suave (Light Mode).** Fondos de tarjetas secundarias, badges neutros y contenedores.            |
 | **Canvas Light** | `#FBF9FE` | —                   | **Fondo de página (Light Mode).** Blanco con tinte lavanda imperceptible para lectura prolongada sin fatiga. |
-| **Pure White**   | `#FFFFFF` | `0 0% 100%`         | **Superficie de tarjeta (`--card`).** Elevación limpia sobre `#FBF9FE`.                                      |
+| **Canvas Dark**  | `#020617` | `222.2 84% 4.9%`    | **Fondo de página (Dark Mode).** Azul pizarra profundo (`slate-950`), neutro frío sin tinte lila.            |
+| **Surface Dark** | `#0F172A` | `222.2 47.4% 11.2%` | **Superficie de tarjeta (Dark Mode).** Azul pizarra oscuro (`slate-900`) para cards, sidebar y modales.      |
+| **Pure White**   | `#FFFFFF` | `0 0% 100%`         | **Superficie de tarjeta (`--card` Light).** Elevación limpia sobre `#FBF9FE`.                                |
 | **Brand Teal**   | `#10B981` | `160 84% 39%`       | **Éxito y Liquidez.** Flujo de caja positivo, metas cumplidas y balances saludables.                         |
 
 ### 3.2 Tokens Semánticos (Light Mode vs. Dark Mode)
 
-| Token CSS / Tailwind      | Light Mode (`:root`)       | Dark Mode (`.dark`)           | Uso en Interfaz                                                 |
-| ------------------------- | -------------------------- | ----------------------------- | --------------------------------------------------------------- |
-| `bg-background`           | `#FFFFFF` / Body `#FBF9FE` | `267 55% 7%` / Body `#120820` | Fondo base de página.                                           |
-| `text-foreground`         | `267 51% 15%` (`#231238`)  | `268 50% 97%` (`#FBF9FE`)     | Títulos y texto principal.                                      |
-| `bg-card`                 | `0 0% 100%` (`#FFFFFF`)    | `267 45% 12%`                 | Tarjetas, modales, tablas y paneles.                            |
-| `--card-tint`             | `268 59% 96%` (`#F4EEFB`)  | `267 45% 15%`                 | Filas alternadas, headers de sección y sub-cards.               |
-| `bg-primary`              | `267 51% 15%` (`#231238`)  | `262 83% 65%`                 | Botón primario y elementos de máximo énfasis.                   |
-| `bg-secondary`            | `268 59% 96%` (`#F4EEFB`)  | `267 40% 18%`                 | Botones secundarios y pills.                                    |
-| `bg-muted`                | `268 30% 95%`              | `267 35% 18%`                 | Estados deshabilitados, skeletons y divisores suaves.           |
-| `text-muted-foreground`   | `267 15% 45%`              | `268 20% 65%`                 | Etiquetas secundarias, subtítulos, placeholders.                |
-| `border-border` / `input` | `268 25% 91%`              | `267 35% 22%`                 | Bordes de inputs, tablas y tarjetas (`1px`).                    |
-| `ring-ring`               | `262 83% 58%` (`#7C3AED`)  | `262 83% 65%`                 | Anillo de foco accesible (`focus-visible:ring-2`).              |
-| `destructive`             | `0 84.2% 60.2%`            | `0 62.8% 30.6%`               | Errores de validación, déficit crítico y acciones destructivas. |
+> **Principio de Dark Mode (Neutro Frío Azulado):** En modo oscuro, todos los fondos base, tarjetas, modales, inputs y bordes utilizan la escala fría azulada **Slate** (`#020617` → `#0F172A` → `#1E293B`), **nunca** fondos púrpura o lila. Los tonos púrpura/orquídea (`Brand Vivid`, `Brand Wave` y `bg-brand-gradient`) se reservan exclusivamente para **acentos primarios, botones CTA, estados activos y tarjetas hero**, evitando saturar la interfaz.
+
+| Token CSS / Tailwind      | Light Mode (`:root`)       | Dark Mode (`.dark`)                           | Uso en Interfaz                                                 |
+| ------------------------- | -------------------------- | --------------------------------------------- | --------------------------------------------------------------- |
+| `bg-background`           | `#FFFFFF` / Body `#FBF9FE` | `222.2 84% 4.9%` (`#020617` / `slate-950`)    | Fondo base de página y body.                                    |
+| `text-foreground`         | `267 51% 15%` (`#231238`)  | `210 40% 98%` (`#F8FAFC` / `slate-50`)        | Títulos y texto principal.                                      |
+| `bg-card`                 | `0 0% 100%` (`#FFFFFF`)    | `222.2 47.4% 11.2%` (`#0F172A` / `slate-900`) | Tarjetas, modales, tablas, sidebar y paneles.                   |
+| `--card-tint`             | `272 62% 96%` (`#F5EEFB`)  | `217.2 32.6% 14.5%` (`#192334`)               | Filas alternadas, headers de sección y sub-cards.               |
+| `bg-primary`              | `267 51% 15%` (`#231238`)  | `271 81% 56%` (`#9333EA` / texto `#FFFFFF`)   | Botón primario, tabs activos y elementos de máximo énfasis.     |
+| `bg-secondary`            | `272 62% 96%` (`#F5EEFB`)  | `217.2 32.6% 17.5%` (`#1E293B` / `slate-800`) | Botones secundarios y pills.                                    |
+| `bg-muted`                | `268 30% 95%`              | `217.2 32.6% 17.5%` (`#1E293B` / `slate-800`) | Estados deshabilitados, skeletons y divisores suaves.           |
+| `text-muted-foreground`   | `267 15% 45%`              | `215 20.2% 65.1%` (`#94A3B8` / `slate-400`)   | Etiquetas secundarias, subtítulos, placeholders.                |
+| `border-border` / `input` | `268 25% 91%`              | `217.2 32.6% 20%` (`#222F43`)                 | Bordes de inputs, tablas y tarjetas (`1px`).                    |
+| `ring-ring`               | `271 81% 56%` (`#9333EA`)  | `271 85% 65%`                                 | Anillo de foco accesible (`focus-visible:ring-2`).              |
+| `destructive`             | `0 84.2% 60.2%`            | `0 62.8% 30.6%`                               | Errores de validación, déficit crítico y acciones destructivas. |
 
 ### 3.3 Gradientes y Sombras Insignia
 
