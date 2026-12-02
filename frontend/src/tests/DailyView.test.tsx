@@ -5,7 +5,6 @@ import DailyView from '../components/DailyView';
 
 describe('DailyView Sorting Order', () => {
   const baseCurrency = { code: 'USD', symbol: '$', decimalPlaces: 2 };
-  const mockOnReverse = jest.fn();
   const mockOnDelete = jest.fn();
 
   test('should render transactions of the same day in descending order by createdAt', () => {
@@ -57,12 +56,7 @@ describe('DailyView Sorting Order', () => {
     ];
 
     render(
-      <DailyView
-        transactions={transactions}
-        onReverse={mockOnReverse}
-        onDelete={mockOnDelete}
-        baseCurrency={baseCurrency}
-      />,
+      <DailyView transactions={transactions} onDelete={mockOnDelete} baseCurrency={baseCurrency} />,
     );
 
     const asientoElem = screen.getByText('Asiento inicial');
@@ -77,7 +71,7 @@ describe('DailyView Sorting Order', () => {
   });
 });
 
-describe('DailyView Transaction Ownership & Reversal Guards', () => {
+describe('DailyView Transaction Ownership Guards', () => {
   const baseCurrency = { code: 'PYG', symbol: '₲', decimalPlaces: 0 };
 
   const makeTx = (overrides: Record<string, any> = {}) => ({
@@ -85,8 +79,6 @@ describe('DailyView Transaction Ownership & Reversal Guards', () => {
     accountingDate: '2026-11-16',
     createdAt: '2026-11-16T10:00:00Z',
     description: 'Movimiento de prueba',
-    status: 'POSTED',
-    reversalOfId: null,
     originModule: 'MANUAL' as const,
     originEntityId: null,
     entries: [
@@ -108,14 +100,9 @@ describe('DailyView Transaction Ownership & Reversal Guards', () => {
     ...overrides,
   });
 
-  test('renders full actions for MANUAL POSTED transactions', () => {
+  test('renders clean actions (Eliminar, Duplicar, Editar) without Anular / Reversar for MANUAL transactions', () => {
     render(
-      <DailyView
-        transactions={[makeTx()]}
-        onReverse={jest.fn()}
-        onDelete={jest.fn()}
-        baseCurrency={baseCurrency}
-      />,
+      <DailyView transactions={[makeTx()]} onDelete={jest.fn()} baseCurrency={baseCurrency} />,
     );
 
     fireEvent.click(screen.getByText('Movimiento de prueba'));
@@ -123,10 +110,10 @@ describe('DailyView Transaction Ownership & Reversal Guards', () => {
     expect(screen.getByText('Eliminar')).toBeInTheDocument();
     expect(screen.getByText('Duplicar')).toBeInTheDocument();
     expect(screen.getByText('Editar')).toBeInTheDocument();
-    expect(screen.getByText('Anular / Reversar')).toBeInTheDocument();
+    expect(screen.queryByText('Anular / Reversar')).not.toBeInTheDocument();
   });
 
-  test('hides Edit, Delete, Duplicate, and Reverse for COMMITMENT transactions and links to parent module', () => {
+  test('hides Edit, Delete, and Duplicate for COMMITMENT transactions and links to parent module', () => {
     const tx = makeTx({
       id: 'tx-com',
       description: '[Cuentas por cobrar] Don José — Servicio',
@@ -134,14 +121,7 @@ describe('DailyView Transaction Ownership & Reversal Guards', () => {
       originEntityId: 'com-99',
     });
 
-    render(
-      <DailyView
-        transactions={[tx]}
-        onReverse={jest.fn()}
-        onDelete={jest.fn()}
-        baseCurrency={baseCurrency}
-      />,
-    );
+    render(<DailyView transactions={[tx]} onDelete={jest.fn()} baseCurrency={baseCurrency} />);
 
     expect(screen.getByText('Pagos y Cobros')).toBeInTheDocument();
     fireEvent.click(screen.getByText('[Cuentas por cobrar] Don José — Servicio'));
@@ -149,38 +129,8 @@ describe('DailyView Transaction Ownership & Reversal Guards', () => {
     expect(screen.queryByText('Eliminar')).not.toBeInTheDocument();
     expect(screen.queryByText('Duplicar')).not.toBeInTheDocument();
     expect(screen.queryByText('Editar')).not.toBeInTheDocument();
-    expect(screen.queryByText('Anular / Reversar')).not.toBeInTheDocument();
 
     const manageLink = screen.getByRole('link', { name: /Gestionar en Pagos y Cobros/i });
     expect(manageLink).toHaveAttribute('href', '/commitments/com-99');
-  });
-
-  test('hides Delete for REVERSED and reversal transactions even when MANUAL', () => {
-    const reversedTx = makeTx({
-      id: 'tx-rev-orig',
-      description: 'Asiento original anulado',
-      status: 'REVERSED',
-    });
-    const reversalTx = makeTx({
-      id: 'tx-rev-entry',
-      description: 'Reversión de asiento: Asiento original anulado',
-      reversalOfId: 'tx-rev-orig',
-    });
-
-    render(
-      <DailyView
-        transactions={[reversedTx, reversalTx]}
-        onReverse={jest.fn()}
-        onDelete={jest.fn()}
-        baseCurrency={baseCurrency}
-      />,
-    );
-
-    fireEvent.click(screen.getByText('Asiento original anulado'));
-    expect(screen.queryByText('Eliminar')).not.toBeInTheDocument();
-    expect(screen.getByText('Duplicar')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText('Reversión de asiento: Asiento original anulado'));
-    expect(screen.queryByText('Eliminar')).not.toBeInTheDocument();
   });
 });

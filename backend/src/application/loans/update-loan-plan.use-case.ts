@@ -82,9 +82,6 @@ export class UpdateLoanPlanUseCase {
       if (!loan) {
         throw new NotFoundException(`Préstamo con ID ${loanId} no encontrado`);
       }
-      if (loan.status === 'CANCELLED') {
-        throw new BadRequestException('No se puede editar un préstamo anulado');
-      }
 
       if (parsed.defaultPaymentAccountId) {
         await this.validateLiquidAccount(
@@ -133,14 +130,12 @@ export class UpdateLoanPlanUseCase {
         throw new BadRequestException('El préstamo debe conservar al menos 1 cuota en su plan');
       }
 
-      // Determinar columnas con historial real POSTED
+      // Determinar columnas con historial real de pagos
       const colHasAllocations = new Map<string, boolean>();
       for (const col of existingColumns) {
         const hasAlloc = existingInstallments.some((inst) =>
           (inst.allocations || []).some(
-            (a) =>
-              (!a.transaction || a.transaction.status === 'POSTED') &&
-              Number((a.allocatedChargesJson || {})[col.id] || 0) > 0,
+            (a) => Number((a.allocatedChargesJson || {})[col.id] || 0) > 0,
           ),
         );
         colHasAllocations.set(col.id, hasAlloc);
@@ -382,18 +377,27 @@ export class UpdateLoanPlanUseCase {
         await em.save(AccountEntity, loan.liabilityAccount);
       }
 
-      loan.name = nextName;
-      loan.annualRate = roundMoney(parsed.annualRate, 4);
-      if (parsed.defaultPaymentAccountId !== undefined) {
-        loan.defaultPaymentAccountId = parsed.defaultPaymentAccountId;
-      }
-      loan.totalInstallmentsCount = Math.max(
+      const nextDefaultPaymentAccountId =
+        parsed.defaultPaymentAccountId !== undefined
+          ? parsed.defaultPaymentAccountId
+          : loan.defaultPaymentAccountId;
+      const nextTotalInstallmentsCount = Math.max(
         1,
         loan.startInstallmentNumber - 1 + paidInstallments.length + parsed.installments.length,
       );
-      loan.status = newPendingPrincipal <= 0.0001 ? 'SETTLED' : 'ACTIVE';
+      const nextStatus = newPendingPrincipal <= 0.0001 ? 'SETTLED' : 'ACTIVE';
 
-      await em.save(LoanEntity, loan);
+      await em.update(
+        LoanEntity,
+        { id: loan.id, userId },
+        {
+          name: nextName,
+          annualRate: roundMoney(parsed.annualRate, 4),
+          defaultPaymentAccountId: nextDefaultPaymentAccountId,
+          totalInstallmentsCount: nextTotalInstallmentsCount,
+          status: nextStatus,
+        },
+      );
     });
 
     return this.getLoansUseCase.getById(userId, loanId);

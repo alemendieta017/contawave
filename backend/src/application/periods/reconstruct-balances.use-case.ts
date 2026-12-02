@@ -38,9 +38,9 @@ export class ReconstructBalancesUseCase {
         where: { userId },
       });
 
-      // 4. Fetch all POSTED transactions for the user chronologically
+      // 4. Fetch all transactions for the user chronologically
       const transactions = await entityManager.find(TransactionEntity, {
-        where: { userId, status: 'POSTED' },
+        where: { userId },
         relations: ['entries'],
         order: { accountingDate: 'ASC' },
       });
@@ -50,7 +50,7 @@ export class ReconstructBalancesUseCase {
 
       // 5. Chronologically reconstruct balances period by period
       for (const period of periods) {
-        // Group journal entries of POSTED transactions that fall inside this period's date range
+        // Group journal entries of transactions that fall inside this period's date range
         const periodEntries = transactions
           .filter((t) => t.accountingDate >= period.startDate && t.accountingDate <= period.endDate)
           .flatMap((t) => t.entries);

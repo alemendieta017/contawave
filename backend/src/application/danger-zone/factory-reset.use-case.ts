@@ -152,12 +152,6 @@ export class FactoryResetUseCase {
           .from(JournalEntryEntity)
           .where('transaction_id IN (:...txIds)', { txIds })
           .execute();
-        await manager
-          .createQueryBuilder()
-          .update(TransactionEntity)
-          .set({ reversalOfId: null as any })
-          .where('user_id = :userId', { userId })
-          .execute();
         await manager.delete(TransactionEntity, { userId });
       }
 

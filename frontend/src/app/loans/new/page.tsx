@@ -6,6 +6,7 @@ import { AlertCircle, ArrowLeft } from 'lucide-react';
 import { api } from '../../../services/api';
 import type { AccountOption } from '../../../types/account';
 import LoanPlanForm, { type CurrencyItem } from '../../../components/loans/LoanPlanForm';
+import { extractAccountsList } from '../../../components/loans/loan-ui';
 
 function NewLoanSkeleton() {
   return (
@@ -36,7 +37,7 @@ export default function NewLoanPage() {
         api.accounts.summary(),
         api.currencies.list(),
       ]);
-      setAccounts(Array.isArray(accountsRes) ? accountsRes : []);
+      setAccounts(extractAccountsList(accountsRes));
       setCurrencies(Array.isArray(currenciesRes) ? currenciesRes : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudieron cargar las cuentas y monedas.');

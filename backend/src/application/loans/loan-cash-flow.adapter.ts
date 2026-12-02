@@ -37,7 +37,7 @@ export class LoanCashFlowAdapter implements CashFlowCommitmentSource {
 
     for (const inst of installments) {
       const loan = inst.loan;
-      if (!loan || loan.initialTransaction?.status === 'REVERSED') {
+      if (!loan) {
         continue;
       }
 

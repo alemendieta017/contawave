@@ -26,7 +26,7 @@ import { LoanInstallmentEntity } from './loan-installment.entity';
 @Check(`"annual_rate" >= 0`)
 @Check(`"start_installment_number" >= 1`)
 @Check(`"total_installments_count" >= 1`)
-@Check(`"status" IN ('ACTIVE', 'SETTLED', 'CANCELLED')`)
+@Check(`"status" IN ('ACTIVE', 'SETTLED')`)
 export class LoanEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;

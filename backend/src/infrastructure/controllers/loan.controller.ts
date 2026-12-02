@@ -25,7 +25,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { GetLoansUseCase } from '../../application/loans/get-loans.use-case';
 import { CreateLoanUseCase } from '../../application/loans/create-loan.use-case';
 import { PayLoanInstallmentUseCase } from '../../application/loans/pay-loan-installment.use-case';
-import { ReverseLoanPaymentUseCase } from '../../application/loans/reverse-loan-payment.use-case';
+import { DeleteLoanPaymentUseCase } from '../../application/loans/delete-loan-payment.use-case';
 import { UpdateLoanPlanUseCase } from '../../application/loans/update-loan-plan.use-case';
 import { DeleteLoanUseCase } from '../../application/loans/delete-loan.use-case';
 
@@ -36,7 +36,7 @@ export class LoanController {
     private readonly getLoansUseCase: GetLoansUseCase,
     private readonly createLoanUseCase: CreateLoanUseCase,
     private readonly payLoanInstallmentUseCase: PayLoanInstallmentUseCase,
-    private readonly reverseLoanPaymentUseCase: ReverseLoanPaymentUseCase,
+    private readonly deleteLoanPaymentUseCase: DeleteLoanPaymentUseCase,
     private readonly updateLoanPlanUseCase: UpdateLoanPlanUseCase,
     private readonly deleteLoanUseCase: DeleteLoanUseCase,
   ) {}
@@ -70,12 +70,12 @@ export class LoanController {
     return this.payLoanInstallmentUseCase.execute(user.id, installmentId, body);
   }
 
-  @Post('allocations/:id/reverse')
-  async reversePayment(
+  @Delete('allocations/:id')
+  async deletePayment(
     @CurrentUser() user: UserEntity,
     @Param('id', new ParseUUIDPipe()) allocationId: string,
   ) {
-    return this.reverseLoanPaymentUseCase.execute(user.id, allocationId);
+    return this.deleteLoanPaymentUseCase.execute(user.id, allocationId);
   }
 
   @Get(':id')

@@ -3,6 +3,7 @@ import {
   LoanDto,
   LoanInstallmentDto,
   LoanPaymentAllocationDto,
+  LoanPaymentExtraChargeDto,
 } from '@sistema-contable/shared';
 import {
   calculateLoanDerived,
@@ -13,8 +14,7 @@ import {
 import { LoanEntity } from '../../infrastructure/database/entities/loan.entity';
 
 export interface LoanMappingMeta {
-  activeAdjustmentsCount?: number;
-  hasExtraHistory?: boolean;
+  capitalAdjustmentsCount?: number;
 }
 
 export function mapLoanToDto(
@@ -35,11 +35,9 @@ export function mapLoanToDto(
   }
 
   let activeAllocationsCount = 0;
-  let totalAllocationsCount = 0;
 
   const mappedInstallments: LoanInstallmentDto[] = sortedInstallments.map((inst) => {
     const rawAllocations = inst.allocations || [];
-    totalAllocationsCount += rawAllocations.length;
 
     const derivedInst = calculateLoanInstallmentDerived(inst, sortedCols, todayIso);
     activeAllocationsCount += derivedInst.activeAllocations.length;
@@ -65,6 +63,22 @@ export function mapLoanToDto(
           chargesMap[colId] = rounded;
           chargesSum += rounded;
         }
+        const extraCharges: LoanPaymentExtraChargeDto[] = Array.isArray(rawAlloc?.extraChargesJson)
+          ? rawAlloc!.extraChargesJson.map((ec) => {
+              const matchingEntry = rawAlloc?.transaction?.entries?.find(
+                (e) => e.entryType === 'DEBIT' && e.accountId === ec.expenseAccountId,
+              );
+              const knownCol = sortedCols.find((c) => c.expenseAccountId === ec.expenseAccountId);
+              return {
+                label: ec.label,
+                expenseAccountId: ec.expenseAccountId,
+                expenseAccountName:
+                  matchingEntry?.account?.name ?? knownCol?.expenseAccount?.name ?? null,
+                amount: roundMoney(Number(ec.amount || 0)),
+              };
+            })
+          : [];
+        const extraSum = extraCharges.reduce((sum, ec) => sum + ec.amount, 0);
         const principal = roundMoney(Number(a.allocatedPrincipal || 0));
         return {
           id: a.id,
@@ -73,7 +87,8 @@ export function mapLoanToDto(
           principalJournalEntryId: a.principalJournalEntryId ?? null,
           allocatedPrincipal: principal,
           allocatedCharges: chargesMap,
-          totalAmount: roundMoney(principal + chargesSum),
+          extraCharges,
+          totalAmount: roundMoney(principal + chargesSum + extraSum),
           paidAt: String(a.paidAt),
           paymentAccountId: creditEntry?.accountId ?? null,
           paymentAccountName: creditEntry?.account?.name ?? null,
@@ -114,14 +129,13 @@ export function mapLoanToDto(
     hasAllocations: Boolean(colHasActiveAllocations.get(col.id)),
   }));
 
-  const derivedLoan = calculateLoanDerived(entity.status, mappedInstallments);
+  const derivedLoan = calculateLoanDerived(mappedInstallments);
 
   const initialTransaction = entity.initialTransaction
     ? {
         id: entity.initialTransaction.id,
         accountingDate: String(entity.initialTransaction.accountingDate),
         description: entity.initialTransaction.description,
-        status: entity.initialTransaction.status,
         entries: (entity.initialTransaction.entries || []).map((e) => ({
           accountId: e.accountId,
           accountName: e.account?.name || 'Cuenta',
@@ -131,15 +145,9 @@ export function mapLoanToDto(
       }
     : null;
 
-  const activeAdjustmentsCount = meta.activeAdjustmentsCount ?? 0;
-  const activeMovementsCount = activeAllocationsCount + activeAdjustmentsCount;
-  const hasAnyHistory =
-    Boolean(meta.hasExtraHistory) ||
-    totalAllocationsCount > 0 ||
-    entity.initialTransaction?.status === 'REVERSED';
-
-  const deleteActionPreview: 'DELETE' | 'CANCEL' | 'BLOCKED' =
-    activeMovementsCount > 0 ? 'BLOCKED' : hasAnyHistory ? 'CANCEL' : 'DELETE';
+  const capitalAdjustmentsCount = meta.capitalAdjustmentsCount ?? 0;
+  const activeMovementsCount = activeAllocationsCount;
+  const deleteActionPreview: 'DELETE' | 'BLOCKED' = activeMovementsCount > 0 ? 'BLOCKED' : 'DELETE';
 
   return {
     id: entity.id,
@@ -173,6 +181,7 @@ export function mapLoanToDto(
     nextInstallmentPendingTotal: derivedLoan.nextInstallmentPendingTotal,
     isNextOverdue: derivedLoan.isNextOverdue,
     activeMovementsCount,
+    capitalAdjustmentsCount,
     deleteActionPreview,
     chargeColumns: mappedColumns,
     installments: mappedInstallments,

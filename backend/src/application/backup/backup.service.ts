@@ -114,8 +114,13 @@ export class BackupService {
         await entityManager.save(BudgetEntity, budgetEntity);
       }
 
-      // 4. Restore Transactions
+      // 4. Restore Transactions (ignore legacy REVERSED / reversal rows from old backups)
+      const skippedLegacyTxIds = new Set<string>();
       for (const tx of data.transactions) {
+        if (tx.status === 'REVERSED' || Boolean(tx.reversalOfId)) {
+          if (tx.id) skippedLegacyTxIds.add(tx.id);
+          continue;
+        }
         const txEntity = entityManager.create(TransactionEntity, {
           id: tx.id,
           userId,
@@ -123,14 +128,15 @@ export class BackupService {
             tx.accountingDate ||
             (tx.date ? new Date(tx.date).toISOString().split('T')[0] : undefined),
           description: tx.description,
-          status: tx.status || 'POSTED',
-          reversalOfId: tx.reversalOfId,
         });
         await entityManager.save(TransactionEntity, txEntity);
       }
 
       // 5. Restore Journal Entries
       for (const entry of data.journalEntries) {
+        if (skippedLegacyTxIds.has(entry.transactionId)) {
+          continue;
+        }
         const entryEntity = entityManager.create(JournalEntryEntity, {
           id: entry.id,
           transactionId: entry.transactionId,

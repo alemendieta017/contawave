@@ -10,7 +10,6 @@ import { BudgetEntity } from '../database/entities/budget.entity';
 import { CreateTransactionUseCase } from '../../application/ledger/create-transaction.use-case';
 import { UpdateTransactionUseCase } from '../../application/ledger/update-transaction.use-case';
 import { DeleteTransactionUseCase } from '../../application/ledger/delete-transaction.use-case';
-import { ReverseTransactionUseCase } from '../../application/ledger/reverse-transaction.use-case';
 import { GetAccountsSummaryUseCase } from '../../application/accounts/get-accounts-summary.use-case';
 import { DeleteAccountUseCase } from '../../application/accounts/delete-account.use-case';
 import { UpdateAccountUseCase } from '../../application/accounts/update-account.use-case';
@@ -41,7 +40,6 @@ import { AuthModule } from '../auth/auth.module';
     CreateTransactionUseCase,
     UpdateTransactionUseCase,
     DeleteTransactionUseCase,
-    ReverseTransactionUseCase,
     GetAccountsSummaryUseCase,
     DeleteAccountUseCase,
     UpdateAccountUseCase,
@@ -55,7 +53,6 @@ import { AuthModule } from '../auth/auth.module';
     CreateTransactionUseCase,
     UpdateTransactionUseCase,
     DeleteTransactionUseCase,
-    ReverseTransactionUseCase,
     GetAccountsSummaryUseCase,
     DeleteAccountUseCase,
     UpdateAccountUseCase,

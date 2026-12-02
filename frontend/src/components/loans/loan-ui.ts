@@ -9,6 +9,14 @@ import {
 
 export { formatAmountInput, getTodayLocalIso, normalizeAmountInput, parseNumericInput };
 
+export function extractAccountsList(res: unknown, fallback: AccountOption[] = []): AccountOption[] {
+  if (Array.isArray(res)) return res as AccountOption[];
+  if (res && typeof res === 'object' && Array.isArray((res as { accounts?: unknown }).accounts)) {
+    return (res as { accounts: AccountOption[] }).accounts;
+  }
+  return fallback;
+}
+
 export type LoanColumnFillMode = 'ZERO' | 'FIXED' | 'PCT_CAPITAL' | 'PCT_COL';
 
 export interface ClientScheduleRow {
@@ -285,13 +293,6 @@ export function getLoanStatusMeta(status: LoanStatus): { label: string; badgeCla
       label: 'Saldado',
       badgeClass:
         'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60',
-    };
-  }
-  if (status === 'CANCELLED') {
-    return {
-      label: 'Anulado',
-      badgeClass:
-        'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60',
     };
   }
   return {

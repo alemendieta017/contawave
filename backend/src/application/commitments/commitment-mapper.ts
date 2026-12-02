@@ -69,7 +69,6 @@ export function mapCommitmentToDto(
         id: entity.initialTransaction.id,
         accountingDate: String(entity.initialTransaction.accountingDate),
         description: entity.initialTransaction.description,
-        status: entity.initialTransaction.status,
         entries: (entity.initialTransaction.entries || []).map((e) => ({
           accountId: e.accountId,
           accountName: e.account?.name || 'Cuenta',

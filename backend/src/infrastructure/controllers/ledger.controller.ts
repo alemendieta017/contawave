@@ -19,7 +19,6 @@ import { UserEntity } from '../database/entities/user.entity';
 import { CreateTransactionUseCase } from '../../application/ledger/create-transaction.use-case';
 import { UpdateTransactionUseCase } from '../../application/ledger/update-transaction.use-case';
 import { DeleteTransactionUseCase } from '../../application/ledger/delete-transaction.use-case';
-import { ReverseTransactionUseCase } from '../../application/ledger/reverse-transaction.use-case';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
 
 @Controller('api/transactions')
@@ -29,7 +28,6 @@ export class LedgerController {
     private readonly createTransactionUseCase: CreateTransactionUseCase,
     private readonly updateTransactionUseCase: UpdateTransactionUseCase,
     private readonly deleteTransactionUseCase: DeleteTransactionUseCase,
-    private readonly reverseTransactionUseCase: ReverseTransactionUseCase,
     @InjectRepository(TransactionEntity)
     private readonly transactionRepository: Repository<TransactionEntity>,
   ) {}
@@ -64,11 +62,6 @@ export class LedgerController {
   @Post()
   async create(@CurrentUser() user: UserEntity, @Body() body: CreateTransactionDto) {
     return this.createTransactionUseCase.execute(user.id, body);
-  }
-
-  @Post(':id/reverse')
-  async reverse(@CurrentUser() user: UserEntity, @Param('id') id: string) {
-    return this.reverseTransactionUseCase.execute(user.id, id);
   }
 
   @Get(':id')

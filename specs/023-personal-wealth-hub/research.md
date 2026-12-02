@@ -83,7 +83,7 @@ Personal finance users regularly record retroactive transactions (e.g., entering
      - Indefinite continuous roll-forward:
        $$\text{Opening Balance}(M) = \text{Closing Balance}(M-1)$$
        $$\text{Closing Balance}(M) = \text{Opening Balance}(M) + \Delta \text{Net Movement}(M)$$
-     - When any transaction in month $M$ is created, updated, or reversed, the net change $\Delta$ updates month $M$ and cascades forward to $\text{Opening Balance}$ and $\text{Closing Balance}$ of all subsequent periods $M+1, M+2, \dots$ chronologically.
+     - When any transaction in month $M$ is created, updated, or deleted, the net change $\Delta$ updates month $M$ and cascades forward to $\text{Opening Balance}$ and $\text{Closing Balance}$ of all subsequent periods $M+1, M+2, \dots$ chronologically.
    - **P&L Accounts (`INCOME`, `EXPENSE`)**:
      - In the personal wealth hub, P&L accounts reflect discrete monthly performance:
        $$\text{Opening Balance}(M) = 0.0000$$

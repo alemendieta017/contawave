@@ -16,7 +16,6 @@ interface Entry {
 interface Transaction {
   id: string;
   accountingDate: string;
-  status?: string;
   entries: Entry[];
 }
 
@@ -55,8 +54,6 @@ export default function MonthlyView({ transactions, baseCurrency, currentYear }:
   for (const tx of transactions) {
     const dateObj = new Date(tx.accountingDate + 'T00:00:00');
     if (dateObj.getFullYear() !== currentYear) continue;
-
-    if (tx.status === 'REVERSED') continue;
 
     const monthIndex = dateObj.getMonth();
     let txIncome = 0;

@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import {
   ArrowUpRight,
   ArrowDownLeft,
-  RefreshCw,
   ChevronDown,
   ChevronUp,
   Trash2,
@@ -15,7 +14,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import type { TransactionOriginModule } from '@sistema-contable/shared';
-import { formatCurrency, CurrencyInfo } from '../lib/utils';
+import { cn, formatCurrency, CurrencyInfo } from '../lib/utils';
 
 interface Entry {
   id: string;
@@ -36,8 +35,6 @@ interface Transaction {
   accountingDate: string;
   createdAt?: string;
   description: string;
-  status?: string;
-  reversalOfId?: string | null;
   originModule?: TransactionOriginModule;
   originEntityId?: string | null;
   entries: Entry[];
@@ -70,17 +67,11 @@ function getOriginMeta(
 
 interface DailyViewProps {
   transactions: Transaction[];
-  onReverse: (id: string) => void;
   onDelete: (id: string) => void;
   baseCurrency?: CurrencyInfo;
 }
 
-export default function DailyView({
-  transactions,
-  onReverse,
-  onDelete,
-  baseCurrency,
-}: DailyViewProps) {
+export default function DailyView({ transactions, onDelete, baseCurrency }: DailyViewProps) {
   const [expandedTxId, setExpandedTxId] = useState<string | null>(null);
 
   const toggleExpand = (id: string) => {
@@ -125,13 +116,11 @@ export default function DailyView({
         // Sum total flows for the day (aggregates in base currency)
         let dayDebits = 0;
         dayTxs.forEach((t) => {
-          if (t.status !== 'REVERSED') {
-            t.entries
-              .filter((e) => e.entryType === 'DEBIT')
-              .forEach((e) => {
-                dayDebits += Number(e.amountBase || e.amount);
-              });
-          }
+          t.entries
+            .filter((e) => e.entryType === 'DEBIT')
+            .forEach((e) => {
+              dayDebits += Number(e.amountBase || e.amount);
+            });
         });
 
         return (
@@ -157,8 +146,6 @@ export default function DailyView({
             <div className="space-y-1">
               {sortedDayTxs.map((tx) => {
                 const isExpanded = expandedTxId === tx.id;
-                const isReversed = tx.status === 'REVERSED';
-                const isReversion = !!tx.reversalOfId;
                 const originMeta = getOriginMeta(tx.originModule, tx.originEntityId);
                 const isControlled = Boolean(originMeta);
 
@@ -186,23 +173,16 @@ export default function DailyView({
                       <div className="flex items-center space-x-2">
                         {/* Transaction Icon */}
                         <div
-                          className={`w-7 h-7 rounded-xl flex items-center justify-center border shrink-0 ${
-                            isReversed
-                              ? 'bg-slate-50 dark:bg-slate-900 text-slate-400 border-slate-200/50'
-                              : isReversion
-                                ? 'bg-amber-50 dark:bg-amber-950/20 text-amber-500 border-amber-200'
-                                : isExpense
-                                  ? 'bg-red-50 dark:bg-red-950/20 text-red-500 border-red-100 dark:border-red-900/60'
-                                  : isIncome
-                                    ? 'bg-green-50 dark:bg-green-950/20 text-green-500 border-green-100 dark:border-green-900/60'
-                                    : 'bg-indigo-50 dark:bg-indigo-950/20 text-indigo-500 border-indigo-100 dark:border-indigo-900/60'
-                          }`}
+                          className={cn(
+                            'w-7 h-7 rounded-xl flex items-center justify-center border shrink-0',
+                            isExpense
+                              ? 'bg-red-50 dark:bg-red-950/20 text-red-500 border-red-100 dark:border-red-900/60'
+                              : isIncome
+                                ? 'bg-green-50 dark:bg-green-950/20 text-green-500 border-green-100 dark:border-green-900/60'
+                                : 'bg-indigo-50 dark:bg-indigo-950/20 text-indigo-500 border-indigo-100 dark:border-indigo-900/60',
+                          )}
                         >
-                          {isReversed ? (
-                            <RefreshCw className="w-3.5 h-3.5 opacity-50 line-through" />
-                          ) : isReversion ? (
-                            <RefreshCw className="w-3.5 h-3.5" />
-                          ) : isIncome ? (
+                          {isIncome ? (
                             <ArrowUpRight className="w-3.5 h-3.5" />
                           ) : (
                             <ArrowDownLeft className="w-3.5 h-3.5" />
@@ -210,27 +190,11 @@ export default function DailyView({
                         </div>
 
                         <div>
-                          <p
-                            className={`text-xs font-bold ${
-                              isReversed
-                                ? 'line-through text-slate-400 dark:text-slate-500'
-                                : 'text-slate-800 dark:text-slate-200'
-                            }`}
-                          >
+                          <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
                             {tx.description}
                           </p>
                           <p className="text-3xs text-slate-400 mt-0.5">
                             {tx.entries.length} apuntes
-                            {isReversed && (
-                              <span className="ml-1.5 text-red-500 font-bold uppercase tracking-wider text-5xs bg-red-50 dark:bg-red-950/20 px-1 py-0.5 rounded-md">
-                                Anulado
-                              </span>
-                            )}
-                            {isReversion && (
-                              <span className="ml-1.5 text-amber-500 font-bold uppercase tracking-wider text-5xs bg-amber-50 dark:bg-amber-950/20 px-1 py-0.5 rounded-md">
-                                Reversión
-                              </span>
-                            )}
                             {originMeta && (
                               <span className="ml-1.5 inline-flex items-center gap-0.5 text-indigo-600 dark:text-indigo-400 font-bold uppercase tracking-wider text-5xs bg-indigo-50 dark:bg-indigo-950/30 px-1.5 py-0.5 rounded-md">
                                 <Lock className="w-2.5 h-2.5" />
@@ -244,15 +208,14 @@ export default function DailyView({
                       <div className="flex items-center space-x-2 text-right">
                         <div>
                           <p
-                            className={`text-xs font-bold tracking-tight tabular-nums ${
-                              isReversed
-                                ? 'line-through text-slate-400'
-                                : isExpense
-                                  ? 'text-red-500'
-                                  : isIncome
-                                    ? 'text-emerald-600 dark:text-emerald-400'
-                                    : 'text-indigo-600 dark:text-indigo-400'
-                            }`}
+                            className={cn(
+                              'text-xs font-bold tracking-tight tabular-nums',
+                              isExpense
+                                ? 'text-red-500'
+                                : isIncome
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-indigo-600 dark:text-indigo-400',
+                            )}
                           >
                             {formatCurrency(
                               txAmount,
@@ -357,7 +320,7 @@ export default function DailyView({
                                   <Link
                                     href={originMeta.href}
                                     onClick={(e) => e.stopPropagation()}
-                                    className="flex items-center gap-1.5 py-1.5 px-3 border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30 hover:bg-indigo-100 dark:hover:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 rounded-xl font-bold text-3xs transition duration-200 shadow-sm"
+                                    className="flex items-center gap-1.5 py-1.5 px-3 min-h-11 sm:min-h-9 border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30 hover:bg-indigo-100 dark:hover:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 rounded-lg font-bold text-3xs transition duration-200 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                   >
                                     <span>Gestionar en {originMeta.label}</span>
                                     <ExternalLink className="w-3 h-3" />
@@ -366,19 +329,17 @@ export default function DailyView({
                               </div>
                             ) : (
                               <>
-                                {/* Delete Button (blocked for reversed/reversal entries) */}
-                                {!isReversed && !isReversion && (
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      onDelete(tx.id);
-                                    }}
-                                    className="flex items-center gap-1.5 py-1.5 px-3 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-red-50 dark:hover:bg-red-950/20 text-slate-500 hover:text-red-600 dark:text-slate-400 rounded-xl font-bold text-3xs transition duration-200 shadow-sm"
-                                  >
-                                    <Trash2 className="w-3 h-3" />
-                                    <span>Eliminar</span>
-                                  </button>
-                                )}
+                                {/* Delete Button */}
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onDelete(tx.id);
+                                  }}
+                                  className="flex items-center gap-1.5 py-1.5 px-3 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-red-50 dark:hover:bg-red-950/20 text-slate-500 hover:text-red-600 dark:text-slate-400 rounded-xl font-bold text-3xs transition duration-200 shadow-sm"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                  <span>Eliminar</span>
+                                </button>
 
                                 {/* Clone Button */}
                                 <Link
@@ -390,29 +351,13 @@ export default function DailyView({
                                 </Link>
 
                                 {/* Edit Button */}
-                                {!isReversed && !isReversion && (
-                                  <Link
-                                    href={`/transactions/new?edit=${tx.id}`}
-                                    className="flex items-center gap-1.5 py-1.5 px-3 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl font-bold text-3xs transition duration-200 shadow-sm"
-                                  >
-                                    <Edit className="w-3 h-3" />
-                                    <span>Editar</span>
-                                  </Link>
-                                )}
-
-                                {/* Reversal button if eligible */}
-                                {!isReversed && !isReversion && (
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      onReverse(tx.id);
-                                    }}
-                                    className="flex items-center gap-1.5 py-1.5 px-3 border border-red-200 dark:border-red-900 bg-red-50/50 hover:bg-red-50 dark:bg-red-950/20 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400 rounded-xl font-bold text-3xs transition duration-200 shadow-sm"
-                                  >
-                                    <RefreshCw className="w-3 h-3" />
-                                    <span>Anular / Reversar</span>
-                                  </button>
-                                )}
+                                <Link
+                                  href={`/transactions/new?edit=${tx.id}`}
+                                  className="flex items-center gap-1.5 py-1.5 px-3 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl font-bold text-3xs transition duration-200 shadow-sm"
+                                >
+                                  <Edit className="w-3 h-3" />
+                                  <span>Editar</span>
+                                </Link>
                               </>
                             )}
                           </div>

@@ -44,7 +44,7 @@ jest.mock('../services/api', () => ({
       settleInstallment: jest.fn(),
       addInstallment: jest.fn(),
       deleteInstallment: jest.fn(),
-      undoSettlement: jest.fn(),
+      deleteSettlement: jest.fn(),
       remove: jest.fn(),
     },
     contacts: {

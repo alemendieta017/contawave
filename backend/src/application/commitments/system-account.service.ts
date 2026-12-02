@@ -203,7 +203,6 @@ export class SystemAccountService {
       userId,
       accountingDate: params.accountingDate,
       description: params.description,
-      status: 'POSTED',
       originModule: params.originModule ?? 'MANUAL',
       originEntityId: params.originEntityId ?? null,
     });
@@ -325,7 +324,6 @@ export class SystemAccountService {
       userId,
       accountingDate: params.accountingDate,
       description: params.description,
-      status: 'POSTED',
       originModule: params.originModule ?? 'MANUAL',
       originEntityId: params.originEntityId ?? null,
     });
@@ -372,9 +370,6 @@ export class SystemAccountService {
     });
     if (!tx) {
       throw new NotFoundException(`Transacción ${transactionId} no encontrada`);
-    }
-    if (tx.status === 'REVERSED') {
-      throw new BadRequestException('No se puede ajustar una transacción revertida');
     }
 
     const oldChanges = tx.entries.map((e) => ({
@@ -425,7 +420,7 @@ export class SystemAccountService {
     await this.balanceUpdateService.updateBalances(em, userId, tx.accountingDate, newChanges);
   }
 
-  async deletePostedTransactionWithBalances(
+  async deleteTransactionWithBalances(
     em: EntityManager,
     userId: string,
     transactionId: string,

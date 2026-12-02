@@ -48,7 +48,6 @@ export class GetBudgetsSummaryUseCase {
         .addSelect('SUM(entry.amountBase)', 'sum')
         .innerJoin('entry.transaction', 'tx')
         .where('tx.userId = :userId', { userId })
-        .andWhere('tx.status = :status', { status: 'POSTED' })
         .andWhere('entry.entryType = :type', { type: 'DEBIT' })
         .andWhere('tx.accountingDate >= :startDate', { startDate })
         .andWhere('tx.accountingDate <= :endDate', { endDate })

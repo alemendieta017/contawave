@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { LoanDto } from '@sistema-contable/shared';
 import { AlertCircle, ArrowLeft } from 'lucide-react';
 import { api } from '../../../../services/api';
 import type { AccountOption } from '../../../../types/account';
 import LoanPlanForm, { type CurrencyItem } from '../../../../components/loans/LoanPlanForm';
+import { extractAccountsList } from '../../../../components/loans/loan-ui';
 
 function EditLoanSkeleton() {
   return (
@@ -24,9 +25,11 @@ function EditLoanSkeleton() {
   );
 }
 
-export default function EditLoanPage() {
+function EditLoanContent() {
   const params = useParams();
+  const searchParams = useSearchParams();
   const loanId = String(params?.id || '');
+  const initialIntent = searchParams?.get('intent') === 'prepay' ? 'prepay' : undefined;
 
   const [loan, setLoan] = useState<LoanDto | null>(null);
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
@@ -45,7 +48,7 @@ export default function EditLoanPage() {
         api.currencies.list(),
       ]);
       setLoan(loanData);
-      setAccounts(Array.isArray(accountsRes) ? accountsRes : []);
+      setAccounts(extractAccountsList(accountsRes));
       setCurrencies(Array.isArray(currenciesRes) ? currenciesRes : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo cargar el préstamo para edición.');
@@ -92,33 +95,22 @@ export default function EditLoanPage() {
     );
   }
 
-  if (loan.status === 'CANCELLED') {
-    return (
-      <div className="max-w-3xl mx-auto p-4 md:p-8 space-y-4">
-        <Link
-          href={`/loans/${loan.id}`}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Volver al detalle del préstamo
-        </Link>
-        <div className="rounded-xl border border-border bg-card p-6 space-y-2">
-          <h1 className="text-lg font-bold tracking-tight text-foreground">Préstamo anulado</h1>
-          <p className="text-sm text-muted-foreground">
-            No se puede editar el plan de cuotas de un préstamo anulado.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <LoanPlanForm
       mode="edit"
       initialLoan={loan}
+      initialIntent={initialIntent}
       accounts={accounts}
       currencies={currencies}
       onAccountsChanged={setAccounts}
     />
+  );
+}
+
+export default function EditLoanPage() {
+  return (
+    <Suspense fallback={<EditLoanSkeleton />}>
+      <EditLoanContent />
+    </Suspense>
   );
 }

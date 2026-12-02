@@ -49,9 +49,6 @@ export class ContactsUseCase {
     >();
 
     for (const c of commitments) {
-      if (c.initialTransaction?.status === 'REVERSED') {
-        continue;
-      }
       const current = statsByContact.get(c.contactId) || {
         receivable: 0,
         payable: 0,

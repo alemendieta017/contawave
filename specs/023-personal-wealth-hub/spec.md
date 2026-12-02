@@ -155,7 +155,7 @@ As a long-term personal wealth builder, I want to view a continuous historical c
 - **FR-002**: System MUST decouple `PeriodEntity` from `FiscalYearEntity`, associating periods directly with the tenant/user context (`userId`).
 - **FR-003**: System MUST auto-provision `PeriodEntity` records on demand (`ensurePeriod`) whenever a transaction, budget item, or view targets a monthly period that does not yet exist.
 - **FR-004**: System MUST maintain pre-aggregated balance snapshots (`AccountPeriodBalanceEntity`) per `(accountId, periodId)` storing `openingBalance`, `totalDebits`, `totalCredits`, and `closingBalance`.
-- **FR-005**: System MUST automatically propagate balance adjustments forward in time across subsequent `AccountPeriodBalance` snapshots whenever a past transaction is created, updated, or reversed.
+- **FR-005**: System MUST automatically propagate balance adjustments forward in time across subsequent `AccountPeriodBalance` snapshots whenever a past transaction is created, updated, or deleted.
 - **FR-006**: System MUST enforce double-entry ledger balance ($\sum \text{Debits} = \sum \text{Credits}$) for all posted transactions.
 - **FR-007**: System MUST support Dual-Mode transaction creation: a guided Quick Transaction mode (date/time, account, category/destination, amount, concept) and an advanced Free Journal Entry mode (tabular Debit/Credit grid with auto-balancing).
 - **FR-008**: System MUST organize the Budget Matrix into four distinct functional quadrants: `INGRESOS`, `EGRESOS`, `AHORRO_INVERSIONES`, and `DEUDAS_FINANCIACION`.

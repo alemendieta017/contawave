@@ -87,7 +87,6 @@ export default function StatsPage() {
     }
 
     transactions.forEach((tx) => {
-      if (tx.status === 'REVERSED') return;
       const txDate = new Date(tx.accountingDate + 'T00:00:00');
       const key = `${txDate.getFullYear()}-${String(txDate.getMonth() + 1).padStart(2, '0')}`;
 

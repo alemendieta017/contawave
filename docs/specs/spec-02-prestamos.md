@@ -106,7 +106,7 @@ erDiagram
 | `liability_account_id`       | `UUID` (FK `accounts.id`)      | Cuenta de Pasivo independiente auto-creada para este préstamo (inmutable)            |
 | `default_payment_account_id` | `UUID NULL` (FK `accounts.id`) | Cuenta líquida habitual sugerida al pagar cuotas (editable libremente en UX)         |
 | `initial_transaction_id`     | `UUID` (FK `transactions.id`)  | Asiento de desembolso (`Dr Banco`) o de onboarding (`Dr Capital`)                    |
-| `status`                     | `VARCHAR(15)`                  | `'ACTIVE'` \| `'SETTLED'` \| `'CANCELLED'`                                           |
+| `status`                     | `VARCHAR(15)`                  | `'ACTIVE'` \| `'SETTLED'`                                                            |
 
 ### 3.2 `loan_charge_columns` (Definición de Columnas de Cargos del Préstamo)
 
@@ -134,7 +134,7 @@ Define qué columnas adicionales (además de `Capital`) tiene la tabla de este p
 
 > **Invariante Anti-Drift y Estado Derivado (Basado Exclusivamente en Capital):**
 >
-> - No existe columna `status` ni `paid_amount` estática en `loan_installments`. El estado (`PENDING`, `PARTIAL`, `PAID`, `OVERDUE`) y los saldos pendientes se calculan en vivo agregando las filas de `loan_payment_allocations` cuya transacción en `transactions` tenga `status = 'POSTED'`.
+> - No existe columna `status` ni `paid_amount` estática en `loan_installments`. El estado (`PENDING`, `PARTIAL`, `PAID`, `OVERDUE`) y los saldos pendientes se calculan en vivo agregando las filas registradas de `loan_payment_allocations`.
 > - **`principal_amount > 0` obligatorio:** Toda cuota creada o editada debe tener capital positivo; este es el ancla de control de pago y proyección.
 > - **Cálculo de estado solo por capital (`SUM(allocated_principal)` vs `principal_amount`):**
 >   - `PAID`: cuando `SUM(allocated_principal) >= principal_amount` (`pendingPrincipal <= 0`), **sin importar si los cargos reales pagados (`allocated_charges_json`) difieren de los previstos (`charges_json`)**. Las diferencias de interés, seguro o mora se reconocen como gasto real del período y no dejan la cuota abierta ni en `PARTIAL`.
@@ -191,13 +191,12 @@ Por cada préstamo con `status = 'ACTIVE'` y cada `loan_installment` cuyo capita
 - **Reutilización del selector universal de cuentas (`AccountPickerSheet`):** Toda selección de cuenta bancaria, categoría de gasto por columna o categoría de ajuste en Préstamos **debe reutilizar el selector universal de cuentas (`AccountPickerSheet`)**, aprovechando su búsqueda y su acción embebida de creación al vuelo (`onQuickCreateAccount`) sin añadir botones externos duplicados (`+ Nueva categoría`). En modo `EXPENSES`, el selector prioriza categorías financieras / asociadas a préstamos y tarjetas, dejando las categorías operativas cotidianas (ej. _Comida_, _Supermercado_, _Transporte_) accesibles mediante filtro explícito o búsqueda dentro del propio selector.
 - **Mutabilidad y archivo de columnas:** Mientras una columna aún no tenga pagos reales aplicados en `loan_payment_allocations`, su `expense_account_id` puede cambiarse y la columna puede eliminarse físicamente. Una vez que ya imputó pagos al Libro Diario, su `expense_account_id` queda bloqueado y la columna **no se borra físicamente** al retirarla en edición: se marca `is_active = false` (y en `0` en cuotas futuras) conservando intacto el historial de cuotas `PAID`.
 
-### 5.3 Transición de Estado (`ACTIVE` $\leftrightarrow$ `SETTLED`) y Eliminación / Anulación del Préstamo
+### 5.3 Transición de Estado (`ACTIVE` $\leftrightarrow$ `SETTLED`) y Eliminación Limpia del Préstamo
 
-- **Transición automática a Saldado (`SETTLED`):** Cuando la suma de capital pendiente de todas las cuotas llega a `0` (`SUM(pendingPrincipal) <= 0`), `loans.status` pasa automáticamente a `'SETTLED'`. Si posteriormente se revierte un pago o se reajusta el capital al alza, vuelve automáticamente a `'ACTIVE'`.
-- **Bloqueo de eliminación con movimientos activos:** No se permite eliminar/anular un préstamo mientras existan pagos activos en `loan_payment_allocations` (`transaction.status = 'POSTED'`) o transacciones de ajuste de capital activas (`origin_module = 'LOAN'`, `origin_entity_id = loan.id`, `status = 'POSTED'`, distintas de `initial_transaction_id`). El usuario debe revertir esos movimientos primero.
-- **Ejecución limpia cuando no hay movimientos activos (`DeleteLoanUseCase`):**
-  1. **Préstamo virgen (sin historial previo en `loan_payment_allocations` ni reversiones sobre `liability_account_id`):** Dentro de una transacción `SERIALIZABLE`, elimina `loan_installments`, `loan_charge_columns` y `loans`, revierte/elimina `initial_transaction_id` actualizando snapshots (`deletePostedTransactionWithBalances`), y **elimina físicamente** la cuenta `liability_account_id` (ya que queda sin `journal_entries`).
-  2. **Préstamo con historial previo ya revertido (`REVERSED` en `journal_entries`):** Para respetar la inmutabilidad del Libro Diario, no se destruyen asientos revertidos: se ejecuta `ReverseTransactionUseCase` sobre `initial_transaction_id` (dejando el saldo neto de `liability_account_id` en `0`), `loans.status` pasa a `'CANCELLED'` (oculto de cartera activa y fuera del Forecast) y `liability_account_id.status` pasa a `'INACTIVE'`.
+- **Transición automática a Saldado (`SETTLED`):** Cuando la suma de capital pendiente de todas las cuotas llega a `0` (`SUM(pendingPrincipal) <= 0`), `loans.status` pasa automáticamente a `'SETTLED'`. Si posteriormente se elimina un pago o se reajusta el capital al alza, vuelve automáticamente a `'ACTIVE'`.
+- **Bloqueo de eliminación con pagos de cuotas activos:** No se permite eliminar un préstamo mientras existan pagos registrados en `loan_payment_allocations`. El usuario debe eliminar esos pagos primero desde el detalle del préstamo (evita borrar meses de movimientos bancarios por accidente).
+- **Ejecución limpia cuando no hay pagos de cuotas (`DeleteLoanUseCase`):**
+  - Dentro de una transacción `SERIALIZABLE`, elimina `loan_installments`, `loan_charge_columns` y `loans`, elimina físicamente `initial_transaction_id` y cualquier transacción de ajuste de capital asociada (`origin_module = 'LOAN'`, `origin_entity_id = loan.id`) actualizando snapshots en cascada (`deleteTransactionWithBalances`), y **elimina físicamente** `account_period_balances`, `budget_items` y la cuenta `liability_account_id` sin dejar cuentas inactivas ni transacciones zombis.
 
 ### 5.4 Borrado en Cascada en Danger Zone
 
@@ -215,10 +214,10 @@ Todos los casos de uso de escritura operan en transacción `SERIALIZABLE` (`Quer
    - Calcula en memoria los estados derivados (`PENDING`, `PARTIAL`, `PAID`, `OVERDUE`), saldos pendientes por cuota/columna y la lista de `allocations` por cuota.
 3. **Pagar Cuota (`POST /api/loans/installments/:id/pay` $\rightarrow$ `PayLoanInstallmentUseCase`):**
    - Soporta pago total o parcial (`1:N`). Emite un asiento compuesto: `Dr Pasivo Préstamo` (`allocatedPrincipal`) + `Dr [Gasto de cada columna]` (`allocatedCharges[colId]`) / `Cr [Banco elegido]` (total desembolsado), guarda `loan_payment_allocations` y actualiza `loans.status` a `'SETTLED'` si no queda capital pendiente.
-4. **Revertir Pago (`POST /api/loans/allocations/:id/reverse` $\rightarrow$ `ReverseLoanPaymentUseCase`):**
-   - Opera sobre un `allocation_id` puntual (permitiendo revertir pagos parciales individuales). Llama a `ReverseTransactionUseCase` sobre `allocation.transaction_id` con `{ allowControlled: true }` y recalcula `loans.status` (`'SETTLED'` $\rightarrow$ `'ACTIVE'`).
+4. **Eliminar Pago (`DELETE /api/loans/allocations/:id` $\rightarrow$ `DeleteLoanPaymentUseCase`):**
+   - Opera sobre un `allocation_id` puntual (permitiendo eliminar pagos parciales individuales). Elimina físicamente la imputación y su asiento en el Libro Diario (`deleteTransactionWithBalances`), restaura ajustes puntuales de capital si corresponde y recalcula `loans.status` (`'SETTLED'` $\rightarrow$ `'ACTIVE'`).
 5. **Editar Préstamo y Reajustar Plan (`PATCH /api/loans/:id/plan` $\rightarrow$ `UpdateLoanPlanUseCase`):**
    - Actualiza `name` (sincronizado con `liability_account_id`), `annualRate`, `defaultPaymentAccountId`, columnas nuevas/archivadas (`is_active`) y cuotas pendientes (respetando `principal_amount >= SUM(allocated_principal)` en cuotas `PARTIAL` e intocabilidad de `PAID`).
    - Si el capital pendiente total cambia ($\Delta \neq 0$), exige `adjustmentType` (`'CASH_TRANSFER'` | `'CATEGORY'` | `'CAPITAL_ADJUSTMENT'`), contrapartida y `adjustmentDate`, emitiendo el asiento de ajuste para preservar $\text{Saldo Pasivo} \equiv \sum \text{Capital Pendiente}$.
-6. **Eliminar / Anular Préstamo (`DELETE /api/loans/:id` $\rightarrow$ `DeleteLoanUseCase`):**
-   - Ejecuta la regla de la Sección 5.3 (bloqueo con movimientos `POSTED`, borrado físico en préstamo virgen o anulación con reversión si tiene historial revertido).
+6. **Eliminar Préstamo (`DELETE /api/loans/:id` $\rightarrow$ `DeleteLoanUseCase`):**
+   - Ejecuta la regla de la Sección 5.3 (bloqueo mientras existan pagos en `loan_payment_allocations`; borrado físico limpio del préstamo, asiento inicial, ajustes de capital y cuenta de Pasivo cuando no hay pagos).

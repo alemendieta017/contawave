@@ -154,3 +154,14 @@ Para que el usuario **nunca tenga que crear ni elegir cuentas técnicas de contr
   - En el **Balance General** y en el **Flujo de Caja**, las cuentas padre _"Cuentas por Cobrar"_ y _"Cuentas por Pagar"_ muestran un botón desplegable `▸` que renderiza dinámicamente el saldo vivo agrupado por `contact_id` (ej. `├─ Don José: ₲ 4.000.000`, `└─ Hermana: ₲ 500.000`). En el Balance General se incluyen todos los compromisos vivos (con y sin fecha de vencimiento), mientras que en el Flujo de Caja Proyectado solo entran los que tienen `due_date` dentro del período. El usuario obtiene la misma claridad visual de una sub-cuenta por contacto, manteniendo su Plan de Cuentas 100% limpio.
   - **Celdas uniformes en `ACTUAL`:** Todas las celdas de la columna `ACTUAL` se muestran limpias y homogéneas, **sin subrayados punteados ni popovers aislados** exclusivos para compromisos, ya que toda la matriz aplica la misma regla global.
   - **Jerarquía tipográfica uniforme:** Las partidas con desglose desplegable (`▸ Cuentas por Cobrar` y `▸ Cuentas por Pagar`) mantienen exactamente el mismo peso tipográfico (`font-medium` / regular, **sin negrita**) que el resto de las partidas de primer nivel. La negrita se reserva exclusivamente para las filas de totales estructurales (_Saldo Inicial_, _Total Entradas_, _Total Salidas_, _Flujo Neto_ y _SALDO FINAL DE CAJA_).
+
+---
+
+## 5. Política Transversal de Eliminación Limpia (Sin Reversiones)
+
+Para evitar burocracia fiscal, contra-asientos entre meses y estados zombis, todos los módulos (`Ledger`, `Compromisos`, `Préstamos` y futuros sub-ledgers como `Tarjetas de Crédito`) comparten la misma regla:
+
+1. **Sin `REVERSED`, `status` ni `reversal_of_id` en `transactions`:** Todo asiento persistido en el Libro Diario es activo; no existen contra-asientos automáticos ni préstamos `CANCELLED`.
+2. **Ownership estricto:** Las transacciones con `origin_module !== 'MANUAL'` solo pueden eliminarse o ajustarse desde su submódulo de origen (nunca desde el Libro Diario).
+3. **Corrección de errores = Edición o Eliminación Limpia:** Eliminar un pago/liquidación en cualquier sub-ledger borra físicamente la imputación y su asiento contable dentro de una transacción `SERIALIZABLE`, restaurando los saldos de cuenta desde su fecha original (`BalanceUpdateService`) y recalculando el estado de la cuota automáticamente.
+4. **Eventos reales posteriores:** Condonaciones, quitas o ajustes de capital tras un cambio real del plan se registran como operaciones nuevas fechadas en el día del evento, preservando el historial de pagos previos.

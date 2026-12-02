@@ -1,22 +1,24 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AccountType, LoanDto } from '@sistema-contable/shared';
 import LoansPage from '../app/loans/page';
 import LoanDetailPage from '../app/loans/[id]/page';
 import LoanPlanForm, { CurrencyItem } from '../components/loans/LoanPlanForm';
 import PayLoanInstallmentModal from '../components/loans/PayLoanInstallmentModal';
-import ReverseLoanPaymentModal from '../components/loans/ReverseLoanPaymentModal';
+import DeleteLoanPaymentModal from '../components/loans/DeleteLoanPaymentModal';
 import DeleteLoanModal from '../components/loans/DeleteLoanModal';
 import { api } from '../services/api';
 import type { AccountOption } from '../types/account';
 
 const mockPush = jest.fn();
 let mockRouteParams: { id?: string } = { id: 'loan-1' };
+let mockSearchParams = new URLSearchParams();
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
   useParams: () => mockRouteParams,
+  useSearchParams: () => mockSearchParams,
 }));
 
 jest.mock('next/link', () => {
@@ -45,7 +47,7 @@ jest.mock('../services/api', () => ({
       create: jest.fn(),
       updatePlan: jest.fn(),
       payInstallment: jest.fn(),
-      reverseAllocation: jest.fn(),
+      deleteAllocation: jest.fn(),
       delete: jest.fn(),
     },
     accounts: {
@@ -138,7 +140,6 @@ function makeSampleLoan(overrides?: Partial<LoanDto>): LoanDto {
       id: 'tx-init-1',
       accountingDate: '2026-10-15',
       description: '[Préstamo] Desembolso · Préstamo Auto Itaú',
-      status: 'POSTED',
       entries: [],
     },
     status: 'ACTIVE',
@@ -154,6 +155,7 @@ function makeSampleLoan(overrides?: Partial<LoanDto>): LoanDto {
     nextInstallmentPendingTotal: 560000,
     isNextOverdue: false,
     activeMovementsCount: 1,
+    capitalAdjustmentsCount: 0,
     deleteActionPreview: 'BLOCKED',
     chargeColumns: [
       {
@@ -236,6 +238,7 @@ describe('Loans UI & Components (Spec 02)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockRouteParams = { id: 'loan-1' };
+    mockSearchParams = new URLSearchParams();
   });
 
   test('LoansPage renders 4 KPIs, expands upcoming installments, toggles Agenda de Cuotas, and opens Pay modal', async () => {
@@ -277,8 +280,15 @@ describe('Loans UI & Components (Spec 02)', () => {
     const [heroLabel] = screen.getAllByText('Capital Pendiente');
     expect(heroLabel.closest('.bg-brand-gradient')).toBeInTheDocument();
     expect(screen.getByText('Próxima Cuota')).toBeInTheDocument();
-    expect(screen.getByText('Carga Mensual')).toBeInTheDocument();
+    expect(screen.getByText('Cuotas del mes')).toBeInTheDocument();
     expect(screen.getByText('Créditos Activos')).toBeInTheDocument();
+
+    // Friendly non-technical labels on loan card & no redundant inline 'Pagar' button in expanded preview
+    expect(screen.getByText(/Tasa 13\.5%/i)).toBeInTheDocument();
+    expect(screen.getByText(/Cuenta vinculada: Préstamo Auto Itaú/i)).toBeInTheDocument();
+    expect(screen.getByText(/Cuenta débito: Banco Itaú/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pagar cuota #2' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pagar' })).not.toBeInTheDocument();
 
     // First active loan expanded showing pending installment #2 and dynamic column
     expect(screen.getByText('#2')).toBeInTheDocument();
@@ -352,9 +362,14 @@ describe('Loans UI & Components (Spec 02)', () => {
       />,
     );
 
-    // Tab 'Incluir pagadas' shows protected PAID row
+    // Header pill uses clear non-verbose copy and section 3 title matches user wording
+    expect(screen.getByText('1 cuota pagada')).toBeInTheDocument();
+    expect(screen.getByText('3. Verificá tus cambios antes de guardar')).toBeInTheDocument();
+
+    // Tab 'Incluir pagadas' shows non-editable PAID row labeled simply 'Pagada'
     fireEvent.click(screen.getByRole('tab', { name: 'Incluir pagadas' }));
-    expect(screen.getByText('Pagada · Protegida')).toBeInTheDocument();
+    expect(screen.getByText('Pagada')).toBeInTheDocument();
+    expect(screen.queryByText(/Protegida/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Capital cuota #1')).not.toBeInTheDocument();
 
     // Change pending principal of #2 from 500,000 -> 400,000 (-100,000)
@@ -379,7 +394,7 @@ describe('Loans UI & Components (Spec 02)', () => {
     expect(mockPush).toHaveBeenCalledWith('/loans/loan-1');
   });
 
-  test('PayLoanInstallmentModal, ReverseLoanPaymentModal, DeleteLoanModal, and LoanDetailPage interactions work cleanly', async () => {
+  test('PayLoanInstallmentModal, DeleteLoanPaymentModal, DeleteLoanModal, and LoanDetailPage interactions work cleanly', async () => {
     const loan = makeSampleLoan();
     const pendingInst = loan.installments[1];
     const paidInst = loan.installments[0];
@@ -414,24 +429,28 @@ describe('Loans UI & Components (Spec 02)', () => {
     });
     expect(onPaySuccess).toHaveBeenCalled();
 
-    // Reverse modal
-    const onRevSuccess = jest.fn();
-    (api.loans.reverseAllocation as jest.Mock).mockResolvedValue(loan);
+    // Clean delete payment modal
+    const onDeletePaySuccess = jest.fn();
+    (api.loans.deleteAllocation as jest.Mock).mockResolvedValue(loan);
     rerender(
-      <ReverseLoanPaymentModal
+      <DeleteLoanPaymentModal
         isOpen={true}
         onClose={jest.fn()}
         loan={loan}
         installment={paidInst}
-        onSuccess={onRevSuccess}
+        onSuccess={onDeletePaySuccess}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar reversión' }));
+    expect(screen.getByText('Eliminar pago de cuota')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Se eliminará el movimiento asociado en el Libro Diario/i),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar pago' }));
     await waitFor(() => {
-      expect(api.loans.reverseAllocation).toHaveBeenCalledWith('alloc-1');
+      expect(api.loans.deleteAllocation).toHaveBeenCalledWith('alloc-1');
     });
 
-    // Delete modal: BLOCKED vs DELETE vs CANCEL
+    // Delete modal: BLOCKED vs DELETE (without and with capital adjustments)
     const onDeleted = jest.fn();
     (api.loans.delete as jest.Mock).mockResolvedValue({ success: true, action: 'DELETED' });
     rerender(
@@ -443,7 +462,7 @@ describe('Loans UI & Components (Spec 02)', () => {
       />,
     );
     expect(
-      screen.getByText(/No se puede eliminar todavía \(2 movimientos activos\)/i),
+      screen.getByText(/No se puede eliminar todavía \(2 pagos de cuota activos\)/i),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Confirmar/i })).not.toBeInTheDocument();
 
@@ -451,7 +470,11 @@ describe('Loans UI & Components (Spec 02)', () => {
       <DeleteLoanModal
         isOpen={true}
         onClose={jest.fn()}
-        loan={makeSampleLoan({ deleteActionPreview: 'DELETE', activeMovementsCount: 0 })}
+        loan={makeSampleLoan({
+          deleteActionPreview: 'DELETE',
+          activeMovementsCount: 0,
+          capitalAdjustmentsCount: 0,
+        })}
         onDeleted={onDeleted}
       />,
     );
@@ -464,15 +487,20 @@ describe('Loans UI & Components (Spec 02)', () => {
       <DeleteLoanModal
         isOpen={true}
         onClose={jest.fn()}
-        loan={makeSampleLoan({ deleteActionPreview: 'CANCEL', activeMovementsCount: 0 })}
+        loan={makeSampleLoan({
+          deleteActionPreview: 'DELETE',
+          activeMovementsCount: 0,
+          capitalAdjustmentsCount: 2,
+        })}
         onDeleted={onDeleted}
       />,
     );
-    expect(screen.getByRole('button', { name: 'Confirmar anulación' })).toBeInTheDocument();
+    expect(screen.getByText(/2 ajustes de capital vinculados/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirmar eliminación' })).toBeInTheDocument();
 
     // LoanDetailPage displays archived column with historical amounts and action links
     (api.loans.get as jest.Mock).mockResolvedValue(loan);
-    (api.accounts.summary as jest.Mock).mockResolvedValue(sampleAccounts);
+    (api.accounts.summary as jest.Mock).mockResolvedValue({ accounts: sampleAccounts });
     render(<LoanDetailPage />);
 
     await waitFor(() => {
@@ -482,6 +510,205 @@ describe('Loans UI & Components (Spec 02)', () => {
       'href',
       '/loans/loan-1/edit',
     );
+    expect(screen.getByRole('link', { name: /Adelantar capital/i })).toHaveAttribute(
+      'href',
+      '/loans/loan-1/edit?intent=prepay',
+    );
     expect(screen.getByText('(archivada)')).toBeInTheDocument();
+    expect(screen.getByText('→ Préstamo Auto Itaú')).toBeInTheDocument();
+    expect(screen.getByText('→ Intereses y Cargos Financieros')).toBeInTheDocument();
+    expect(screen.getByText('→ Seguros')).toBeInTheDocument();
+  });
+
+  test('enforces FIFO UI (only next installment shows Pagar, future shows En espera) and supports extra charges + settle flag', async () => {
+    const multiPendingLoan = makeSampleLoan({
+      totalInstallmentsCount: 3,
+      pendingInstallmentsCount: 2,
+      installments: [
+        ...makeSampleLoan().installments,
+        {
+          id: 'inst-3',
+          loanId: 'loan-1',
+          installmentNumber: 3,
+          dueDate: '2027-01-05',
+          principalAmount: 500000,
+          charges: { 'col-int': 40000, 'col-seg': 0 },
+          paidPrincipal: 0,
+          pendingPrincipal: 500000,
+          paidCharges: { 'col-int': 0, 'col-seg': 0 },
+          pendingCharges: { 'col-int': 40000, 'col-seg': 0 },
+          scheduledTotal: 540000,
+          paidTotal: 0,
+          pendingTotal: 540000,
+          status: 'PENDING',
+          isOverdue: false,
+          allocations: [],
+        },
+      ],
+    });
+
+    (api.loans.get as jest.Mock).mockResolvedValue(multiPendingLoan);
+    (api.accounts.summary as jest.Mock).mockResolvedValue(sampleAccounts);
+
+    const { unmount } = render(<LoanDetailPage />);
+    await waitFor(() => {
+      expect(screen.getByText('#3')).toBeInTheDocument();
+    });
+
+    // Only 1 inline 'Pagar' row button (#2), while #3 renders 'En espera'
+    expect(screen.getAllByRole('button', { name: 'Pagar' })).toHaveLength(1);
+    expect(screen.getByText('En espera')).toBeInTheDocument();
+    unmount();
+
+    // PayLoanInstallmentModal with one-off extra charge + markInstallmentSettled
+    (api.loans.payInstallment as jest.Mock).mockResolvedValue(multiPendingLoan);
+    render(
+      <PayLoanInstallmentModal
+        isOpen={true}
+        onClose={jest.fn()}
+        loan={multiPendingLoan}
+        installment={multiPendingLoan.installments[1]}
+        accounts={sampleAccounts}
+        onSuccess={jest.fn()}
+      />,
+    );
+
+    const capInput = screen.getByLabelText(/Capital \(₲\)/i);
+    fireEvent.change(capInput, { target: { value: '495000' } });
+    fireEvent.click(screen.getByLabelText(/Dar cuota #2 por saldada/i));
+
+    fireEvent.click(screen.getByRole('button', { name: /Agregar cargo/i }));
+    fireEvent.change(screen.getByLabelText('Concepto cargo puntual 1'), {
+      target: { value: 'Mora diaria' },
+    });
+    fireEvent.change(screen.getByLabelText('Monto cargo puntual 1'), {
+      target: { value: '15000' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar pago' }));
+    await waitFor(() => {
+      expect(api.loans.payInstallment).toHaveBeenCalledWith(
+        'inst-2',
+        expect.objectContaining({
+          allocatedPrincipal: 495000,
+          markInstallmentSettled: true,
+          extraCharges: [
+            {
+              label: 'Mora diaria',
+              expenseAccountId: 'acc-int',
+              amount: 15000,
+            },
+          ],
+        }),
+      );
+    });
+  });
+
+  test('PayLoanInstallmentModal hides zero-pending custom charges completely until "+ Agregar cargo" is opened, and lets user add/remove N charges', async () => {
+    const customColsLoan = makeSampleLoan({
+      chargeColumns: [
+        {
+          id: 'col-int',
+          name: 'Interés',
+          expenseAccountId: 'acc-int',
+          expenseAccountName: 'Intereses y Cargos Financieros',
+          isActive: true,
+          sortOrder: 0,
+          hasAllocations: true,
+        },
+        {
+          id: 'col-seg',
+          name: 'Seguro de Vida',
+          expenseAccountId: 'acc-seg',
+          expenseAccountName: 'Seguros',
+          isActive: true,
+          sortOrder: 1,
+          hasAllocations: false,
+        },
+        {
+          id: 'col-iva',
+          name: 'IVA',
+          expenseAccountId: 'acc-int',
+          expenseAccountName: 'Intereses y Cargos Financieros',
+          isActive: true,
+          sortOrder: 2,
+          hasAllocations: false,
+        },
+        {
+          id: 'col-adm',
+          name: 'Gastos Adm.',
+          expenseAccountId: 'acc-int',
+          expenseAccountName: 'Intereses y Cargos Financieros',
+          isActive: true,
+          sortOrder: 3,
+          hasAllocations: false,
+        },
+      ],
+      installments: [
+        makeSampleLoan().installments[0],
+        {
+          ...makeSampleLoan().installments[1],
+          principalAmount: 1759953,
+          pendingPrincipal: 1759953,
+          charges: { 'col-int': 101250, 'col-seg': 0, 'col-iva': 10125, 'col-adm': 0 },
+          pendingCharges: { 'col-int': 101250, 'col-seg': 0, 'col-iva': 10125, 'col-adm': 0 },
+          scheduledTotal: 1871328,
+          pendingTotal: 1871328,
+        },
+      ],
+    });
+
+    (api.loans.payInstallment as jest.Mock).mockResolvedValue(customColsLoan);
+
+    render(
+      <PayLoanInstallmentModal
+        isOpen={true}
+        onClose={jest.fn()}
+        loan={customColsLoan}
+        installment={customColsLoan.installments[1]}
+        accounts={sampleAccounts}
+        onSuccess={jest.fn()}
+      />,
+    );
+
+    // Active non-zero charges (Interés, IVA) are present in the breakdown table
+    expect(screen.getByTestId('plan-charge-row-col-int')).toBeInTheDocument();
+    expect(screen.getByTestId('plan-charge-row-col-iva')).toBeInTheDocument();
+
+    // Zero-pending charges (Seguro de Vida, Gastos Adm.) are completely hidden on open (no hardcoded pills)
+    expect(screen.queryByTestId('plan-charge-row-col-seg')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Seguro de Vida/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Gastos Adm\./i)).not.toBeInTheDocument();
+
+    // Journal preview is intentionally omitted so non-accountant users aren't overwhelmed
+    expect(screen.queryByText(/Asiento en Libro Diario/i)).not.toBeInTheDocument();
+
+    // Open unified '+ Agregar cargo' menu and add Seguro de Vida
+    fireEvent.click(screen.getByRole('button', { name: /Agregar cargo/i }));
+    const addMenu = screen.getByTestId('add-charge-menu');
+    expect(within(addMenu).getByText(/Nuevo cargo puntual/i)).toBeInTheDocument();
+    fireEvent.click(within(addMenu).getByRole('button', { name: /Seguro de Vida/i }));
+
+    const segInput = screen.getByLabelText('Seguro de Vida (₲)');
+    fireEvent.change(segInput, { target: { value: '25000' } });
+
+    // Remove IVA via 'x' button -> removed from table and returns to '+ Agregar cargo' menu
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar IVA' }));
+    expect(screen.queryByTestId('plan-charge-row-col-iva')).not.toBeInTheDocument();
+
+    // Confirm submits only included non-zero charges
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar pago' }));
+    await waitFor(() => {
+      expect(api.loans.payInstallment).toHaveBeenCalledWith(
+        'inst-2',
+        expect.objectContaining({
+          allocatedPrincipal: 1759953,
+          allocatedCharges: {
+            'col-int': 101250,
+            'col-seg': 25000,
+          },
+        }),
+      );
+    });
   });
 });

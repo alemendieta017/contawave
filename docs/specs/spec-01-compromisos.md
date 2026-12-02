@@ -80,7 +80,7 @@ erDiagram
 | `due_date`           | `DATE NULL`                  | Fecha esperada de cobro/pago (`NULL` si es indefinida; reprogramable libremente) |
 | `amount`             | `NUMERIC(18, 4)`             | Monto nominal de la cuota (`> 0`)                                                |
 
-> **Invariante Anti-Drift:** No existe columna `paid_amount` ni `status` estático en base de datos. El monto pagado y el estado (`PENDING`, `PARTIAL`, `PAID`, `OVERDUE`) se calculan siempre sumando las filas activas de `commitment_settlements` cuya transacción en `transactions` tenga `status = 'POSTED'`. Si `due_date IS NULL`, la cuota **nunca** pasa a `OVERDUE` (solo `PENDING`, `PARTIAL` o `PAID`).
+> **Invariante Anti-Drift:** No existe columna `paid_amount` ni `status` estático en base de datos. El monto pagado y el estado (`PENDING`, `PARTIAL`, `PAID`, `OVERDUE`) se calculan siempre sumando las filas registradas de `commitment_settlements`. Si `due_date IS NULL`, la cuota **nunca** pasa a `OVERDUE` (solo `PENDING`, `PARTIAL` o `PAID`).
 
 ### 2.4 `commitment_settlements` (Liquidaciones / Cobros y Pagos)
 
@@ -139,9 +139,10 @@ erDiagram
 
 - Cambia únicamente `due_date` —incluyendo asignar fecha a un compromiso abierto (`NULL` $\rightarrow$ `YYYY-MM-DD`) o quitarla (`YYYY-MM-DD` $\rightarrow$ `NULL`)— y opcionalmente el monto si aún no tuvo pagos. Cero impacto en el Ledger; actualiza instantáneamente el mes en que cae la plata en el Rolling Forecast.
 
-### 3.5 Deshacer Cobro/Pago (`POST /api/commitments/settlements/:id/undo`)
+### 3.5 Eliminar Cobro/Pago/Condonación (`DELETE /api/commitments/settlements/:id`)
 
-- Llama a `ReverseTransactionUseCase` sobre `settlement.transaction_id` dentro de la misma transacción de base de datos. Al pasar la transacción a `status = 'REVERSED'`, el cálculo derivado devuelve la cuota a `PENDING` o `PARTIAL` automáticamente.
+- **Caso de Uso:** `DeleteCommitmentSettlementUseCase`
+- Elimina físicamente la fila de `commitment_settlements` (liberando la FK `ON DELETE RESTRICT`) y luego elimina físicamente `settlement.transaction_id` junto con sus `journal_entries`, revirtiendo los saldos de cuentas en su `accounting_date` original y propagando en cascada mediante `BalanceUpdateService`. El cálculo derivado devuelve la cuota a `PENDING`, `PARTIAL` o `OVERDUE` automáticamente sin dejar asientos huérfanos.
 
 ---
 

@@ -128,26 +128,6 @@ function TransactionsPageContent() {
     }
   };
 
-  const handleReverse = async (id: string) => {
-    if (
-      !confirm(
-        '¿Está seguro de que desea anular/reversar este asiento? Se creará una transacción de offset automática.',
-      )
-    ) {
-      return;
-    }
-    try {
-      setLoading(true);
-      await api.transactions.reverse(id);
-      setSuccess('Asiento reversado con éxito.');
-      fetchData();
-    } catch (err: any) {
-      setError(err.message || 'Error al anular transacción.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleDelete = async (id: string) => {
     if (
       !confirm(
@@ -199,7 +179,6 @@ function TransactionsPageContent() {
   let totalExpense = 0;
 
   filteredTransactions.forEach((tx) => {
-    if (tx.status === 'REVERSED') return;
     tx.entries.forEach((entry: any) => {
       if (entry.entryType === 'CREDIT' && entry.account?.type === 'INCOME') {
         totalIncome += Number(entry.amountBase || entry.amount);
@@ -524,7 +503,6 @@ function TransactionsPageContent() {
           {view === 'daily' && (
             <DailyView
               transactions={filteredTransactions}
-              onReverse={handleReverse}
               onDelete={handleDelete}
               baseCurrency={baseCurrency}
             />

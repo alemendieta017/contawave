@@ -34,7 +34,7 @@ export class CommitmentCashFlowAdapter implements CashFlowCommitmentSource {
     const items: ScheduledCashFlowItem[] = [];
 
     for (const inst of installments) {
-      if (inst.commitment?.initialTransaction?.status === 'REVERSED') {
+      if (!inst.commitment) {
         continue;
       }
       const derived = calculateInstallmentDerived(inst);

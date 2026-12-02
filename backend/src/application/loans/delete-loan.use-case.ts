@@ -9,27 +9,19 @@ import { LoanChargeColumnEntity } from '../../infrastructure/database/entities/l
 import { LoanInstallmentEntity } from '../../infrastructure/database/entities/loan-installment.entity';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
 import { SystemAccountService } from '../commitments/system-account.service';
-import { ReverseTransactionUseCase } from '../ledger/reverse-transaction.use-case';
 
 @Injectable()
 export class DeleteLoanUseCase {
   constructor(
     private readonly dataSource: DataSource,
     private readonly systemAccountService: SystemAccountService,
-    private readonly reverseTransactionUseCase: ReverseTransactionUseCase,
   ) {}
 
   async execute(userId: string, loanId: string): Promise<DeleteLoanResponse> {
     return this.dataSource.transaction('SERIALIZABLE', async (em) => {
       const loan = await em.findOne(LoanEntity, {
         where: { id: loanId, userId },
-        relations: [
-          'liabilityAccount',
-          'initialTransaction',
-          'installments',
-          'installments.allocations',
-          'installments.allocations.transaction',
-        ],
+        relations: ['installments', 'installments.allocations'],
       });
 
       if (!loan) {
@@ -37,71 +29,38 @@ export class DeleteLoanUseCase {
       }
 
       const allAllocations = (loan.installments || []).flatMap((i) => i.allocations || []);
-      const activeAllocations = allAllocations.filter(
-        (a) => !a.transaction || a.transaction.status === 'POSTED',
-      );
+      if (allAllocations.length > 0) {
+        throw new BadRequestException(
+          'No se puede eliminar el préstamo mientras existan pagos de cuotas registrados. Eliminá primero esos pagos desde el detalle del préstamo.',
+        );
+      }
 
       const loanTransactions =
         (await em.find(TransactionEntity, {
           where: { userId, originModule: 'LOAN', originEntityId: loan.id },
         })) || [];
 
-      const allocationTxIds = new Set(allAllocations.map((a) => a.transactionId));
-      const nonInitialTxs = loanTransactions.filter(
-        (tx) => tx.id !== loan.initialTransactionId && !allocationTxIds.has(tx.id),
+      const adjustmentTxs = loanTransactions.filter((tx) => tx.id !== loan.initialTransactionId);
+
+      await em.delete(LoanInstallmentEntity, { loanId: loan.id });
+      await em.delete(LoanChargeColumnEntity, { loanId: loan.id });
+      await em.delete(LoanEntity, { id: loan.id, userId });
+
+      await this.systemAccountService.deleteTransactionWithBalances(
+        em,
+        userId,
+        loan.initialTransactionId,
       );
-      const activeAdjustments = nonInitialTxs.filter(
-        (tx) => tx.status === 'POSTED' && !tx.reversalOfId,
-      );
 
-      if (activeAllocations.length > 0 || activeAdjustments.length > 0) {
-        throw new BadRequestException(
-          'No se puede eliminar el préstamo mientras existan pagos o ajustes activos registrados. Revertí esos movimientos primero.',
-        );
+      for (const adjTx of adjustmentTxs) {
+        await this.systemAccountService.deleteTransactionWithBalances(em, userId, adjTx.id);
       }
 
-      const isVirgin =
-        allAllocations.length === 0 &&
-        nonInitialTxs.length === 0 &&
-        loan.initialTransaction?.status !== 'REVERSED';
+      await em.delete(AccountPeriodBalanceEntity, { accountId: loan.liabilityAccountId });
+      await em.delete(BudgetItemEntity, { accountId: loan.liabilityAccountId });
+      await em.delete(AccountEntity, { id: loan.liabilityAccountId, userId });
 
-      if (isVirgin) {
-        await em.delete(LoanInstallmentEntity, { loanId: loan.id });
-        await em.delete(LoanChargeColumnEntity, { loanId: loan.id });
-        await em.delete(LoanEntity, { id: loan.id, userId });
-
-        await this.systemAccountService.deletePostedTransactionWithBalances(
-          em,
-          userId,
-          loan.initialTransactionId,
-        );
-
-        await em.delete(AccountPeriodBalanceEntity, { accountId: loan.liabilityAccountId });
-        await em.delete(BudgetItemEntity, { accountId: loan.liabilityAccountId });
-        await em.delete(AccountEntity, { id: loan.liabilityAccountId, userId });
-
-        return { success: true, action: 'DELETED' };
-      }
-
-      // Préstamo con historial revertido: anular de forma inmutable
-      if (loan.initialTransaction && loan.initialTransaction.status === 'POSTED') {
-        await this.reverseTransactionUseCase.executeWithManager(
-          em,
-          userId,
-          loan.initialTransactionId,
-          { allowControlled: true },
-        );
-      }
-
-      loan.status = 'CANCELLED';
-      await em.save(LoanEntity, loan);
-
-      if (loan.liabilityAccount && loan.liabilityAccount.status !== 'INACTIVE') {
-        loan.liabilityAccount.status = 'INACTIVE';
-        await em.save(AccountEntity, loan.liabilityAccount);
-      }
-
-      return { success: true, action: 'CANCELLED' };
+      return { success: true, action: 'DELETED' };
     });
   }
 }

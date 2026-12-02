@@ -30,16 +30,6 @@ export class TransactionEntity {
   @Column()
   description: string;
 
-  @Column({ type: 'varchar', length: 10, default: 'POSTED' })
-  status: 'POSTED' | 'REVERSED';
-
-  @Column({ name: 'reversal_of_id', nullable: true })
-  reversalOfId: string;
-
-  @ManyToOne(() => TransactionEntity)
-  @JoinColumn({ name: 'reversal_of_id' })
-  reversalOf: TransactionEntity;
-
   @Index()
   @Column({ name: 'origin_module', type: 'varchar', length: 30, default: 'MANUAL' })
   originModule: TransactionOriginModule;

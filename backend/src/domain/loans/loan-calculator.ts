@@ -1,4 +1,5 @@
 import {
+  getNextPayableLoanInstallment,
   LoanDto,
   LoanInstallmentStatus,
   LoanPortfolioNextInstallmentDto,
@@ -13,9 +14,13 @@ export interface LoanAllocationRecordLike {
   principalJournalEntryId: string | null;
   allocatedPrincipal: number;
   allocatedChargesJson?: Record<string, number> | null;
+  extraChargesJson?: Array<{
+    label: string;
+    expenseAccountId: string;
+    amount: number;
+  }> | null;
   paidAt: string;
   createdAt?: Date | string;
-  transaction?: { status?: string } | null;
 }
 
 export interface LoanChargeColumnRecordLike {
@@ -169,7 +174,7 @@ export function calculateFrenchAmortizationSchedule(params: {
 
 /**
  * Deriva estado, saldos pendientes y pagos reales de una cuota exclusivamente desde
- * loan_payment_allocations cuyas transacciones estén en estado POSTED.
+ * loan_payment_allocations registradas.
  * Invariante Spec 02 §3.3: el estado (PAID / PARTIAL / PENDING) depende solo del capital.
  */
 export function calculateLoanInstallmentDerived(
@@ -179,11 +184,7 @@ export function calculateLoanInstallmentDerived(
 ): DerivedLoanInstallmentResult {
   const principalAmount = roundMoney(Number(installment.principalAmount || 0));
   const rawCharges = installment.chargesJson || {};
-  const rawAllocations = Array.isArray(installment.allocations) ? installment.allocations : [];
-
-  const activeAllocations = rawAllocations.filter(
-    (a) => !a.transaction || a.transaction.status === 'POSTED',
-  );
+  const activeAllocations = Array.isArray(installment.allocations) ? installment.allocations : [];
 
   const paidPrincipal = roundMoney(
     activeAllocations.reduce((sum, a) => sum + Number(a.allocatedPrincipal || 0), 0),
@@ -229,11 +230,22 @@ export function calculateLoanInstallmentDerived(
 
   for (const alloc of activeAllocations) {
     for (const [colId, val] of Object.entries(alloc.allocatedChargesJson || {})) {
-      if (!(colId in paidCharges)) {
-        paidCharges[colId] = roundMoney(Number(val || 0));
+      if (!knownColIds.has(colId) && !(colId in rawCharges)) {
+        paidCharges[colId] = roundMoney((paidCharges[colId] || 0) + Number(val || 0));
       }
     }
   }
+
+  const extraChargesPaidSum = roundMoney(
+    activeAllocations.reduce(
+      (sum, a) =>
+        sum +
+        (Array.isArray(a.extraChargesJson)
+          ? a.extraChargesJson.reduce((s, ec) => s + Number(ec?.amount || 0), 0)
+          : 0),
+      0,
+    ),
+  );
 
   const activeColumnIds = new Set(chargeColumns.filter((c) => c.isActive).map((c) => c.id));
   const scheduledChargesSum = Object.entries(charges).reduce(
@@ -247,7 +259,7 @@ export function calculateLoanInstallmentDerived(
   );
 
   const scheduledTotal = roundMoney(principalAmount + scheduledChargesSum);
-  const paidTotal = roundMoney(paidPrincipal + paidChargesSum);
+  const paidTotal = roundMoney(paidPrincipal + paidChargesSum + extraChargesPaidSum);
   const pendingTotal = roundMoney(pendingPrincipal + pendingChargesSum);
 
   const isPaidByCapital = pendingPrincipal === 0;
@@ -282,7 +294,6 @@ export function calculateLoanInstallmentDerived(
 }
 
 export function calculateLoanDerived(
-  persistedStatus: LoanStatus,
   installments: Array<{
     installmentNumber: number;
     dueDate: string;
@@ -310,15 +321,9 @@ export function calculateLoanDerived(
       : 0;
 
   const paidRows = installments.filter((i) => i.status === 'PAID');
-  const pendingRows = installments
-    .filter((i) => i.status !== 'PAID')
-    .sort(
-      (a, b) => a.dueDate.localeCompare(b.dueDate) || a.installmentNumber - b.installmentNumber,
-    );
-
-  const next = pendingRows[0] || null;
-  const derivedStatus: LoanStatus =
-    persistedStatus === 'CANCELLED' ? 'CANCELLED' : pendingPrincipal === 0 ? 'SETTLED' : 'ACTIVE';
+  const pendingRows = installments.filter((i) => i.status !== 'PAID');
+  const next = getNextPayableLoanInstallment(installments);
+  const derivedStatus: LoanStatus = pendingPrincipal === 0 ? 'SETTLED' : 'ACTIVE';
 
   return {
     paidPrincipal,
@@ -346,8 +351,6 @@ export function computeLoansKpis(loans: LoanDto[]): LoansKpiSummary {
   let nextInstallment: LoanPortfolioNextInstallmentDto | null = null;
 
   for (const loan of loans) {
-    if (loan.status === 'CANCELLED') continue;
-
     const rate = Number(loan.rateToBase || 1) || 1;
     totalPendingPrincipalBase += loan.pendingPrincipal * rate;
     paidInstallmentsCount += loan.paidInstallmentsCount;
@@ -359,11 +362,7 @@ export function computeLoansKpis(loans: LoanDto[]): LoansKpiSummary {
     }
 
     activeLoansCount += 1;
-    const nextInst = loan.installments
-      .filter((i) => i.status !== 'PAID')
-      .sort(
-        (a, b) => a.dueDate.localeCompare(b.dueDate) || a.installmentNumber - b.installmentNumber,
-      )[0];
+    const nextInst = getNextPayableLoanInstallment(loan.installments);
 
     if (nextInst) {
       const pendingBase = roundMoney(nextInst.pendingTotal * rate);

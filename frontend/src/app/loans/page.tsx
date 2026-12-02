@@ -2,7 +2,13 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { LoanDto, LoanInstallmentDto, LoansKpiSummary, LoanStatus } from '@sistema-contable/shared';
+import {
+  getNextPayableLoanInstallment,
+  LoanDto,
+  LoanInstallmentDto,
+  LoansKpiSummary,
+  LoanStatus,
+} from '@sistema-contable/shared';
 import {
   AlertCircle,
   ArrowRight,
@@ -25,19 +31,21 @@ import type { CurrencyItem } from '../../components/loans/LoanPlanForm';
 import PayLoanInstallmentModal from '../../components/loans/PayLoanInstallmentModal';
 import LoanToast, { LoanToastData } from '../../components/loans/LoanToast';
 import {
+  extractAccountsList,
   formatLoanBadgeDate,
   formatLoanShortDate,
   getLoanInstallmentStatusMeta,
   getLoanStatusMeta,
 } from '../../components/loans/loan-ui';
 
-type StatusFilter = 'ALL' | 'ACTIVE' | 'SETTLED' | 'CANCELLED';
+type StatusFilter = 'ALL' | 'ACTIVE' | 'SETTLED';
 type PortfolioViewMode = 'BY_LOAN' | 'AGENDA';
 
 interface AgendaRow {
   loan: LoanDto;
   installment: LoanInstallmentDto;
   pendingChargesTotal: number;
+  isNextPayable: boolean;
 }
 
 const DEFAULT_KPIS: LoansKpiSummary = {
@@ -75,12 +83,7 @@ function LoanSkeleton() {
 }
 
 function findNextPayableInstallment(loan: LoanDto): LoanInstallmentDto | null {
-  if (loan.status === 'CANCELLED') return null;
-  return (
-    loan.installments.find((inst) => inst.status !== 'PAID' && inst.pendingTotal > 0) ||
-    loan.installments.find((inst) => inst.status !== 'PAID') ||
-    null
-  );
+  return getNextPayableLoanInstallment(loan.installments);
 }
 
 export default function LoansPage() {
@@ -113,7 +116,7 @@ export default function LoansPage() {
       const loadedLoans = Array.isArray(loansRes?.loans) ? loansRes.loans : [];
       setLoans(loadedLoans);
       setKpis(loansRes?.kpis || DEFAULT_KPIS);
-      setAccounts(Array.isArray(accountsRes) ? accountsRes : []);
+      setAccounts(extractAccountsList(accountsRes));
       setCurrencies(Array.isArray(currenciesRes) ? currenciesRes : []);
 
       // Expand the first active loan by default on initial load
@@ -145,7 +148,6 @@ export default function LoansPage() {
       ALL: loans.length,
       ACTIVE: 0,
       SETTLED: 0,
-      CANCELLED: 0,
     };
     for (const loan of loans) {
       counts[loan.status] = (counts[loan.status] || 0) + 1;
@@ -172,7 +174,7 @@ export default function LoansPage() {
   const agendaRows = useMemo<AgendaRow[]>(() => {
     const rows: AgendaRow[] = [];
     for (const loan of filteredLoans) {
-      if (loan.status === 'CANCELLED') continue;
+      const nextInst = findNextPayableInstallment(loan);
       for (const installment of loan.installments) {
         if (installment.status === 'PAID') continue;
         const pendingChargesTotal = Object.values(installment.pendingCharges || {}).reduce(
@@ -183,6 +185,7 @@ export default function LoansPage() {
           loan,
           installment,
           pendingChargesTotal,
+          isNextPayable: loan.status === 'ACTIVE' && nextInst?.id === installment.id,
         });
       }
     }
@@ -316,11 +319,13 @@ export default function LoansPage() {
 
         <KpiCard
           variant="default"
-          label="Carga Mensual"
+          label="Cuotas del mes"
           value={formatCurrency(kpis.monthlyLoadBase, baseCurrency)}
           icon={<CalendarClock className="w-4 h-4 text-muted-foreground" />}
           footer={
-            <span className="text-xs text-muted-foreground">Cuotas con vencimiento a 30 días</span>
+            <span className="text-xs text-muted-foreground">
+              Vencimientos en los próximos 30 días
+            </span>
           }
         />
 
@@ -377,9 +382,6 @@ export default function LoansPage() {
                   { id: 'ALL', label: `Todos (${statusCounts.ALL})` },
                   { id: 'ACTIVE', label: `Activos (${statusCounts.ACTIVE})` },
                   { id: 'SETTLED', label: `Saldados (${statusCounts.SETTLED})` },
-                  ...(statusCounts.CANCELLED > 0
-                    ? [{ id: 'CANCELLED' as const, label: `Anulados (${statusCounts.CANCELLED})` }]
-                    : []),
                 ] as const
               ).map((tab) => {
                 const active = statusFilter === tab.id;
@@ -513,18 +515,18 @@ export default function LoansPage() {
 
                           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                             <span className="tabular-nums">
-                              {loan.annualRate > 0 ? `${loan.annualRate}% TNA · ` : ''}
+                              {loan.annualRate > 0 ? `Tasa ${loan.annualRate}% · ` : ''}
                               {loan.paidInstallmentsCount}/{loan.totalInstallmentsCount} cuotas
                               pagadas
                             </span>
                             <span className="inline-flex items-center gap-1">
                               <Landmark className="w-3.5 h-3.5" />
-                              Pasivo: {loan.liabilityAccountName}
+                              Cuenta vinculada: {loan.liabilityAccountName}
                             </span>
                             {loan.defaultPaymentAccountName && (
                               <span className="inline-flex items-center gap-1">
                                 <Wallet className="w-3.5 h-3.5" />
-                                Débito: {loan.defaultPaymentAccountName}
+                                Cuenta débito: {loan.defaultPaymentAccountName}
                               </span>
                             )}
                           </div>
@@ -621,9 +623,7 @@ export default function LoansPage() {
                       <div className="border-t border-border bg-muted/20">
                         {upcomingInstallments.length === 0 ? (
                           <div className="px-4 py-4 text-xs text-muted-foreground">
-                            {loan.status === 'CANCELLED'
-                              ? 'Préstamo anulado con historial revertido.'
-                              : 'Todas las cuotas de este préstamo están saldadas.'}
+                            Todas las cuotas de este préstamo están saldadas.
                           </div>
                         ) : (
                           <div className="overflow-x-auto">
@@ -648,8 +648,7 @@ export default function LoansPage() {
                                   <th className="py-2.5 px-3 text-right font-semibold">
                                     Total Pendiente
                                   </th>
-                                  <th className="py-2.5 px-3 text-left font-semibold">Estado</th>
-                                  <th className="py-2.5 px-4 text-right font-semibold">Acción</th>
+                                  <th className="py-2.5 px-4 text-left font-semibold">Estado</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-border/70">
@@ -683,7 +682,7 @@ export default function LoansPage() {
                                       <td className="py-2.5 px-3 text-right font-bold tracking-tight tabular-nums text-foreground whitespace-nowrap">
                                         {formatCurrency(inst.pendingTotal, loanCurrency)}
                                       </td>
-                                      <td className="py-2.5 px-3 whitespace-nowrap">
+                                      <td className="py-2.5 px-4 whitespace-nowrap">
                                         <span
                                           className={cn(
                                             'inline-flex items-center px-2 py-0.5 rounded-full text-3xs font-semibold border',
@@ -692,19 +691,6 @@ export default function LoansPage() {
                                         >
                                           {instMeta.label}
                                         </span>
-                                      </td>
-                                      <td className="py-2.5 px-4 text-right whitespace-nowrap">
-                                        {loan.status === 'ACTIVE' && (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setPayTarget({ loan, installment: inst })
-                                            }
-                                            className="inline-flex items-center justify-center min-h-9 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                          >
-                                            {inst.status === 'PARTIAL' ? 'Pagar resto' : 'Pagar'}
-                                          </button>
-                                        )}
                                       </td>
                                     </tr>
                                   );
@@ -742,66 +728,78 @@ export default function LoansPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border/70">
-                      {agendaRows.map(({ loan, installment, pendingChargesTotal }) => {
-                        const loanCurrency = {
-                          code: loan.currencyCode,
-                          symbol: loan.currencySymbol,
-                          decimalPlaces: loan.decimalPlaces,
-                        };
-                        const meta = getLoanInstallmentStatusMeta(
-                          installment.status,
-                          installment.isOverdue,
-                        );
-                        return (
-                          <tr key={installment.id} className="hover:bg-muted/30">
-                            <td className="py-3 px-4 tabular-nums font-semibold text-foreground whitespace-nowrap">
-                              {formatLoanShortDate(installment.dueDate)}
-                            </td>
-                            <td className="py-3 px-3">
-                              <Link
-                                href={`/loans/${loan.id}`}
-                                className="font-semibold text-foreground hover:underline"
-                              >
-                                {loan.name}
-                              </Link>
-                              <div className="text-3xs text-muted-foreground">
-                                {loan.currencyCode}
-                              </div>
-                            </td>
-                            <td className="py-3 px-3 tabular-nums text-muted-foreground whitespace-nowrap">
-                              Cuota #{installment.installmentNumber} / {loan.totalInstallmentsCount}
-                            </td>
-                            <td className="py-3 px-3 text-right font-bold tracking-tight tabular-nums text-foreground whitespace-nowrap">
-                              {formatCurrency(installment.pendingPrincipal, loanCurrency)}
-                            </td>
-                            <td className="py-3 px-3 text-right tabular-nums text-muted-foreground whitespace-nowrap">
-                              {formatCurrency(pendingChargesTotal, loanCurrency)}
-                            </td>
-                            <td className="py-3 px-3 text-right font-bold tracking-tight tabular-nums text-foreground whitespace-nowrap">
-                              {formatCurrency(installment.pendingTotal, loanCurrency)}
-                            </td>
-                            <td className="py-3 px-3 whitespace-nowrap">
-                              <span
-                                className={cn(
-                                  'inline-flex items-center px-2 py-0.5 rounded-full text-3xs font-semibold border',
-                                  meta.badgeClass,
+                      {agendaRows.map(
+                        ({ loan, installment, pendingChargesTotal, isNextPayable }) => {
+                          const loanCurrency = {
+                            code: loan.currencyCode,
+                            symbol: loan.currencySymbol,
+                            decimalPlaces: loan.decimalPlaces,
+                          };
+                          const meta = getLoanInstallmentStatusMeta(
+                            installment.status,
+                            installment.isOverdue,
+                          );
+                          return (
+                            <tr key={installment.id} className="hover:bg-muted/30">
+                              <td className="py-3 px-4 tabular-nums font-semibold text-foreground whitespace-nowrap">
+                                {formatLoanShortDate(installment.dueDate)}
+                              </td>
+                              <td className="py-3 px-3">
+                                <Link
+                                  href={`/loans/${loan.id}`}
+                                  className="font-semibold text-foreground hover:underline"
+                                >
+                                  {loan.name}
+                                </Link>
+                                <div className="text-3xs text-muted-foreground">
+                                  {loan.currencyCode}
+                                </div>
+                              </td>
+                              <td className="py-3 px-3 tabular-nums text-muted-foreground whitespace-nowrap">
+                                Cuota #{installment.installmentNumber} /{' '}
+                                {loan.totalInstallmentsCount}
+                              </td>
+                              <td className="py-3 px-3 text-right font-bold tracking-tight tabular-nums text-foreground whitespace-nowrap">
+                                {formatCurrency(installment.pendingPrincipal, loanCurrency)}
+                              </td>
+                              <td className="py-3 px-3 text-right tabular-nums text-muted-foreground whitespace-nowrap">
+                                {formatCurrency(pendingChargesTotal, loanCurrency)}
+                              </td>
+                              <td className="py-3 px-3 text-right font-bold tracking-tight tabular-nums text-foreground whitespace-nowrap">
+                                {formatCurrency(installment.pendingTotal, loanCurrency)}
+                              </td>
+                              <td className="py-3 px-3 whitespace-nowrap">
+                                <span
+                                  className={cn(
+                                    'inline-flex items-center px-2 py-0.5 rounded-full text-3xs font-semibold border',
+                                    meta.badgeClass,
+                                  )}
+                                >
+                                  {meta.label}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-right whitespace-nowrap">
+                                {isNextPayable ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setPayTarget({ loan, installment })}
+                                    className="inline-flex items-center justify-center min-h-9 px-3 py-1.5 rounded-lg bg-brand-gradient text-white text-xs font-semibold shadow-brand-glow-sm hover:opacity-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                  >
+                                    {installment.status === 'PARTIAL' ? 'Pagar resto' : 'Pagar'}
+                                  </button>
+                                ) : (
+                                  <span
+                                    title="Disponible al pagar la cuota anterior de este préstamo"
+                                    className="text-xs font-medium text-muted-foreground"
+                                  >
+                                    En espera
+                                  </span>
                                 )}
-                              >
-                                {meta.label}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4 text-right whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => setPayTarget({ loan, installment })}
-                                className="inline-flex items-center justify-center min-h-9 px-3 py-1.5 rounded-lg bg-brand-gradient text-white text-xs font-semibold shadow-brand-glow-sm hover:opacity-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                              >
-                                {installment.status === 'PARTIAL' ? 'Pagar resto' : 'Pagar'}
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
+                              </td>
+                            </tr>
+                          );
+                        },
+                      )}
                     </tbody>
                   </table>
                 </div>

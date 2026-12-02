@@ -35,7 +35,7 @@ export class GetLoansUseCase {
   private buildLoanTransactionMeta(
     loan: LoanEntity,
     loanTransactions: TransactionEntity[],
-  ): { activeAdjustmentsCount: number; hasExtraHistory: boolean } {
+  ): { capitalAdjustmentsCount: number } {
     const allocationTxIds = new Set<string>();
     for (const inst of loan.installments || []) {
       for (const alloc of inst.allocations || []) {
@@ -43,20 +43,15 @@ export class GetLoansUseCase {
       }
     }
 
-    const nonInitialTxs = loanTransactions.filter(
+    const capitalAdjustmentsCount = loanTransactions.filter(
       (tx) =>
         tx.originEntityId === loan.id &&
         tx.id !== loan.initialTransactionId &&
         !allocationTxIds.has(tx.id),
-    );
-
-    const activeAdjustmentsCount = nonInitialTxs.filter(
-      (tx) => tx.status === 'POSTED' && !tx.reversalOfId,
     ).length;
 
     return {
-      activeAdjustmentsCount,
-      hasExtraHistory: nonInitialTxs.length > 0,
+      capitalAdjustmentsCount,
     };
   }
 
@@ -68,18 +63,14 @@ export class GetLoansUseCase {
       order: { createdAt: 'DESC' },
     });
 
-    const activeEntities = entities.filter(
-      (loan) => loan.status !== 'CANCELLED' && loan.initialTransaction?.status !== 'REVERSED',
-    );
-
     const loanTransactions =
-      activeEntities.length > 0
+      entities.length > 0
         ? (await this.transactionRepository.find({
             where: { userId, originModule: 'LOAN' },
           })) || []
         : [];
 
-    const loans = activeEntities.map((entity) =>
+    const loans = entities.map((entity) =>
       mapLoanToDto(entity, todayIso, this.buildLoanTransactionMeta(entity, loanTransactions)),
     );
     const kpis = computeLoansKpis(loans);

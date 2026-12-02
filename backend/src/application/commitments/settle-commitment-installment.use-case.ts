@@ -100,8 +100,11 @@ export class SettleCommitmentInstallmentUseCase {
 
       const remainder = roundMoney(derived.pendingAmount - settleAmount);
       if (remainder > 0.0001 && parsed.newDueDateForRemainder !== undefined) {
-        installment.dueDate = parsed.newDueDateForRemainder ?? null;
-        await em.save(CommitmentInstallmentEntity, installment);
+        await em.update(
+          CommitmentInstallmentEntity,
+          { id: installment.id },
+          { dueDate: parsed.newDueDateForRemainder ?? null },
+        );
       }
 
       return commitment.id;

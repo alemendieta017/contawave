@@ -14,7 +14,6 @@ export interface SettlementRecordLike {
   amount: number;
   settledAt: string;
   createdAt?: Date | string;
-  transaction?: { status?: string } | null;
 }
 
 export interface InstallmentRecordLike {
@@ -72,7 +71,7 @@ export function buildCommitmentTransactionDescription(
 }
 
 /**
- * Calcula dinámicamente el estado y saldos de una cuota a partir de liquidaciones POSTED.
+ * Calcula dinámicamente el estado y saldos de una cuota a partir de sus liquidaciones registradas.
  * Regla crítica: una cuota sin dueDate (dueDate === null) jamás pasa a estado OVERDUE.
  */
 export function calculateInstallmentDerived(
@@ -80,11 +79,7 @@ export function calculateInstallmentDerived(
   today: string = getTodayIsoDate(),
 ): DerivedInstallmentResult {
   const totalAmount = roundMoney(Number(installment.amount));
-  const rawSettlements = Array.isArray(installment.settlements) ? installment.settlements : [];
-
-  const activeSettlements = rawSettlements.filter(
-    (s) => !s.transaction || s.transaction.status === 'POSTED',
-  );
+  const activeSettlements = Array.isArray(installment.settlements) ? installment.settlements : [];
 
   const settledAmount = roundMoney(
     activeSettlements.reduce((sum, s) => sum + Number(s.amount || 0), 0),

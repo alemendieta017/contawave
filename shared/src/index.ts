@@ -940,7 +940,6 @@ export interface LinkedTransactionDto {
   id: string;
   accountingDate: string;
   description: string;
-  status: string;
   entries: LinkedTransactionEntryDto[];
 }
 
@@ -989,7 +988,7 @@ export interface CommitmentsListResponse {
 }
 
 // Spec 02: Préstamos y Deuda Bancaria (Plan Maleable y Rubros a Medida)
-export const LoanStatusSchema = z.enum(['ACTIVE', 'SETTLED', 'CANCELLED']);
+export const LoanStatusSchema = z.enum(['ACTIVE', 'SETTLED']);
 export type LoanStatus = z.infer<typeof LoanStatusSchema>;
 
 export const LoanOpeningModeSchema = z.enum(['NEW', 'ONGOING']);
@@ -1085,6 +1084,17 @@ export const CreateLoanRequestSchema = z
   });
 export type CreateLoanRequest = z.infer<typeof CreateLoanRequestSchema>;
 
+export const LoanPaymentExtraChargeInputSchema = z.object({
+  label: z
+    .string()
+    .trim()
+    .min(1, 'El concepto del cargo puntual es obligatorio')
+    .max(80, 'El concepto no puede superar 80 caracteres'),
+  expenseAccountId: z.string().uuid('Categoría de gasto inválida'),
+  amount: z.number().positive('El monto del cargo puntual debe ser mayor a 0'),
+});
+export type LoanPaymentExtraChargeInput = z.infer<typeof LoanPaymentExtraChargeInputSchema>;
+
 export const PayLoanInstallmentRequestSchema = z
   .object({
     paymentAccountId: z.string().uuid('Debe seleccionar una cuenta de pago'),
@@ -1094,16 +1104,29 @@ export const PayLoanInstallmentRequestSchema = z
       .record(z.string(), z.number().min(0, 'Los cargos no pueden ser negativos'))
       .optional()
       .default({}),
+    extraCharges: z.array(LoanPaymentExtraChargeInputSchema).optional(),
+    markInstallmentSettled: z.boolean().optional(),
   })
   .superRefine((data, ctx) => {
     const chargesSum = Object.values(data.allocatedCharges || {}).reduce(
       (sum, val) => sum + Number(val || 0),
       0,
     );
-    if (data.allocatedPrincipal + chargesSum <= 0) {
+    const extraSum = (data.extraCharges || []).reduce(
+      (sum, item) => sum + Number(item.amount || 0),
+      0,
+    );
+    if (data.allocatedPrincipal + chargesSum + extraSum <= 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: 'El total pagado debe ser mayor a 0',
+        path: ['allocatedPrincipal'],
+      });
+    }
+    if (data.markInstallmentSettled && data.allocatedPrincipal <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Para saldar la cuota ajustando su capital, el capital pagado debe ser mayor a 0',
         path: ['allocatedPrincipal'],
       });
     }
@@ -1186,6 +1209,18 @@ export interface LoanChargeColumnDto {
   hasAllocations: boolean;
 }
 
+export interface LoanPaymentExtraChargeDto {
+  label: string;
+  expenseAccountId: string;
+  expenseAccountName?: string | null;
+  amount: number;
+}
+
+export interface LoanPaymentPrincipalAdjustmentRecord {
+  installmentId: string;
+  deltaPrincipal: number;
+}
+
 export interface LoanPaymentAllocationDto {
   id: string;
   installmentId: string;
@@ -1193,11 +1228,31 @@ export interface LoanPaymentAllocationDto {
   principalJournalEntryId: string | null;
   allocatedPrincipal: number;
   allocatedCharges: Record<string, number>;
+  extraCharges?: LoanPaymentExtraChargeDto[];
   totalAmount: number;
   paidAt: string;
   paymentAccountId: string | null;
   paymentAccountName: string | null;
   createdAt: string;
+}
+
+export function getNextPayableLoanInstallment<
+  T extends {
+    id?: string;
+    dueDate: string;
+    installmentNumber: number;
+    status: LoanInstallmentStatus;
+  },
+>(installments: readonly T[]): T | null {
+  const pending = installments
+    .filter((i) => i.status !== 'PAID')
+    .slice()
+    .sort(
+      (a, b) =>
+        String(a.dueDate).localeCompare(String(b.dueDate)) ||
+        a.installmentNumber - b.installmentNumber,
+    );
+  return pending[0] ?? null;
 }
 
 export interface LoanInstallmentDto {
@@ -1251,7 +1306,8 @@ export interface LoanDto {
   nextInstallmentPendingTotal: number;
   isNextOverdue: boolean;
   activeMovementsCount: number;
-  deleteActionPreview: 'DELETE' | 'CANCEL' | 'BLOCKED';
+  capitalAdjustmentsCount: number;
+  deleteActionPreview: 'DELETE' | 'BLOCKED';
   chargeColumns: LoanChargeColumnDto[];
   installments: LoanInstallmentDto[];
   createdAt: string;
@@ -1288,5 +1344,5 @@ export interface LoansListResponse {
 
 export interface DeleteLoanResponse {
   success: boolean;
-  action: 'DELETED' | 'CANCELLED';
+  action: 'DELETED';
 }

@@ -181,7 +181,6 @@ describe('NewTransactionPage Dual-Mode Integration', () => {
       id: 'tx-123',
       accountingDate: '2026-08-16',
       description: 'Gasto de papeleria',
-      status: 'POSTED',
       entries: [
         { accountId: 'acc-2', entryType: 'DEBIT', amount: 85 },
         { accountId: 'acc-1', entryType: 'CREDIT', amount: 85 },
@@ -218,7 +217,6 @@ describe('NewTransactionPage Dual-Mode Integration', () => {
       id: 'tx-999',
       accountingDate: '2026-01-01',
       description: 'Cuota de membresía',
-      status: 'POSTED',
       entries: [
         { accountId: 'acc-2', entryType: 'DEBIT', amount: 120 },
         { accountId: 'acc-1', entryType: 'CREDIT', amount: 120 },

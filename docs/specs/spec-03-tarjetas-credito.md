@@ -162,3 +162,9 @@ El adaptador `CreditCardCashFlowAdapter` proyecta la salida de caja de cada tarj
 3. **Para los Meses Futuros ($M+1, M+2, \dots$):**
    - Agrupa todas las cuotas de `credit_card_installments` que caen en cada mes futuro y emite un `ScheduledCashFlowItem` en la fecha estimada de vencimiento (`default_due_day`) de cada mes.
    - _(Y a la vez, absorbe cualquier presupuesto extra de uso de tarjeta que el usuario haya planeado para esos meses)._
+
+---
+
+## 4. Política de Corrección y Eliminación Limpia
+
+Siguiendo la política transversal de ContaWave (`spec-00` §5), cualquier pago a un extracto o consumo de tarjeta eliminado por error se borra físicamente junto con su asiento contable dentro de una transacción `SERIALIZABLE` (revirtiendo saldos mediante `BalanceUpdateService` en su fecha original), sin generar contra-asientos `REVERSED`.

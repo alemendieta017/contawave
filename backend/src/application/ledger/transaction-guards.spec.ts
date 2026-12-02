@@ -8,7 +8,6 @@ import { BalanceUpdateService } from '../periods/balance-update.service';
 import { EnsurePeriodService } from '../periods/ensure-period.service';
 import { CreateTransactionUseCase } from './create-transaction.use-case';
 import { DeleteTransactionUseCase } from './delete-transaction.use-case';
-import { ReverseTransactionUseCase } from './reverse-transaction.use-case';
 import {
   assertAccountOperableForManualEntry,
   assertTransactionMutationAllowed,
@@ -83,71 +82,31 @@ describe('Ledger Transaction & Control Account Guards', () => {
       jest.clearAllMocks();
     });
 
-    it('blocks update, delete, and public reverse for controlled transactions', async () => {
+    it('blocks update and delete for controlled transactions', async () => {
       const tx = {
         id: 'tx-1',
-        status: 'POSTED',
-        reversalOfId: null,
         originModule: 'COMMITMENT',
         originEntityId: 'com-1',
       } as unknown as TransactionEntity;
 
-      await expect(assertTransactionMutationAllowed(emptyEm, tx, 'update')).rejects.toThrow(
-        BadRequestException,
-      );
-      await expect(assertTransactionMutationAllowed(emptyEm, tx, 'delete')).rejects.toThrow(
-        BadRequestException,
-      );
-      await expect(assertTransactionMutationAllowed(emptyEm, tx, 'reverse')).rejects.toThrow(
+      await expect(assertTransactionMutationAllowed(emptyEm, tx)).rejects.toThrow(
         BadRequestException,
       );
     });
 
-    it('allows controlled reverse only when allowControlled is true', async () => {
-      const tx = {
-        id: 'tx-1',
-        status: 'POSTED',
-        reversalOfId: null,
-        originModule: 'COMMITMENT',
-        originEntityId: 'com-1',
-      } as unknown as TransactionEntity;
-
-      await expect(
-        assertTransactionMutationAllowed(emptyEm, tx, 'reverse', { allowControlled: true }),
-      ).resolves.toBeUndefined();
-    });
-
-    it('blocks deleting reversed transactions and reversal transactions', async () => {
-      const reversedTx = {
-        id: 'tx-orig',
-        status: 'REVERSED',
-        reversalOfId: null,
+    it('allows mutation for MANUAL transactions without subledger links', async () => {
+      const manualTx = {
+        id: 'tx-manual',
         originModule: 'MANUAL',
+        originEntityId: null,
       } as unknown as TransactionEntity;
 
-      const reversalTx = {
-        id: 'tx-rev',
-        status: 'POSTED',
-        reversalOfId: 'tx-orig',
-        originModule: 'MANUAL',
-      } as unknown as TransactionEntity;
-
-      await expect(assertTransactionMutationAllowed(emptyEm, reversedTx, 'delete')).rejects.toThrow(
-        BadRequestException,
-      );
-      await expect(assertTransactionMutationAllowed(emptyEm, reversalTx, 'delete')).rejects.toThrow(
-        BadRequestException,
-      );
-      await expect(
-        assertTransactionMutationAllowed(emptyEm, reversalTx, 'reverse'),
-      ).rejects.toThrow(BadRequestException);
+      await expect(assertTransactionMutationAllowed(emptyEm, manualTx)).resolves.toBeUndefined();
     });
 
     it('blocks mutating legacy untagged transactions linked to commitments or settlements', async () => {
       const legacyTx = {
         id: 'tx-legacy',
-        status: 'POSTED',
-        reversalOfId: null,
         originModule: 'MANUAL',
       } as unknown as TransactionEntity;
 
@@ -160,9 +119,9 @@ describe('Ledger Transaction & Control Account Guards', () => {
         }),
       } as unknown as EntityManager;
 
-      await expect(
-        assertTransactionMutationAllowed(emWithCommitment, legacyTx, 'delete'),
-      ).rejects.toThrow(BadRequestException);
+      await expect(assertTransactionMutationAllowed(emWithCommitment, legacyTx)).rejects.toThrow(
+        BadRequestException,
+      );
 
       const emWithSettlement = {
         findOne: jest.fn(async (entity: any) => {
@@ -173,9 +132,9 @@ describe('Ledger Transaction & Control Account Guards', () => {
         }),
       } as unknown as EntityManager;
 
-      await expect(
-        assertTransactionMutationAllowed(emWithSettlement, legacyTx, 'update'),
-      ).rejects.toThrow(BadRequestException);
+      await expect(assertTransactionMutationAllowed(emWithSettlement, legacyTx)).rejects.toThrow(
+        BadRequestException,
+      );
     });
   });
 
@@ -225,8 +184,6 @@ describe('Ledger Transaction & Control Account Guards', () => {
         userId,
         accountingDate: '2026-11-16',
         description: 'Compromiso',
-        status: 'POSTED',
-        reversalOfId: null,
         originModule: 'COMMITMENT',
         originEntityId: 'com-1',
         entries: [],
@@ -263,67 +220,6 @@ describe('Ledger Transaction & Control Account Guards', () => {
           ],
         }),
       ).rejects.toThrow(BadRequestException);
-    });
-
-    it('ReverseTransactionUseCase blocks public reverse of COMMITMENT tx and propagates originModule when allowControlled=true', async () => {
-      const controlledTx = {
-        id: 'tx-com',
-        userId,
-        accountingDate: '2026-11-16',
-        description: 'Cobro cuota #1',
-        status: 'POSTED',
-        reversalOfId: null,
-        originModule: 'COMMITMENT',
-        originEntityId: 'com-1',
-        entries: [
-          {
-            id: 'je-1',
-            accountId: 'cash-1',
-            entryType: 'DEBIT',
-            amount: 500,
-            amountBase: 500,
-            rateAtDate: 1,
-          },
-          {
-            id: 'je-2',
-            accountId: 'ar-1',
-            entryType: 'CREDIT',
-            amount: 500,
-            amountBase: 500,
-            rateAtDate: 1,
-          },
-        ],
-      };
-
-      const savedObjects: any[] = [];
-      const emMock: any = {
-        findOne: jest.fn(async (entity: any) => {
-          if (entity === TransactionEntity) return { ...controlledTx };
-          return null;
-        }),
-        create: jest.fn((_e: any, data: any) => ({ ...data })),
-        save: jest.fn(async (_e: any, data: any) => {
-          const saved = { id: `saved-${savedObjects.length + 1}`, ...data };
-          savedObjects.push(saved);
-          return saved;
-        }),
-      };
-
-      const reverseUc = new ReverseTransactionUseCase(
-        {} as any,
-        {} as any,
-        { transaction: (_iso: any, cb: any) => cb(emMock) } as unknown as DataSource,
-        { updateBalances: jest.fn() } as unknown as BalanceUpdateService,
-        { ensurePeriod: jest.fn() } as unknown as EnsurePeriodService,
-      );
-
-      await expect(reverseUc.execute(userId, 'tx-com')).rejects.toThrow(BadRequestException);
-
-      await reverseUc.execute(userId, 'tx-com', { allowControlled: true });
-      const createdReversal = savedObjects.find((o) => o.reversalOfId === 'tx-com');
-      expect(createdReversal).toBeDefined();
-      expect(createdReversal.originModule).toBe('COMMITMENT');
-      expect(createdReversal.originEntityId).toBe('com-1');
     });
   });
 });

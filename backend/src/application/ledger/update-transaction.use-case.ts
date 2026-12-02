@@ -45,7 +45,7 @@ export class UpdateTransactionUseCase {
         throw new NotFoundException(`Transaction with ID ${transactionId} not found`);
       }
 
-      await assertTransactionMutationAllowed(entityManager, originalTx, 'update');
+      await assertTransactionMutationAllowed(entityManager, originalTx);
 
       // 1. Ensure period exists for new transaction date
       const oldTxDate = originalTx.accountingDate;
@@ -122,7 +122,6 @@ export class UpdateTransactionUseCase {
       // Update fields of originalTx
       originalTx.accountingDate = newTxDate;
       originalTx.description = dto.description;
-      originalTx.status = 'POSTED';
 
       await entityManager.save(TransactionEntity, originalTx);
 
@@ -158,7 +157,6 @@ export class UpdateTransactionUseCase {
         id: originalTx.id,
         accountingDate: originalTx.accountingDate,
         description: originalTx.description,
-        status: originalTx.status,
         entries: dbEntriesToSave.map((e) => ({
           id: e.id,
           accountId: e.accountId,

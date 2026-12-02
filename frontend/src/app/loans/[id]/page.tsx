@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
   DeleteLoanResponse,
+  getNextPayableLoanInstallment,
   LoanChargeColumnDto,
   LoanDto,
   LoanInstallmentDto,
@@ -16,8 +17,8 @@ import {
   CreditCard,
   Landmark,
   Pencil,
-  RotateCcw,
   Trash2,
+  TrendingDown,
   Wallet,
 } from 'lucide-react';
 import { cn, formatCurrency } from '../../../lib/utils';
@@ -25,10 +26,11 @@ import { api } from '../../../services/api';
 import type { AccountOption } from '../../../types/account';
 import { KpiCard } from '../../../components/ui/KpiCard';
 import PayLoanInstallmentModal from '../../../components/loans/PayLoanInstallmentModal';
-import ReverseLoanPaymentModal from '../../../components/loans/ReverseLoanPaymentModal';
+import DeleteLoanPaymentModal from '../../../components/loans/DeleteLoanPaymentModal';
 import DeleteLoanModal from '../../../components/loans/DeleteLoanModal';
 import LoanToast, { LoanToastData } from '../../../components/loans/LoanToast';
 import {
+  extractAccountsList,
   formatLoanBadgeDate,
   formatLoanShortDate,
   getLoanInstallmentStatusMeta,
@@ -67,7 +69,8 @@ export default function LoanDetailPage() {
   const [scheduleFilter, setScheduleFilter] = useState<ScheduleFilter>('ALL');
 
   const [payInstallment, setPayInstallment] = useState<LoanInstallmentDto | null>(null);
-  const [reverseInstallment, setReverseInstallment] = useState<LoanInstallmentDto | null>(null);
+  const [deletePaymentInstallment, setDeletePaymentInstallment] =
+    useState<LoanInstallmentDto | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [toast, setToast] = useState<LoanToastData | null>(null);
 
@@ -80,7 +83,7 @@ export default function LoanDetailPage() {
         api.accounts.summary(),
       ]);
       setLoan(loanData);
-      setAccounts(Array.isArray(accountsRes) ? accountsRes : []);
+      setAccounts(extractAccountsList(accountsRes));
       setScheduleFilter((prev) => {
         if (prev !== 'ALL') return prev;
         return loanData.status === 'ACTIVE' && loanData.pendingInstallmentsCount > 0
@@ -146,8 +149,8 @@ export default function LoanDetailPage() {
 
   const nextPayableInstallment = useMemo(() => {
     if (!loan || loan.status !== 'ACTIVE') return null;
-    return pendingInstallments[0] || null;
-  }, [loan, pendingInstallments]);
+    return getNextPayableLoanInstallment(loan.installments);
+  }, [loan]);
 
   const scheduleTotals = useMemo(() => {
     let principal = 0;
@@ -187,24 +190,16 @@ export default function LoanDetailPage() {
     });
   };
 
-  const handleReverseSuccess = async () => {
+  const handleDeletePaymentSuccess = async () => {
     await loadData();
     setToast({
       id: Date.now(),
-      message: 'Pago revertido y saldos actualizados.',
+      message: 'Pago eliminado y saldos actualizados.',
     });
   };
 
-  const handleDeleted = async (res: DeleteLoanResponse) => {
-    if (res.action === 'DELETED') {
-      router.push('/loans');
-      return;
-    }
-    await loadData();
-    setToast({
-      id: Date.now(),
-      message: 'Préstamo anulado y asiento inicial revertido.',
-    });
+  const handleDeleted = async (_res: DeleteLoanResponse) => {
+    router.push('/loans');
   };
 
   if (loading) {
@@ -293,44 +288,52 @@ export default function LoanDetailPage() {
 
           <p className="text-sm text-muted-foreground tabular-nums">
             Apertura: {formatLoanShortDate(loan.openingDate)} ·{' '}
-            {loan.annualRate > 0 ? `${loan.annualRate}% TNA` : 'Tasa base 0%'} · Plan de{' '}
+            {loan.annualRate > 0 ? `Tasa ${loan.annualRate}%` : 'Tasa 0%'} · Plan de{' '}
             {loan.totalInstallmentsCount} cuotas
           </p>
         </div>
 
         {/* Actions */}
-        {loan.status !== 'CANCELLED' && (
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setDeleteOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3.5 py-2 rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Trash2 className="w-4 h-4" />
-              Eliminar / Anular
-            </button>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setDeleteOpen(true)}
+            className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3.5 py-2 rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Trash2 className="w-4 h-4" />
+            Eliminar
+          </button>
 
+          <Link
+            href={`/loans/${loan.id}/edit`}
+            className="inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Pencil className="w-4 h-4" />
+            Editar préstamo
+          </Link>
+
+          {loan.status === 'ACTIVE' && loan.pendingPrincipal > 0 && (
             <Link
-              href={`/loans/${loan.id}/edit`}
+              href={`/loans/${loan.id}/edit?intent=prepay`}
               className="inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <Pencil className="w-4 h-4" />
-              Editar préstamo
+              <TrendingDown className="w-4 h-4" />
+              Adelantar capital
             </Link>
+          )}
 
-            {nextPayableInstallment && (
-              <button
-                type="button"
-                onClick={() => setPayInstallment(nextPayableInstallment)}
-                className="inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 rounded-lg bg-brand-gradient text-white text-xs font-semibold shadow-brand-glow-sm hover:opacity-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {nextPayableInstallment.status === 'PARTIAL'
-                  ? `Pagar resto cuota #${nextPayableInstallment.installmentNumber}`
-                  : `Pagar cuota #${nextPayableInstallment.installmentNumber}`}
-              </button>
-            )}
-          </div>
-        )}
+          {nextPayableInstallment && (
+            <button
+              type="button"
+              onClick={() => setPayInstallment(nextPayableInstallment)}
+              className="inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 rounded-lg bg-brand-gradient text-white text-xs font-semibold shadow-brand-glow-sm hover:opacity-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {nextPayableInstallment.status === 'PARTIAL'
+                ? `Pagar resto cuota #${nextPayableInstallment.installmentNumber}`
+                : `Pagar cuota #${nextPayableInstallment.installmentNumber}`}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* KPIs */}
@@ -414,12 +417,12 @@ export default function LoanDetailPage() {
           <Landmark className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
           <div>
             <div className="font-semibold text-muted-foreground uppercase tracking-wider text-3xs">
-              Cuenta Pasivo Vinculada
+              Cuenta Vinculada
             </div>
             <div className="text-sm font-semibold text-foreground mt-0.5">
               {loan.liabilityAccountName}
             </div>
-            <div className="text-muted-foreground mt-0.5">Protegida por el módulo Préstamos</div>
+            <div className="text-muted-foreground mt-0.5">Gestionada desde este préstamo</div>
           </div>
         </div>
 
@@ -501,13 +504,29 @@ export default function LoanDetailPage() {
                 <tr className="border-b border-border bg-muted/40 text-muted-foreground">
                   <th className="py-3 px-4 text-left font-semibold">#</th>
                   <th className="py-3 px-3 text-left font-semibold">Vencimiento</th>
-                  <th className="py-3 px-3 text-right font-semibold">Capital</th>
+                  <th className="py-3 px-3 text-right font-semibold whitespace-nowrap align-top">
+                    <div>Capital</div>
+                    <div
+                      title={loan.liabilityAccountName}
+                      className="text-3xs font-normal text-muted-foreground max-w-28 truncate ml-auto"
+                    >
+                      → {loan.liabilityAccountName}
+                    </div>
+                  </th>
                   {visibleColumns.map((col) => (
                     <th
                       key={col.id}
-                      className="py-3 px-3 text-right font-semibold whitespace-nowrap"
+                      className="py-3 px-3 text-right font-semibold whitespace-nowrap align-top"
                     >
                       <span>{col.name}</span>
+                      {col.expenseAccountName && (
+                        <span
+                          title={col.expenseAccountName}
+                          className="block text-3xs font-normal text-muted-foreground max-w-28 truncate ml-auto"
+                        >
+                          → {col.expenseAccountName}
+                        </span>
+                      )}
                       {!col.isActive && (
                         <span className="block text-4xs font-normal text-muted-foreground">
                           (archivada)
@@ -586,9 +605,9 @@ export default function LoanDetailPage() {
                       </td>
 
                       <td className="py-3 px-4 text-right whitespace-nowrap">
-                        {loan.status !== 'CANCELLED' && (
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            {inst.status !== 'PAID' && (
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {inst.status !== 'PAID' &&
+                            (loan.status === 'ACTIVE' && nextPayableInstallment?.id === inst.id ? (
                               <button
                                 type="button"
                                 onClick={() => setPayInstallment(inst)}
@@ -596,19 +615,29 @@ export default function LoanDetailPage() {
                               >
                                 {inst.status === 'PARTIAL' ? 'Pagar resto' : 'Pagar'}
                               </button>
-                            )}
-                            {hasAllocations && (
-                              <button
-                                type="button"
-                                onClick={() => setReverseInstallment(inst)}
-                                className="inline-flex items-center justify-center gap-1 min-h-9 px-2.5 py-1.5 rounded-lg border border-border text-xs font-semibold text-foreground hover:bg-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            ) : (
+                              <span
+                                title={
+                                  nextPayableInstallment
+                                    ? `Disponible al pagar la cuota #${nextPayableInstallment.installmentNumber}`
+                                    : 'Cuota futura'
+                                }
+                                className="text-xs font-medium text-muted-foreground px-1.5"
                               >
-                                <RotateCcw className="w-3.5 h-3.5" />
-                                Revertir
-                              </button>
-                            )}
-                          </div>
-                        )}
+                                En espera
+                              </span>
+                            ))}
+                          {hasAllocations && (
+                            <button
+                              type="button"
+                              onClick={() => setDeletePaymentInstallment(inst)}
+                              className="inline-flex items-center justify-center gap-1 min-h-11 sm:min-h-9 px-2.5 py-1.5 rounded-lg border border-border text-xs font-semibold text-foreground hover:bg-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                              Eliminar pago
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -661,13 +690,13 @@ export default function LoanDetailPage() {
         />
       )}
 
-      {reverseInstallment && (
-        <ReverseLoanPaymentModal
-          isOpen={Boolean(reverseInstallment)}
-          onClose={() => setReverseInstallment(null)}
+      {deletePaymentInstallment && (
+        <DeleteLoanPaymentModal
+          isOpen={Boolean(deletePaymentInstallment)}
+          onClose={() => setDeletePaymentInstallment(null)}
           loan={loan}
-          installment={reverseInstallment}
-          onSuccess={handleReverseSuccess}
+          installment={deletePaymentInstallment}
+          onSuccess={handleDeletePaymentSuccess}
         />
       )}
 

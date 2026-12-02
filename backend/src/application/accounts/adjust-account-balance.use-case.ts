@@ -43,9 +43,8 @@ export class AdjustAccountBalanceUseCase {
         .createQueryBuilder(JournalEntryEntity, 'entry')
         .select('entry.entryType', 'entryType')
         .addSelect('SUM(entry.amount)', 'sum')
-        .innerJoin('entry.transaction', 'tx', 'tx.userId = :userId AND tx.status = :status', {
+        .innerJoin('entry.transaction', 'tx', 'tx.userId = :userId', {
           userId,
-          status: 'POSTED',
         })
         .where('entry.accountId = :accountId', { accountId })
         .groupBy('entry.entryType')
@@ -187,7 +186,6 @@ export class AdjustAccountBalanceUseCase {
         userId,
         accountingDate: today,
         description,
-        status: 'POSTED',
       });
       const savedTx = await entityManager.save(TransactionEntity, txEntity);
 

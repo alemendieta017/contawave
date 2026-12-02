@@ -100,7 +100,6 @@ export class CreateTransactionUseCase {
         userId,
         accountingDate: transactionModel.accountingDate,
         description: transactionModel.description,
-        status: transactionModel.status,
       });
 
       const savedTx = await entityManager.save(TransactionEntity, txEntity);
@@ -132,7 +131,6 @@ export class CreateTransactionUseCase {
         id: savedTx.id,
         accountingDate: savedTx.accountingDate,
         description: savedTx.description,
-        status: savedTx.status,
         entries: dbEntriesToSave.map((e) => ({
           id: e.id,
           accountId: e.accountId,

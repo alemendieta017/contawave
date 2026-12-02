@@ -2,10 +2,12 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { BudgetMatrixSectionKey, CashFlowDirection } from '@sistema-contable/shared';
 import { DataSource } from 'typeorm';
 import {
+  addMonthsIsoDate,
   calculateFrenchAmortizationSchedule,
   calculateLoanDerived,
   calculateLoanInstallmentDerived,
   computeLoansKpis,
+  getTodayIsoDate,
   roundMoney,
 } from '../../domain/loans/loan-calculator';
 import { AccountEntity } from '../../infrastructure/database/entities/account.entity';
@@ -21,16 +23,15 @@ import { LoanPaymentAllocationEntity } from '../../infrastructure/database/entit
 import { PeriodEntity } from '../../infrastructure/database/entities/period.entity';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
 import { SystemAccountService } from '../commitments/system-account.service';
-import { ReverseTransactionUseCase } from '../ledger/reverse-transaction.use-case';
 import { GetBudgetControlUseCase } from '../budgets/get-budget-control.use-case';
 import { CashFlowStatementForecastUseCase } from '../reports/cash-flow-statement.use-case';
 import { IncomeStatementForecastUseCase } from '../reports/income-statement-forecast.use-case';
 import { CreateLoanUseCase } from './create-loan.use-case';
+import { DeleteLoanPaymentUseCase } from './delete-loan-payment.use-case';
 import { DeleteLoanUseCase } from './delete-loan.use-case';
 import { GetLoansUseCase } from './get-loans.use-case';
 import { LoanCashFlowAdapter } from './loan-cash-flow.adapter';
 import { PayLoanInstallmentUseCase } from './pay-loan-installment.use-case';
-import { ReverseLoanPaymentUseCase } from './reverse-loan-payment.use-case';
 import { UpdateLoanPlanUseCase } from './update-loan-plan.use-case';
 
 const USER_ID = '11111111-1111-4111-8111-111111111111';
@@ -134,7 +135,6 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
               allocatedPrincipal: 0,
               allocatedChargesJson: { [COL_INT_ID]: 135000 },
               paidAt: '2026-12-01',
-              transaction: { status: 'POSTED' },
             },
           ],
         },
@@ -166,17 +166,6 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
               allocatedPrincipal: 400000,
               allocatedChargesJson: { [COL_INT_ID]: 150000 },
               paidAt: '2026-11-12',
-              transaction: { status: 'POSTED' },
-            },
-            {
-              id: 'alloc-rev',
-              installmentId: INST_1_ID,
-              transactionId: 'tx-rev',
-              principalJournalEntryId: 'je-rev',
-              allocatedPrincipal: 600000,
-              allocatedChargesJson: {},
-              paidAt: '2026-11-12',
-              transaction: { status: 'REVERSED' },
             },
           ],
         },
@@ -190,7 +179,7 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
       expect(partialOverdue.pendingPrincipal).toBe(600000);
       expect(partialOverdue.pendingCharges[COL_INT_ID]).toBe(0);
 
-      // Full principal paid => PAID even when scheduled charge wasn't paid in full
+      // Full principal paid => PAID even when scheduled charge wasn't paid in full, and extraChargesJson adds to paidTotal
       const fullCapital = calculateLoanInstallmentDerived(
         {
           id: INST_2_ID,
@@ -207,8 +196,10 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
               principalJournalEntryId: 'je-2',
               allocatedPrincipal: 500000,
               allocatedChargesJson: {},
+              extraChargesJson: [
+                { label: 'Mora', expenseAccountId: ACC_INTEREST_ID, amount: 15000 },
+              ],
               paidAt: '2026-11-01',
-              transaction: { status: 'POSTED' },
             },
           ],
         },
@@ -218,10 +209,12 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
 
       expect(fullCapital.status).toBe('PAID');
       expect(fullCapital.isOverdue).toBe(false);
+      expect(fullCapital.paidTotal).toBe(515000);
+      expect(fullCapital.scheduledTotal).toBe(550000);
     });
 
     it('derives loan status and converts multi-currency portfolio KPIs to base', () => {
-      const derivedSettled = calculateLoanDerived('ACTIVE', [
+      const derivedSettled = calculateLoanDerived([
         {
           installmentNumber: 1,
           dueDate: '2026-11-10',
@@ -268,6 +261,7 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
           nextInstallmentPendingTotal: 520,
           isNextOverdue: false,
           activeMovementsCount: 0,
+          capitalAdjustmentsCount: 0,
           deleteActionPreview: 'DELETE',
           chargeColumns: [],
           installments: [
@@ -298,6 +292,101 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
       expect(kpis.monthlyLoadBase).toBe(3900000);
       expect(kpis.activeLoansCount).toBe(1);
       expect(kpis.nextInstallment?.loanId).toBe(LOAN_ID);
+
+      // Edge cases: non-finite rounding, date helpers, unknown charge columns, OVERDUE & SETTLED KPIs
+      expect(roundMoney(Number.NaN)).toBe(0);
+      expect(getTodayIsoDate(180)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(getTodayIsoDate()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(addMonthsIsoDate('not-a-date', 2)).toBe('not-a-date');
+
+      const overdueUnknownCols = calculateLoanInstallmentDerived(
+        {
+          id: INST_1_ID,
+          loanId: LOAN_ID,
+          installmentNumber: 1,
+          dueDate: '2026-01-01',
+          principalAmount: 1000,
+          chargesJson: { 'legacy-col': 50 },
+          allocations: [
+            {
+              id: ALLOC_1_ID,
+              installmentId: INST_1_ID,
+              transactionId: TX_PAY_ID,
+              principalJournalEntryId: null,
+              allocatedPrincipal: 0,
+              allocatedChargesJson: { 'legacy-col': 20, 'orphan-col': 10 },
+              paidAt: '2026-01-02',
+            },
+          ],
+        },
+        [],
+      );
+      expect(overdueUnknownCols.status).toBe('OVERDUE');
+      expect(overdueUnknownCols.pendingCharges['legacy-col']).toBe(30);
+      expect(overdueUnknownCols.paidCharges['orphan-col']).toBe(10);
+
+      const emptyDerived = calculateLoanDerived([]);
+      expect(emptyDerived.status).toBe('SETTLED');
+      expect(emptyDerived.progressPercent).toBe(0);
+
+      const mixedKpis = computeLoansKpis([
+        {
+          id: 'loan-settled',
+          status: 'SETTLED',
+          rateToBase: 1,
+          pendingPrincipal: 0,
+          paidInstallmentsCount: 2,
+          pendingInstallmentsCount: 0,
+          installments: [],
+        } as any,
+        {
+          id: 'loan-later',
+          name: 'Later',
+          status: 'ACTIVE',
+          rateToBase: 1,
+          pendingPrincipal: 100,
+          paidInstallmentsCount: 0,
+          pendingInstallmentsCount: 1,
+          currencyCode: 'PYG',
+          currencySymbol: '₲',
+          decimalPlaces: 0,
+          installments: [
+            {
+              id: 'i-later',
+              installmentNumber: 2,
+              dueDate: '2026-12-10',
+              pendingTotal: 100,
+              status: 'PENDING',
+              isOverdue: false,
+            },
+          ],
+        } as any,
+        {
+          id: 'loan-earlier-same-day',
+          name: 'Earlier',
+          status: 'ACTIVE',
+          rateToBase: 1,
+          pendingPrincipal: 100,
+          paidInstallmentsCount: 0,
+          pendingInstallmentsCount: 1,
+          currencyCode: 'PYG',
+          currencySymbol: '₲',
+          decimalPlaces: 0,
+          installments: [
+            {
+              id: 'i-early',
+              installmentNumber: 1,
+              dueDate: '2026-12-10',
+              pendingTotal: 100,
+              status: 'PENDING',
+              isOverdue: false,
+            },
+          ],
+        } as any,
+      ]);
+      expect(mixedKpis.settledLoansCount).toBe(1);
+      expect(mixedKpis.activeLoansCount).toBe(2);
+      expect(mixedKpis.nextInstallment?.loanId).toBe('loan-earlier-same-day');
     });
   });
 
@@ -516,8 +605,11 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
     });
   });
 
-  describe('PayLoanInstallmentUseCase & ReverseLoanPaymentUseCase', () => {
-    function buildPayContext(instOverrides?: Partial<LoanInstallmentEntity>) {
+  describe('PayLoanInstallmentUseCase & DeleteLoanPaymentUseCase (FIFO, Extra Charges, Settle & Clean Delete)', () => {
+    function buildPayContext(
+      instOverrides?: Partial<LoanInstallmentEntity>,
+      allInstsOverride?: LoanInstallmentEntity[],
+    ) {
       const loan = {
         id: LOAN_ID,
         userId: USER_ID,
@@ -546,25 +638,53 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
         id: ACC_BANK_ID,
         userId: USER_ID,
         name: 'Banco Itaú',
+        type: 'ASSET',
         status: 'ACTIVE',
         isCashOrBank: true,
         isControlAccount: false,
       } as AccountEntity;
 
+      const interestAcc = {
+        id: ACC_INTEREST_ID,
+        userId: USER_ID,
+        name: 'Intereses y Cargos Financieros',
+        type: 'EXPENSE',
+        status: 'ACTIVE',
+        isCashOrBank: false,
+        isControlAccount: false,
+      } as AccountEntity;
+
+      const capitalAcc = {
+        id: ACC_CAPITAL_ID,
+        userId: USER_ID,
+        name: 'Capital',
+        type: 'EQUITY',
+        status: 'ACTIVE',
+        isCashOrBank: false,
+        systemRole: 'CAPITAL',
+      } as AccountEntity;
+
+      const scheduleList = allInstsOverride || [installment];
+
       const em: any = {
-        findOne: jest.fn(async (entity: any) => {
+        findOne: jest.fn(async (entity: any, opts?: any) => {
           if (entity === LoanInstallmentEntity) return installment;
-          if (entity === AccountEntity) return bankAcc;
+          if (entity === AccountEntity) {
+            if (opts?.where?.id === ACC_INTEREST_ID) return interestAcc;
+            if (opts?.where?.id === ACC_BANK_ID || !opts?.where?.id) return bankAcc;
+            return null;
+          }
           return null;
         }),
-        find: jest.fn(async () => [installment]),
+        find: jest.fn(async () => scheduleList),
         create: jest.fn((_e: any, data: any) => ({ ...data })),
-        save: jest.fn(async (_e: any, data: any) => ({ id: ALLOC_1_ID, ...data })),
+        save: jest.fn(async (_e: any, data: any) => ({ id: data.id || ALLOC_1_ID, ...data })),
       };
 
       const systemAccountService = {
+        getOrCreateSystemAccount: jest.fn().mockResolvedValue(capitalAcc),
         postMultiEntry: jest.fn(async (_em: any, _u: string, params: any) => ({
-          transaction: { id: TX_PAY_ID, status: 'POSTED' },
+          transaction: { id: TX_PAY_ID },
           entries: params.entries.map((entry: any, i: number) => ({
             id: `je-${i + 1}`,
             ...entry,
@@ -589,7 +709,7 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
       };
     }
 
-    it('emits balanced multi-entry and marks loan SETTLED on full principal settlement', async () => {
+    it('emits balanced multi-entry with one-off extraCharges and marks loan SETTLED on full principal settlement', async () => {
       const { useCase, em, systemAccountService } = buildPayContext();
 
       await useCase.execute(USER_ID, INST_1_ID, {
@@ -597,6 +717,13 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
         paidAt: '2026-12-05',
         allocatedPrincipal: 1000000,
         allocatedCharges: { [COL_INT_ID]: 140000 }, // mora > scheduled 120000 allowed
+        extraCharges: [
+          {
+            label: 'Comisión por gestión',
+            expenseAccountId: ACC_INTEREST_ID,
+            amount: 25000,
+          },
+        ],
       });
 
       expect(systemAccountService.postMultiEntry).toHaveBeenCalledWith(
@@ -606,7 +733,8 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
           entries: [
             { accountId: ACC_LIABILITY_ID, entryType: 'DEBIT', amountBase: 1000000 },
             { accountId: ACC_INTEREST_ID, entryType: 'DEBIT', amountBase: 140000 },
-            { accountId: ACC_BANK_ID, entryType: 'CREDIT', amountBase: 1140000 },
+            { accountId: ACC_INTEREST_ID, entryType: 'DEBIT', amountBase: 25000 },
+            { accountId: ACC_BANK_ID, entryType: 'CREDIT', amountBase: 1165000 },
           ],
           originModule: 'LOAN',
           originEntityId: LOAN_ID,
@@ -617,6 +745,13 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
         expect.objectContaining({
           principalJournalEntryId: 'je-1',
           allocatedPrincipal: 1000000,
+          extraChargesJson: [
+            {
+              label: 'Comisión por gestión',
+              expenseAccountId: ACC_INTEREST_ID,
+              amount: 25000,
+            },
+          ],
         }),
       );
       expect(em.save).toHaveBeenCalledWith(
@@ -625,7 +760,89 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
       );
     });
 
-    it('allows charges-only payment with principalJournalEntryId = null and rejects principal overpayment', async () => {
+    it('enforces strict FIFO: rejects paying future installment #2 while #1 is pending', async () => {
+      const inst1 = {
+        id: INST_1_ID,
+        loanId: LOAN_ID,
+        installmentNumber: 1,
+        dueDate: '2026-11-05',
+        principalAmount: 500000,
+        chargesJson: { [COL_INT_ID]: 60000 },
+        allocations: [],
+      } as unknown as LoanInstallmentEntity;
+      const inst2 = {
+        id: INST_2_ID,
+        loanId: LOAN_ID,
+        installmentNumber: 2,
+        dueDate: '2026-12-05',
+        principalAmount: 500000,
+        chargesJson: { [COL_INT_ID]: 50000 },
+        allocations: [],
+      } as unknown as LoanInstallmentEntity;
+
+      const { useCase } = buildPayContext(
+        { id: INST_2_ID, installmentNumber: 2, dueDate: '2026-12-05', principalAmount: 500000 },
+        [inst1, inst2],
+      );
+
+      await expect(
+        useCase.execute(USER_ID, INST_2_ID, {
+          paymentAccountId: ACC_BANK_ID,
+          paidAt: '2026-11-05',
+          allocatedPrincipal: 500000,
+          allocatedCharges: { [COL_INT_ID]: 50000 },
+        }),
+      ).rejects.toThrow(/próxima cuota exigible \(#1\)/i);
+    });
+
+    it('reconciles slight bank capital difference via markInstallmentSettled and shifts delta to remaining installment', async () => {
+      const inst1 = {
+        id: INST_1_ID,
+        loanId: LOAN_ID,
+        installmentNumber: 1,
+        dueDate: '2026-11-05',
+        principalAmount: 500000,
+        chargesJson: { [COL_INT_ID]: 60000 },
+        allocations: [],
+      } as unknown as LoanInstallmentEntity;
+      const inst2 = {
+        id: INST_2_ID,
+        loanId: LOAN_ID,
+        installmentNumber: 2,
+        dueDate: '2026-12-05',
+        principalAmount: 500000,
+        chargesJson: { [COL_INT_ID]: 50000 },
+        allocations: [],
+      } as unknown as LoanInstallmentEntity;
+
+      const { useCase, em } = buildPayContext(
+        { id: INST_1_ID, installmentNumber: 1, dueDate: '2026-11-05', principalAmount: 500000 },
+        [inst1, inst2],
+      );
+
+      await useCase.execute(USER_ID, INST_1_ID, {
+        paymentAccountId: ACC_BANK_ID,
+        paidAt: '2026-11-05',
+        allocatedPrincipal: 495000,
+        allocatedCharges: { [COL_INT_ID]: 65000 },
+        markInstallmentSettled: true,
+      });
+
+      expect(inst1.principalAmount).toBe(495000);
+      expect(inst2.principalAmount).toBe(505000);
+      expect(em.save).toHaveBeenCalledWith(
+        LoanPaymentAllocationEntity,
+        expect.objectContaining({
+          allocatedPrincipal: 495000,
+          principalAdjustmentsJson: [
+            { installmentId: INST_1_ID, deltaPrincipal: -5000 },
+            { installmentId: INST_2_ID, deltaPrincipal: 5000 },
+          ],
+        }),
+      );
+    });
+
+    it('allows charges-only payment with principalJournalEntryId = null and rejects principal overpayment when not settled', async () => {
       const { useCase, em } = buildPayContext();
 
       await useCase.execute(USER_ID, INST_1_ID, {
@@ -653,11 +870,12 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('reverses payment atomically via executeWithManager and restores SETTLED -> ACTIVE', async () => {
+    it('deletes payment cleanly without contra-entries, restores principal adjustments, and flips SETTLED -> ACTIVE', async () => {
       const loan = {
         id: LOAN_ID,
         userId: USER_ID,
         status: 'SETTLED',
+        currency: { decimalPlaces: 0 },
         chargeColumns: [],
       } as unknown as LoanEntity;
 
@@ -665,33 +883,44 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
         id: ALLOC_1_ID,
         installmentId: INST_1_ID,
         transactionId: TX_PAY_ID,
-        allocatedPrincipal: 1000000,
-        transaction: { id: TX_PAY_ID, status: 'POSTED' },
+        allocatedPrincipal: 495000,
+        principalAdjustmentsJson: [
+          { installmentId: INST_1_ID, deltaPrincipal: -5000 },
+          { installmentId: INST_2_ID, deltaPrincipal: 5000 },
+        ],
         installment: { id: INST_1_ID, loan },
       } as unknown as LoanPaymentAllocationEntity;
+
+      const inst1 = {
+        id: INST_1_ID,
+        installmentNumber: 1,
+        dueDate: '2026-11-05',
+        principalAmount: 495000,
+        chargesJson: {},
+        allocations: [allocation],
+      };
+      const inst2 = {
+        id: INST_2_ID,
+        installmentNumber: 2,
+        dueDate: '2026-12-05',
+        principalAmount: 505000,
+        chargesJson: {},
+        allocations: [],
+      };
 
       const em: any = {
         findOne: jest.fn(async (entity: any) => {
           if (entity === LoanPaymentAllocationEntity) return allocation;
-          if (entity === LoanEntity) return loan;
           return null;
         }),
-        find: jest.fn(async () => [
-          {
-            id: INST_1_ID,
-            installmentNumber: 1,
-            dueDate: '2026-12-05',
-            principalAmount: 1000000,
-            chargesJson: {},
-            allocations: [allocation],
-          },
-        ]),
+        find: jest.fn(async () => [inst1, inst2]),
+        delete: jest.fn().mockResolvedValue({ affected: 1 }),
         save: jest.fn(async (_e: any, data: any) => data),
       };
 
-      const reverseTransactionUseCase = {
-        executeWithManager: jest.fn().mockResolvedValue({}),
-      } as unknown as ReverseTransactionUseCase;
+      const systemAccountService = {
+        deleteTransactionWithBalances: jest.fn().mockResolvedValue(undefined),
+      } as unknown as SystemAccountService;
 
       const getLoansUseCase = {
         getById: jest.fn().mockResolvedValue({ id: LOAN_ID, status: 'ACTIVE' }),
@@ -701,19 +930,31 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
         transaction: jest.fn((_iso: any, cb: any) => cb(em)),
       } as unknown as DataSource;
 
-      const useCase = new ReverseLoanPaymentUseCase(
+      const useCase = new DeleteLoanPaymentUseCase(
         dataSource,
-        reverseTransactionUseCase,
+        systemAccountService,
         getLoansUseCase,
       );
 
       await useCase.execute(USER_ID, ALLOC_1_ID);
 
-      expect(reverseTransactionUseCase.executeWithManager).toHaveBeenCalledWith(
+      expect(em.findOne).toHaveBeenCalledTimes(1);
+      expect(em.findOne).toHaveBeenCalledWith(LoanPaymentAllocationEntity, {
+        where: { id: ALLOC_1_ID },
+        relations: [
+          'installment',
+          'installment.loan',
+          'installment.loan.currency',
+          'installment.loan.chargeColumns',
+        ],
+      });
+      expect(inst1.principalAmount).toBe(500000);
+      expect(inst2.principalAmount).toBe(500000);
+      expect(em.delete).toHaveBeenCalledWith(LoanPaymentAllocationEntity, { id: ALLOC_1_ID });
+      expect(systemAccountService.deleteTransactionWithBalances).toHaveBeenCalledWith(
         em,
         USER_ID,
         TX_PAY_ID,
-        { allowControlled: true },
       );
       expect(em.save).toHaveBeenCalledWith(
         LoanEntity,
@@ -808,7 +1049,6 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
             transactionId: TX_PAY_ID,
             allocatedPrincipal: 500000,
             allocatedChargesJson: { [COL_INT_ID]: 50000 },
-            transaction: { status: 'POSTED' },
           },
         ],
       } as unknown as LoanInstallmentEntity;
@@ -827,7 +1067,6 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
             transactionId: 'tx-2',
             allocatedPrincipal: 200000,
             allocatedChargesJson: {},
-            transaction: { status: 'POSTED' },
           },
         ],
       } as unknown as LoanInstallmentEntity;
@@ -859,6 +1098,7 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
         }),
         create: jest.fn((_e: any, data: any) => ({ ...data })),
         save: jest.fn(async (_e: any, data: any) => data),
+        update: jest.fn().mockResolvedValue({ affected: 1 }),
         delete: jest.fn().mockResolvedValue({ affected: 1 }),
       };
 
@@ -1067,7 +1307,7 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
   });
 
   describe('DeleteLoanUseCase', () => {
-    function buildDeleteContext(scenario: 'BLOCKED' | 'VIRGIN' | 'REVERSED_HISTORY') {
+    function buildDeleteContext(scenario: 'BLOCKED' | 'CLEAN' | 'WITH_ADJUSTMENTS') {
       const liabilityAccount = {
         id: ACC_LIABILITY_ID,
         userId: USER_ID,
@@ -1081,96 +1321,93 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
         liabilityAccountId: ACC_LIABILITY_ID,
         liabilityAccount,
         initialTransactionId: TX_INIT_ID,
-        initialTransaction: { id: TX_INIT_ID, status: 'POSTED' },
         installments:
-          scenario === 'VIRGIN'
-            ? [{ id: INST_1_ID, allocations: [] }]
-            : [
+          scenario === 'BLOCKED'
+            ? [
                 {
                   id: INST_1_ID,
                   allocations: [
                     {
                       id: ALLOC_1_ID,
                       transactionId: TX_PAY_ID,
-                      transaction: {
-                        id: TX_PAY_ID,
-                        status: scenario === 'BLOCKED' ? 'POSTED' : 'REVERSED',
-                      },
                     },
                   ],
                 },
-              ],
+              ]
+            : [{ id: INST_1_ID, allocations: [] }],
       } as unknown as LoanEntity;
+
+      const loanTxs =
+        scenario === 'WITH_ADJUSTMENTS'
+          ? [{ id: TX_INIT_ID }, { id: 'tx-adj-1' }, { id: 'tx-adj-2' }]
+          : [{ id: TX_INIT_ID }];
 
       const em: any = {
         findOne: jest.fn(async () => loan),
-        find: jest.fn(async () => [{ id: TX_INIT_ID, status: 'POSTED' }]),
+        find: jest.fn(async () => loanTxs),
         delete: jest.fn().mockResolvedValue({ affected: 1 }),
         save: jest.fn(async (_e: any, data: any) => data),
       };
 
       const systemAccountService = {
-        deletePostedTransactionWithBalances: jest.fn().mockResolvedValue(undefined),
+        deleteTransactionWithBalances: jest.fn().mockResolvedValue(undefined),
       } as unknown as SystemAccountService;
-
-      const reverseTransactionUseCase = {
-        executeWithManager: jest.fn().mockResolvedValue({}),
-      } as unknown as ReverseTransactionUseCase;
 
       const dataSource = {
         transaction: jest.fn((_iso: any, cb: any) => cb(em)),
       } as unknown as DataSource;
 
       return {
-        useCase: new DeleteLoanUseCase(dataSource, systemAccountService, reverseTransactionUseCase),
+        useCase: new DeleteLoanUseCase(dataSource, systemAccountService),
         em,
         systemAccountService,
-        reverseTransactionUseCase,
       };
     }
 
-    it('blocks deletion when active payments exist, permanently deletes virgin loans, and cancels reversed-history loans', async () => {
+    it('blocks deletion when active installment payments exist, and cleanly deletes loans with or without capital adjustments', async () => {
       const blocked = buildDeleteContext('BLOCKED');
       await expect(blocked.useCase.execute(USER_ID, LOAN_ID)).rejects.toThrow(BadRequestException);
 
-      const virgin = buildDeleteContext('VIRGIN');
-      const virginRes = await virgin.useCase.execute(USER_ID, LOAN_ID);
-      expect(virginRes).toEqual({ success: true, action: 'DELETED' });
-      expect(virgin.em.delete).toHaveBeenCalledWith(LoanInstallmentEntity, { loanId: LOAN_ID });
-      expect(virgin.em.delete).toHaveBeenCalledWith(LoanChargeColumnEntity, { loanId: LOAN_ID });
-      expect(virgin.em.delete).toHaveBeenCalledWith(LoanEntity, { id: LOAN_ID, userId: USER_ID });
-      expect(virgin.systemAccountService.deletePostedTransactionWithBalances).toHaveBeenCalledWith(
-        virgin.em,
+      const clean = buildDeleteContext('CLEAN');
+      const cleanRes = await clean.useCase.execute(USER_ID, LOAN_ID);
+      expect(cleanRes).toEqual({ success: true, action: 'DELETED' });
+      expect(clean.em.delete).toHaveBeenCalledWith(LoanInstallmentEntity, { loanId: LOAN_ID });
+      expect(clean.em.delete).toHaveBeenCalledWith(LoanChargeColumnEntity, { loanId: LOAN_ID });
+      expect(clean.em.delete).toHaveBeenCalledWith(LoanEntity, { id: LOAN_ID, userId: USER_ID });
+      expect(clean.systemAccountService.deleteTransactionWithBalances).toHaveBeenCalledWith(
+        clean.em,
         USER_ID,
         TX_INIT_ID,
       );
-      expect(virgin.em.delete).toHaveBeenCalledWith(AccountPeriodBalanceEntity, {
+      expect(clean.em.delete).toHaveBeenCalledWith(AccountPeriodBalanceEntity, {
         accountId: ACC_LIABILITY_ID,
       });
-      expect(virgin.em.delete).toHaveBeenCalledWith(BudgetItemEntity, {
+      expect(clean.em.delete).toHaveBeenCalledWith(BudgetItemEntity, {
         accountId: ACC_LIABILITY_ID,
       });
-      expect(virgin.em.delete).toHaveBeenCalledWith(AccountEntity, {
+      expect(clean.em.delete).toHaveBeenCalledWith(AccountEntity, {
         id: ACC_LIABILITY_ID,
         userId: USER_ID,
       });
 
-      const cancelled = buildDeleteContext('REVERSED_HISTORY');
-      const cancelRes = await cancelled.useCase.execute(USER_ID, LOAN_ID);
-      expect(cancelRes).toEqual({ success: true, action: 'CANCELLED' });
-      expect(cancelled.reverseTransactionUseCase.executeWithManager).toHaveBeenCalledWith(
-        cancelled.em,
+      const withAdj = buildDeleteContext('WITH_ADJUSTMENTS');
+      const adjRes = await withAdj.useCase.execute(USER_ID, LOAN_ID);
+      expect(adjRes).toEqual({ success: true, action: 'DELETED' });
+      expect(withAdj.systemAccountService.deleteTransactionWithBalances).toHaveBeenCalledTimes(3);
+      expect(withAdj.systemAccountService.deleteTransactionWithBalances).toHaveBeenCalledWith(
+        withAdj.em,
         USER_ID,
         TX_INIT_ID,
-        { allowControlled: true },
       );
-      expect(cancelled.em.save).toHaveBeenCalledWith(
-        LoanEntity,
-        expect.objectContaining({ status: 'CANCELLED' }),
+      expect(withAdj.systemAccountService.deleteTransactionWithBalances).toHaveBeenCalledWith(
+        withAdj.em,
+        USER_ID,
+        'tx-adj-1',
       );
-      expect(cancelled.em.save).toHaveBeenCalledWith(
-        AccountEntity,
-        expect.objectContaining({ id: ACC_LIABILITY_ID, status: 'INACTIVE' }),
+      expect(withAdj.systemAccountService.deleteTransactionWithBalances).toHaveBeenCalledWith(
+        withAdj.em,
+        USER_ID,
+        'tx-adj-2',
       );
     });
 
@@ -1179,11 +1416,7 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
       const dataSource = {
         transaction: jest.fn((_iso: any, cb: any) => cb(em)),
       } as unknown as DataSource;
-      const useCase = new DeleteLoanUseCase(
-        dataSource,
-        {} as SystemAccountService,
-        {} as ReverseTransactionUseCase,
-      );
+      const useCase = new DeleteLoanUseCase(dataSource, {} as SystemAccountService);
       await expect(useCase.execute(USER_ID, 'missing-id')).rejects.toThrow(NotFoundException);
     });
   });
@@ -1213,7 +1446,6 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
                 allocatedPrincipal: 400, // pendingPrincipal = 600 USD
                 allocatedChargesJson: { [COL_INT_ID]: 100 }, // pendingInterest = 0, pendingSeg = 20 USD
                 paidAt: '2026-12-01',
-                transaction: { status: 'POSTED' },
               },
             ],
             loan: {
@@ -1223,7 +1455,7 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
               status: 'ACTIVE',
               liabilityAccountId: ACC_LIABILITY_ID,
               currency: { code: 'USD', rateToBase: 7000, decimalPlaces: 2 },
-              initialTransaction: { id: TX_INIT_ID, status: 'POSTED' },
+              initialTransaction: { id: TX_INIT_ID },
               chargeColumns: [
                 {
                   id: COL_INT_ID,

@@ -13,7 +13,6 @@ import {
   Trash2,
   Pencil,
   Check,
-  Undo2,
   FileText,
   AlertCircle,
   CheckCircle2,
@@ -164,20 +163,22 @@ export default function CommitmentDetailPage() {
     }
   };
 
-  const handleUndoSettlement = async (settlementId: string) => {
+  const handleDeleteSettlement = async (settlementId: string) => {
     if (
       !window.confirm(
-        '¿Deshacer este movimiento? Se generará un contra-asiento contable en el Libro Diario y el saldo volverá a quedar pendiente.',
+        '¿Eliminar este movimiento? Se eliminará el asiento del Libro Diario, se restaurará el saldo de tu cuenta y el saldo de la cuota volverá a quedar pendiente.',
       )
     ) {
       return;
     }
     try {
       setError('');
-      const updated = await api.commitments.undoSettlement(settlementId);
+      const updated = await api.commitments.deleteSettlement(settlementId);
       setCommitment(updated);
-    } catch (err: any) {
-      setError(err.message || 'No se pudo deshacer el movimiento.');
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error && err.message ? err.message : 'No se pudo eliminar el movimiento.',
+      );
     }
   };
 
@@ -641,11 +642,11 @@ export default function CommitmentDetailPage() {
                       </span>
                       <button
                         type="button"
-                        onClick={() => handleUndoSettlement(s.id)}
+                        onClick={() => handleDeleteSettlement(s.id)}
                         className="px-3 py-1.5 min-h-9 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 flex items-center gap-1 cursor-pointer"
                       >
-                        <Undo2 className="w-3.5 h-3.5" />
-                        <span>Deshacer</span>
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Eliminar</span>
                       </button>
                     </div>
                   </div>
@@ -824,8 +825,8 @@ export default function CommitmentDetailPage() {
             </h2>
             {commitment.settledAmount > 0.0001 ? (
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                No es posible eliminar un compromiso que ya posee movimientos registrados. Deshaz
-                primero los cobros o pagos registrados.
+                No es posible eliminar un compromiso que ya posee movimientos registrados. Eliminá
+                primero los cobros, pagos o condonaciones registrados.
               </p>
             ) : (
               <>

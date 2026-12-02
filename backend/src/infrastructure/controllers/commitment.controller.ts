@@ -35,7 +35,7 @@ import { ManageCommitmentInstallmentsUseCase } from '../../application/commitmen
 import { SettleCommitmentInstallmentUseCase } from '../../application/commitments/settle-commitment-installment.use-case';
 import { ForgiveCommitmentInstallmentUseCase } from '../../application/commitments/forgive-commitment-installment.use-case';
 import { RescheduleCommitmentInstallmentUseCase } from '../../application/commitments/reschedule-commitment-installment.use-case';
-import { UndoCommitmentSettlementUseCase } from '../../application/commitments/undo-commitment-settlement.use-case';
+import { DeleteCommitmentSettlementUseCase } from '../../application/commitments/delete-commitment-settlement.use-case';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 
 @Controller('api/commitments')
@@ -50,7 +50,7 @@ export class CommitmentController {
     private readonly settleInstallmentUseCase: SettleCommitmentInstallmentUseCase,
     private readonly forgiveInstallmentUseCase: ForgiveCommitmentInstallmentUseCase,
     private readonly rescheduleInstallmentUseCase: RescheduleCommitmentInstallmentUseCase,
-    private readonly undoSettlementUseCase: UndoCommitmentSettlementUseCase,
+    private readonly deleteSettlementUseCase: DeleteCommitmentSettlementUseCase,
   ) {}
 
   private parseTimezoneOffset(raw?: string): number | undefined {
@@ -102,12 +102,12 @@ export class CommitmentController {
     return this.rescheduleInstallmentUseCase.execute(user.id, installmentId, body);
   }
 
-  @Post('settlements/:id/undo')
-  async undoSettlement(
+  @Delete('settlements/:id')
+  async deleteSettlement(
     @CurrentUser() user: UserEntity,
     @Param('id', new ParseUUIDPipe()) settlementId: string,
   ) {
-    return this.undoSettlementUseCase.execute(user.id, settlementId);
+    return this.deleteSettlementUseCase.execute(user.id, settlementId);
   }
 
   @Get(':id')

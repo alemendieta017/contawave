@@ -54,39 +54,7 @@ export function assertAccountOperableForManualEntry(account: AccountEntity): voi
 export async function assertTransactionMutationAllowed(
   em: EntityManager,
   tx: TransactionEntity,
-  action: 'update' | 'delete' | 'reverse',
-  options?: { allowControlled?: boolean },
 ): Promise<void> {
-  if (action === 'update') {
-    if (tx.status === 'REVERSED') {
-      throw new BadRequestException('Cannot update a reversed transaction');
-    }
-    if (tx.reversalOfId !== null && tx.reversalOfId !== undefined) {
-      throw new BadRequestException('Cannot update a reversal transaction');
-    }
-  } else if (action === 'delete') {
-    if (tx.status === 'REVERSED') {
-      throw new BadRequestException(
-        'No se puede eliminar una transacción que ya fue anulada o revertida.',
-      );
-    }
-    if (tx.reversalOfId !== null && tx.reversalOfId !== undefined) {
-      throw new BadRequestException('No se puede eliminar un asiento de reversión.');
-    }
-  } else if (action === 'reverse') {
-    if (tx.status === 'REVERSED') {
-      throw new BadRequestException('Transaction is already reversed');
-    }
-    if (tx.reversalOfId !== null && tx.reversalOfId !== undefined) {
-      throw new BadRequestException('No se puede reversar un asiento de reversión.');
-    }
-  }
-
-  const checkOwnership = action !== 'reverse' || !options?.allowControlled;
-  if (!checkOwnership) {
-    return;
-  }
-
   if (tx.originModule && tx.originModule !== 'MANUAL') {
     const label = getOriginModuleLabel(tx.originModule);
     throw new BadRequestException(

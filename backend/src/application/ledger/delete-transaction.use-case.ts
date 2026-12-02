@@ -25,7 +25,7 @@ export class DeleteTransactionUseCase {
         throw new NotFoundException(`Transaction with ID ${transactionId} not found`);
       }
 
-      await assertTransactionMutationAllowed(entityManager, transaction, 'delete');
+      await assertTransactionMutationAllowed(entityManager, transaction);
 
       // 1. Call balance-update.service to subtract debits/credits
       const txDate = transaction.accountingDate;

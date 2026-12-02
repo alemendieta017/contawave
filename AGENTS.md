@@ -50,7 +50,7 @@ La lógica backend se estructura en **Bounded Contexts (módulos funcionales)** 
   - Reutilizar helpers y componentes existentes antes de crear nuevos.
 - **Reglas Contables:**
   - **Partida Doble:** Toda transacción debe balancear estrictamente: $$\sum \text{Debe} = \sum \text{Haber}$$.
-  - **Inmutabilidad:** Asientos asentados no se modifican ni eliminan; se corrigen mediante reversiones o ajustes.
+  - **Eliminación Limpia y Ownership de Sub-ledgers:** No existen estados `REVERSED`, columnas `status` o `reversal_of_id` en `transactions`, contra-asientos de reversión ni préstamos `CANCELLED`. Los errores en asientos manuales se corrigen editando o eliminando físicamente la transacción dentro de una transacción `SERIALIZABLE` y recalculando los snapshots de balance en cascada (`BalanceUpdateService`). Los asientos generados por sub-ledgers (`COMMITMENT`, `LOAN`, `CREDIT_CARD`, `BALANCE_ADJUSTMENT`) se gestionan exclusivamente desde su módulo de origen; los eventos económicos reales posteriores (condonaciones, quitas, ajustes de capital) se registran como nuevas operaciones fechadas en el día del hecho.
   - **Cero Magic Strings:** Estados, tipos de cuenta y roles deben usar enums o constantes de `shared/`.
 
 ---

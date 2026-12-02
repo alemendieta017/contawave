@@ -22,7 +22,7 @@ import { ManageCommitmentInstallmentsUseCase } from '../../application/commitmen
 import { SettleCommitmentInstallmentUseCase } from '../../application/commitments/settle-commitment-installment.use-case';
 import { ForgiveCommitmentInstallmentUseCase } from '../../application/commitments/forgive-commitment-installment.use-case';
 import { RescheduleCommitmentInstallmentUseCase } from '../../application/commitments/reschedule-commitment-installment.use-case';
-import { UndoCommitmentSettlementUseCase } from '../../application/commitments/undo-commitment-settlement.use-case';
+import { DeleteCommitmentSettlementUseCase } from '../../application/commitments/delete-commitment-settlement.use-case';
 import { CommitmentCashFlowAdapter } from '../../application/commitments/commitment-cash-flow.adapter';
 
 @Module({
@@ -52,7 +52,7 @@ import { CommitmentCashFlowAdapter } from '../../application/commitments/commitm
     SettleCommitmentInstallmentUseCase,
     ForgiveCommitmentInstallmentUseCase,
     RescheduleCommitmentInstallmentUseCase,
-    UndoCommitmentSettlementUseCase,
+    DeleteCommitmentSettlementUseCase,
     CommitmentCashFlowAdapter,
   ],
   exports: [
@@ -66,7 +66,7 @@ import { CommitmentCashFlowAdapter } from '../../application/commitments/commitm
     SettleCommitmentInstallmentUseCase,
     ForgiveCommitmentInstallmentUseCase,
     RescheduleCommitmentInstallmentUseCase,
-    UndoCommitmentSettlementUseCase,
+    DeleteCommitmentSettlementUseCase,
     CommitmentCashFlowAdapter,
   ],
 })

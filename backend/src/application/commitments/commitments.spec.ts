@@ -25,20 +25,19 @@ import { JournalEntryEntity } from '../../infrastructure/database/entities/journ
 import { PeriodEntity } from '../../infrastructure/database/entities/period.entity';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
 import { GetBudgetControlUseCase } from '../budgets/get-budget-control.use-case';
-import { ReverseTransactionUseCase } from '../ledger/reverse-transaction.use-case';
 import { BalanceSheetUseCase } from '../periods/balance-sheet.use-case';
 import { BalanceUpdateService } from '../periods/balance-update.service';
 import { EnsurePeriodService } from '../periods/ensure-period.service';
 import { CashFlowStatementForecastUseCase } from '../reports/cash-flow-statement.use-case';
 import { CommitmentCashFlowAdapter } from './commitment-cash-flow.adapter';
 import { CreateCommitmentUseCase } from './create-commitment.use-case';
+import { DeleteCommitmentSettlementUseCase } from './delete-commitment-settlement.use-case';
 import { DeleteCommitmentUseCase } from './delete-commitment.use-case';
 import { ForgiveCommitmentInstallmentUseCase } from './forgive-commitment-installment.use-case';
 import { GetCommitmentsUseCase } from './get-commitments.use-case';
 import { RescheduleCommitmentInstallmentUseCase } from './reschedule-commitment-installment.use-case';
 import { SettleCommitmentInstallmentUseCase } from './settle-commitment-installment.use-case';
 import { SystemAccountService } from './system-account.service';
-import { UndoCommitmentSettlementUseCase } from './undo-commitment-settlement.use-case';
 import { UpdateCommitmentUseCase } from './update-commitment.use-case';
 
 describe('Commitments Bounded Context (Spec 00 & Spec 01)', () => {
@@ -111,7 +110,6 @@ describe('Commitments Bounded Context (Spec 00 & Spec 01)', () => {
               id: 's-1',
               settlementType: 'CASH',
               amount: 400,
-              transaction: { status: 'POSTED' },
             },
           ],
         } as unknown as CommitmentInstallmentEntity,
@@ -131,7 +129,6 @@ describe('Commitments Bounded Context (Spec 00 & Spec 01)', () => {
               id: 's-2',
               settlementType: 'FORGIVEN',
               amount: 1000,
-              transaction: { status: 'POSTED' },
             },
           ],
         } as unknown as CommitmentInstallmentEntity,
@@ -142,25 +139,18 @@ describe('Commitments Bounded Context (Spec 00 & Spec 01)', () => {
       expect(forgiven.pendingAmount).toBe(0);
       expect(forgiven.activeSettlements[0].settlementType).toBe('FORGIVEN');
 
-      // Reversed settlements are ignored by anti-drift calculation
-      const afterUndo = calculateInstallmentDerived(
+      // Once a settlement is physically deleted, installment returns to PENDING cleanly
+      const afterDelete = calculateInstallmentDerived(
         {
           id: 'i-6',
           amount: 1000,
           dueDate: '2026-08-25',
-          settlements: [
-            {
-              id: 's-rev',
-              settlementType: 'CASH',
-              amount: 1000,
-              transaction: { status: 'REVERSED' },
-            },
-          ],
+          settlements: [],
         } as unknown as CommitmentInstallmentEntity,
         today,
       );
-      expect(afterUndo.status).toBe('PENDING');
-      expect(afterUndo.pendingAmount).toBe(1000);
+      expect(afterDelete.status).toBe('PENDING');
+      expect(afterDelete.pendingAmount).toBe(1000);
     });
 
     it('computes aggregate commitment state and human origin badge text', () => {
@@ -446,6 +436,7 @@ describe('Commitments Bounded Context (Spec 00 & Spec 01)', () => {
         }),
         create: jest.fn((_e: any, data: any) => ({ ...data })),
         save: jest.fn(async (_e: any, data: any) => data),
+        update: jest.fn().mockResolvedValue({ affected: 1 }),
       };
 
       const settleUseCase = new SettleCommitmentInstallmentUseCase(
@@ -472,7 +463,26 @@ describe('Commitments Bounded Context (Spec 00 & Spec 01)', () => {
         originModule: 'COMMITMENT',
         originEntityId: 'com-1',
       });
-      expect(installment.dueDate).toBe('2026-09-15');
+      expect(emMock.update).toHaveBeenCalledWith(
+        CommitmentInstallmentEntity,
+        { id: 'inst-1' },
+        { dueDate: '2026-09-15' },
+      );
+      expect(emMock.save).not.toHaveBeenCalledWith(CommitmentInstallmentEntity, expect.anything());
+
+      // Partial settlement setting remainder dueDate to null (open-ended) must use em.update without touching settlements
+      await settleUseCase.execute(userId, 'inst-1', {
+        amount: 100,
+        cashAccountId,
+        settledAt: '2026-08-16',
+        newDueDateForRemainder: null,
+      });
+      expect(emMock.update).toHaveBeenCalledWith(
+        CommitmentInstallmentEntity,
+        { id: 'inst-1' },
+        { dueDate: null },
+      );
+      expect(emMock.save).not.toHaveBeenCalledWith(CommitmentInstallmentEntity, expect.anything());
 
       // Overpayment check
       await expect(
@@ -598,8 +608,10 @@ describe('Commitments Bounded Context (Spec 00 & Spec 01)', () => {
       expect(syncSpy).toHaveBeenCalledWith(emMock, userId, installment.commitment, 650);
     });
 
-    it('undoes a settlement using ReverseTransactionUseCase and blocks deletion of settled commitments', async () => {
-      const reverseTxMock = { execute: jest.fn().mockResolvedValue({ id: 'tx-rev' }) };
+    it('deletes a settlement cleanly before deleting its ledger transaction and blocks deletion of settled commitments', async () => {
+      const callOrder: string[] = [];
+      let hasSettlement = true;
+
       const emMock: any = {
         findOne: jest.fn(async (entity: any) => {
           if (entity === CommitmentSettlementEntity) {
@@ -617,69 +629,82 @@ describe('Commitments Bounded Context (Spec 00 & Spec 01)', () => {
               id: 'com-4',
               userId,
               totalAmount: 1000,
+              initialTransactionId: 'tx-init-4',
               installments: [
                 {
                   id: 'inst-4',
                   amount: 1000,
                   dueDate: '2026-08-30',
-                  settlements: [
-                    {
-                      id: 'set-1',
-                      settlementType: 'CASH',
-                      amount: 400,
-                      transaction: { status: 'POSTED' },
-                    },
-                  ],
+                  settlements: hasSettlement
+                    ? [
+                        {
+                          id: 'set-1',
+                          settlementType: 'CASH',
+                          amount: 400,
+                        },
+                      ]
+                    : [],
                 },
               ],
             };
           }
           return null;
         }),
-        delete: jest.fn().mockResolvedValue({ affected: 1 }),
-      };
-
-      const settlementRepoMock = {
-        findOne: jest.fn().mockResolvedValue({
-          id: 'set-1',
-          transactionId: 'tx-set-1',
-          installment: {
-            commitmentId: 'com-4',
-            commitment: { id: 'com-4', userId },
-          },
+        delete: jest.fn(async (entity: any) => {
+          if (entity === CommitmentSettlementEntity) {
+            callOrder.push('delete-settlement');
+            hasSettlement = false;
+          } else if (entity === CommitmentInstallmentEntity) {
+            callOrder.push('delete-installments');
+          } else if (entity === CommitmentEntity) {
+            callOrder.push('delete-commitment');
+          }
+          return { affected: 1 };
         }),
-        delete: jest.fn().mockResolvedValue({ affected: 1 }),
       };
 
-      const undoModule: TestingModule = await Test.createTestingModule({
-        providers: [
-          UndoCommitmentSettlementUseCase,
-          { provide: DataSource, useValue: { transaction: (_iso: any, cb: any) => cb(emMock) } },
-          {
-            provide: getRepositoryToken(CommitmentSettlementEntity),
-            useValue: settlementRepoMock,
-          },
-          { provide: ReverseTransactionUseCase, useValue: reverseTxMock },
-          {
-            provide: GetCommitmentsUseCase,
-            useValue: { getById: jest.fn().mockResolvedValue({ id: 'com-4' }) },
-          },
-        ],
-      }).compile();
+      const systemAccountServiceMock = {
+        deleteTransactionWithBalances: jest.fn(async () => {
+          callOrder.push('delete-tx');
+        }),
+      };
 
-      const undoUseCase = undoModule.get<UndoCommitmentSettlementUseCase>(
-        UndoCommitmentSettlementUseCase,
-      );
-      await undoUseCase.execute(userId, 'set-1');
-      expect(reverseTxMock.execute).toHaveBeenCalledWith(userId, 'tx-set-1', {
-        allowControlled: true,
-      });
-
-      const deleteUseCase = new DeleteCommitmentUseCase(
+      const deleteSettlementUseCase = new DeleteCommitmentSettlementUseCase(
         { transaction: (_iso: any, cb: any) => cb(emMock) } as unknown as DataSource,
-        { deletePostedTransactionWithBalances: jest.fn() } as unknown as SystemAccountService,
+        systemAccountServiceMock as unknown as SystemAccountService,
+        {
+          getById: jest.fn().mockResolvedValue({ id: 'com-4' }),
+        } as unknown as GetCommitmentsUseCase,
       );
-      await expect(deleteUseCase.execute(userId, 'com-4')).rejects.toThrow(BadRequestException);
+
+      const deleteCommitmentUseCase = new DeleteCommitmentUseCase(
+        { transaction: (_iso: any, cb: any) => cb(emMock) } as unknown as DataSource,
+        systemAccountServiceMock as unknown as SystemAccountService,
+      );
+
+      // Blocked while settlement exists
+      await expect(deleteCommitmentUseCase.execute(userId, 'com-4')).rejects.toThrow(
+        BadRequestException,
+      );
+
+      // Delete settlement physically (settlement row removed BEFORE ledger tx)
+      await deleteSettlementUseCase.execute(userId, 'set-1');
+      expect(emMock.delete).toHaveBeenCalledWith(CommitmentSettlementEntity, { id: 'set-1' });
+      expect(systemAccountServiceMock.deleteTransactionWithBalances).toHaveBeenCalledWith(
+        emMock,
+        userId,
+        'tx-set-1',
+      );
+      expect(callOrder.slice(0, 2)).toEqual(['delete-settlement', 'delete-tx']);
+
+      // Now commitment has 0 settlements and deletes cleanly without orphans
+      const delRes = await deleteCommitmentUseCase.execute(userId, 'com-4');
+      expect(delRes).toEqual({ success: true });
+      expect(systemAccountServiceMock.deleteTransactionWithBalances).toHaveBeenCalledWith(
+        emMock,
+        userId,
+        'tx-init-4',
+      );
     });
 
     it('rejects forgiving against cash/bank or control accounts and rejects same-account double entry', async () => {
@@ -783,7 +808,6 @@ describe('Commitments Bounded Context (Spec 00 & Spec 01)', () => {
               initialTransactionId: 'tx-init-upd',
               initialTransaction: {
                 id: 'tx-init-upd',
-                status: 'POSTED',
                 description: 'Desc inicial',
               },
               installments: [
@@ -797,7 +821,6 @@ describe('Commitments Bounded Context (Spec 00 & Spec 01)', () => {
                           {
                             id: 'set-upd',
                             amount: settledAmount,
-                            transaction: { status: 'POSTED' },
                           },
                         ]
                       : [],
@@ -1333,7 +1356,6 @@ describe('Commitments Bounded Context (Spec 00 & Spec 01)', () => {
                 {
                   id: 'tx-accrual-jul',
                   accountingDate: '2026-07-05',
-                  status: 'POSTED',
                   entries: [
                     {
                       accountId: expenseCatId,
@@ -1353,7 +1375,6 @@ describe('Commitments Bounded Context (Spec 00 & Spec 01)', () => {
                 {
                   id: 'tx-set-cat-jul',
                   accountingDate: '2026-07-20',
-                  status: 'POSTED',
                   entries: [
                     {
                       accountId: apAccountId,
@@ -1376,7 +1397,6 @@ describe('Commitments Bounded Context (Spec 00 & Spec 01)', () => {
                 {
                   id: 'tx-exp-aug',
                   accountingDate: '2026-08-03',
-                  status: 'POSTED',
                   entries: [
                     {
                       accountId: expenseCatId,

@@ -36,8 +36,7 @@ export class GetCommitmentsUseCase {
       order: { createdAt: 'DESC' },
     });
 
-    const activeEntities = entities.filter((e) => e.initialTransaction?.status !== 'REVERSED');
-    const commitments = activeEntities.map((e) => mapCommitmentToDto(e, today));
+    const commitments = entities.map((e) => mapCommitmentToDto(e, today));
     const kpis = computeCommitmentsKpis(commitments);
 
     return { kpis, commitments };
@@ -53,7 +52,7 @@ export class GetCommitmentsUseCase {
       relations: COMMITMENT_RELATIONS,
     });
 
-    if (!entity || entity.initialTransaction?.status === 'REVERSED') {
+    if (!entity) {
       throw new NotFoundException(`Compromiso con ID ${commitmentId} no encontrado`);
     }
 

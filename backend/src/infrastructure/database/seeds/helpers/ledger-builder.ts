@@ -30,7 +30,6 @@ export class LedgerBuilder {
       userId: this.userId,
       description: data.description,
       accountingDate: data.accountingDate,
-      status: 'POSTED',
       originModule: data.originModule ?? 'MANUAL',
       originEntityId: data.originEntityId ?? null,
     });

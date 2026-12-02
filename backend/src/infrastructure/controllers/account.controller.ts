@@ -154,7 +154,6 @@ export class AccountController {
             userId: user.id,
             accountingDate: today,
             description: `Saldo inicial: ${savedAccount.name}`,
-            status: 'POSTED',
           });
           const savedTx = await entityManager.save(TransactionEntity, txEntity);
 

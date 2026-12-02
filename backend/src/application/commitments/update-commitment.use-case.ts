@@ -155,7 +155,7 @@ export class UpdateCommitmentUseCase {
         commitment.categoryAccountId = resolved.categoryId;
         commitment.cashAccountId = resolved.cashId;
 
-        if (commitment.initialTransaction && commitment.initialTransaction.status === 'POSTED') {
+        if (commitment.initialTransaction) {
           const totalBase = Number(commitment.totalAmount);
           await this.systemAccountService.rebuildTransactionEntries(
             em,
@@ -184,7 +184,6 @@ export class UpdateCommitmentUseCase {
         }
       } else if (
         commitment.initialTransaction &&
-        commitment.initialTransaction.status === 'POSTED' &&
         (parsed.contactId || parsed.description !== undefined)
       ) {
         commitment.initialTransaction.description = txDesc;

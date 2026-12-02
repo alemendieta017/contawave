@@ -356,13 +356,12 @@ describe('Balance Propagation and Period Locking Integration Tests', () => {
           return accounts;
         }
         if (cls === TransactionEntity) {
-          // Return posted transactions
+          // Return transactions
           return [
             {
               id: 'tx-1',
               userId,
               accountingDate: '2026-01-10',
-              status: 'POSTED',
               entries: [
                 { accountId: 'acc-cash', entryType: 'DEBIT', amountBase: 500 },
                 { accountId: 'acc-revenue', entryType: 'CREDIT', amountBase: 500 },
@@ -372,7 +371,6 @@ describe('Balance Propagation and Period Locking Integration Tests', () => {
               id: 'tx-2',
               userId,
               accountingDate: '2026-02-15',
-              status: 'POSTED',
               entries: [
                 { accountId: 'acc-cash', entryType: 'CREDIT', amountBase: 200 },
                 { accountId: 'acc-revenue', entryType: 'DEBIT', amountBase: 200 },

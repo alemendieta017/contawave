@@ -242,17 +242,6 @@ function TransactionPageContent() {
           return;
         }
 
-        if (isEditMode) {
-          if (tx.status === 'REVERSED') {
-            setError('Los asientos revertidos no pueden ser editados.');
-            return;
-          }
-          if (tx.reversalOfId) {
-            setError('Los asientos de reversión no pueden ser editados.');
-            return;
-          }
-        }
-
         const dateToUse = isEditMode
           ? toPureDateString(tx.accountingDate || tx.date) || getTodayString()
           : getTodayString();

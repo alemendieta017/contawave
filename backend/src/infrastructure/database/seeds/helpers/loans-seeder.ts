@@ -180,6 +180,8 @@ export async function seedDefaultLoans(
         [colInterest.id]: interests[0],
         [colInsurance.id]: insurance,
       },
+      extraChargesJson: [],
+      principalAdjustmentsJson: [],
       paidAt: pay1Date,
     }),
   );

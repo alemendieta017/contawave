@@ -264,14 +264,6 @@ export const api = {
       });
       return handleResponse(res);
     },
-
-    async reverse(id: string) {
-      const res = await fetch(`${API_BASE_URL}/transactions/${id}/reverse`, {
-        method: 'POST',
-        headers: getHeaders(),
-      });
-      return handleResponse(res);
-    },
   },
 
   budgets: {
@@ -899,9 +891,9 @@ export const api = {
       return handleResponse(res);
     },
 
-    async undoSettlement(settlementId: string): Promise<CommitmentDto> {
-      const res = await fetch(`${API_BASE_URL}/commitments/settlements/${settlementId}/undo`, {
-        method: 'POST',
+    async deleteSettlement(settlementId: string): Promise<CommitmentDto> {
+      const res = await fetch(`${API_BASE_URL}/commitments/settlements/${settlementId}`, {
+        method: 'DELETE',
         headers: getHeaders(),
       });
       return handleResponse(res);
@@ -952,9 +944,9 @@ export const api = {
       return handleResponse(res);
     },
 
-    async reverseAllocation(allocationId: string): Promise<LoanDto> {
-      const res = await fetch(`${API_BASE_URL}/loans/allocations/${allocationId}/reverse`, {
-        method: 'POST',
+    async deleteAllocation(allocationId: string): Promise<LoanDto> {
+      const res = await fetch(`${API_BASE_URL}/loans/allocations/${allocationId}`, {
+        method: 'DELETE',
         headers: getHeaders(),
       });
       return handleResponse(res);

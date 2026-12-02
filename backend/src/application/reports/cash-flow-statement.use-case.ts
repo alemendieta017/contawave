@@ -434,11 +434,7 @@ export class CashFlowStatementForecastUseCase {
           if (periodTxs.length > 0) {
             usedTransactionCashPath = true;
             const txIds = Array.from(
-              new Set(
-                periodTxs
-                  .flatMap((t: any) => [t.id, t.reversalOfId])
-                  .filter((id): id is string => Boolean(id)),
-              ),
+              new Set(periodTxs.map((t: any) => t.id).filter((id): id is string => Boolean(id))),
             );
             const settlements =
               txIds.length > 0
@@ -484,9 +480,7 @@ export class CashFlowStatementForecastUseCase {
                   continue;
                 }
 
-                const settlementMeta =
-                  settlementCategoryMap.get(tx.id) ||
-                  (tx.reversalOfId ? settlementCategoryMap.get(tx.reversalOfId) : undefined);
+                const settlementMeta = settlementCategoryMap.get(tx.id);
 
                 const targetAccountId = entry.accountId;
                 if (
@@ -494,18 +488,15 @@ export class CashFlowStatementForecastUseCase {
                   targetAccountId === settlementMeta.controlAccountId &&
                   settlementMeta.categoryAccountId !== settlementMeta.controlAccountId
                 ) {
-                  const sign = tx.reversalOfId ? -1 : 1;
                   if (settlementMeta.direction === 'INFLOW') {
                     absorbedBudgetInflowMap.set(
                       settlementMeta.categoryAccountId,
-                      (absorbedBudgetInflowMap.get(settlementMeta.categoryAccountId) || 0) +
-                        sign * amt,
+                      (absorbedBudgetInflowMap.get(settlementMeta.categoryAccountId) || 0) + amt,
                     );
                   } else {
                     absorbedBudgetOutflowMap.set(
                       settlementMeta.categoryAccountId,
-                      (absorbedBudgetOutflowMap.get(settlementMeta.categoryAccountId) || 0) +
-                        sign * amt,
+                      (absorbedBudgetOutflowMap.get(settlementMeta.categoryAccountId) || 0) + amt,
                     );
                   }
                 }

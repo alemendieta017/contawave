@@ -49,6 +49,19 @@ export class LoanPaymentAllocationEntity {
   @Column({ name: 'allocated_charges_json', type: 'jsonb', default: () => "'{}'" })
   allocatedChargesJson: Record<string, number>;
 
+  @Column({ name: 'extra_charges_json', type: 'jsonb', default: () => "'[]'" })
+  extraChargesJson: Array<{
+    label: string;
+    expenseAccountId: string;
+    amount: number;
+  }>;
+
+  @Column({ name: 'principal_adjustments_json', type: 'jsonb', default: () => "'[]'" })
+  principalAdjustmentsJson: Array<{
+    installmentId: string;
+    deltaPrincipal: number;
+  }>;
+
   @Column({ name: 'paid_at', type: 'date' })
   paidAt: string;
 

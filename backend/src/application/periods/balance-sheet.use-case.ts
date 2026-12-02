@@ -108,7 +108,6 @@ export class BalanceSheetUseCase {
           .addSelect('SUM(CAST(entry.amountBase AS DECIMAL))', 'total')
           .innerJoin('entry.transaction', 'transaction')
           .where('transaction.userId = :userId', { userId })
-          .andWhere('transaction.status = :status', { status: 'POSTED' })
           .andWhere('transaction.accountingDate >= :startDate', {
             startDate: currentPeriod.startDate,
           })
@@ -153,7 +152,6 @@ export class BalanceSheetUseCase {
             .addSelect('SUM(CAST(entry.amountBase AS DECIMAL))', 'total')
             .innerJoin('entry.transaction', 'transaction')
             .where('transaction.userId = :userId', { userId })
-            .andWhere('transaction.status = :status', { status: 'POSTED' })
             .andWhere('transaction.accountingDate > :startDate', {
               startDate: latestPriorPeriod.endDate,
             })
@@ -182,7 +180,6 @@ export class BalanceSheetUseCase {
             .addSelect('SUM(CAST(entry.amountBase AS DECIMAL))', 'total')
             .innerJoin('entry.transaction', 'transaction')
             .where('transaction.userId = :userId', { userId })
-            .andWhere('transaction.status = :status', { status: 'POSTED' })
             .andWhere('transaction.accountingDate <= :date', { date })
             .groupBy('entry.accountId')
             .addGroupBy('entry.entryType')
@@ -448,9 +445,8 @@ export class BalanceSheetUseCase {
 
     for (const c of commitments) {
       if (
-        c.initialTransaction?.status === 'REVERSED' ||
-        (c.initialTransaction?.accountingDate &&
-          String(c.initialTransaction.accountingDate) > cutoffDate)
+        c.initialTransaction?.accountingDate &&
+        String(c.initialTransaction.accountingDate) > cutoffDate
       ) {
         continue;
       }
@@ -459,11 +455,7 @@ export class BalanceSheetUseCase {
       let hasNoDate = false;
       for (const inst of c.installments || []) {
         const settled = (inst.settlements || [])
-          .filter(
-            (s) =>
-              (!s.transaction || s.transaction.status === 'POSTED') &&
-              String(s.settledAt) <= cutoffDate,
-          )
+          .filter((s) => String(s.settledAt) <= cutoffDate)
           .reduce((sum, s) => sum + Number(s.amount || 0), 0);
         const pending = Math.max(0, Number((Number(inst.amount) - settled).toFixed(4)));
         if (pending > 0.0001) {

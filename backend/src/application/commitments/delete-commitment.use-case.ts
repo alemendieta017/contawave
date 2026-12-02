@@ -2,7 +2,6 @@ import { Injectable, BadRequestException, NotFoundException } from '@nestjs/comm
 import { DataSource } from 'typeorm';
 import { CommitmentEntity } from '../../infrastructure/database/entities/commitment.entity';
 import { CommitmentInstallmentEntity } from '../../infrastructure/database/entities/commitment-installment.entity';
-import { CommitmentSettlementEntity } from '../../infrastructure/database/entities/commitment-settlement.entity';
 import {
   calculateCommitmentDerived,
   calculateInstallmentDerived,
@@ -20,43 +19,31 @@ export class DeleteCommitmentUseCase {
     await this.dataSource.transaction('SERIALIZABLE', async (em) => {
       const commitment = await em.findOne(CommitmentEntity, {
         where: { id: commitmentId, userId },
-        relations: [
-          'installments',
-          'installments.settlements',
-          'installments.settlements.transaction',
-        ],
+        relations: ['installments', 'installments.settlements'],
       });
 
       if (!commitment) {
         throw new NotFoundException(`Compromiso con ID ${commitmentId} no encontrado`);
       }
 
+      const allSettlements = (commitment.installments || []).flatMap((i) => i.settlements || []);
       const derivedInsts = (commitment.installments || []).map((inst) => ({
         dueDate: inst.dueDate ? String(inst.dueDate) : null,
         ...calculateInstallmentDerived(inst),
       }));
       const derived = calculateCommitmentDerived(commitment.totalAmount, derivedInsts);
 
-      if (derived.settledAmount > 0.0001) {
+      if (allSettlements.length > 0 || derived.settledAmount > 0.0001) {
         throw new BadRequestException(
-          'No se puede eliminar un compromiso con movimientos asentados',
+          'No se puede eliminar un compromiso con movimientos registrados. Eliminá primero los cobros, pagos o condonaciones desde el detalle.',
         );
       }
 
       const initialTxId = commitment.initialTransactionId;
-      const installmentIds = (commitment.installments || []).map((i) => i.id);
-      if (installmentIds.length > 0) {
-        await em
-          .createQueryBuilder()
-          .delete()
-          .from(CommitmentSettlementEntity)
-          .where('installment_id IN (:...installmentIds)', { installmentIds })
-          .execute();
-      }
       await em.delete(CommitmentInstallmentEntity, { commitmentId });
       await em.delete(CommitmentEntity, { id: commitmentId, userId });
 
-      await this.systemAccountService.deletePostedTransactionWithBalances(em, userId, initialTxId);
+      await this.systemAccountService.deleteTransactionWithBalances(em, userId, initialTxId);
     });
 
     return { success: true };

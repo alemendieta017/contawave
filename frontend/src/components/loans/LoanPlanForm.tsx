@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -12,6 +12,7 @@ import {
 } from '@sistema-contable/shared';
 import {
   AlertCircle,
+  ArrowDown,
   ArrowLeft,
   ChevronDown,
   Landmark,
@@ -35,6 +36,7 @@ import {
   addMonthsIso,
   calculateClientFrenchSchedule,
   computeColumnFillAmount,
+  extractAccountsList,
   formatAmountInput,
   formatLoanShortDate,
   getTodayLocalIso,
@@ -94,6 +96,7 @@ interface CreateUndoSnapshot {
 interface LoanPlanFormProps {
   mode: 'create' | 'edit';
   initialLoan?: LoanDto;
+  initialIntent?: 'prepay';
   accounts: AccountOption[];
   currencies: CurrencyItem[];
   onAccountsChanged?: (accounts: AccountOption[]) => void;
@@ -268,12 +271,14 @@ function buildInitialEditData(loan: LoanDto): {
 export default function LoanPlanForm({
   mode,
   initialLoan,
+  initialIntent,
   accounts,
   currencies,
   onAccountsChanged,
 }: LoanPlanFormProps) {
   const router = useRouter();
   const isEdit = mode === 'edit' && Boolean(initialLoan);
+  const calcPrincipalInputRef = useRef<HTMLInputElement | null>(null);
 
   const createInit = useMemo(
     () => (isEdit ? null : buildInitialCreateData(accounts, currencies)),
@@ -355,6 +360,18 @@ export default function LoanPlanForm({
   const showToast = useCallback((message: string, onUndo?: () => void) => {
     setToast({ id: Date.now(), message, onUndo });
   }, []);
+
+  useEffect(() => {
+    if (!isEdit || initialIntent !== 'prepay') return;
+    setAdjType('CASH_TRANSFER');
+    const timer = window.setTimeout(() => {
+      if (calcPrincipalInputRef.current) {
+        calcPrincipalInputRef.current.focus();
+        calcPrincipalInputRef.current.select();
+      }
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [isEdit, initialIntent]);
 
   // Ensure default interest expense account gets populated if accounts loaded asynchronously
   useEffect(() => {
@@ -612,7 +629,7 @@ export default function LoanPlanForm({
     setRows([...paidRows, ...newPendingRows]);
     setCalcCountRaw(String(effectiveCount));
     setLastAppliedCalc({ ...currentCalcParams, count: effectiveCount });
-    showToast('Tabla recalculada. Los pagos registrados quedaron protegidos.', () => {
+    showToast('Tabla recalculada. Tus cuotas pagadas no se modificaron.', () => {
       setColumns(snap.columns);
       setRows(snap.rows);
       setCalcRateRaw(String(snap.annualRate));
@@ -1089,7 +1106,8 @@ export default function LoanPlanForm({
           </h1>
           {isEdit && editInit && (
             <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300 tabular-nums">
-              {editInit.baselineMetrics.paidCount} cuotas pagadas protegidas
+              {editInit.baselineMetrics.paidCount}{' '}
+              {editInit.baselineMetrics.paidCount === 1 ? 'cuota pagada' : 'cuotas pagadas'}
             </span>
           )}
           {isEdit && isEditDirty && (
@@ -1411,43 +1429,34 @@ export default function LoanPlanForm({
         <div
           className={cn(
             'p-4 rounded-xl bg-card-tint border space-y-3 transition-colors',
-            isCalcPending ? 'border-indigo-500' : 'border-border',
+            isCalcPending || (isEdit && initialIntent === 'prepay')
+              ? 'border-indigo-500'
+              : 'border-border',
           )}
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-0.5">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-foreground">
-                  Calculadora de plan de pagos
-                </span>
-                {isCalcPending && (
-                  <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-                    Pendiente de aplicar
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {isCalcPending
-                  ? 'Cambiaste los datos de la calculadora. Presioná «Recalcular tabla» para actualizar las cuotas.'
-                  : isEdit
-                    ? 'Usala si adelantaste capital, cambió tu tasa o refinanciaste. Solo recalcula las cuotas pendientes al presionar «Recalcular tabla».'
-                    : 'Generá las cuotas automáticamente a partir de estos datos. Lo que edites después en la tabla se conserva a menos que vuelvas a recalcular.'}
-              </p>
+          {isEdit && initialIntent === 'prepay' && (
+            <div className="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 text-xs text-foreground">
+              <strong>Adelanto de capital:</strong> ingresá abajo el nuevo capital pendiente luego
+              de tu amortización, presioná <strong>«Recalcular tabla»</strong> y confirmá la cuenta
+              bancaria desde donde pagaste en el paso 3.
             </div>
-
-            <button
-              type="button"
-              onClick={handleApplyCalculator}
-              className={cn(
-                'inline-flex items-center gap-1.5 px-3.5 py-2 min-h-11 rounded-xl text-xs font-bold cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                isCalcPending
-                  ? 'bg-primary text-primary-foreground shadow-sm hover:opacity-90'
-                  : 'bg-card border border-border text-foreground hover:bg-muted',
+          )}
+          <div className="space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-foreground">
+                Calculadora de plan de pagos
+              </span>
+              {isCalcPending && (
+                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                  Pendiente de aplicar
+                </span>
               )}
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Recalcular tabla</span>
-            </button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {isEdit
+                ? 'Usala si adelantaste capital, cambió tu tasa o refinanciaste. Solo recalcula las cuotas pendientes.'
+                : 'Generá las cuotas automáticamente a partir de estos datos. Lo que edites después en la tabla se conserva a menos que vuelvas a recalcular.'}
+            </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -1461,6 +1470,7 @@ export default function LoanPlanForm({
                   : `Monto original (${activeCurrency.symbol})`}
               </label>
               <input
+                ref={calcPrincipalInputRef}
                 id="loan-calc-principal"
                 type="text"
                 inputMode={decimals === 0 ? 'numeric' : 'decimal'}
@@ -1546,6 +1556,33 @@ export default function LoanPlanForm({
                 </select>
               </div>
             )}
+          </div>
+
+          <div className="pt-3 border-t border-border/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <p
+              className={cn(
+                'text-xs',
+                isCalcPending ? 'font-semibold text-accent-foreground' : 'text-muted-foreground',
+              )}
+            >
+              {isCalcPending
+                ? 'Cambiaste los parámetros. Aplicá para actualizar la tabla de cuotas debajo.'
+                : '¿Ajustaste algún dato arriba? Aplicá el cálculo sobre la tabla de cuotas.'}
+            </p>
+            <button
+              type="button"
+              onClick={handleApplyCalculator}
+              className={cn(
+                'inline-flex items-center justify-center gap-2 px-4 py-2 min-h-11 sm:min-h-10 rounded-lg text-xs font-bold cursor-pointer transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                isCalcPending
+                  ? 'bg-brand-gradient text-white shadow-brand-glow-sm hover:opacity-95'
+                  : 'bg-card border border-border text-foreground hover:bg-muted',
+              )}
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Recalcular tabla</span>
+              <ArrowDown className="w-3.5 h-3.5 opacity-80" />
+            </button>
           </div>
         </div>
 
@@ -1742,7 +1779,7 @@ export default function LoanPlanForm({
                       {isEdit && editRowFilter === 'ALL' && (
                         <td className="px-3 py-2 whitespace-nowrap">
                           <span className="px-2 py-0.5 rounded-full text-2xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800">
-                            Pagada · Protegida
+                            Pagada
                           </span>
                         </td>
                       )}
@@ -1766,7 +1803,7 @@ export default function LoanPlanForm({
                       <td className="px-3 py-2 text-right font-bold tracking-tight tabular-nums whitespace-nowrap">
                         {formatCurrency(rowTotal, activeCurrency)}
                       </td>
-                      <td className="px-3 py-2 text-right" title="Cuota pagada protegida">
+                      <td className="px-3 py-2 text-right" title="Cuota ya pagada">
                         <Lock className="w-3.5 h-3.5 inline text-muted-foreground" />
                       </td>
                     </tr>
@@ -1946,7 +1983,7 @@ export default function LoanPlanForm({
       <section className="p-5 rounded-2xl bg-card-tint border border-indigo-500/30 space-y-4">
         <div>
           <h2 className="text-base font-bold text-foreground">
-            {isEdit ? '3. Efecto de tus cambios antes de guardar' : '3. Resumen antes de guardar'}
+            {isEdit ? '3. Verificá tus cambios antes de guardar' : '3. Resumen antes de guardar'}
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
             {isEdit
@@ -2325,7 +2362,7 @@ export default function LoanPlanForm({
           onSuccess={async (created) => {
             try {
               const summaryRes = await api.accounts.summary();
-              const fresh = summaryRes?.accounts || localAccounts;
+              const fresh = extractAccountsList(summaryRes, localAccounts);
               setLocalAccounts(fresh);
               onAccountsChanged?.(fresh);
             } catch {
