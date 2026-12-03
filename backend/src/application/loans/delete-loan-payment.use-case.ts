@@ -1,6 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { LoanDto } from '@sistema-contable/shared';
+import { getLatestDeletableLoanAllocation, LoanDto } from '@sistema-contable/shared';
 import { LoanEntity } from '../../infrastructure/database/entities/loan.entity';
 import { LoanInstallmentEntity } from '../../infrastructure/database/entities/loan-installment.entity';
 import { LoanPaymentAllocationEntity } from '../../infrastructure/database/entities/loan-payment-allocation.entity';
@@ -43,15 +43,26 @@ export class DeleteLoanPaymentUseCase {
           relations: ['allocations'],
         })) || [];
 
-      // Restaurar ajustes puntuales de capital si el pago había marcado la cuota como saldada
+      const latestDeletable = getLatestDeletableLoanAllocation(allInstallments);
+      if (!latestDeletable || latestDeletable.allocationId !== allocation.id) {
+        const latestRefLabel = latestDeletable
+          ? ` (cuota #${latestDeletable.installmentNumber})`
+          : '';
+        throw new BadRequestException(
+          `Solo podés eliminar el pago más reciente del préstamo${latestRefLabel}. Eliminá primero los pagos posteriores para mantener el orden del plan.`,
+        );
+      }
+
+      // Restaurar ajustes puntuales de capital si una imputación histórica había marcado la cuota como saldada
       const adjustments = Array.isArray(allocation.principalAdjustmentsJson)
         ? allocation.principalAdjustmentsJson
         : [];
       if (adjustments.length > 0) {
         const instById = new Map(allInstallments.map((inst) => [inst.id, inst]));
         const allExist = adjustments.every((adj) => instById.has(adj.installmentId));
-        if (allExist) {
-          const canRestoreAll = adjustments.every((adj) => {
+        const canRestoreAll =
+          allExist &&
+          adjustments.every((adj) => {
             const inst = instById.get(adj.installmentId)!;
             const remainingAllocs = (inst.allocations || []).filter((a) => a.id !== allocation.id);
             const derivedAfterDelete = calculateLoanInstallmentDerived(
@@ -65,15 +76,18 @@ export class DeleteLoanPaymentUseCase {
             return restoredPrincipal + 0.0001 >= minRequired;
           });
 
-          if (canRestoreAll) {
-            for (const adj of adjustments) {
-              const inst = instById.get(adj.installmentId)!;
-              inst.principalAmount = roundMoney(
-                Number(inst.principalAmount) - Number(adj.deltaPrincipal || 0),
-              );
-              await em.save(LoanInstallmentEntity, inst);
-            }
-          }
+        if (!canRestoreAll) {
+          throw new BadRequestException(
+            'No se puede eliminar este pago histórico automáticamente porque las cuotas afectadas por su ajuste de capital fueron modificadas posteriormente. Conciliá el plan desde «Editar préstamo».',
+          );
+        }
+
+        for (const adj of adjustments) {
+          const inst = instById.get(adj.installmentId)!;
+          inst.principalAmount = roundMoney(
+            Number(inst.principalAmount) - Number(adj.deltaPrincipal || 0),
+          );
+          await em.save(LoanInstallmentEntity, inst);
         }
       }
 

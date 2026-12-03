@@ -2,6 +2,7 @@ import { Injectable, BadRequestException, NotFoundException } from '@nestjs/comm
 import { DataSource } from 'typeorm';
 import {
   getNextPayableLoanInstallment,
+  LOAN_PRINCIPAL_TOLERANCE,
   LoanDto,
   PayLoanInstallmentRequest,
   PayLoanInstallmentRequestSchema,
@@ -89,116 +90,12 @@ export class PayLoanInstallmentUseCase {
         );
       }
 
-      const decimals = Math.max(0, Math.min(4, loan.currency?.decimalPlaces ?? 0));
-      const minUnit = 1 / Math.pow(10, decimals);
       const allocatedPrincipal = roundMoney(parsed.allocatedPrincipal);
-      const markSettled = Boolean(parsed.markInstallmentSettled);
 
-      const principalAdjustmentsJson: Array<{ installmentId: string; deltaPrincipal: number }> = [];
-      let unabsorbedPrincipalDelta = 0;
-
-      if (!markSettled) {
-        if (allocatedPrincipal > derived.pendingPrincipal + 0.0001) {
-          throw new BadRequestException(
-            'El capital pagado no puede superar el capital pendiente de la cuota. Marcá la cuota como saldada para ajustar una diferencia leve del banco, o usá "Editar préstamo" para adelantos.',
-          );
-        }
-      } else {
-        if (allocatedPrincipal <= 0) {
-          throw new BadRequestException(
-            'Para saldar la cuota ajustando el capital, el capital amortizado debe ser mayor a 0',
-          );
-        }
-
-        const delta = roundMoney(allocatedPrincipal - derived.pendingPrincipal);
-        if (Math.abs(delta) > 0.0001) {
-          const otherPending = derivedWithEntity
-            .filter((item) => item.id !== installment.id && item.derived.status !== 'PAID')
-            .sort(
-              (a, b) =>
-                a.dueDate.localeCompare(b.dueDate) || a.installmentNumber - b.installmentNumber,
-            );
-
-          if (otherPending.length === 0) {
-            // Última cuota pendiente del préstamo: la cuota adopta el capital real y la diferencia residual se concilia contra Capital
-            const newTargetPrincipal = roundMoney(derived.paidPrincipal + allocatedPrincipal);
-            targetItem.entity.principalAmount = newTargetPrincipal;
-            installment.principalAmount = newTargetPrincipal;
-            await em.save(LoanInstallmentEntity, targetItem.entity);
-            principalAdjustmentsJson.push({
-              installmentId: installment.id,
-              deltaPrincipal: delta,
-            });
-            unabsorbedPrincipalDelta = delta;
-          } else if (delta < 0) {
-            // El banco amortizó un poco menos de capital en esta cuota: el remanente no amortizado pasa a la última cuota pendiente
-            const remainder = Math.abs(delta);
-            const newTargetPrincipal = roundMoney(derived.paidPrincipal + allocatedPrincipal);
-            targetItem.entity.principalAmount = newTargetPrincipal;
-            installment.principalAmount = newTargetPrincipal;
-            await em.save(LoanInstallmentEntity, targetItem.entity);
-            principalAdjustmentsJson.push({
-              installmentId: installment.id,
-              deltaPrincipal: delta,
-            });
-
-            const absorber = otherPending[otherPending.length - 1];
-            absorber.entity.principalAmount = roundMoney(
-              Number(absorber.entity.principalAmount) + remainder,
-            );
-            await em.save(LoanInstallmentEntity, absorber.entity);
-            principalAdjustmentsJson.push({
-              installmentId: absorber.id,
-              deltaPrincipal: remainder,
-            });
-          } else {
-            // delta > 0: el banco amortizó un poco más de capital en esta cuota, absorbiendo desde la última cuota pendiente hacia atrás
-            const maxAbsorbable = roundMoney(
-              otherPending.reduce((sum, item) => {
-                const floorVal = Math.max(minUnit, item.derived.paidPrincipal);
-                return (
-                  sum + Math.max(0, roundMoney(Number(item.entity.principalAmount) - floorVal))
-                );
-              }, 0),
-            );
-
-            if (delta > maxAbsorbable + 0.0001) {
-              throw new BadRequestException(
-                'La diferencia de capital supera el saldo absorbible por las cuotas restantes. Usá "Editar préstamo" para reestructurar el plan.',
-              );
-            }
-
-            const newTargetPrincipal = roundMoney(derived.paidPrincipal + allocatedPrincipal);
-            targetItem.entity.principalAmount = newTargetPrincipal;
-            installment.principalAmount = newTargetPrincipal;
-            await em.save(LoanInstallmentEntity, targetItem.entity);
-            principalAdjustmentsJson.push({
-              installmentId: installment.id,
-              deltaPrincipal: delta,
-            });
-
-            let remainingToAbsorb = delta;
-            for (let idx = otherPending.length - 1; idx >= 0 && remainingToAbsorb > 0.0001; idx--) {
-              const candidate = otherPending[idx];
-              const floorVal = Math.max(minUnit, candidate.derived.paidPrincipal);
-              const available = Math.max(
-                0,
-                roundMoney(Number(candidate.entity.principalAmount) - floorVal),
-              );
-              if (available <= 0.0001) continue;
-              const deduct = roundMoney(Math.min(available, remainingToAbsorb));
-              candidate.entity.principalAmount = roundMoney(
-                Number(candidate.entity.principalAmount) - deduct,
-              );
-              await em.save(LoanInstallmentEntity, candidate.entity);
-              principalAdjustmentsJson.push({
-                installmentId: candidate.id,
-                deltaPrincipal: -deduct,
-              });
-              remainingToAbsorb = roundMoney(remainingToAbsorb - deduct);
-            }
-          }
-        }
+      if (allocatedPrincipal > derived.pendingPrincipal + LOAN_PRINCIPAL_TOLERANCE) {
+        throw new BadRequestException(
+          'El capital pagado no puede superar el capital pendiente de la cuota. Para adelantar capital o cancelar el préstamo antes de tiempo, usá «Adelantar / Cancelar».',
+        );
       }
 
       const paymentAccount = await em.findOne(AccountEntity, {
@@ -228,30 +125,13 @@ export class PayLoanInstallmentUseCase {
         amount: number;
       }> = [];
 
-      const liabilityPrincipal = roundMoney(allocatedPrincipal - unabsorbedPrincipalDelta);
-      const liabilityBase = roundMoney(liabilityPrincipal * rateToBase);
+      const liabilityBase = roundMoney(allocatedPrincipal * rateToBase);
       if (liabilityBase > 0) {
         entries.push({
           accountId: loan.liabilityAccountId,
           entryType: 'DEBIT',
           amountBase: liabilityBase,
         });
-      }
-
-      if (Math.abs(unabsorbedPrincipalDelta) > 0.0001) {
-        const capitalAcc = await this.systemAccountService.getOrCreateSystemAccount(
-          em,
-          userId,
-          'CAPITAL',
-        );
-        const capDeltaBase = roundMoney(Math.abs(unabsorbedPrincipalDelta) * rateToBase);
-        if (capDeltaBase > 0) {
-          entries.push({
-            accountId: capitalAcc.id,
-            entryType: unabsorbedPrincipalDelta > 0 ? 'DEBIT' : 'CREDIT',
-            amountBase: capDeltaBase,
-          });
-        }
       }
 
       for (const [colId, rawVal] of Object.entries(parsed.allocatedCharges || {})) {
@@ -307,13 +187,7 @@ export class PayLoanInstallmentUseCase {
         }
       }
 
-      const debitSumBase = roundMoney(
-        entries.reduce((sum, e) => sum + (e.entryType === 'DEBIT' ? e.amountBase : 0), 0),
-      );
-      const nonBankCreditSumBase = roundMoney(
-        entries.reduce((sum, e) => sum + (e.entryType === 'CREDIT' ? e.amountBase : 0), 0),
-      );
-      const totalBankCreditBase = roundMoney(debitSumBase - nonBankCreditSumBase);
+      const totalBankCreditBase = roundMoney(entries.reduce((sum, e) => sum + e.amountBase, 0));
 
       if (totalBankCreditBase <= 0 || entries.length === 0) {
         throw new BadRequestException('El monto total del pago debe ser mayor a 0');
@@ -350,7 +224,7 @@ export class PayLoanInstallmentUseCase {
           allocatedPrincipal,
           allocatedChargesJson,
           extraChargesJson,
-          principalAdjustmentsJson,
+          principalAdjustmentsJson: [],
           paidAt: parsed.paidAt,
         }),
       );

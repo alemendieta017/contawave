@@ -1,7 +1,11 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { LoanDto, LoanInstallmentDto } from '@sistema-contable/shared';
+import {
+  getLatestDeletableLoanAllocation,
+  LoanDto,
+  LoanInstallmentDto,
+} from '@sistema-contable/shared';
 import { AlertCircle, Trash2, X } from 'lucide-react';
 import { formatCurrency } from '../../lib/utils';
 import { api } from '../../services/api';
@@ -23,9 +27,6 @@ export default function DeleteLoanPaymentModal({
   onSuccess,
 }: DeleteLoanPaymentModalProps) {
   const allocations = useMemo(() => installment.allocations || [], [installment.allocations]);
-  const [selectedAllocationId, setSelectedAllocationId] = useState(
-    allocations[allocations.length - 1]?.id || '',
-  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -38,11 +39,14 @@ export default function DeleteLoanPaymentModal({
     [loan.currencyCode, loan.currencySymbol, loan.decimalPlaces],
   );
 
+  const latestAlloc = useMemo(() => {
+    const ref = getLatestDeletableLoanAllocation([installment]);
+    if (!ref) return null;
+    return allocations.find((a) => a.id === ref.allocationId) ?? null;
+  }, [allocations, installment]);
+
   useEffect(() => {
     if (!isOpen) return;
-    const currentAllocations = installment.allocations || [];
-    const latest = currentAllocations[currentAllocations.length - 1]?.id || '';
-    setSelectedAllocationId(latest);
     setError('');
   }, [isOpen, installment.id]);
 
@@ -57,17 +61,13 @@ export default function DeleteLoanPaymentModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, submitting, onClose]);
 
-  if (!isOpen || allocations.length === 0) return null;
-
-  const selectedAlloc =
-    allocations.find((a) => a.id === selectedAllocationId) || allocations[allocations.length - 1];
+  if (!isOpen || allocations.length === 0 || !latestAlloc) return null;
 
   const handleConfirm = async () => {
-    if (!selectedAlloc) return;
     try {
       setSubmitting(true);
       setError('');
-      const updated = await api.loans.deleteAllocation(selectedAlloc.id);
+      const updated = await api.loans.deleteAllocation(latestAlloc.id);
       await onSuccess(updated);
       onClose();
     } catch (err: unknown) {
@@ -122,53 +122,27 @@ export default function DeleteLoanPaymentModal({
           </div>
         )}
 
-        {selectedAlloc && (
-          <div className="p-3.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 space-y-1">
-            <p className="text-xs font-bold text-rose-700 dark:text-rose-300">
-              Vas a eliminar el pago de {formatCurrency(selectedAlloc.totalAmount, currencyInfo)} (
-              {formatLoanShortDate(selectedAlloc.paidAt)})
-            </p>
-            <p className="text-xs text-foreground">
-              Se eliminará este registro de pago y su movimiento asociado en el Libro Diario,
-              restaurando el saldo de{' '}
-              <strong>
-                {selectedAlloc.paymentAccountName ||
-                  loan.defaultPaymentAccountName ||
-                  'la cuenta bancaria'}
-              </strong>{' '}
-              y recalculando el estado de la cuota #{installment.installmentNumber}.
-            </p>
-          </div>
-        )}
+        <div className="p-3.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 space-y-1">
+          <p className="text-xs font-bold tracking-tight tabular-nums text-rose-700 dark:text-rose-300">
+            Vas a eliminar el pago de {formatCurrency(latestAlloc.totalAmount, currencyInfo)} (
+            {formatLoanShortDate(latestAlloc.paidAt)})
+          </p>
+          <p className="text-xs text-foreground">
+            Se eliminará este registro de pago y su movimiento asociado en el Libro Diario,
+            restaurando el saldo de{' '}
+            <strong>
+              {latestAlloc.paymentAccountName ||
+                loan.defaultPaymentAccountName ||
+                'la cuenta bancaria'}
+            </strong>{' '}
+            y recalculando el estado de la cuota #{installment.installmentNumber}.
+          </p>
+        </div>
 
         {allocations.length > 1 && (
-          <div className="space-y-2">
-            <p className="text-xs font-bold text-foreground">Elegí qué pago querés eliminar:</p>
-            <div className="space-y-1.5">
-              {allocations.map((alloc) => (
-                <label
-                  key={alloc.id}
-                  className="flex items-center justify-between gap-2 p-3 min-h-11 rounded-lg border border-border bg-card hover:bg-muted/40 cursor-pointer text-xs"
-                >
-                  <span className="flex items-center gap-2.5">
-                    <input
-                      type="radio"
-                      name="delete-loan-alloc"
-                      checked={selectedAlloc?.id === alloc.id}
-                      onChange={() => setSelectedAllocationId(alloc.id)}
-                      className="accent-primary"
-                    />
-                    <span className="text-foreground">
-                      {formatLoanShortDate(alloc.paidAt)} ·{' '}
-                      {alloc.paymentAccountName || 'Cuenta bancaria'}
-                    </span>
-                  </span>
-                  <span className="font-bold tracking-tight tabular-nums text-foreground">
-                    {formatCurrency(alloc.totalAmount, currencyInfo)}
-                  </span>
-                </label>
-              ))}
-            </div>
+          <div className="p-3 rounded-xl border border-border bg-card-tint text-xs text-muted-foreground">
+            Esta cuota tiene {allocations.length} pagos registrados. Se eliminará el más reciente;
+            luego podrás eliminar los anteriores en orden inverso.
           </div>
         )}
 

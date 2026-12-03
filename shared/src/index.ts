@@ -1105,7 +1105,6 @@ export const PayLoanInstallmentRequestSchema = z
       .optional()
       .default({}),
     extraCharges: z.array(LoanPaymentExtraChargeInputSchema).optional(),
-    markInstallmentSettled: z.boolean().optional(),
   })
   .superRefine((data, ctx) => {
     const chargesSum = Object.values(data.allocatedCharges || {}).reduce(
@@ -1120,13 +1119,6 @@ export const PayLoanInstallmentRequestSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: 'El total pagado debe ser mayor a 0',
-        path: ['allocatedPrincipal'],
-      });
-    }
-    if (data.markInstallmentSettled && data.allocatedPrincipal <= 0) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'Para saldar la cuota ajustando su capital, el capital pagado debe ser mayor a 0',
         path: ['allocatedPrincipal'],
       });
     }
@@ -1253,6 +1245,85 @@ export function getNextPayableLoanInstallment<
         a.installmentNumber - b.installmentNumber,
     );
   return pending[0] ?? null;
+}
+
+export const LOAN_PRINCIPAL_TOLERANCE = 0.0001;
+
+export interface LatestDeletableLoanAllocationRef {
+  allocationId: string;
+  installmentId: string;
+  installmentNumber: number;
+  paidAt: string;
+  createdAt: string;
+}
+
+function toLoanIsoDateString(val: string | Date | null | undefined): string {
+  if (val == null) return '';
+  if (val instanceof Date) {
+    return Number.isNaN(val.getTime()) ? '' : val.toISOString().slice(0, 10);
+  }
+  return String(val);
+}
+
+function normalizeLoanTimestamp(val: string | Date | null | undefined): string {
+  if (val == null) return '';
+  if (val instanceof Date) {
+    return Number.isNaN(val.getTime()) ? '' : val.toISOString();
+  }
+  const raw = String(val).trim();
+  if (!raw) return '';
+  const parsed = Date.parse(raw);
+  return Number.isNaN(parsed) ? raw : new Date(parsed).toISOString();
+}
+
+export function getLatestDeletableLoanAllocation<
+  TAlloc extends {
+    id: string;
+    paidAt?: string | Date | null;
+    createdAt?: string | Date | null;
+  },
+  TInst extends {
+    id: string;
+    installmentNumber: number;
+    dueDate: string | Date;
+    allocations?: readonly TAlloc[] | null;
+  },
+>(installments: readonly TInst[]): LatestDeletableLoanAllocationRef | null {
+  const withAllocations = installments.filter(
+    (inst) => Array.isArray(inst.allocations) && inst.allocations.length > 0,
+  );
+  if (withAllocations.length === 0) return null;
+
+  const [latestInstallment] = withAllocations
+    .slice()
+    .sort(
+      (a, b) =>
+        b.installmentNumber - a.installmentNumber ||
+        toLoanIsoDateString(b.dueDate).localeCompare(toLoanIsoDateString(a.dueDate)),
+    );
+
+  const allocs = (latestInstallment.allocations || []).slice().sort((a, b) => {
+    const createdCmp = normalizeLoanTimestamp(b.createdAt).localeCompare(
+      normalizeLoanTimestamp(a.createdAt),
+    );
+    if (createdCmp !== 0) return createdCmp;
+
+    const paidAtCmp = toLoanIsoDateString(b.paidAt).localeCompare(toLoanIsoDateString(a.paidAt));
+    if (paidAtCmp !== 0) return paidAtCmp;
+
+    return String(b.id).localeCompare(String(a.id));
+  });
+
+  const latestAllocation = allocs[0];
+  if (!latestAllocation) return null;
+
+  return {
+    allocationId: latestAllocation.id,
+    installmentId: latestInstallment.id,
+    installmentNumber: latestInstallment.installmentNumber,
+    paidAt: toLoanIsoDateString(latestAllocation.paidAt),
+    createdAt: normalizeLoanTimestamp(latestAllocation.createdAt),
+  };
 }
 
 export interface LoanInstallmentDto {
