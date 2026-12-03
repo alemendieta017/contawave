@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import {
   Wallet,
   Building2,
@@ -32,6 +33,9 @@ export interface AccountSummary {
   parentId?: string | null;
   status?: 'ACTIVE' | 'INACTIVE';
   systemRole?: string | null;
+  isControlAccount?: boolean;
+  controlType?: string | null;
+  linkedLoanId?: string | null;
 }
 
 export interface AccountsListProps {
@@ -129,15 +133,15 @@ export default function AccountsList({
       <section className="space-y-1.5 sm:space-y-2">
         <div className="flex items-center justify-between px-1">
           <div className="flex items-center gap-1.5 sm:gap-2">
-            <h3 className="text-[10px] sm:text-3xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">
+            <h3 className="text-3xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">
               {title}
             </h3>
-            <span className="text-4xs font-bold px-1.5 py-0.2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-bold px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 tabular-nums leading-none">
               {list.length}
             </span>
           </div>
           {showBalances && (
-            <span className="text-[11px] sm:text-3xs font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+            <span className="text-2xs sm:text-3xs font-semibold tabular-nums text-slate-400 dark:text-slate-500">
               Subtotal: {formatCurrency(totalGroupBalance, groupCurrency)}
             </span>
           )}
@@ -147,6 +151,8 @@ export default function AccountsList({
           {ordered.map((a) => {
             const isChild = !!a.parentId;
             const isInactive = a.status === 'INACTIVE';
+            const isLockedControl = Boolean(a.systemRole) || Boolean(a.isControlAccount);
+            const isLoanControl = a.controlType === 'LOAN';
             const isMenuOpen = activeMenuId === a.id;
             const isReactivating = reactivatingId === a.id;
             const isDeletingOrDeactivating = deletingId === a.id || deactivatingId === a.id;
@@ -182,31 +188,51 @@ export default function AccountsList({
                       </span>
 
                       {isInactive && (
-                        <span className="text-[9px] sm:text-5xs bg-red-100 dark:bg-red-950/40 text-red-600 dark:text-red-400 px-1 sm:px-1.5 py-0.2 sm:py-0.5 rounded uppercase tracking-wider font-bold shrink-0">
+                        <span className="text-4xs sm:text-5xs bg-red-100 dark:bg-red-950/40 text-red-600 dark:text-red-400 px-1 sm:px-1.5 py-0.5 rounded uppercase tracking-wider font-bold shrink-0">
                           Inactiva
                         </span>
                       )}
 
                       {a.isCashOrBank && (
-                        <span className="text-[9px] sm:text-4xs bg-slate-100 dark:bg-slate-700/70 text-slate-600 dark:text-slate-300 px-1.5 py-0.2 sm:py-0.5 rounded-md font-medium border border-slate-200/60 dark:border-slate-600/60 shrink-0">
+                        <span className="text-xs leading-none bg-slate-100 dark:bg-slate-700/70 text-slate-600 dark:text-slate-300 px-1.5 py-0.5 rounded-md font-medium border border-slate-200/60 dark:border-slate-600/60 shrink-0">
                           Efectivo
                         </span>
                       )}
 
                       {a.systemRole && (
                         <span
-                          className="inline-flex items-center gap-1 text-[9px] sm:text-5xs bg-slate-100 dark:bg-slate-700/60 text-slate-500 dark:text-slate-400 px-1 sm:px-1.5 py-0.2 sm:py-0.5 rounded uppercase tracking-wider font-semibold shrink-0"
+                          className="inline-flex items-center gap-1 text-xs leading-none bg-slate-100 dark:bg-slate-700/60 text-slate-500 dark:text-slate-400 px-1.5 py-0.5 rounded uppercase tracking-wider font-semibold shrink-0"
                           title="Cuenta especial reservada por el sistema"
                         >
                           <Lock className="w-2.5 h-2.5" />
                           <span>
-                            Sistema ({a.systemRole === 'NET_INCOME' ? 'Resultado' : 'Retenidas'})
+                            Sistema (
+                            {(
+                              {
+                                NET_INCOME: 'Resultado',
+                                RETAINED_EARNINGS: 'Retenidas',
+                                ACCOUNTS_RECEIVABLE: 'Cobros',
+                                ACCOUNTS_PAYABLE: 'Pagos',
+                                CAPITAL: 'Capital',
+                              } as Record<string, string>
+                            )[a.systemRole] ?? a.systemRole}
+                            )
                           </span>
+                        </span>
+                      )}
+
+                      {!a.systemRole && isLoanControl && (
+                        <span
+                          className="inline-flex items-center gap-1 text-xs leading-none bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 px-1.5 py-0.5 rounded uppercase tracking-wider font-semibold shrink-0"
+                          title="Cuenta de pasivo gestionada desde el módulo Préstamos"
+                        >
+                          <Lock className="w-2.5 h-2.5" />
+                          <span>Préstamos</span>
                         </span>
                       )}
                     </div>
 
-                    <p className="text-4xs text-slate-400 dark:text-slate-500 font-medium truncate mt-0.5">
+                    <p className="text-xs text-slate-400 dark:text-slate-500 font-medium truncate mt-0.5">
                       {isChild ? 'Subcuenta • ' : ''}
                       {a.type === 'ASSET'
                         ? 'Activo'
@@ -254,7 +280,7 @@ export default function AccountsList({
                         e.stopPropagation();
                         setActiveMenuId(isMenuOpen ? null : a.id);
                       }}
-                      className="p-1 sm:p-1.5 min-w-[28px] min-h-[28px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+                      className="p-1 sm:p-1.5 min-w-7 min-h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
                     >
                       <MoreVertical className="w-4 h-4" />
                     </button>
@@ -285,7 +311,30 @@ export default function AccountsList({
                             <span>Ver movimientos</span>
                           </button>
 
-                          {!a.systemRole &&
+                          {(a.systemRole === 'ACCOUNTS_RECEIVABLE' ||
+                            a.systemRole === 'ACCOUNTS_PAYABLE') && (
+                            <Link
+                              href="/commitments"
+                              onClick={() => setActiveMenuId(null)}
+                              className="w-full text-left px-3.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-700/50 flex items-center gap-2 text-slate-700 dark:text-slate-200 transition"
+                            >
+                              <ReceiptText className="w-3.5 h-3.5 text-slate-400" />
+                              <span>Ver desglose en Pagos y Cobros</span>
+                            </Link>
+                          )}
+
+                          {isLoanControl && (
+                            <Link
+                              href={a.linkedLoanId ? `/loans/${a.linkedLoanId}` : '/loans'}
+                              onClick={() => setActiveMenuId(null)}
+                              className="w-full text-left px-3.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-700/50 flex items-center gap-2 text-slate-700 dark:text-slate-200 transition"
+                            >
+                              <Landmark className="w-3.5 h-3.5 text-slate-400" />
+                              <span>Ver detalle en Préstamos</span>
+                            </Link>
+                          )}
+
+                          {!isLockedControl &&
                             !isInactive &&
                             onAdjustBalance &&
                             (a.type === 'ASSET' || a.type === 'LIABILITY') && (
@@ -302,7 +351,7 @@ export default function AccountsList({
                               </button>
                             )}
 
-                          {!a.systemRole && onEdit && (
+                          {!isLockedControl && onEdit && (
                             <button
                               type="button"
                               onClick={() => {
@@ -316,7 +365,7 @@ export default function AccountsList({
                             </button>
                           )}
 
-                          {!a.systemRole &&
+                          {!isLockedControl &&
                             a.type !== 'EQUITY' &&
                             a.name.trim().toLowerCase() !== 'capital' &&
                             !isChild &&
@@ -334,11 +383,11 @@ export default function AccountsList({
                               </button>
                             )}
 
-                          {!a.systemRole && (
+                          {!isLockedControl && (
                             <div className="my-1 border-t border-slate-100 dark:border-slate-700" />
                           )}
 
-                          {!a.systemRole &&
+                          {!isLockedControl &&
                             (isInactive
                               ? onReactivate && (
                                   <button
@@ -369,7 +418,7 @@ export default function AccountsList({
                                   </button>
                                 ))}
 
-                          {!a.systemRole && onDelete && (
+                          {!isLockedControl && onDelete && (
                             <button
                               type="button"
                               onClick={() => {

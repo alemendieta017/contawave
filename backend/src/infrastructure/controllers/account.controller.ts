@@ -1,4 +1,6 @@
 import {
+  BadRequestException,
+  NotFoundException,
   Controller,
   Get,
   Post,
@@ -78,6 +80,20 @@ export class AccountController {
         }
       }
 
+      if (body.parentId) {
+        const parent = await entityManager.findOne(AccountEntity, {
+          where: { id: body.parentId, userId: user.id },
+        });
+        if (!parent) {
+          throw new NotFoundException(`Parent account with ID ${body.parentId} not found`);
+        }
+        if (parent.isControlAccount || parent.controlType === 'LOAN' || parent.systemRole) {
+          throw new BadRequestException(
+            'No se pueden crear subcuentas bajo una cuenta de control o reservada del sistema.',
+          );
+        }
+      }
+
       const account = entityManager.create(AccountEntity, {
         userId: user.id,
         name: body.name,
@@ -138,7 +154,6 @@ export class AccountController {
             userId: user.id,
             accountingDate: today,
             description: `Saldo inicial: ${savedAccount.name}`,
-            status: 'POSTED',
           });
           const savedTx = await entityManager.save(TransactionEntity, txEntity);
 

@@ -20,6 +20,8 @@ interface ParentAccount {
   type: string;
   parentId?: string | null;
   systemRole?: string | null;
+  isControlAccount?: boolean;
+  controlType?: string | null;
 }
 
 interface Account {
@@ -38,6 +40,7 @@ interface AccountModalProps {
   initialName?: string;
   initialType?: AccountType;
   initialParentId?: string;
+  initialIsCashOrBank?: boolean;
   accountToEdit?: {
     id: string;
     name: string;
@@ -54,6 +57,7 @@ export default function AccountModal({
   initialName,
   initialType,
   initialParentId,
+  initialIsCashOrBank,
   accountToEdit,
 }: AccountModalProps) {
   const isEditing = !!accountToEdit;
@@ -62,7 +66,9 @@ export default function AccountModal({
   const [type, setType] = useState<AccountType>(
     accountToEdit?.type || initialType || AccountType.ASSET,
   );
-  const [isCashOrBank, setIsCashOrBank] = useState<boolean>(accountToEdit?.isCashOrBank ?? false);
+  const [isCashOrBank, setIsCashOrBank] = useState<boolean>(
+    accountToEdit?.isCashOrBank ?? initialIsCashOrBank ?? false,
+  );
   const [initialBalance, setInitialBalance] = useState<string>('');
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [selectedCurrencyId, setSelectedCurrencyId] = useState('');
@@ -87,7 +93,7 @@ export default function AccountModal({
 
   const handleNameChange = (val: string) => {
     setName(val);
-    if (type === AccountType.ASSET && !isEditing) {
+    if (type === AccountType.ASSET && !isEditing && !initialIsCashOrBank) {
       const lower = val.toLowerCase();
       const isKeywordMatch =
         lower.includes('efectivo') ||
@@ -195,12 +201,13 @@ export default function AccountModal({
     };
   }, [isTypeMenuOpen]);
 
-  // Filter possible parent accounts (same type, no parent itself, and not system/capital/equity)
+  // Filter possible parent accounts (same type, no parent itself, and not system/control/capital/equity)
   const filteredParents = parentCandidates.filter(
     (a) =>
       a.type === type &&
       !a.parentId &&
       !a.systemRole &&
+      !a.isControlAccount &&
       a.type !== AccountType.EQUITY &&
       a.name.trim().toLowerCase() !== 'capital',
   );

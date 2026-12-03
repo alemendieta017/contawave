@@ -11,6 +11,14 @@ import { PasswordResetTokenEntity } from './entities/password-reset-token.entity
 import { BudgetReassignmentEntity } from './entities/budget-reassignment.entity';
 import { BudgetEntity } from './entities/budget.entity';
 import { BudgetItemEntity } from './entities/budget-item.entity';
+import { ContactEntity } from './entities/contact.entity';
+import { CommitmentEntity } from './entities/commitment.entity';
+import { CommitmentInstallmentEntity } from './entities/commitment-installment.entity';
+import { CommitmentSettlementEntity } from './entities/commitment-settlement.entity';
+import { LoanEntity } from './entities/loan.entity';
+import { LoanChargeColumnEntity } from './entities/loan-charge-column.entity';
+import { LoanInstallmentEntity } from './entities/loan-installment.entity';
+import { LoanPaymentAllocationEntity } from './entities/loan-payment-allocation.entity';
 
 @Module({
   imports: [
@@ -59,6 +67,14 @@ import { BudgetItemEntity } from './entities/budget-item.entity';
       BudgetEntity,
       BudgetItemEntity,
       BudgetReassignmentEntity,
+      ContactEntity,
+      CommitmentEntity,
+      CommitmentInstallmentEntity,
+      CommitmentSettlementEntity,
+      LoanEntity,
+      LoanChargeColumnEntity,
+      LoanInstallmentEntity,
+      LoanPaymentAllocationEntity,
     ]),
   ],
   exports: [TypeOrmModule],

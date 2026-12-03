@@ -91,8 +91,6 @@ describe('Update Transaction Integration Tests', () => {
       userId,
       accountingDate: '2026-06-01',
       description: 'Old Description',
-      status: 'POSTED',
-      reversalOfId: null,
       entries: [
         { id: 'e-1', accountId: 'acc-cash', entryType: 'CREDIT', amount: 100 },
         { id: 'e-2', accountId: 'acc-food', entryType: 'DEBIT', amount: 100 },
@@ -155,56 +153,6 @@ describe('Update Transaction Integration Tests', () => {
     );
   });
 
-  it('should throw BadRequestException if transaction status is REVERSED', async () => {
-    const originalTx = {
-      id: 'tx-123',
-      userId: 'user-123',
-      accountingDate: '2026-06-01',
-      description: 'Old Description',
-      status: 'REVERSED',
-      reversalOfId: null,
-      entries: [],
-    };
-
-    mockEntityManager.findOne.mockResolvedValue(originalTx);
-
-    const dto = {
-      accountingDate: '2026-06-02',
-      description: 'New Description',
-      entries: [
-        { accountId: 'acc-cash', entryType: 'CREDIT' as const, amount: 200 },
-        { accountId: 'acc-rent', entryType: 'DEBIT' as const, amount: 200 },
-      ],
-    };
-
-    await expect(useCase.execute('user-123', 'tx-123', dto)).rejects.toThrow(BadRequestException);
-  });
-
-  it('should throw BadRequestException if transaction is a reversal transaction', async () => {
-    const originalTx = {
-      id: 'tx-123',
-      userId: 'user-123',
-      accountingDate: '2026-06-01',
-      description: 'Old Description',
-      status: 'POSTED',
-      reversalOfId: 'tx-original',
-      entries: [],
-    };
-
-    mockEntityManager.findOne.mockResolvedValue(originalTx);
-
-    const dto = {
-      accountingDate: '2026-06-02',
-      description: 'New Description',
-      entries: [
-        { accountId: 'acc-cash', entryType: 'CREDIT' as const, amount: 200 },
-        { accountId: 'acc-rent', entryType: 'DEBIT' as const, amount: 200 },
-      ],
-    };
-
-    await expect(useCase.execute('user-123', 'tx-123', dto)).rejects.toThrow(BadRequestException);
-  });
-
   it('should throw BadRequestException if updated entries are unbalanced', async () => {
     const userId = 'user-123';
     const transactionId = 'tx-123';
@@ -214,8 +162,6 @@ describe('Update Transaction Integration Tests', () => {
       userId,
       accountingDate: '2026-06-01',
       description: 'Old Description',
-      status: 'POSTED',
-      reversalOfId: null,
       entries: [],
     };
 
@@ -260,8 +206,6 @@ describe('Update Transaction Integration Tests', () => {
       userId,
       accountingDate: '2026-06-01',
       description: 'Old Description',
-      status: 'POSTED',
-      reversalOfId: null,
       entries: [],
     };
 
@@ -306,8 +250,6 @@ describe('Update Transaction Integration Tests', () => {
       userId,
       accountingDate: '2026-06-01',
       description: 'Old Description',
-      status: 'POSTED',
-      reversalOfId: null,
       entries: [],
     };
 
@@ -353,8 +295,6 @@ describe('Update Transaction Integration Tests', () => {
       userId,
       accountingDate: '2026-06-01',
       description: 'Old Description',
-      status: 'POSTED',
-      reversalOfId: null,
       entries: [
         { id: 'e-1', accountId: 'acc-cash', entryType: 'CREDIT', amount: 100, amountBase: 100 },
         { id: 'e-2', accountId: 'acc-food', entryType: 'DEBIT', amount: 100, amountBase: 100 },

@@ -24,6 +24,23 @@ import {
   EnsurePeriodResponse,
   PeriodResponse,
   NetWorthEvolutionResponse,
+  ContactDto,
+  CreateContactRequest,
+  UpdateContactRequest,
+  CommitmentsListResponse,
+  CommitmentDto,
+  CreateCommitmentRequest,
+  UpdateCommitmentRequest,
+  AddCommitmentInstallmentRequest,
+  SettleCommitmentInstallmentRequest,
+  ForgiveCommitmentInstallmentRequest,
+  RescheduleCommitmentInstallmentRequest,
+  LoansListResponse,
+  LoanDto,
+  CreateLoanRequest,
+  UpdateLoanPlanRequest,
+  PayLoanInstallmentRequest,
+  DeleteLoanResponse,
 } from '@sistema-contable/shared';
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
@@ -243,14 +260,6 @@ export const api = {
     async delete(id: string) {
       const res = await fetch(`${API_BASE_URL}/transactions/${id}`, {
         method: 'DELETE',
-        headers: getHeaders(),
-      });
-      return handleResponse(res);
-    },
-
-    async reverse(id: string) {
-      const res = await fetch(`${API_BASE_URL}/transactions/${id}/reverse`, {
-        method: 'POST',
         headers: getHeaders(),
       });
       return handleResponse(res);
@@ -740,6 +749,213 @@ export const api = {
         method: 'POST',
         headers: getHeaders(),
         body: JSON.stringify(data),
+      });
+      return handleResponse(res);
+    },
+  },
+
+  contacts: {
+    async list(): Promise<ContactDto[]> {
+      const res = await fetch(`${API_BASE_URL}/contacts`, {
+        headers: getHeaders(),
+      });
+      return handleResponse(res);
+    },
+
+    async create(data: CreateContactRequest): Promise<ContactDto> {
+      const res = await fetch(`${API_BASE_URL}/contacts`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify(data),
+      });
+      return handleResponse(res);
+    },
+
+    async update(id: string, data: UpdateContactRequest): Promise<ContactDto> {
+      const res = await fetch(`${API_BASE_URL}/contacts/${id}`, {
+        method: 'PATCH',
+        headers: getHeaders(),
+        body: JSON.stringify(data),
+      });
+      return handleResponse(res);
+    },
+
+    async delete(id: string): Promise<void> {
+      const res = await fetch(`${API_BASE_URL}/contacts/${id}`, {
+        method: 'DELETE',
+        headers: getHeaders(),
+      });
+      return handleResponse(res);
+    },
+  },
+
+  commitments: {
+    async list(): Promise<CommitmentsListResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(`${API_BASE_URL}/commitments?timezoneOffset=${tzOffset}`, {
+        headers: getHeaders(),
+      });
+      return handleResponse(res);
+    },
+
+    async get(id: string): Promise<CommitmentDto> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(`${API_BASE_URL}/commitments/${id}?timezoneOffset=${tzOffset}`, {
+        headers: getHeaders(),
+      });
+      return handleResponse(res);
+    },
+
+    async create(data: CreateCommitmentRequest): Promise<CommitmentDto> {
+      const res = await fetch(`${API_BASE_URL}/commitments`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify(data),
+      });
+      return handleResponse(res);
+    },
+
+    async update(id: string, data: UpdateCommitmentRequest): Promise<CommitmentDto> {
+      const res = await fetch(`${API_BASE_URL}/commitments/${id}`, {
+        method: 'PATCH',
+        headers: getHeaders(),
+        body: JSON.stringify(data),
+      });
+      return handleResponse(res);
+    },
+
+    async delete(id: string): Promise<{ success: boolean }> {
+      const res = await fetch(`${API_BASE_URL}/commitments/${id}`, {
+        method: 'DELETE',
+        headers: getHeaders(),
+      });
+      return handleResponse(res);
+    },
+
+    async addInstallment(
+      commitmentId: string,
+      data: AddCommitmentInstallmentRequest,
+    ): Promise<CommitmentDto> {
+      const res = await fetch(`${API_BASE_URL}/commitments/${commitmentId}/installments`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify(data),
+      });
+      return handleResponse(res);
+    },
+
+    async deleteInstallment(commitmentId: string, installmentId: string): Promise<CommitmentDto> {
+      const res = await fetch(
+        `${API_BASE_URL}/commitments/${commitmentId}/installments/${installmentId}`,
+        {
+          method: 'DELETE',
+          headers: getHeaders(),
+        },
+      );
+      return handleResponse(res);
+    },
+
+    async settleInstallment(
+      installmentId: string,
+      data: SettleCommitmentInstallmentRequest,
+    ): Promise<CommitmentDto> {
+      const res = await fetch(`${API_BASE_URL}/commitments/installments/${installmentId}/settle`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify(data),
+      });
+      return handleResponse(res);
+    },
+
+    async forgiveInstallment(
+      installmentId: string,
+      data: ForgiveCommitmentInstallmentRequest,
+    ): Promise<CommitmentDto> {
+      const res = await fetch(`${API_BASE_URL}/commitments/installments/${installmentId}/forgive`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify(data),
+      });
+      return handleResponse(res);
+    },
+
+    async rescheduleInstallment(
+      installmentId: string,
+      data: RescheduleCommitmentInstallmentRequest,
+    ): Promise<CommitmentDto> {
+      const res = await fetch(`${API_BASE_URL}/commitments/installments/${installmentId}`, {
+        method: 'PATCH',
+        headers: getHeaders(),
+        body: JSON.stringify(data),
+      });
+      return handleResponse(res);
+    },
+
+    async deleteSettlement(settlementId: string): Promise<CommitmentDto> {
+      const res = await fetch(`${API_BASE_URL}/commitments/settlements/${settlementId}`, {
+        method: 'DELETE',
+        headers: getHeaders(),
+      });
+      return handleResponse(res);
+    },
+  },
+
+  loans: {
+    async list(): Promise<LoansListResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(`${API_BASE_URL}/loans?timezoneOffset=${tzOffset}`, {
+        headers: getHeaders(),
+      });
+      return handleResponse(res);
+    },
+
+    async get(id: string): Promise<LoanDto> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(`${API_BASE_URL}/loans/${id}?timezoneOffset=${tzOffset}`, {
+        headers: getHeaders(),
+      });
+      return handleResponse(res);
+    },
+
+    async create(data: CreateLoanRequest): Promise<LoanDto> {
+      const res = await fetch(`${API_BASE_URL}/loans`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify(data),
+      });
+      return handleResponse(res);
+    },
+
+    async updatePlan(id: string, data: UpdateLoanPlanRequest): Promise<LoanDto> {
+      const res = await fetch(`${API_BASE_URL}/loans/${id}/plan`, {
+        method: 'PATCH',
+        headers: getHeaders(),
+        body: JSON.stringify(data),
+      });
+      return handleResponse(res);
+    },
+
+    async payInstallment(installmentId: string, data: PayLoanInstallmentRequest): Promise<LoanDto> {
+      const res = await fetch(`${API_BASE_URL}/loans/installments/${installmentId}/pay`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify(data),
+      });
+      return handleResponse(res);
+    },
+
+    async deleteAllocation(allocationId: string): Promise<LoanDto> {
+      const res = await fetch(`${API_BASE_URL}/loans/allocations/${allocationId}`, {
+        method: 'DELETE',
+        headers: getHeaders(),
+      });
+      return handleResponse(res);
+    },
+
+    async delete(id: string): Promise<DeleteLoanResponse> {
+      const res = await fetch(`${API_BASE_URL}/loans/${id}`, {
+        method: 'DELETE',
+        headers: getHeaders(),
       });
       return handleResponse(res);
     },

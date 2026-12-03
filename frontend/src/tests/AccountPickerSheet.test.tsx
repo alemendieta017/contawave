@@ -16,6 +16,7 @@ jest.mock('lucide-react', () => ({
   Plus: () => <span data-testid="plus-icon">+</span>,
   X: () => <span data-testid="x-icon">X</span>,
   Check: () => <span data-testid="check-icon">Check</span>,
+  Lock: () => <span data-testid="lock-icon">Lock</span>,
 }));
 
 describe('AccountPickerSheet Component', () => {
@@ -409,6 +410,62 @@ describe('AccountPickerSheet Component', () => {
       expect(screen.queryByText('Resultado del Ejercicio')).not.toBeInTheDocument();
     });
 
+    test('renders control accounts as locked/disabled with tooltip pointing to their parent module', () => {
+      const onSelect = jest.fn();
+      const accountsWithControl = [
+        ...mockAccounts,
+        {
+          id: 'acc-ar',
+          name: 'Cuentas por Cobrar',
+          type: 'ASSET' as const,
+          systemRole: 'ACCOUNTS_RECEIVABLE',
+          isControlAccount: true,
+          controlType: 'RECEIVABLE',
+          status: 'ACTIVE' as const,
+          balance: 0,
+        },
+        {
+          id: 'acc-ap',
+          name: 'Cuentas por Pagar',
+          type: 'LIABILITY' as const,
+          systemRole: 'ACCOUNTS_PAYABLE',
+          isControlAccount: true,
+          controlType: 'PAYABLE',
+          status: 'ACTIVE' as const,
+          balance: 0,
+        },
+        {
+          id: 'acc-loan-ctrl',
+          name: 'Préstamo Banco Control',
+          type: 'LIABILITY' as const,
+          isControlAccount: true,
+          controlType: 'LOAN',
+          status: 'ACTIVE' as const,
+          balance: 0,
+        },
+      ];
+
+      render(
+        <AccountPickerSheet {...defaultProps} accounts={accountsWithControl} onSelect={onSelect} />,
+      );
+      fireEvent.click(screen.getByRole('combobox'));
+
+      const arOpt = screen.getByTestId('account-option-acc-ar');
+      const apOpt = screen.getByTestId('account-option-acc-ap');
+      const loanOpt = screen.getByTestId('account-option-acc-loan-ctrl');
+
+      expect(arOpt).toBeDisabled();
+      expect(arOpt).toHaveAttribute('title', 'Gestionada desde el módulo Pagos y Cobros');
+      expect(apOpt).toBeDisabled();
+      expect(apOpt).toHaveAttribute('title', 'Gestionada desde el módulo Pagos y Cobros');
+      expect(loanOpt).toBeDisabled();
+      expect(loanOpt).toHaveAttribute('title', 'Gestionada desde el módulo Préstamos');
+
+      fireEvent.click(arOpt);
+      fireEvent.click(loanOpt);
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
     test('excludes inactive accounts unless selectedAccountId matches', () => {
       const { rerender } = render(<AccountPickerSheet {...defaultProps} />);
       fireEvent.click(screen.getByRole('combobox'));
@@ -440,6 +497,58 @@ describe('AccountPickerSheet Component', () => {
       fireEvent.keyDown(searchInput, { key: 'Enter' });
 
       expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Financial Expenses Prioritization', () => {
+    test('prioritizes financial expenses with scope toggle and allows searching across all expenses', () => {
+      const expenseAccounts: AccountOption[] = [
+        ...mockAccounts,
+        {
+          id: 'acc-fin-int',
+          name: 'Intereses y Cargos Financieros',
+          type: AccountType.EXPENSE,
+          status: 'ACTIVE',
+        },
+        {
+          id: 'acc-fin-seg',
+          name: 'Seguros',
+          type: AccountType.EXPENSE,
+          status: 'ACTIVE',
+        },
+      ];
+
+      render(
+        <AccountPickerSheet
+          {...defaultProps}
+          accounts={expenseAccounts}
+          filterMode="EXPENSES"
+          prioritizeFinancialExpenses={true}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('combobox'));
+
+      const finScopeBtn = screen.getByTestId('expense-scope-fin');
+      const allScopeBtn = screen.getByTestId('expense-scope-all');
+      expect(finScopeBtn).toHaveTextContent('Financieras');
+      expect(allScopeBtn).toHaveTextContent('Todas las de gasto');
+
+      expect(screen.getByTestId('account-option-acc-fin-int')).toBeInTheDocument();
+      expect(screen.getByTestId('account-option-acc-fin-seg')).toBeInTheDocument();
+      expect(screen.queryByTestId('account-option-acc-5')).not.toBeInTheDocument();
+
+      // Switch to all expenses shows Combustibles
+      fireEvent.click(allScopeBtn);
+      expect(screen.getByTestId('account-option-acc-5')).toBeInTheDocument();
+
+      // Switch back to Financieras and search 'Combust' reveals it across all expenses
+      fireEvent.click(finScopeBtn);
+      expect(screen.queryByTestId('account-option-acc-5')).not.toBeInTheDocument();
+
+      const searchInput = screen.getByPlaceholderText('Buscar por nombre...');
+      fireEvent.change(searchInput, { target: { value: 'Combust' } });
+      expect(screen.getByTestId('account-option-acc-5')).toBeInTheDocument();
     });
   });
 });

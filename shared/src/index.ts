@@ -82,11 +82,26 @@ export enum AccountStatus {
 }
 export const AccountStatusSchema = z.nativeEnum(AccountStatus);
 
-export const SystemRoleSchema = z
-  .enum(['CAPITAL', 'NET_INCOME', 'RETAINED_EARNINGS'])
-  .nullable()
-  .optional();
-export type SystemRole = 'CAPITAL' | 'NET_INCOME' | 'RETAINED_EARNINGS';
+export const SystemRoleSchema = z.enum([
+  'NET_INCOME',
+  'RETAINED_EARNINGS',
+  'CAPITAL',
+  'ACCOUNTS_RECEIVABLE',
+  'ACCOUNTS_PAYABLE',
+]);
+export type SystemRole = z.infer<typeof SystemRoleSchema>;
+
+export const ControlAccountTypeSchema = z.enum(['RECEIVABLE', 'PAYABLE', 'LOAN', 'CREDIT_CARD']);
+export type ControlAccountType = z.infer<typeof ControlAccountTypeSchema>;
+
+export const TransactionOriginModuleSchema = z.enum([
+  'MANUAL',
+  'COMMITMENT',
+  'LOAN',
+  'CREDIT_CARD',
+  'BALANCE_ADJUSTMENT',
+]);
+export type TransactionOriginModule = z.infer<typeof TransactionOriginModuleSchema>;
 
 export const AccountType = {
   ASSET: 'ASSET',
@@ -106,7 +121,7 @@ export const CreateAccountRequestSchema = z.object({
   parentId: z.string().uuid().optional().nullable(),
   isCashOrBank: z.boolean().optional(),
   metadata: z.record(z.any()).optional(),
-  systemRole: SystemRoleSchema,
+  systemRole: SystemRoleSchema.nullable().optional(),
   initialBalance: z.number().optional(),
 });
 
@@ -579,11 +594,34 @@ export interface StarterAccountDefinition {
   type: 'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'EXPENSE';
   isCashOrBank?: boolean;
   systemRole?: SystemRole;
+  isControlAccount?: boolean;
+  controlType?: ControlAccountType;
 }
 
 export const DEFAULT_STARTER_ACCOUNTS: StarterAccountDefinition[] = [
   // Cuenta de Sistema obligatoria para patrimonio y saldos iniciales
   { name: 'Capital', type: 'EQUITY', systemRole: 'CAPITAL' },
+  {
+    name: 'Cuentas por Cobrar',
+    type: AccountType.ASSET,
+    isCashOrBank: false,
+    systemRole: 'ACCOUNTS_RECEIVABLE',
+    isControlAccount: true,
+    controlType: 'RECEIVABLE',
+  },
+  {
+    name: 'Cuentas por Pagar',
+    type: AccountType.LIABILITY,
+    isCashOrBank: false,
+    systemRole: 'ACCOUNTS_PAYABLE',
+    isControlAccount: true,
+    controlType: 'PAYABLE',
+  },
+  {
+    name: 'Intereses y Cargos Financieros',
+    type: AccountType.EXPENSE,
+    isCashOrBank: false,
+  },
 ];
 
 // Tactical Commitments & Recurring Schedules
@@ -698,4 +736,613 @@ export interface NetWorthEvolutionResponse {
   };
   change12Months: number;
   changePercentage: number;
+}
+
+// Spec 00: Contratos de Rolling Forecast & Fuentes de Flujo Programado
+export const CommitmentFlowDirectionSchema = z.enum(['INFLOW', 'OUTFLOW']);
+export type CommitmentFlowDirection = z.infer<typeof CommitmentFlowDirectionSchema>;
+
+export const CommitmentSourceTypeSchema = z.enum(['COMMITMENT', 'LOAN', 'CREDIT_CARD']);
+export type CommitmentSourceType = z.infer<typeof CommitmentSourceTypeSchema>;
+
+export interface ScheduledCashFlowItem {
+  dueDate: string; // YYYY-MM-DD
+  periodName: string; // YYYY-MM
+  amount: number; // Monto pendiente > 0 en moneda base
+  direction: CommitmentFlowDirection;
+  categoryAccountId: string; // Cuenta de ingreso/gasto o cuenta de activo/pasivo de control
+  controlAccountId?: string; // Cuenta de control (Cuentas por Cobrar / Cuentas por Pagar)
+  sourceType: CommitmentSourceType;
+  sourceId: string; // ID de la cuota
+  commitmentId?: string; // ID del compromiso padre
+  loanId?: string; // ID del préstamo padre
+  contactId?: string;
+  contactName?: string;
+  label: string;
+}
+
+export interface CashFlowCommitmentSource {
+  getScheduledCashFlowItems(
+    userId: string,
+    startDate: string,
+    endDate: string,
+  ): Promise<ScheduledCashFlowItem[]>;
+}
+
+export interface VirtualContactSubRow {
+  contactId: string;
+  contactName: string;
+  amount: number;
+  hasNoDate?: boolean;
+  valuesByPeriod?: Record<string, number>;
+}
+
+// Spec 01: Contactos y Compromisos (Pagos y Cobros)
+export const CreateContactRequestSchema = z.object({
+  name: z.string().trim().min(1, 'El nombre es obligatorio').max(120),
+  notes: z.string().max(1000).optional().nullable(),
+});
+export type CreateContactRequest = z.infer<typeof CreateContactRequestSchema>;
+
+export const UpdateContactRequestSchema = CreateContactRequestSchema.partial();
+export type UpdateContactRequest = z.infer<typeof UpdateContactRequestSchema>;
+
+export interface ContactDto {
+  id: string;
+  name: string;
+  notes: string | null;
+  createdAt: string;
+  activeReceivable?: number;
+  activePayable?: number;
+  commitmentCount?: number;
+}
+
+export const CommitmentOriginTypeSchema = z.enum([
+  'CATEGORY',
+  'CASH_TRANSFER',
+  'CAPITAL_ADJUSTMENT',
+]);
+export type CommitmentOriginType = z.infer<typeof CommitmentOriginTypeSchema>;
+
+export const CommitmentStatusSchema = z.enum(['PENDING', 'PARTIAL', 'PAID', 'OVERDUE']);
+export type CommitmentStatus = z.infer<typeof CommitmentStatusSchema>;
+
+export const SettlementTypeSchema = z.enum(['CASH', 'FORGIVEN']);
+export type SettlementType = z.infer<typeof SettlementTypeSchema>;
+
+const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+export const CommitmentInstallmentInputSchema = z.object({
+  dueDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD').nullable().optional(),
+  amount: z.number().positive('El monto de la cuota debe ser mayor a 0'),
+});
+export type CommitmentInstallmentInput = z.infer<typeof CommitmentInstallmentInputSchema>;
+
+export const CreateCommitmentRequestSchema = z
+  .object({
+    contactId: z.string().uuid('Contacto inválido'),
+    direction: CommitmentFlowDirectionSchema,
+    originType: CommitmentOriginTypeSchema,
+    description: z.string().trim().min(1, 'La descripción es obligatoria').max(255),
+    notes: z.string().max(2000).optional().nullable(),
+    totalAmount: z.number().positive('El monto total debe ser mayor a 0'),
+    categoryAccountId: z.string().uuid().optional().nullable(),
+    cashAccountId: z.string().uuid().optional().nullable(),
+    accountingDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD').optional(),
+    installments: z.array(CommitmentInstallmentInputSchema).min(1, 'Debe incluir al menos 1 cuota'),
+  })
+  .superRefine((data, ctx) => {
+    const sum = data.installments.reduce((acc, item) => acc + item.amount, 0);
+    if (Math.abs(sum - data.totalAmount) > 0.01) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'La suma de las cuotas debe coincidir con el monto total del compromiso',
+        path: ['installments'],
+      });
+    }
+    if (data.originType === 'CATEGORY' && !data.categoryAccountId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Debe seleccionar una categoría para el origen CATEGORY',
+        path: ['categoryAccountId'],
+      });
+    }
+    if (data.originType === 'CASH_TRANSFER' && !data.cashAccountId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Debe seleccionar una cuenta de efectivo/banco para el origen CASH_TRANSFER',
+        path: ['cashAccountId'],
+      });
+    }
+  });
+export type CreateCommitmentRequest = z.infer<typeof CreateCommitmentRequestSchema>;
+
+export const UpdateCommitmentRequestSchema = z.object({
+  contactId: z.string().uuid().optional(),
+  description: z.string().trim().min(1).max(255).optional(),
+  notes: z.string().max(2000).optional().nullable(),
+  originType: CommitmentOriginTypeSchema.optional(),
+  categoryAccountId: z.string().uuid().optional().nullable(),
+  cashAccountId: z.string().uuid().optional().nullable(),
+});
+export type UpdateCommitmentRequest = z.infer<typeof UpdateCommitmentRequestSchema>;
+
+export const AddCommitmentInstallmentRequestSchema = z.object({
+  amount: z.number().positive('El monto debe ser mayor a 0'),
+  dueDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD').nullable().optional(),
+});
+export type AddCommitmentInstallmentRequest = z.infer<typeof AddCommitmentInstallmentRequestSchema>;
+
+export const SettleCommitmentInstallmentRequestSchema = z.object({
+  cashAccountId: z.string().uuid('Debe seleccionar una cuenta de efectivo o banco'),
+  amount: z.number().positive('El monto debe ser mayor a 0'),
+  settledAt: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD'),
+  newDueDateForRemainder: z
+    .string()
+    .regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD')
+    .nullable()
+    .optional(),
+});
+export type SettleCommitmentInstallmentRequest = z.infer<
+  typeof SettleCommitmentInstallmentRequestSchema
+>;
+
+export const ForgiveCommitmentInstallmentRequestSchema = z.object({
+  settledAt: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD').optional(),
+  expenseAccountId: z.string().uuid().optional().nullable(),
+  reason: z.string().max(500).optional(),
+});
+export type ForgiveCommitmentInstallmentRequest = z.infer<
+  typeof ForgiveCommitmentInstallmentRequestSchema
+>;
+
+export const RescheduleCommitmentInstallmentRequestSchema = z.object({
+  dueDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD').nullable(),
+  amount: z.number().positive('El monto debe ser mayor a 0').optional(),
+});
+export type RescheduleCommitmentInstallmentRequest = z.infer<
+  typeof RescheduleCommitmentInstallmentRequestSchema
+>;
+
+export interface CommitmentSettlementDto {
+  id: string;
+  installmentId: string;
+  transactionId: string;
+  journalEntryId: string;
+  settlementType: SettlementType;
+  amount: number;
+  settledAt: string;
+  createdAt: string;
+  cashAccountId?: string | null;
+  cashAccountName?: string | null;
+}
+
+export interface CommitmentInstallmentDto {
+  id: string;
+  commitmentId: string;
+  installmentNumber: number;
+  dueDate: string | null;
+  amount: number;
+  settledAmount: number;
+  pendingAmount: number;
+  status: CommitmentStatus;
+  settlements: CommitmentSettlementDto[];
+}
+
+export interface LinkedTransactionEntryDto {
+  accountId: string;
+  accountName: string;
+  entryType: 'DEBIT' | 'CREDIT';
+  amount: number;
+}
+
+export interface LinkedTransactionDto {
+  id: string;
+  accountingDate: string;
+  description: string;
+  entries: LinkedTransactionEntryDto[];
+}
+
+export interface CommitmentDto {
+  id: string;
+  contactId: string;
+  contactName: string;
+  direction: CommitmentFlowDirection;
+  originType: CommitmentOriginType;
+  originBadgeText: string;
+  description: string;
+  notes: string | null;
+  totalAmount: number;
+  settledAmount: number;
+  pendingAmount: number;
+  status: CommitmentStatus;
+  hasNoDateInstallments: boolean;
+  nextDueDate: string | null;
+  categoryAccountId: string | null;
+  categoryAccountName: string | null;
+  cashAccountId: string | null;
+  cashAccountName: string | null;
+  controlAccountId: string;
+  controlAccountName: string;
+  initialTransactionId: string;
+  initialTransaction?: LinkedTransactionDto | null;
+  createdAt: string;
+  installments: CommitmentInstallmentDto[];
+}
+
+export interface CommitmentKpiSummary {
+  receivableTotal: number;
+  payableTotal: number;
+  netBalance: number;
+  receivableInstallmentsCount: number;
+  overdueReceivableCount: number;
+  overduePayableCount: number;
+  noDateCount: number;
+  payableInstallmentsCount: number;
+  nextPayableDueDate: string | null;
+}
+
+export interface CommitmentsListResponse {
+  kpis: CommitmentKpiSummary;
+  commitments: CommitmentDto[];
+}
+
+// Spec 02: Préstamos y Deuda Bancaria (Plan Maleable y Rubros a Medida)
+export const LoanStatusSchema = z.enum(['ACTIVE', 'SETTLED']);
+export type LoanStatus = z.infer<typeof LoanStatusSchema>;
+
+export const LoanOpeningModeSchema = z.enum(['NEW', 'ONGOING']);
+export type LoanOpeningMode = z.infer<typeof LoanOpeningModeSchema>;
+
+export const LoanInstallmentStatusSchema = z.enum(['PENDING', 'PARTIAL', 'PAID', 'OVERDUE']);
+export type LoanInstallmentStatus = z.infer<typeof LoanInstallmentStatusSchema>;
+
+export const LoanCapitalAdjustmentTypeSchema = z.enum([
+  'CASH_TRANSFER',
+  'CATEGORY',
+  'CAPITAL_ADJUSTMENT',
+]);
+export type LoanCapitalAdjustmentType = z.infer<typeof LoanCapitalAdjustmentTypeSchema>;
+
+export const LoanChargeColumnInputSchema = z.object({
+  id: z.string().uuid().optional(),
+  clientKey: z.string().trim().min(1, 'La clave de columna es obligatoria').max(80),
+  name: z.string().trim().min(1, 'El nombre de la columna es obligatorio').max(80),
+  expenseAccountId: z.string().uuid('Categoría de gasto inválida'),
+  isActive: z.boolean().optional().default(true),
+  sortOrder: z.number().int().min(0).optional().default(0),
+});
+export type LoanChargeColumnInput = z.infer<typeof LoanChargeColumnInputSchema>;
+
+export const LoanInstallmentInputSchema = z.object({
+  id: z.string().uuid().optional(),
+  installmentNumber: z.number().int().min(1, 'El número de cuota debe ser mayor o igual a 1'),
+  dueDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD'),
+  principalAmount: z.number().positive('El capital de cada cuota debe ser mayor a 0'),
+  charges: z
+    .record(z.string(), z.number().min(0, 'Los cargos no pueden ser negativos'))
+    .optional()
+    .default({}),
+});
+export type LoanInstallmentInput = z.infer<typeof LoanInstallmentInputSchema>;
+
+export const CreateLoanRequestSchema = z
+  .object({
+    name: z.string().trim().min(1, 'El nombre del préstamo es obligatorio').max(120),
+    currencyId: z.string().uuid('Moneda inválida').optional(),
+    openingMode: LoanOpeningModeSchema,
+    openingDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD'),
+    disbursementAccountId: z.string().uuid('Cuenta de acreditación inválida').nullable().optional(),
+    defaultPaymentAccountId: z
+      .string()
+      .uuid('Cuenta habitual de pago inválida')
+      .nullable()
+      .optional(),
+    annualRate: z
+      .number()
+      .min(0, 'La tasa no puede ser negativa')
+      .max(999.9999)
+      .optional()
+      .default(0),
+    startInstallmentNumber: z.number().int().min(1).optional().default(1),
+    totalInstallmentsCount: z.number().int().min(1).optional(),
+    chargeColumns: z.array(LoanChargeColumnInputSchema).optional().default([]),
+    installments: z.array(LoanInstallmentInputSchema).min(1, 'Debe incluir al menos 1 cuota'),
+  })
+  .superRefine((data, ctx) => {
+    if (data.openingMode === 'NEW' && !data.disbursementAccountId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Debe seleccionar la cuenta bancaria donde ingresó el desembolso',
+        path: ['disbursementAccountId'],
+      });
+    }
+    const seenKeys = new Set<string>();
+    for (const col of data.chargeColumns || []) {
+      if (seenKeys.has(col.clientKey)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Columna duplicada: ${col.clientKey}`,
+          path: ['chargeColumns'],
+        });
+        break;
+      }
+      seenKeys.add(col.clientKey);
+    }
+    const seenNumbers = new Set<number>();
+    for (const inst of data.installments) {
+      if (seenNumbers.has(inst.installmentNumber)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Número de cuota duplicado: #${inst.installmentNumber}`,
+          path: ['installments'],
+        });
+        break;
+      }
+      seenNumbers.add(inst.installmentNumber);
+    }
+  });
+export type CreateLoanRequest = z.infer<typeof CreateLoanRequestSchema>;
+
+export const LoanPaymentExtraChargeInputSchema = z.object({
+  label: z
+    .string()
+    .trim()
+    .min(1, 'El concepto del cargo puntual es obligatorio')
+    .max(80, 'El concepto no puede superar 80 caracteres'),
+  expenseAccountId: z.string().uuid('Categoría de gasto inválida'),
+  amount: z.number().positive('El monto del cargo puntual debe ser mayor a 0'),
+});
+export type LoanPaymentExtraChargeInput = z.infer<typeof LoanPaymentExtraChargeInputSchema>;
+
+export const PayLoanInstallmentRequestSchema = z
+  .object({
+    paymentAccountId: z.string().uuid('Debe seleccionar una cuenta de pago'),
+    paidAt: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD'),
+    allocatedPrincipal: z.number().min(0, 'El capital pagado no puede ser negativo'),
+    allocatedCharges: z
+      .record(z.string(), z.number().min(0, 'Los cargos no pueden ser negativos'))
+      .optional()
+      .default({}),
+    extraCharges: z.array(LoanPaymentExtraChargeInputSchema).optional(),
+    markInstallmentSettled: z.boolean().optional(),
+  })
+  .superRefine((data, ctx) => {
+    const chargesSum = Object.values(data.allocatedCharges || {}).reduce(
+      (sum, val) => sum + Number(val || 0),
+      0,
+    );
+    const extraSum = (data.extraCharges || []).reduce(
+      (sum, item) => sum + Number(item.amount || 0),
+      0,
+    );
+    if (data.allocatedPrincipal + chargesSum + extraSum <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'El total pagado debe ser mayor a 0',
+        path: ['allocatedPrincipal'],
+      });
+    }
+    if (data.markInstallmentSettled && data.allocatedPrincipal <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Para saldar la cuota ajustando su capital, el capital pagado debe ser mayor a 0',
+        path: ['allocatedPrincipal'],
+      });
+    }
+  });
+export type PayLoanInstallmentRequest = z.infer<typeof PayLoanInstallmentRequestSchema>;
+
+export const LoanCapitalAdjustmentInputSchema = z
+  .object({
+    type: LoanCapitalAdjustmentTypeSchema,
+    cashAccountId: z.string().uuid('Cuenta bancaria inválida').nullable().optional(),
+    categoryAccountId: z.string().uuid('Categoría inválida').nullable().optional(),
+    adjustmentDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD'),
+  })
+  .superRefine((data, ctx) => {
+    if (data.type === 'CASH_TRANSFER' && !data.cashAccountId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Debe seleccionar una cuenta bancaria o de efectivo para el ajuste',
+        path: ['cashAccountId'],
+      });
+    }
+    if (data.type === 'CATEGORY' && !data.categoryAccountId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Debe seleccionar una categoría de Ingreso o Gasto para el ajuste',
+        path: ['categoryAccountId'],
+      });
+    }
+  });
+export type LoanCapitalAdjustmentInput = z.infer<typeof LoanCapitalAdjustmentInputSchema>;
+
+export const UpdateLoanPlanRequestSchema = z
+  .object({
+    name: z.string().trim().min(1, 'El nombre del préstamo es obligatorio').max(120),
+    annualRate: z.number().min(0, 'La tasa no puede ser negativa').max(999.9999),
+    defaultPaymentAccountId: z
+      .string()
+      .uuid('Cuenta habitual de pago inválida')
+      .nullable()
+      .optional(),
+    chargeColumns: z.array(LoanChargeColumnInputSchema),
+    installments: z.array(LoanInstallmentInputSchema),
+    capitalAdjustment: LoanCapitalAdjustmentInputSchema.nullable().optional(),
+  })
+  .superRefine((data, ctx) => {
+    const seenKeys = new Set<string>();
+    for (const col of data.chargeColumns || []) {
+      if (seenKeys.has(col.clientKey)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Columna duplicada: ${col.clientKey}`,
+          path: ['chargeColumns'],
+        });
+        break;
+      }
+      seenKeys.add(col.clientKey);
+    }
+    const seenNumbers = new Set<number>();
+    for (const inst of data.installments) {
+      if (seenNumbers.has(inst.installmentNumber)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Número de cuota duplicado: #${inst.installmentNumber}`,
+          path: ['installments'],
+        });
+        break;
+      }
+      seenNumbers.add(inst.installmentNumber);
+    }
+  });
+export type UpdateLoanPlanRequest = z.infer<typeof UpdateLoanPlanRequestSchema>;
+
+export interface LoanChargeColumnDto {
+  id: string;
+  name: string;
+  expenseAccountId: string;
+  expenseAccountName: string;
+  isActive: boolean;
+  sortOrder: number;
+  hasAllocations: boolean;
+}
+
+export interface LoanPaymentExtraChargeDto {
+  label: string;
+  expenseAccountId: string;
+  expenseAccountName?: string | null;
+  amount: number;
+}
+
+export interface LoanPaymentPrincipalAdjustmentRecord {
+  installmentId: string;
+  deltaPrincipal: number;
+}
+
+export interface LoanPaymentAllocationDto {
+  id: string;
+  installmentId: string;
+  transactionId: string;
+  principalJournalEntryId: string | null;
+  allocatedPrincipal: number;
+  allocatedCharges: Record<string, number>;
+  extraCharges?: LoanPaymentExtraChargeDto[];
+  totalAmount: number;
+  paidAt: string;
+  paymentAccountId: string | null;
+  paymentAccountName: string | null;
+  createdAt: string;
+}
+
+export function getNextPayableLoanInstallment<
+  T extends {
+    id?: string;
+    dueDate: string;
+    installmentNumber: number;
+    status: LoanInstallmentStatus;
+  },
+>(installments: readonly T[]): T | null {
+  const pending = installments
+    .filter((i) => i.status !== 'PAID')
+    .slice()
+    .sort(
+      (a, b) =>
+        String(a.dueDate).localeCompare(String(b.dueDate)) ||
+        a.installmentNumber - b.installmentNumber,
+    );
+  return pending[0] ?? null;
+}
+
+export interface LoanInstallmentDto {
+  id: string;
+  loanId: string;
+  installmentNumber: number;
+  dueDate: string;
+  principalAmount: number;
+  charges: Record<string, number>;
+  paidPrincipal: number;
+  pendingPrincipal: number;
+  paidCharges: Record<string, number>;
+  pendingCharges: Record<string, number>;
+  scheduledTotal: number;
+  paidTotal: number;
+  pendingTotal: number;
+  status: LoanInstallmentStatus;
+  isOverdue: boolean;
+  allocations: LoanPaymentAllocationDto[];
+}
+
+export interface LoanDto {
+  id: string;
+  name: string;
+  currencyId: string;
+  currencyCode: string;
+  currencySymbol: string;
+  decimalPlaces: number;
+  rateToBase: number;
+  initialPrincipal: number;
+  annualRate: number;
+  openingDate: string;
+  startInstallmentNumber: number;
+  totalInstallmentsCount: number;
+  liabilityAccountId: string;
+  liabilityAccountName: string;
+  defaultPaymentAccountId: string | null;
+  defaultPaymentAccountName: string | null;
+  initialTransactionId: string;
+  initialTransaction?: LinkedTransactionDto | null;
+  status: LoanStatus;
+  paidPrincipal: number;
+  pendingPrincipal: number;
+  paidChargesTotal: number;
+  totalPaid: number;
+  progressPercent: number;
+  paidInstallmentsCount: number;
+  pendingInstallmentsCount: number;
+  nextDueDate: string | null;
+  nextInstallmentNumber: number | null;
+  nextInstallmentPendingTotal: number;
+  isNextOverdue: boolean;
+  activeMovementsCount: number;
+  capitalAdjustmentsCount: number;
+  deleteActionPreview: 'DELETE' | 'BLOCKED';
+  chargeColumns: LoanChargeColumnDto[];
+  installments: LoanInstallmentDto[];
+  createdAt: string;
+}
+
+export interface LoanPortfolioNextInstallmentDto {
+  loanId: string;
+  loanName: string;
+  installmentId: string;
+  installmentNumber: number;
+  dueDate: string;
+  pendingTotal: number;
+  pendingTotalBase: number;
+  currencyCode: string;
+  currencySymbol: string;
+  decimalPlaces: number;
+  isOverdue: boolean;
+}
+
+export interface LoansKpiSummary {
+  totalPendingPrincipalBase: number;
+  monthlyLoadBase: number;
+  activeLoansCount: number;
+  settledLoansCount: number;
+  pendingInstallmentsCount: number;
+  paidInstallmentsCount: number;
+  nextInstallment: LoanPortfolioNextInstallmentDto | null;
+}
+
+export interface LoansListResponse {
+  kpis: LoansKpiSummary;
+  loans: LoanDto[];
+}
+
+export interface DeleteLoanResponse {
+  success: boolean;
+  action: 'DELETED';
 }

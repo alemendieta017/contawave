@@ -7,7 +7,6 @@ import { AccountEntity } from '../../src/infrastructure/database/entities/accoun
 import { CreateTransactionUseCase } from '../../src/application/ledger/create-transaction.use-case';
 import { UpdateTransactionUseCase } from '../../src/application/ledger/update-transaction.use-case';
 import { DeleteTransactionUseCase } from '../../src/application/ledger/delete-transaction.use-case';
-import { ReverseTransactionUseCase } from '../../src/application/ledger/reverse-transaction.use-case';
 import { GetAccountsSummaryUseCase } from '../../src/application/accounts/get-accounts-summary.use-case';
 import { DeleteAccountUseCase } from '../../src/application/accounts/delete-account.use-case';
 import { UpdateAccountUseCase } from '../../src/application/accounts/update-account.use-case';
@@ -65,10 +64,6 @@ describe('Ledger Endpoints Contract Tests', () => {
     execute: jest.fn().mockResolvedValue(undefined),
   };
 
-  const mockReverseTransactionUseCase = {
-    execute: jest.fn().mockResolvedValue({ id: 'tx-rev', description: 'Reversed' }),
-  };
-
   const mockGetAccountsSummaryUseCase = {
     execute: jest.fn().mockResolvedValue({ totalBalance: 1000 }),
   };
@@ -102,10 +97,6 @@ describe('Ledger Endpoints Contract Tests', () => {
         {
           provide: DeleteTransactionUseCase,
           useValue: mockDeleteTransactionUseCase,
-        },
-        {
-          provide: ReverseTransactionUseCase,
-          useValue: mockReverseTransactionUseCase,
         },
         {
           provide: GetAccountsSummaryUseCase,
@@ -203,13 +194,6 @@ describe('Ledger Endpoints Contract Tests', () => {
   describe('GET /api/accounts/summary', () => {
     it('should return the accounts summary for the user', async () => {
       await request(app.getHttpServer()).get('/api/accounts/summary').expect(200);
-    });
-  });
-
-  describe('POST /api/transactions/:id/reverse', () => {
-    it('should successfully call reverse usecase and return 201', async () => {
-      await request(app.getHttpServer()).post('/api/transactions/tx-123/reverse').expect(201);
-      expect(mockReverseTransactionUseCase.execute).toHaveBeenCalledWith('user-uuid', 'tx-123');
     });
   });
 

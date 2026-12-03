@@ -400,9 +400,6 @@ describe('Fast Reports (Balance Sheet & Income Statement) Integration Tests', ()
       expect(mockQueryBuilder.where).toHaveBeenCalledWith('transaction.userId = :userId', {
         userId,
       });
-      expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith('transaction.status = :status', {
-        status: 'POSTED',
-      });
       expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
         'transaction.accountingDate <= :date',
         { date: '2026-07-02' },

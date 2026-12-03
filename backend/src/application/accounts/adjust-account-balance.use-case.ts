@@ -32,14 +32,19 @@ export class AdjustAccountBalanceUseCase {
         throw new BadRequestException(`Account ${account.name} is inactive and cannot be adjusted`);
       }
 
+      if (account.isControlAccount || account.systemRole) {
+        throw new BadRequestException(
+          `La cuenta "${account.name}" es una cuenta de sistema o control y no admite ajuste manual de saldo.`,
+        );
+      }
+
       // 2. Compute current balance from journal entries
       const rawSums = await entityManager
         .createQueryBuilder(JournalEntryEntity, 'entry')
         .select('entry.entryType', 'entryType')
         .addSelect('SUM(entry.amount)', 'sum')
-        .innerJoin('entry.transaction', 'tx', 'tx.userId = :userId AND tx.status = :status', {
+        .innerJoin('entry.transaction', 'tx', 'tx.userId = :userId', {
           userId,
-          status: 'POSTED',
         })
         .where('entry.accountId = :accountId', { accountId })
         .groupBy('entry.entryType')
@@ -181,7 +186,6 @@ export class AdjustAccountBalanceUseCase {
         userId,
         accountingDate: today,
         description,
-        status: 'POSTED',
       });
       const savedTx = await entityManager.save(TransactionEntity, txEntity);
 

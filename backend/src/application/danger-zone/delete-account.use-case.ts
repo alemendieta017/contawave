@@ -14,6 +14,14 @@ import { BudgetEntity } from '../../infrastructure/database/entities/budget.enti
 import { BudgetItemEntity } from '../../infrastructure/database/entities/budget-item.entity';
 import { BudgetReassignmentEntity } from '../../infrastructure/database/entities/budget-reassignment.entity';
 import { PasswordResetTokenEntity } from '../../infrastructure/database/entities/password-reset-token.entity';
+import { ContactEntity } from '../../infrastructure/database/entities/contact.entity';
+import { CommitmentEntity } from '../../infrastructure/database/entities/commitment.entity';
+import { CommitmentInstallmentEntity } from '../../infrastructure/database/entities/commitment-installment.entity';
+import { CommitmentSettlementEntity } from '../../infrastructure/database/entities/commitment-settlement.entity';
+import { LoanEntity } from '../../infrastructure/database/entities/loan.entity';
+import { LoanChargeColumnEntity } from '../../infrastructure/database/entities/loan-charge-column.entity';
+import { LoanInstallmentEntity } from '../../infrastructure/database/entities/loan-installment.entity';
+import { LoanPaymentAllocationEntity } from '../../infrastructure/database/entities/loan-payment-allocation.entity';
 import { DeleteAccountDto } from '../../infrastructure/controllers/dto/danger-zone.dto';
 
 @Injectable()
@@ -71,6 +79,65 @@ export class DeleteUserAccountUseCase {
           .execute();
       }
 
+      // 3b. Delete user's commitment settlements, installments, commitments and contacts
+      const userCommitments = await manager.find(CommitmentEntity, { where: { userId } });
+      const commitmentIds = userCommitments.map((c) => c.id);
+      if (commitmentIds.length > 0) {
+        const installments = await manager
+          .createQueryBuilder(CommitmentInstallmentEntity, 'inst')
+          .where('inst.commitment_id IN (:...commitmentIds)', { commitmentIds })
+          .getMany();
+        const installmentIds = installments.map((i) => i.id);
+        if (installmentIds.length > 0) {
+          await manager
+            .createQueryBuilder()
+            .delete()
+            .from(CommitmentSettlementEntity)
+            .where('installment_id IN (:...installmentIds)', { installmentIds })
+            .execute();
+        }
+        await manager
+          .createQueryBuilder()
+          .delete()
+          .from(CommitmentInstallmentEntity)
+          .where('commitment_id IN (:...commitmentIds)', { commitmentIds })
+          .execute();
+        await manager.delete(CommitmentEntity, { userId });
+      }
+      await manager.delete(ContactEntity, { userId });
+
+      // 3c. Delete user's loan allocations, installments, charge columns and loans
+      const userLoans = (await manager.find(LoanEntity, { where: { userId } })) || [];
+      const loanIds = userLoans.map((l) => l.id);
+      if (loanIds.length > 0) {
+        const loanInstallments = await manager
+          .createQueryBuilder(LoanInstallmentEntity, 'li')
+          .where('li.loan_id IN (:...loanIds)', { loanIds })
+          .getMany();
+        const loanInstallmentIds = loanInstallments.map((i) => i.id);
+        if (loanInstallmentIds.length > 0) {
+          await manager
+            .createQueryBuilder()
+            .delete()
+            .from(LoanPaymentAllocationEntity)
+            .where('installment_id IN (:...loanInstallmentIds)', { loanInstallmentIds })
+            .execute();
+        }
+        await manager
+          .createQueryBuilder()
+          .delete()
+          .from(LoanInstallmentEntity)
+          .where('loan_id IN (:...loanIds)', { loanIds })
+          .execute();
+        await manager
+          .createQueryBuilder()
+          .delete()
+          .from(LoanChargeColumnEntity)
+          .where('loan_id IN (:...loanIds)', { loanIds })
+          .execute();
+        await manager.delete(LoanEntity, { userId });
+      }
+
       // 4. Delete user's journal entries and transactions
       const userTransactions = await manager.find(TransactionEntity, { where: { userId } });
       const txIds = userTransactions.map((t) => t.id);
@@ -80,12 +147,6 @@ export class DeleteUserAccountUseCase {
           .delete()
           .from(JournalEntryEntity)
           .where('transaction_id IN (:...txIds)', { txIds })
-          .execute();
-        await manager
-          .createQueryBuilder()
-          .update(TransactionEntity)
-          .set({ reversalOfId: null as any })
-          .where('user_id = :userId', { userId })
           .execute();
         await manager.delete(TransactionEntity, { userId });
       }

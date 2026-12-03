@@ -2,7 +2,6 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { CreateTransactionUseCase } from '../../src/application/ledger/create-transaction.use-case';
 import { DeleteTransactionUseCase } from '../../src/application/ledger/delete-transaction.use-case';
 import { UpdateTransactionUseCase } from '../../src/application/ledger/update-transaction.use-case';
-import { ReverseTransactionUseCase } from '../../src/application/ledger/reverse-transaction.use-case';
 import { BalanceUpdateService } from '../../src/application/periods/balance-update.service';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { TransactionEntity } from '../../src/infrastructure/database/entities/transaction.entity';
@@ -18,7 +17,6 @@ describe('Continuous Periods Non-Blocking Integration Tests (SCO-42)', () => {
   let createUseCase: CreateTransactionUseCase;
   let deleteUseCase: DeleteTransactionUseCase;
   let updateUseCase: UpdateTransactionUseCase;
-  let reverseUseCase: ReverseTransactionUseCase;
 
   let mockEntityManager: any;
   let mockDataSource: any;
@@ -50,7 +48,6 @@ describe('Continuous Periods Non-Blocking Integration Tests (SCO-42)', () => {
         CreateTransactionUseCase,
         DeleteTransactionUseCase,
         UpdateTransactionUseCase,
-        ReverseTransactionUseCase,
         {
           provide: EnsurePeriodService,
           useValue: {
@@ -97,7 +94,6 @@ describe('Continuous Periods Non-Blocking Integration Tests (SCO-42)', () => {
     createUseCase = module.get<CreateTransactionUseCase>(CreateTransactionUseCase);
     deleteUseCase = module.get<DeleteTransactionUseCase>(DeleteTransactionUseCase);
     updateUseCase = module.get<UpdateTransactionUseCase>(UpdateTransactionUseCase);
-    reverseUseCase = module.get<ReverseTransactionUseCase>(ReverseTransactionUseCase);
   });
 
   it('should seamlessly create a transaction in any historical or future continuous period', async () => {
@@ -179,8 +175,6 @@ describe('Continuous Periods Non-Blocking Integration Tests (SCO-42)', () => {
           id: txId,
           userId,
           accountingDate: '2026-03-15',
-          status: 'POSTED',
-          reversalOfId: null,
           entries: [],
         };
       }
@@ -216,26 +210,5 @@ describe('Continuous Periods Non-Blocking Integration Tests (SCO-42)', () => {
     const result = await updateUseCase.execute(userId, txId, dto);
     expect(result).toBeDefined();
     expect(result.description).toBe('Updated supplies');
-  });
-
-  it('should seamlessly reverse a transaction in continuous periods', async () => {
-    const userId = 'user-1';
-    const txId = 'tx-1';
-
-    mockEntityManager.findOne.mockResolvedValue({
-      id: txId,
-      userId,
-      accountingDate: '2026-03-15',
-      status: 'POSTED',
-      reversalOfId: null,
-      entries: [
-        { accountId: 'acc-cash', entryType: 'CREDIT', amount: '50', amountBase: '50' },
-        { accountId: 'acc-supplies', entryType: 'DEBIT', amount: '50', amountBase: '50' },
-      ],
-    });
-
-    const result = await reverseUseCase.execute(userId, txId);
-    expect(result).toBeDefined();
-    expect(result.status).toBe('POSTED');
   });
 });

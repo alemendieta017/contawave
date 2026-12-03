@@ -50,7 +50,7 @@ La lógica backend se estructura en **Bounded Contexts (módulos funcionales)** 
   - Reutilizar helpers y componentes existentes antes de crear nuevos.
 - **Reglas Contables:**
   - **Partida Doble:** Toda transacción debe balancear estrictamente: $$\sum \text{Debe} = \sum \text{Haber}$$.
-  - **Inmutabilidad:** Asientos asentados no se modifican ni eliminan; se corrigen mediante reversiones o ajustes.
+  - **Eliminación Limpia y Ownership de Sub-ledgers:** No existen estados `REVERSED`, columnas `status` o `reversal_of_id` en `transactions`, contra-asientos de reversión ni préstamos `CANCELLED`. Los errores en asientos manuales se corrigen editando o eliminando físicamente la transacción dentro de una transacción `SERIALIZABLE` y recalculando los snapshots de balance en cascada (`BalanceUpdateService`). Los asientos generados por sub-ledgers (`COMMITMENT`, `LOAN`, `CREDIT_CARD`, `BALANCE_ADJUSTMENT`) se gestionan exclusivamente desde su módulo de origen; los eventos económicos reales posteriores (condonaciones, quitas, ajustes de capital) se registran como nuevas operaciones fechadas en el día del hecho.
   - **Cero Magic Strings:** Estados, tipos de cuenta y roles deben usar enums o constantes de `shared/`.
 
 ---
@@ -65,6 +65,12 @@ La lógica backend se estructura en **Bounded Contexts (módulos funcionales)** 
 
 ### 3.2 Tailwind CSS y Estándares de Diseño
 
+- **Manual de Marca (Fuente de Verdad Visual):** Toda nueva pantalla o componente debe seguir estrictamente [docs/Manual de Marca y Sistema de Diseño UI.md](docs/Manual%20de%20Marca%20y%20Sistema%20de%20Dise%C3%B1o%20UI.md).
+- **Tipografía y Counters/KPIs:**
+  - Fuente oficial única: `Plus Jakarta Sans` (`--font-plus-jakarta-sans`).
+  - Todo counter, KPI y cifra monetaria destacada debe usar **`font-bold tracking-tight tabular-nums`** (PROHIBIDO `font-extrabold` o `font-mono` para importes monetarios).
+  - Para tarjetas de KPIs/counters, reutilizar el componente compartido `<KpiCard />` (`frontend/src/components/ui/KpiCard.tsx`).
+- **Geometría y Radios:** `rounded-xl` (`--radius: 0.75rem`) para cards y contenedores, `rounded-lg` para inputs/botones internos, `rounded-full` para pills/badges.
 - **Prohibición de Valores Arbitrarios (No Magic Numbers):**
   - **PROHIBIDO** el uso de brackets arbitrarios (`w-[500px]`, `h-[300px]`, `text-[13px]`, `p-[18px]`, `bg-[#1a2b]`).
   - Usar la escala estándar de Tailwind (`max-w-md`, `max-w-xl`, `w-full`, múltiplos de 4px: `p-2`, `p-4`, `gap-3`, etc.).
@@ -103,9 +109,9 @@ Cualquier cambio estructural en la base de datos (entidades TypeORM `@Entity`, c
    - Toda migración debe implementar tanto `up(queryRunner)` como `down(queryRunner)` para garantizar reversibilidad segura.
    - **Prohibido** dejar cambios de esquema que dependan únicamente de `synchronize: true`.
 2. **Mantenimiento y Coherencia de Seeds:**
-   - Si se alteran entidades, relaciones, planes de cuentas o períodos, los seeders (`backend/src/infrastructure/database/seeds/`) deben actualizarse inmediatamente.
-   - El seed por defecto (`default.scenario.ts`, más el escenario limpio `base.scenario.ts`) y el comando `npm run db:reset --workspace=backend` deben ejecutarse con éxito (`exit code 0`), garantizando que cualquier desarrollador que clone el repositorio pueda inicializar la base de datos sin errores ni dependencias rotas.
-   - Tras crear una migración nueva, validar también la ruta real de migraciones limpias (`npm run db:drop --workspace=backend && npm run migration:run --workspace=backend && npm run db:seed --workspace=backend`).
+   - Si se alteran entidades, relaciones, planes de cuentas o períodos, los seeders (`backend/src/infrastructure/database/seeds/`, incluyendo `default.scenario.ts` y `base.scenario.ts`) deben actualizarse inmediatamente para mantener coherencia con el esquema.
+   - Para aplicar cambios de esquema en desarrollo local, ejecutar `npm run migration:run --workspace=backend` (`exit code 0`), preservando los datos existentes. **No ejecutar `npm run db:reset --workspace=backend` ni `npm run db:drop --workspace=backend`** de forma automática salvo solicitud explícita del usuario.
+   - Cuando el usuario solicite validar la ruta completa de migraciones limpias y seeds (o en entornos desechables/CI), ejecutar `npm run db:drop --workspace=backend && npm run migration:run --workspace=backend && npm run db:seed --workspace=backend` (o `npm run db:reset --workspace=backend`).
 
 ---
 
@@ -117,7 +123,7 @@ Ninguna tarea se considera completa ni entregable si no supera el 100% de estas 
 2. **Prettier:** Código 100% formateado con `npm run format:check` (corregir con `npm run format`).
 3. **Type-Check:** Cero errores de tipos en todos los workspaces con `npm run type-check`. Cero uso de `any` injustificado.
 4. **Tests en Verde:** Suite completa en verde con `npm test`. Cobertura obligatoria del 100% en motores de cálculo financiero y balance contable.
-5. **Migraciones y Seeds:** Si hubo cambios en entidades o esquema, migración TypeORM creada y `npm run db:reset` ejecutado exitosamente.
+5. **Migraciones y Seeds:** Si hubo cambios en entidades o esquema, migración TypeORM creada y aplicada con `npm run migration:run --workspace=backend` (sin ejecutar `db:reset` salvo pedido explícito).
 
 ---
 

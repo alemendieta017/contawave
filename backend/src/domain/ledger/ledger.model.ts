@@ -32,8 +32,6 @@ export class Transaction {
     public readonly accountingDate: string,
     public readonly description: string,
     public readonly entries: JournalEntry[],
-    public readonly status: 'POSTED' | 'REVERSED' = 'POSTED',
-    public readonly reversalOfId?: string,
     public readonly createdAt?: Date,
   ) {}
 

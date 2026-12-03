@@ -1,9 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { PeriodEntity } from '../../infrastructure/database/entities/period.entity';
 import { BudgetEntity } from '../../infrastructure/database/entities/budget.entity';
 import { AccountEntity } from '../../infrastructure/database/entities/account.entity';
 import { JournalEntryEntity } from '../../infrastructure/database/entities/journal-entry.entity';
+import { CommitmentCashFlowAdapter } from '../commitments/commitment-cash-flow.adapter';
+import { LoanCashFlowAdapter } from '../loans/loan-cash-flow.adapter';
 import {
   BudgetControlResponse,
   BudgetControlSummary,
@@ -44,7 +46,13 @@ function getSpanishFriendlyPeriodName(name: string): string {
 
 @Injectable()
 export class GetBudgetControlUseCase {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    @Optional()
+    private readonly commitmentCashFlowAdapter?: CommitmentCashFlowAdapter,
+    @Optional()
+    private readonly loanCashFlowAdapter?: LoanCashFlowAdapter,
+  ) {}
 
   async execute(userId: string, periodId: string): Promise<BudgetControlResponse> {
     return this.dataSource.transaction(async (manager) => {
@@ -56,14 +64,56 @@ export class GetBudgetControlUseCase {
         throw new NotFoundException(`Period with ID '${periodId}' not found.`);
       }
 
-      // Fetch all active accounts of user (excluding cash/bank liquid accounts)
-      const accounts = await manager
+      const commitmentItems = this.commitmentCashFlowAdapter
+        ? (await this.commitmentCashFlowAdapter.getScheduledCashFlowItems(
+            userId,
+            String(period.startDate),
+            String(period.endDate),
+          )) || []
+        : [];
+      const loanItems = this.loanCashFlowAdapter
+        ? (await this.loanCashFlowAdapter.getScheduledCashFlowItems(
+            userId,
+            String(period.startDate),
+            String(period.endDate),
+          )) || []
+        : [];
+      const scheduledItems = [...commitmentItems, ...loanItems];
+
+      const committedByAccountDir = new Map<string, number>();
+      for (const item of scheduledItems) {
+        const dir =
+          item.direction === 'INFLOW'
+            ? CashFlowDirection.INGRESO_EFECTIVO
+            : CashFlowDirection.EGRESO_EFECTIVO;
+        const key = `${item.categoryAccountId}_${dir}`;
+        committedByAccountDir.set(key, (committedByAccountDir.get(key) || 0) + item.amount);
+      }
+      const consumedCommittedKeys = new Set<string>();
+      const consumeCommitted = (accountId: string, dir: CashFlowDirection): number => {
+        const key = `${accountId}_${dir}`;
+        if (consumedCommittedKeys.has(key)) return 0;
+        consumedCommittedKeys.add(key);
+        return committedByAccountDir.get(key) || 0;
+      };
+
+      // Fetch all active accounts of user (excluding cash/bank, control, equity, and capital system accounts)
+      const rawAccounts = await manager
         .createQueryBuilder(AccountEntity, 'account')
         .where('account.user_id = :userId', { userId })
         .andWhere('account.status = :status', { status: 'ACTIVE' })
         .andWhere('account.is_cash_or_bank = :isCash', { isCash: false })
+        .andWhere('account.is_control_account = :isControl', { isControl: false })
+        .andWhere('account.type != :equityType', { equityType: 'EQUITY' })
+        .andWhere('(account.system_role IS NULL OR account.system_role != :capitalRole)', {
+          capitalRole: 'CAPITAL',
+        })
         .orderBy('account.name', 'ASC')
         .getMany();
+
+      const accounts = rawAccounts.filter(
+        (acc) => acc.type !== 'EQUITY' && !acc.isControlAccount && acc.systemRole !== 'CAPITAL',
+      );
 
       const accountMap = new Map<string, AccountEntity>();
       for (const acc of accounts) {
@@ -175,7 +225,7 @@ export class GetBudgetControlUseCase {
             CashFlowDirection.INGRESO_EFECTIVO,
             budgeted,
             executed,
-            0,
+            consumeCommitted(acc.id, CashFlowDirection.INGRESO_EFECTIVO),
             true,
           ),
         );
@@ -203,7 +253,7 @@ export class GetBudgetControlUseCase {
             CashFlowDirection.EGRESO_EFECTIVO,
             budgeted,
             executed,
-            0,
+            consumeCommitted(acc.id, CashFlowDirection.EGRESO_EFECTIVO),
             false,
           ),
         );
@@ -249,7 +299,7 @@ export class GetBudgetControlUseCase {
             direction,
             budgeted,
             executed,
-            0,
+            consumeCommitted(acc.id, direction),
             direction === CashFlowDirection.INGRESO_EFECTIVO,
           ),
         );
@@ -259,7 +309,7 @@ export class GetBudgetControlUseCase {
       const debtItems: BudgetControlItem[] = [];
       const debtBudgets = budgetItems.filter((b) => {
         const acc = accountMap.get(b.accountId);
-        return acc?.type === 'LIABILITY' || acc?.type === 'EQUITY';
+        return acc?.type === 'LIABILITY';
       });
 
       for (const b of debtBudgets) {
@@ -290,7 +340,7 @@ export class GetBudgetControlUseCase {
             direction,
             budgeted,
             executed,
-            0,
+            consumeCommitted(acc.id, direction),
             direction === CashFlowDirection.INGRESO_EFECTIVO,
           ),
         );

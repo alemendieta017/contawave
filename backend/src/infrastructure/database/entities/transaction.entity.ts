@@ -6,7 +6,9 @@ import {
   JoinColumn,
   OneToMany,
   CreateDateColumn,
+  Index,
 } from 'typeorm';
+import { TransactionOriginModule } from '@sistema-contable/shared';
 import { UserEntity } from './user.entity';
 import { JournalEntryEntity } from './journal-entry.entity';
 
@@ -28,15 +30,12 @@ export class TransactionEntity {
   @Column()
   description: string;
 
-  @Column({ type: 'varchar', length: 10, default: 'POSTED' })
-  status: 'POSTED' | 'REVERSED';
+  @Index()
+  @Column({ name: 'origin_module', type: 'varchar', length: 30, default: 'MANUAL' })
+  originModule: TransactionOriginModule;
 
-  @Column({ name: 'reversal_of_id', nullable: true })
-  reversalOfId: string;
-
-  @ManyToOne(() => TransactionEntity)
-  @JoinColumn({ name: 'reversal_of_id' })
-  reversalOf: TransactionEntity;
+  @Column({ name: 'origin_entity_id', type: 'uuid', nullable: true })
+  originEntityId: string | null;
 
   @OneToMany(() => JournalEntryEntity, (entry) => entry.transaction)
   entries: JournalEntryEntity[];
