@@ -520,7 +520,7 @@ describe('Loans UI & Components (Spec 02)', () => {
     expect(screen.getByText('→ Seguros')).toBeInTheDocument();
   });
 
-  test('enforces FIFO UI (only next installment shows Pagar, future shows En espera) and supports extra charges + settle flag', async () => {
+  test('enforces FIFO UI, guides capital overpayment to Adelantar capital without markInstallmentSettled, and supports partial payment + extra charges', async () => {
     const multiPendingLoan = makeSampleLoan({
       totalInstallmentsCount: 3,
       pendingInstallmentsCount: 2,
@@ -560,7 +560,7 @@ describe('Loans UI & Components (Spec 02)', () => {
     expect(screen.getByText('En espera')).toBeInTheDocument();
     unmount();
 
-    // PayLoanInstallmentModal with one-off extra charge + markInstallmentSettled
+    // PayLoanInstallmentModal: no markInstallmentSettled checkbox, blocks overpayment with CTA, allows partial + extra charge
     (api.loans.payInstallment as jest.Mock).mockResolvedValue(multiPendingLoan);
     render(
       <PayLoanInstallmentModal
@@ -573,9 +573,24 @@ describe('Loans UI & Components (Spec 02)', () => {
       />,
     );
 
+    expect(screen.queryByLabelText(/Dar cuota/i)).not.toBeInTheDocument();
+
     const capInput = screen.getByLabelText(/Capital \(₲\)/i);
+    fireEvent.change(capInput, { target: { value: '600000' } });
+
+    expect(
+      screen.getByText(/El capital ingresado supera el pendiente de la cuota #2/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Ir a Adelantar capital/i })).toHaveAttribute(
+      'href',
+      '/loans/loan-1/edit?intent=prepay',
+    );
+    expect(screen.getByRole('button', { name: 'Confirmar pago' })).toBeDisabled();
+
+    // Enter partial principal (< pendingPrincipal) + one-off extra charge
     fireEvent.change(capInput, { target: { value: '495000' } });
-    fireEvent.click(screen.getByLabelText(/Dar cuota #2 por saldada/i));
+    expect(screen.getByText(/Se registrará como abono parcial/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirmar pago' })).toBeEnabled();
 
     fireEvent.click(screen.getByRole('button', { name: /Agregar cargo/i }));
     fireEvent.change(screen.getByLabelText('Concepto cargo puntual 1'), {
@@ -587,20 +602,149 @@ describe('Loans UI & Components (Spec 02)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar pago' }));
     await waitFor(() => {
-      expect(api.loans.payInstallment).toHaveBeenCalledWith(
-        'inst-2',
-        expect.objectContaining({
-          allocatedPrincipal: 495000,
-          markInstallmentSettled: true,
-          extraCharges: [
+      expect(api.loans.payInstallment).toHaveBeenCalledTimes(1);
+    });
+    const [, submittedPayload] = (api.loans.payInstallment as jest.Mock).mock.calls[0];
+    expect(submittedPayload).toEqual(
+      expect.objectContaining({
+        allocatedPrincipal: 495000,
+        extraCharges: [
+          {
+            label: 'Mora diaria',
+            expenseAccountId: 'acc-int',
+            amount: 15000,
+          },
+        ],
+      }),
+    );
+    expect(submittedPayload).not.toHaveProperty('markInstallmentSettled');
+  });
+
+  test('enforces LIFO delete UI on LoanDetailPage and DeleteLoanPaymentModal without radio buttons', async () => {
+    const lifoLoan = makeSampleLoan({
+      totalInstallmentsCount: 3,
+      pendingInstallmentsCount: 2,
+      installments: [
+        makeSampleLoan().installments[0],
+        {
+          ...makeSampleLoan().installments[1],
+          paidPrincipal: 200000,
+          pendingPrincipal: 300000,
+          paidTotal: 200000,
+          pendingTotal: 360000,
+          status: 'PARTIAL',
+          allocations: [
             {
-              label: 'Mora diaria',
-              expenseAccountId: 'acc-int',
-              amount: 15000,
+              id: 'alloc-2-old',
+              installmentId: 'inst-2',
+              transactionId: 'tx-pay-2',
+              principalJournalEntryId: 'je-2',
+              allocatedPrincipal: 100000,
+              allocatedCharges: {},
+              totalAmount: 100000,
+              paidAt: '2026-12-01',
+              paymentAccountId: 'acc-bank',
+              paymentAccountName: 'Banco Itaú',
+              createdAt: '2026-12-01T10:00:00Z',
             },
           ],
-        }),
-      );
+        },
+        {
+          id: 'inst-3',
+          loanId: 'loan-1',
+          installmentNumber: 3,
+          dueDate: '2027-01-05',
+          principalAmount: 500000,
+          charges: { 'col-int': 40000, 'col-seg': 0 },
+          paidPrincipal: 0,
+          pendingPrincipal: 500000,
+          paidCharges: { 'col-int': 0, 'col-seg': 0 },
+          pendingCharges: { 'col-int': 40000, 'col-seg': 0 },
+          scheduledTotal: 540000,
+          paidTotal: 0,
+          pendingTotal: 540000,
+          status: 'PENDING',
+          isOverdue: false,
+          allocations: [],
+        },
+      ],
+    });
+
+    (api.loans.get as jest.Mock).mockResolvedValue(lifoLoan);
+    (api.accounts.summary as jest.Mock).mockResolvedValue({ accounts: sampleAccounts });
+
+    const { unmount } = render(<LoanDetailPage />);
+    await waitFor(() => {
+      expect(screen.getByText('#2')).toBeInTheDocument();
+    });
+
+    // Switch to 'Todas' tab so #1 (PAID) and #2 (PARTIAL) are both rendered
+    fireEvent.click(screen.getByRole('button', { name: 'Todas (3)' }));
+
+    const row1 = screen.getByText('#1').closest('tr')!;
+    const row2 = screen.getByText('#2').closest('tr')!;
+    const row1DeleteBtn = within(row1).getByRole('button', { name: 'Eliminar pago' });
+    const row2DeleteBtn = within(row2).getByRole('button', { name: 'Eliminar pago' });
+
+    expect(row1DeleteBtn).toBeDisabled();
+    expect(row1DeleteBtn).toHaveAttribute('title', 'Eliminá primero el pago de la cuota #2');
+    expect(row2DeleteBtn).toBeEnabled();
+    unmount();
+
+    // DeleteLoanPaymentModal with 2 partial allocations deletes latest by createdAt (even when paidAt is retroactive) without radio buttons
+    const multiAllocInstallment = {
+      ...lifoLoan.installments[1],
+      allocations: [
+        {
+          id: 'alloc-new',
+          installmentId: 'inst-2',
+          transactionId: 'tx-pay-3',
+          principalJournalEntryId: 'je-3',
+          allocatedPrincipal: 100000,
+          allocatedCharges: {},
+          totalAmount: 100000,
+          paidAt: '2026-11-28',
+          paymentAccountId: 'acc-bank',
+          paymentAccountName: 'Banco Itaú',
+          createdAt: '2026-12-03T12:00:00Z',
+        },
+        {
+          id: 'alloc-old',
+          installmentId: 'inst-2',
+          transactionId: 'tx-pay-2',
+          principalJournalEntryId: 'je-2',
+          allocatedPrincipal: 100000,
+          allocatedCharges: {},
+          totalAmount: 100000,
+          paidAt: '2026-12-01',
+          paymentAccountId: 'acc-bank',
+          paymentAccountName: 'Banco Itaú',
+          createdAt: '2026-12-01T10:00:00Z',
+        },
+      ],
+    };
+
+    (api.loans.deleteAllocation as jest.Mock).mockResolvedValue(lifoLoan);
+    render(
+      <DeleteLoanPaymentModal
+        isOpen={true}
+        onClose={jest.fn()}
+        loan={lifoLoan}
+        installment={multiAllocInstallment}
+        onSuccess={jest.fn()}
+      />,
+    );
+
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(
+      screen.getByText(
+        /Esta cuota tiene 2 pagos registrados\. Se eliminará el más reciente; luego podrás eliminar los anteriores en orden inverso\./i,
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar pago' }));
+    await waitFor(() => {
+      expect(api.loans.deleteAllocation).toHaveBeenCalledWith('alloc-new');
     });
   });
 

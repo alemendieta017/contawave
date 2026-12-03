@@ -1,5 +1,9 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { BudgetMatrixSectionKey, CashFlowDirection } from '@sistema-contable/shared';
+import {
+  BudgetMatrixSectionKey,
+  CashFlowDirection,
+  getLatestDeletableLoanAllocation,
+} from '@sistema-contable/shared';
 import { DataSource } from 'typeorm';
 import {
   addMonthsIsoDate,
@@ -795,7 +799,7 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
       ).rejects.toThrow(/próxima cuota exigible \(#1\)/i);
     });
 
-    it('reconciles slight bank capital difference via markInstallmentSettled and shifts delta to remaining installment', async () => {
+    it('rejects paying more than pendingPrincipal (guiding to Adelantar / Cancelar) without mutating installments or CAPITAL', async () => {
       const inst1 = {
         id: INST_1_ID,
         loanId: LOAN_ID,
@@ -815,7 +819,53 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
         allocations: [],
       } as unknown as LoanInstallmentEntity;
 
-      const { useCase, em } = buildPayContext(
+      const { useCase, em, systemAccountService } = buildPayContext(
+        { id: INST_1_ID, installmentNumber: 1, dueDate: '2026-11-05', principalAmount: 500000 },
+        [inst1, inst2],
+      );
+
+      let caughtError: unknown;
+      try {
+        await useCase.execute(USER_ID, INST_1_ID, {
+          paymentAccountId: ACC_BANK_ID,
+          paidAt: '2026-11-05',
+          allocatedPrincipal: 550000,
+          allocatedCharges: { [COL_INT_ID]: 60000 },
+        });
+      } catch (err) {
+        caughtError = err;
+      }
+
+      expect(caughtError).toBeInstanceOf(BadRequestException);
+      expect((caughtError as Error).message).toMatch(/Adelantar \/ Cancelar/i);
+
+      expect(inst1.principalAmount).toBe(500000);
+      expect(inst2.principalAmount).toBe(500000);
+      expect(em.save).not.toHaveBeenCalledWith(LoanInstallmentEntity, expect.anything());
+      expect(systemAccountService.getOrCreateSystemAccount).not.toHaveBeenCalled();
+    });
+
+    it('records partial payment deterministically without mutating principalAmount or touching CAPITAL', async () => {
+      const inst1 = {
+        id: INST_1_ID,
+        loanId: LOAN_ID,
+        installmentNumber: 1,
+        dueDate: '2026-11-05',
+        principalAmount: 500000,
+        chargesJson: { [COL_INT_ID]: 60000 },
+        allocations: [],
+      } as unknown as LoanInstallmentEntity;
+      const inst2 = {
+        id: INST_2_ID,
+        loanId: LOAN_ID,
+        installmentNumber: 2,
+        dueDate: '2026-12-05',
+        principalAmount: 500000,
+        chargesJson: { [COL_INT_ID]: 50000 },
+        allocations: [],
+      } as unknown as LoanInstallmentEntity;
+
+      const { useCase, em, loan, systemAccountService } = buildPayContext(
         { id: INST_1_ID, installmentNumber: 1, dueDate: '2026-11-05', principalAmount: 500000 },
         [inst1, inst2],
       );
@@ -825,24 +875,50 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
         paidAt: '2026-11-05',
         allocatedPrincipal: 495000,
         allocatedCharges: { [COL_INT_ID]: 65000 },
-        markInstallmentSettled: true,
       });
 
-      expect(inst1.principalAmount).toBe(495000);
-      expect(inst2.principalAmount).toBe(505000);
+      expect(inst1.principalAmount).toBe(500000);
+      expect(inst2.principalAmount).toBe(500000);
+      expect(em.save).not.toHaveBeenCalledWith(LoanInstallmentEntity, expect.anything());
+      expect(em.save).not.toHaveBeenCalledWith(
+        LoanEntity,
+        expect.objectContaining({ status: 'SETTLED' }),
+      );
+      expect(loan.status).toBe('ACTIVE');
+      expect(systemAccountService.getOrCreateSystemAccount).not.toHaveBeenCalled();
       expect(em.save).toHaveBeenCalledWith(
         LoanPaymentAllocationEntity,
         expect.objectContaining({
           allocatedPrincipal: 495000,
-          principalAdjustmentsJson: [
-            { installmentId: INST_1_ID, deltaPrincipal: -5000 },
-            { installmentId: INST_2_ID, deltaPrincipal: 5000 },
+          principalAdjustmentsJson: [],
+        }),
+      );
+
+      const savedAllocationCall = em.save.mock.calls.find(
+        ([entity]: [unknown]) => entity === LoanPaymentAllocationEntity,
+      );
+      const savedAllocation = savedAllocationCall?.[1] as LoanPaymentAllocationEntity;
+      const derivedAfterPartial = calculateLoanInstallmentDerived(
+        { ...inst1, allocations: [savedAllocation] },
+        loan.chargeColumns,
+      );
+      expect(derivedAfterPartial.status).toBe('PARTIAL');
+      expect(derivedAfterPartial.pendingPrincipal).toBe(5000);
+
+      expect(systemAccountService.postMultiEntry).toHaveBeenCalledWith(
+        em,
+        USER_ID,
+        expect.objectContaining({
+          entries: [
+            { accountId: ACC_LIABILITY_ID, entryType: 'DEBIT', amountBase: 495000 },
+            { accountId: ACC_INTEREST_ID, entryType: 'DEBIT', amountBase: 65000 },
+            { accountId: ACC_BANK_ID, entryType: 'CREDIT', amountBase: 560000 },
           ],
         }),
       );
     });
 
-    it('allows charges-only payment with principalJournalEntryId = null and rejects principal overpayment when not settled', async () => {
+    it('allows charges-only payment with principalJournalEntryId = null and rejects principal overpayment', async () => {
       const { useCase, em } = buildPayContext();
 
       await useCase.execute(USER_ID, INST_1_ID, {
@@ -960,6 +1036,416 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
         LoanEntity,
         expect.objectContaining({ status: 'ACTIVE' }),
       );
+    });
+
+    it('enforces strict LIFO across installments and intra-installment, and deletes cleanly in reverse order', async () => {
+      const ALLOC_2_ID = '13131313-1313-4131-8131-131313131313';
+      const ALLOC_3_ID = '14141414-1414-4141-8141-141414141414';
+      const TX_2_ID = '23232323-2323-4232-8232-232323232323';
+      const TX_3_ID = '24242424-2424-4242-8242-242424242424';
+
+      const loan = {
+        id: LOAN_ID,
+        userId: USER_ID,
+        status: 'ACTIVE',
+        currency: { decimalPlaces: 0 },
+        chargeColumns: [],
+      } as unknown as LoanEntity;
+
+      const alloc1 = {
+        id: ALLOC_1_ID,
+        installmentId: INST_1_ID,
+        transactionId: TX_PAY_ID,
+        allocatedPrincipal: 500000,
+        principalAdjustmentsJson: [],
+        paidAt: '2026-11-05',
+        createdAt: new Date('2026-11-05T10:00:00Z'),
+        installment: { id: INST_1_ID, loan },
+      } as unknown as LoanPaymentAllocationEntity;
+
+      const alloc2Old = {
+        id: ALLOC_2_ID,
+        installmentId: INST_2_ID,
+        transactionId: TX_2_ID,
+        allocatedPrincipal: 200000,
+        principalAdjustmentsJson: [],
+        paidAt: '2026-12-01',
+        createdAt: new Date('2026-12-01T10:00:00Z'),
+        installment: { id: INST_2_ID, loan },
+      } as unknown as LoanPaymentAllocationEntity;
+
+      const alloc2New = {
+        id: ALLOC_3_ID,
+        installmentId: INST_2_ID,
+        transactionId: TX_3_ID,
+        allocatedPrincipal: 300000,
+        principalAdjustmentsJson: [],
+        paidAt: '2026-12-05',
+        createdAt: new Date('2026-12-05T10:00:00Z'),
+        installment: { id: INST_2_ID, loan },
+      } as unknown as LoanPaymentAllocationEntity;
+
+      const inst1 = {
+        id: INST_1_ID,
+        installmentNumber: 1,
+        dueDate: '2026-11-05',
+        principalAmount: 500000,
+        chargesJson: {},
+        allocations: [alloc1],
+      };
+      const inst2 = {
+        id: INST_2_ID,
+        installmentNumber: 2,
+        dueDate: '2026-12-05',
+        principalAmount: 500000,
+        chargesJson: {},
+        allocations: [alloc2Old, alloc2New],
+      };
+
+      const allocMap = new Map<string, LoanPaymentAllocationEntity>([
+        [ALLOC_1_ID, alloc1],
+        [ALLOC_2_ID, alloc2Old],
+        [ALLOC_3_ID, alloc2New],
+      ]);
+
+      interface MockDeleteEm {
+        findOne: jest.Mock;
+        find: jest.Mock;
+        delete: jest.Mock;
+        save: jest.Mock;
+      }
+
+      const em: MockDeleteEm = {
+        findOne: jest.fn(async (entity: unknown, opts: { where?: { id?: string } }) => {
+          if (entity === LoanPaymentAllocationEntity) {
+            return allocMap.get(opts?.where?.id || '') ?? null;
+          }
+          return null;
+        }),
+        find: jest.fn(async () => [inst1, inst2]),
+        delete: jest.fn(async (_entity: unknown, criteria: { id: string }) => {
+          if (criteria.id === ALLOC_3_ID) {
+            inst2.allocations = inst2.allocations.filter((a) => a.id !== ALLOC_3_ID);
+          } else if (criteria.id === ALLOC_2_ID) {
+            inst2.allocations = inst2.allocations.filter((a) => a.id !== ALLOC_2_ID);
+          } else if (criteria.id === ALLOC_1_ID) {
+            inst1.allocations = inst1.allocations.filter((a) => a.id !== ALLOC_1_ID);
+          }
+          return { affected: 1 };
+        }),
+        save: jest.fn(async (_e: unknown, data: unknown) => data),
+      };
+
+      const systemAccountService = {
+        deleteTransactionWithBalances: jest.fn().mockResolvedValue(undefined),
+      } as unknown as SystemAccountService;
+
+      const getLoansUseCase = {
+        getById: jest.fn().mockResolvedValue({ id: LOAN_ID, status: 'ACTIVE' }),
+      } as unknown as GetLoansUseCase;
+
+      const dataSource = {
+        transaction: jest.fn((_iso: unknown, cb: (manager: MockDeleteEm) => Promise<unknown>) =>
+          cb(em),
+        ),
+      } as unknown as DataSource;
+
+      const useCase = new DeleteLoanPaymentUseCase(
+        dataSource,
+        systemAccountService,
+        getLoansUseCase,
+      );
+
+      // 1. Reject deleting #1 when #2 has allocations
+      await expect(useCase.execute(USER_ID, ALLOC_1_ID)).rejects.toThrow(
+        /Solo podés eliminar el pago más reciente del préstamo \(cuota #2\)/i,
+      );
+
+      // 2. Reject deleting older partial allocation alloc2Old when alloc2New exists on #2
+      await expect(useCase.execute(USER_ID, ALLOC_2_ID)).rejects.toThrow(
+        /Solo podés eliminar el pago más reciente del préstamo \(cuota #2\)/i,
+      );
+      expect(em.delete).not.toHaveBeenCalled();
+
+      // 3. Delete in strict LIFO order: alloc2New -> alloc2Old -> alloc1
+      await useCase.execute(USER_ID, ALLOC_3_ID);
+      expect(systemAccountService.deleteTransactionWithBalances).toHaveBeenLastCalledWith(
+        em,
+        USER_ID,
+        TX_3_ID,
+      );
+
+      await useCase.execute(USER_ID, ALLOC_2_ID);
+      expect(systemAccountService.deleteTransactionWithBalances).toHaveBeenLastCalledWith(
+        em,
+        USER_ID,
+        TX_2_ID,
+      );
+
+      await useCase.execute(USER_ID, ALLOC_1_ID);
+      expect(systemAccountService.deleteTransactionWithBalances).toHaveBeenLastCalledWith(
+        em,
+        USER_ID,
+        TX_PAY_ID,
+      );
+      expect(em.delete).toHaveBeenCalledTimes(3);
+    });
+
+    it('fails closed when getLatestDeletableLoanAllocation returns null', async () => {
+      const loan = {
+        id: LOAN_ID,
+        userId: USER_ID,
+        status: 'ACTIVE',
+        currency: { decimalPlaces: 0 },
+        chargeColumns: [],
+      } as unknown as LoanEntity;
+
+      const allocation = {
+        id: ALLOC_1_ID,
+        installmentId: INST_1_ID,
+        transactionId: TX_PAY_ID,
+        allocatedPrincipal: 500000,
+        principalAdjustmentsJson: [],
+        paidAt: '2026-11-05',
+        createdAt: new Date('2026-11-05T10:00:00Z'),
+        installment: { id: INST_1_ID, loan },
+      } as unknown as LoanPaymentAllocationEntity;
+
+      interface MockFailClosedEm {
+        findOne: jest.Mock;
+        find: jest.Mock;
+        delete: jest.Mock;
+        save: jest.Mock;
+      }
+
+      const emFailClosed: MockFailClosedEm = {
+        findOne: jest.fn(async () => allocation),
+        find: jest.fn(async () => []),
+        delete: jest.fn(),
+        save: jest.fn(),
+      };
+
+      const systemAccountService = {
+        deleteTransactionWithBalances: jest.fn(),
+      } as unknown as SystemAccountService;
+
+      const getLoansUseCase = {
+        getById: jest.fn(),
+      } as unknown as GetLoansUseCase;
+
+      const useCase = new DeleteLoanPaymentUseCase(
+        {
+          transaction: jest.fn(
+            (_iso: unknown, cb: (manager: MockFailClosedEm) => Promise<unknown>) =>
+              cb(emFailClosed),
+          ),
+        } as unknown as DataSource,
+        systemAccountService,
+        getLoansUseCase,
+      );
+
+      await expect(useCase.execute(USER_ID, ALLOC_1_ID)).rejects.toThrow(BadRequestException);
+      expect(emFailClosed.delete).not.toHaveBeenCalled();
+      expect(systemAccountService.deleteTransactionWithBalances).not.toHaveBeenCalled();
+    });
+
+    it('rejects deleting legacy allocation with principalAdjustmentsJson if affected installments cannot be restored intact', async () => {
+      const loan = {
+        id: LOAN_ID,
+        userId: USER_ID,
+        status: 'ACTIVE',
+        currency: { decimalPlaces: 0 },
+        chargeColumns: [],
+      } as unknown as LoanEntity;
+
+      const allocation = {
+        id: ALLOC_1_ID,
+        installmentId: INST_1_ID,
+        transactionId: TX_PAY_ID,
+        allocatedPrincipal: 495000,
+        principalAdjustmentsJson: [
+          { installmentId: INST_1_ID, deltaPrincipal: -5000 },
+          { installmentId: INST_2_ID, deltaPrincipal: 5000 },
+        ],
+        paidAt: '2026-11-05',
+        createdAt: new Date('2026-11-05T10:00:00Z'),
+        installment: { id: INST_1_ID, loan },
+      } as unknown as LoanPaymentAllocationEntity;
+
+      const inst1 = {
+        id: INST_1_ID,
+        installmentNumber: 1,
+        dueDate: '2026-11-05',
+        principalAmount: 495000,
+        chargesJson: {},
+        allocations: [allocation],
+      };
+
+      interface MockLegacyEm {
+        findOne: jest.Mock;
+        find: jest.Mock;
+        delete: jest.Mock;
+        save: jest.Mock;
+      }
+
+      const emMissing: MockLegacyEm = {
+        findOne: jest.fn(async () => allocation),
+        find: jest.fn(async () => [inst1]), // inst2 is missing (!allExist)
+        delete: jest.fn(),
+        save: jest.fn(),
+      };
+
+      const systemAccountService = {
+        deleteTransactionWithBalances: jest.fn(),
+      } as unknown as SystemAccountService;
+
+      const getLoansUseCase = {
+        getById: jest.fn(),
+      } as unknown as GetLoansUseCase;
+
+      const useCaseMissing = new DeleteLoanPaymentUseCase(
+        {
+          transaction: jest.fn((_iso: unknown, cb: (manager: MockLegacyEm) => Promise<unknown>) =>
+            cb(emMissing),
+          ),
+        } as unknown as DataSource,
+        systemAccountService,
+        getLoansUseCase,
+      );
+
+      await expect(useCaseMissing.execute(USER_ID, ALLOC_1_ID)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(emMissing.delete).not.toHaveBeenCalled();
+      expect(systemAccountService.deleteTransactionWithBalances).not.toHaveBeenCalled();
+
+      // Case 2: !canRestoreAll (inst2 principal was reduced below 5000 so subtracting +5000 drops below minUnit)
+      const inst2Reduced = {
+        id: INST_2_ID,
+        installmentNumber: 2,
+        dueDate: '2026-12-05',
+        principalAmount: 3000,
+        chargesJson: {},
+        allocations: [],
+      };
+      const emCantRestore: MockLegacyEm = {
+        findOne: jest.fn(async () => allocation),
+        find: jest.fn(async () => [inst1, inst2Reduced]),
+        delete: jest.fn(),
+        save: jest.fn(),
+      };
+
+      const useCaseCantRestore = new DeleteLoanPaymentUseCase(
+        {
+          transaction: jest.fn((_iso: unknown, cb: (manager: MockLegacyEm) => Promise<unknown>) =>
+            cb(emCantRestore),
+          ),
+        } as unknown as DataSource,
+        systemAccountService,
+        getLoansUseCase,
+      );
+
+      await expect(useCaseCantRestore.execute(USER_ID, ALLOC_1_ID)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(emCantRestore.delete).not.toHaveBeenCalled();
+      expect(systemAccountService.deleteTransactionWithBalances).not.toHaveBeenCalled();
+    });
+
+    describe('getLatestDeletableLoanAllocation helper', () => {
+      it('returns null for empty list or installments without allocations', () => {
+        expect(getLatestDeletableLoanAllocation([])).toBeNull();
+        expect(
+          getLatestDeletableLoanAllocation([
+            { id: 'inst-1', installmentNumber: 1, dueDate: '2026-11-05', allocations: [] },
+            { id: 'inst-2', installmentNumber: 2, dueDate: '2026-12-05', allocations: null },
+          ]),
+        ).toBeNull();
+      });
+
+      it('selects highest installmentNumber DESC and breaks ties by dueDate DESC', () => {
+        const resByNumber = getLatestDeletableLoanAllocation([
+          {
+            id: 'inst-1',
+            installmentNumber: 1,
+            dueDate: '2026-12-10',
+            allocations: [{ id: 'a1', paidAt: '2026-12-10', createdAt: '2026-12-10T10:00:00Z' }],
+          },
+          {
+            id: 'inst-2',
+            installmentNumber: 2,
+            dueDate: '2026-11-05',
+            allocations: [{ id: 'a2', paidAt: '2026-11-05', createdAt: '2026-11-05T10:00:00Z' }],
+          },
+        ]);
+        expect(resByNumber?.allocationId).toBe('a2');
+
+        const resByDueDate = getLatestDeletableLoanAllocation([
+          {
+            id: 'inst-2a',
+            installmentNumber: 2,
+            dueDate: new Date('2026-11-05T00:00:00Z'),
+            allocations: [{ id: 'a2a', paidAt: '2026-11-05', createdAt: '2026-11-05T10:00:00Z' }],
+          },
+          {
+            id: 'inst-2b',
+            installmentNumber: 2,
+            dueDate: new Date('2026-12-05T00:00:00Z'),
+            allocations: [{ id: 'a2b', paidAt: '2026-12-05', createdAt: '2026-12-05T10:00:00Z' }],
+          },
+        ]);
+        expect(resByDueDate?.allocationId).toBe('a2b');
+      });
+
+      it('orders intra-installment allocations by createdAt DESC (including retroactive paidAt), then paidAt DESC, then id DESC', () => {
+        // Retroactive payment: createdAt is newer even though paidAt is earlier
+        const retroactive = getLatestDeletableLoanAllocation([
+          {
+            id: 'inst-1',
+            installmentNumber: 1,
+            dueDate: '2026-11-05',
+            allocations: [
+              { id: 'alloc-old', paidAt: '2026-11-20', createdAt: '2026-11-20T10:00:00Z' },
+              { id: 'alloc-retro', paidAt: '2026-11-01', createdAt: '2026-11-25T10:00:00.000Z' },
+            ],
+          },
+        ]);
+        expect(retroactive?.allocationId).toBe('alloc-retro');
+
+        // Tie on createdAt (equivalent ISO Z vs .000Z) -> tie-break by paidAt DESC
+        const tieCreated = getLatestDeletableLoanAllocation([
+          {
+            id: 'inst-1',
+            installmentNumber: 1,
+            dueDate: '2026-11-05',
+            allocations: [
+              { id: 'alloc-earlier', paidAt: '2026-11-02', createdAt: '2026-11-20T10:00:00Z' },
+              { id: 'alloc-later', paidAt: '2026-11-05', createdAt: '2026-11-20T10:00:00.000Z' },
+            ],
+          },
+        ]);
+        expect(tieCreated?.allocationId).toBe('alloc-later');
+
+        // Tie on createdAt (null/undefined/invalid Date) and paidAt -> tie-break by id DESC and safe createdAt: ''
+        const tiePaidAndInvalid = getLatestDeletableLoanAllocation([
+          {
+            id: 'inst-1',
+            installmentNumber: 1,
+            dueDate: '2026-11-05',
+            allocations: [
+              { id: 'alloc-a', paidAt: '2026-11-05', createdAt: null },
+              { id: 'alloc-b', paidAt: '2026-11-05', createdAt: new Date('invalid') },
+            ],
+          },
+        ]);
+        expect(tiePaidAndInvalid).toEqual({
+          allocationId: 'alloc-b',
+          installmentId: 'inst-1',
+          installmentNumber: 1,
+          paidAt: '2026-11-05',
+          createdAt: '',
+        });
+      });
     });
   });
 

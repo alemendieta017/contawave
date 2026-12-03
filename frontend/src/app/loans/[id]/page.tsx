@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
   DeleteLoanResponse,
+  getLatestDeletableLoanAllocation,
   getNextPayableLoanInstallment,
   LoanChargeColumnDto,
   LoanDto,
@@ -33,6 +34,7 @@ import {
   extractAccountsList,
   formatLoanBadgeDate,
   formatLoanShortDate,
+  getLoanEditHref,
   getLoanInstallmentStatusMeta,
   getLoanStatusMeta,
 } from '../../../components/loans/loan-ui';
@@ -150,6 +152,11 @@ export default function LoanDetailPage() {
   const nextPayableInstallment = useMemo(() => {
     if (!loan || loan.status !== 'ACTIVE') return null;
     return getNextPayableLoanInstallment(loan.installments);
+  }, [loan]);
+
+  const latestDeletableAllocation = useMemo(() => {
+    if (!loan) return null;
+    return getLatestDeletableLoanAllocation(loan.installments);
   }, [loan]);
 
   const scheduleTotals = useMemo(() => {
@@ -305,7 +312,7 @@ export default function LoanDetailPage() {
           </button>
 
           <Link
-            href={`/loans/${loan.id}/edit`}
+            href={getLoanEditHref(loan.id)}
             className="inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Pencil className="w-4 h-4" />
@@ -314,7 +321,7 @@ export default function LoanDetailPage() {
 
           {loan.status === 'ACTIVE' && loan.pendingPrincipal > 0 && (
             <Link
-              href={`/loans/${loan.id}/edit?intent=prepay`}
+              href={getLoanEditHref(loan.id, 'prepay')}
               className="inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 rounded-lg border border-border bg-card text-foreground hover:bg-muted text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <TrendingDown className="w-4 h-4" />
@@ -627,16 +634,43 @@ export default function LoanDetailPage() {
                                 En espera
                               </span>
                             ))}
-                          {hasAllocations && (
-                            <button
-                              type="button"
-                              onClick={() => setDeletePaymentInstallment(inst)}
-                              className="inline-flex items-center justify-center gap-1 min-h-11 sm:min-h-9 px-2.5 py-1.5 rounded-lg border border-border text-xs font-semibold text-foreground hover:bg-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            >
-                              <Trash2 className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-                              Eliminar pago
-                            </button>
-                          )}
+                          {hasAllocations &&
+                            (() => {
+                              const isLatestDeletable =
+                                latestDeletableAllocation?.installmentId === inst.id;
+                              return (
+                                <button
+                                  type="button"
+                                  disabled={!isLatestDeletable}
+                                  onClick={
+                                    isLatestDeletable
+                                      ? () => setDeletePaymentInstallment(inst)
+                                      : undefined
+                                  }
+                                  title={
+                                    isLatestDeletable
+                                      ? undefined
+                                      : latestDeletableAllocation
+                                        ? `Eliminá primero el pago de la cuota #${latestDeletableAllocation.installmentNumber}`
+                                        : 'Solo podés eliminar el último pago registrado'
+                                  }
+                                  className={cn(
+                                    'inline-flex items-center justify-center gap-1 min-h-11 sm:min-h-9 px-2.5 py-1.5 rounded-lg border border-border text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                    isLatestDeletable
+                                      ? 'text-foreground hover:bg-muted cursor-pointer'
+                                      : 'text-muted-foreground opacity-50 cursor-not-allowed',
+                                  )}
+                                >
+                                  <Trash2
+                                    className={cn(
+                                      'w-3.5 h-3.5',
+                                      isLatestDeletable && 'text-rose-600 dark:text-rose-400',
+                                    )}
+                                  />
+                                  Eliminar pago
+                                </button>
+                              );
+                            })()}
                         </div>
                       </td>
                     </tr>

@@ -9,6 +9,11 @@ import {
 
 export { formatAmountInput, getTodayLocalIso, normalizeAmountInput, parseNumericInput };
 
+export function getLoanEditHref(loanId: string, intent?: 'prepay'): string {
+  const base = `/loans/${loanId}/edit`;
+  return intent ? `${base}?intent=${intent}` : base;
+}
+
 export function extractAccountsList(res: unknown, fallback: AccountOption[] = []): AccountOption[] {
   if (Array.isArray(res)) return res as AccountOption[];
   if (res && typeof res === 'object' && Array.isArray((res as { accounts?: unknown }).accounts)) {

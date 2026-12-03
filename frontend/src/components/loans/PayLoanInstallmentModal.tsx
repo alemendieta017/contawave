@@ -1,8 +1,14 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccountType, LoanDto, LoanInstallmentDto } from '@sistema-contable/shared';
-import { AlertCircle, Banknote, ChevronDown, Plus, RotateCcw, X } from 'lucide-react';
+import Link from 'next/link';
+import {
+  AccountType,
+  LOAN_PRINCIPAL_TOLERANCE,
+  LoanDto,
+  LoanInstallmentDto,
+} from '@sistema-contable/shared';
+import { AlertCircle, Banknote, ChevronDown, Plus, RotateCcw, TrendingDown, X } from 'lucide-react';
 import { cn, formatCurrency } from '../../lib/utils';
 import { api } from '../../services/api';
 import type { AccountOption } from '../../types/account';
@@ -12,6 +18,7 @@ import {
   extractAccountsList,
   formatAmountInput,
   formatLoanShortDate,
+  getLoanEditHref,
   getTodayLocalIso,
   normalizeAmountInput,
   parseNumericInput,
@@ -102,7 +109,6 @@ export default function PayLoanInstallmentModal({
     () => computeInitialChargeState().rawMap,
   );
   const [extraCharges, setExtraCharges] = useState<DraftExtraCharge[]>([]);
-  const [markInstallmentSettled, setMarkInstallmentSettled] = useState(false);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -125,7 +131,6 @@ export default function PayLoanInstallmentModal({
     setIncludedChargeIds(included);
     setChargesRaw(rawMap);
     setExtraCharges([]);
-    setMarkInstallmentSettled(false);
     setAddMenuOpen(false);
     setError('');
     setPendingFocusKey(null);
@@ -154,11 +159,11 @@ export default function PayLoanInstallmentModal({
   );
 
   const principalAmount = parseNumericInput(principalRaw, decimals);
-  const principalDiff = useMemo(
-    () => roundToCurrencyDecimals(principalAmount - installment.pendingPrincipal, decimals),
-    [principalAmount, installment.pendingPrincipal, decimals],
-  );
-  const hasPrincipalDiff = principalAmount > 0 && Math.abs(principalDiff) > 0.0001;
+  const principalExceedsPending =
+    principalAmount > installment.pendingPrincipal + LOAN_PRINCIPAL_TOLERANCE;
+  const isPartialPrincipal =
+    principalAmount > 0 &&
+    roundToCurrencyDecimals(installment.pendingPrincipal - principalAmount, decimals) > 0;
 
   const chargeAmounts = useMemo(() => {
     const map: Record<string, number> = {};
@@ -272,7 +277,6 @@ export default function PayLoanInstallmentModal({
     setIncludedChargeIds(included);
     setChargesRaw(rawMap);
     setExtraCharges([]);
-    setMarkInstallmentSettled(false);
     setAddMenuOpen(false);
     setError('');
   };
@@ -283,12 +287,9 @@ export default function PayLoanInstallmentModal({
       setError('Debe seleccionar una cuenta de pago.');
       return;
     }
-    if (!markInstallmentSettled && principalAmount > installment.pendingPrincipal + 0.0001) {
+    if (principalExceedsPending) {
       setError(
-        `El capital supera el previsto de la cuota (${formatCurrency(
-          installment.pendingPrincipal,
-          currencyInfo,
-        )}). Marcá «Dar cuota por saldada» para conciliar una diferencia del extracto bancario, o usá «Editar préstamo» para adelantos de capital.`,
+        'El capital ingresado supera el pendiente de la cuota. Usá «Ir a Adelantar capital» para registrar un adelanto.',
       );
       return;
     }
@@ -331,9 +332,6 @@ export default function PayLoanInstallmentModal({
       if (extraPayloads.length > 0) {
         payload.extraCharges = extraPayloads;
       }
-      if (hasPrincipalDiff && markInstallmentSettled) {
-        payload.markInstallmentSettled = true;
-      }
       const updated = await api.loans.payInstallment(installment.id, payload);
       await onSuccess(updated);
       onClose();
@@ -347,16 +345,13 @@ export default function PayLoanInstallmentModal({
   }, [
     submitting,
     paymentAccountId,
-    markInstallmentSettled,
+    principalExceedsPending,
     principalAmount,
     installment.id,
-    installment.pendingPrincipal,
-    currencyInfo,
     parsedExtraCharges,
     totalToPay,
     paidAt,
     chargeAmounts,
-    hasPrincipalDiff,
     onSuccess,
     onClose,
   ]);
@@ -371,14 +366,28 @@ export default function PayLoanInstallmentModal({
         }
         onClose();
       }
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !submitting && !quickCreateOpen) {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key === 'Enter' &&
+        !submitting &&
+        !quickCreateOpen &&
+        !principalExceedsPending
+      ) {
         e.preventDefault();
         void submitPayment();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, submitting, quickCreateOpen, addMenuOpen, onClose, submitPayment]);
+  }, [
+    isOpen,
+    submitting,
+    quickCreateOpen,
+    addMenuOpen,
+    principalExceedsPending,
+    onClose,
+    submitPayment,
+  ]);
 
   if (!isOpen) return null;
 
@@ -534,18 +543,20 @@ export default function PayLoanInstallmentModal({
                     id="pay-loan-principal"
                     type="text"
                     aria-label={`Capital (${loan.currencySymbol})`}
+                    aria-invalid={principalExceedsPending || undefined}
                     inputMode={decimals === 0 ? 'numeric' : 'decimal'}
                     placeholder="0"
                     value={formatAmountInput(principalRaw, decimals)}
                     onChange={(e) => {
                       const nextRaw = normalizeAmountInput(e.target.value, decimals);
                       setPrincipalRaw(nextRaw);
-                      const nextVal = parseNumericInput(nextRaw, decimals);
-                      if (nextVal > installment.pendingPrincipal + 0.0001) {
-                        setMarkInstallmentSettled(true);
-                      }
                     }}
-                    className="w-full min-h-11 sm:min-h-9 px-2.5 py-1.5 rounded-lg border border-input bg-background text-sm text-right font-bold tracking-tight tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className={cn(
+                      'w-full min-h-11 sm:min-h-9 px-2.5 py-1.5 rounded-lg border bg-background text-sm text-right font-bold tracking-tight tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      principalExceedsPending
+                        ? 'border-rose-500 dark:border-rose-400'
+                        : 'border-input',
+                    )}
                   />
                 </div>
 
@@ -817,31 +828,44 @@ export default function PayLoanInstallmentModal({
             </div>
           </div>
 
-          {/* Principal Reconciliation Notice */}
-          {hasPrincipalDiff && (
-            <label
-              htmlFor="pay-loan-mark-settled"
-              className="flex items-start gap-2.5 p-3 rounded-xl border border-border bg-card-tint cursor-pointer"
+          {/* Principal Guidance Notices */}
+          {principalExceedsPending && (
+            <div
+              role="alert"
+              className="rounded-xl border border-border bg-card-tint p-3.5 space-y-2.5 text-xs"
             >
-              <input
-                id="pay-loan-mark-settled"
-                type="checkbox"
-                checked={markInstallmentSettled}
-                onChange={(e) => setMarkInstallmentSettled(e.target.checked)}
-                className="mt-0.5 accent-primary cursor-pointer"
-              />
-              <span className="text-xs space-y-0.5">
-                <span className="block font-bold text-foreground">
-                  Dar cuota #{installment.installmentNumber} por saldada (ajustar capital a{' '}
-                  {formatCurrency(principalAmount, currencyInfo)})
-                </span>
-                <span className="block text-muted-foreground">
-                  {principalDiff < 0
-                    ? 'Si es un abono parcial dejalo sin marcar. Si el banco dio la cuota por pagada con este capital, marcalo para no dejarla en Parcial (la diferencia pasa al saldo restante).'
-                    : 'El capital real del banco difiere del previsto; al marcarlo esta cuota queda Pagada y la diferencia se concilia con el saldo restante.'}
-                </span>
-              </span>
-            </label>
+              <div className="flex items-start gap-2 text-foreground">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
+                <p>
+                  El capital ingresado supera el pendiente de la cuota #
+                  {installment.installmentNumber}. Para pagar capital adicional sin distorsionar tus
+                  cuotas futuras, registrá un adelanto.
+                </p>
+              </div>
+              <Link
+                href={getLoanEditHref(loan.id, 'prepay')}
+                onClick={onClose}
+                className="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 px-3.5 py-2 rounded-lg border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <TrendingDown className="w-3.5 h-3.5" />
+                <span>Ir a Adelantar capital</span>
+              </Link>
+            </div>
+          )}
+
+          {isPartialPrincipal && (
+            <div className="rounded-xl border border-border bg-card-tint p-3 text-xs text-muted-foreground">
+              Se registrará como abono parcial. Si tu banco cambió el capital de esta cuota,
+              actualizalo en{' '}
+              <Link
+                href={getLoanEditHref(loan.id)}
+                onClick={onClose}
+                className="rounded font-semibold text-foreground underline hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Editar préstamo
+              </Link>
+              .
+            </div>
           )}
 
           {/* Modal Footer Actions */}
@@ -860,7 +884,7 @@ export default function PayLoanInstallmentModal({
               </button>
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || principalExceedsPending}
                 className={cn(
                   'flex-1 sm:flex-initial px-5 py-2.5 min-h-11 sm:min-h-10 rounded-lg bg-brand-gradient text-white text-xs font-bold shadow-brand-glow-sm hover:opacity-95 disabled:opacity-50 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 )}
