@@ -43,20 +43,20 @@ export default function DeleteLoanModal({
   const adjustmentsCount = loan.capitalAdjustmentsCount || 0;
 
   const titleMessage = isBlocked
-    ? `No se puede eliminar todavía (${loan.activeMovementsCount} pago${
-        loan.activeMovementsCount === 1 ? '' : 's'
-      } de cuota activo${loan.activeMovementsCount === 1 ? '' : 's'})`
+    ? 'No se puede eliminar este préstamo'
     : 'Confirmar eliminación del préstamo';
 
   const bodyMessage = isBlocked
-    ? 'Para proteger el Libro Diario y el saldo de tus bancos, eliminá primero los pagos de cuotas registrados en este préstamo.'
+    ? `Todavía hay ${loan.activeMovementsCount} ${
+        loan.activeMovementsCount === 1 ? 'pago de cuota registrado' : 'pagos de cuotas registrados'
+      }. Eliminá primero esos pagos para poder borrar el préstamo.`
     : adjustmentsCount > 0
-      ? `Se eliminarán permanentemente el préstamo, su asiento de apertura, ${adjustmentsCount} ajuste${
+      ? `Se eliminarán permanentemente el préstamo, ${adjustmentsCount} ajuste${
           adjustmentsCount === 1 ? '' : 's'
         } de capital vinculado${
           adjustmentsCount === 1 ? '' : 's'
-        } y su cuenta de Pasivo. Los saldos de las cuentas afectadas se restaurarán en sus fechas originales.`
-      : 'Al no tener pagos registrados, se eliminarán permanentemente el préstamo, su asiento de apertura y su cuenta de Pasivo vinculada.';
+        } y se revertirá el movimiento inicial en tus cuentas.`
+      : 'Al no tener pagos registrados, se eliminarán permanentemente el préstamo y el movimiento inicial en tus cuentas.';
 
   const handleConfirm = async () => {
     try {
@@ -119,28 +119,25 @@ export default function DeleteLoanModal({
           <p className="text-xs text-foreground">{bodyMessage}</p>
         </div>
 
-        <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-2">
-          <span className="text-xs text-muted-foreground">Integridad contable garantizada</span>
-          <div className="flex items-center gap-2">
+        <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            className="flex-1 sm:flex-initial px-4 py-2.5 min-h-11 rounded-lg border border-border bg-card text-xs font-bold text-foreground hover:bg-muted cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Cerrar
+          </button>
+          {!isBlocked && (
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleConfirm}
               disabled={submitting}
-              className="flex-1 sm:flex-initial px-4 py-2.5 min-h-11 rounded-lg border border-border bg-card text-xs font-bold text-foreground hover:bg-muted cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex-1 sm:flex-initial px-5 py-2.5 min-h-11 rounded-lg bg-destructive text-destructive-foreground text-xs font-bold hover:bg-destructive/90 disabled:opacity-50 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              Cerrar
+              {submitting ? 'Eliminando...' : 'Confirmar eliminación'}
             </button>
-            {!isBlocked && (
-              <button
-                type="button"
-                onClick={handleConfirm}
-                disabled={submitting}
-                className="flex-1 sm:flex-initial px-5 py-2.5 min-h-11 rounded-lg bg-destructive text-destructive-foreground text-xs font-bold hover:bg-destructive/90 disabled:opacity-50 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {submitting ? 'Eliminando...' : 'Confirmar eliminación'}
-              </button>
-            )}
-          </div>
+          )}
         </div>
       </div>
     </div>

@@ -461,9 +461,9 @@ describe('Loans UI & Components (Spec 02)', () => {
         onDeleted={onDeleted}
       />,
     );
-    expect(
-      screen.getByText(/No se puede eliminar todavía \(2 pagos de cuota activos\)/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/No se puede eliminar este préstamo/i)).toBeInTheDocument();
+    expect(screen.getByText(/Todavía hay 2 pagos de cuotas registrados/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Integridad contable garantizada/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Confirmar/i })).not.toBeInTheDocument();
 
     rerender(
