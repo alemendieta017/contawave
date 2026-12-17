@@ -17,7 +17,17 @@ import {
   parseInputRaw,
   type CurrencyInfo,
 } from '../../lib/utils';
-import { getTodayLocalIso } from './credit-card-ui';
+import {
+  CC_BTN_PRIMARY,
+  CC_BTN_SECONDARY,
+  CC_CHIP_ACTIVE,
+  CC_CHIP_INACTIVE,
+  CC_ICON_BADGE,
+  CC_INPUT_CLASS,
+  CC_MODAL_CARD,
+  CC_MODAL_OVERLAY,
+  getTodayLocalIso,
+} from './credit-card-ui';
 
 export interface PreexistingInstallmentModalProps {
   isOpen: boolean;
@@ -117,7 +127,7 @@ export function PreexistingInstallmentModal({
       onSuccess(updated);
       onClose();
     } catch (err: any) {
-      setError(err?.message || 'No se pudo agregar el plan preexistente.');
+      setError(err?.message || 'No se pudieron agregar las cuotas previas.');
     } finally {
       setSubmitting(false);
     }
@@ -125,7 +135,7 @@ export function PreexistingInstallmentModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-xs p-0 sm:p-4"
+      className={CC_MODAL_OVERLAY}
       role="dialog"
       aria-modal="true"
       aria-labelledby="cc-preexisting-title"
@@ -133,18 +143,18 @@ export function PreexistingInstallmentModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-card text-card-foreground border border-border rounded-t-2xl sm:rounded-xl w-full max-w-lg max-h-full flex flex-col overflow-hidden shadow-2xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border shrink-0">
+      <div className={cn(CC_MODAL_CARD, 'max-w-lg')}>
+        <div className="flex items-center justify-between px-5 py-4 border-b border-border/70 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-lg bg-secondary text-primary flex items-center justify-center">
+            <div className={CC_ICON_BADGE}>
               <CalendarPlus className="w-5 h-5" />
             </div>
             <div>
               <h2 id="cc-preexisting-title" className="text-lg font-semibold text-foreground">
-                Cuotas preexistentes
+                Cargar cuotas previas
               </h2>
               <p className="text-xs text-muted-foreground">
-                Agrega una compra en cuotas previa contra Capital (sin afectar gastos del mes).
+                Registra una compra en cuotas que ya tenías antes de usar ContaWave.
               </p>
             </div>
           </div>
@@ -162,7 +172,7 @@ export function PreexistingInstallmentModal({
           {error && (
             <div
               role="alert"
-              className="rounded-lg border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive"
+              className="rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-300"
             >
               {error}
             </div>
@@ -179,7 +189,7 @@ export function PreexistingInstallmentModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Ej. Notebook, Heladera..."
-              className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className={CC_INPUT_CLASS}
             />
           </div>
 
@@ -189,7 +199,7 @@ export function PreexistingInstallmentModal({
                 htmlFor="pre-inst-start"
                 className="block text-xs font-semibold text-foreground"
               >
-                Próxima cuota (k)
+                Próxima cuota
               </label>
               <input
                 id="pre-inst-start"
@@ -197,7 +207,7 @@ export function PreexistingInstallmentModal({
                 min={1}
                 value={startInstallmentNumber}
                 onChange={(e) => setStartInstallmentNumber(e.target.value)}
-                className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className={cn(CC_INPUT_CLASS, 'tabular-nums')}
               />
             </div>
 
@@ -206,7 +216,7 @@ export function PreexistingInstallmentModal({
                 htmlFor="pre-inst-total"
                 className="block text-xs font-semibold text-foreground"
               >
-                Total cuotas (N)
+                Total de cuotas
               </label>
               <input
                 id="pre-inst-total"
@@ -214,7 +224,7 @@ export function PreexistingInstallmentModal({
                 min={2}
                 value={installmentsCount}
                 onChange={(e) => setInstallmentsCount(e.target.value)}
-                className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className={cn(CC_INPUT_CLASS, 'tabular-nums')}
               />
             </div>
           </div>
@@ -234,7 +244,7 @@ export function PreexistingInstallmentModal({
                 required
                 value={formatInputDisplay(principalPerInstallment)}
                 onChange={(e) => setPrincipalPerInstallment(parseInputRaw(e.target.value))}
-                className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm font-semibold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className={cn(CC_INPUT_CLASS, 'font-semibold tabular-nums')}
               />
             </div>
 
@@ -243,13 +253,13 @@ export function PreexistingInstallmentModal({
                 htmlFor="pre-inst-period"
                 className="block text-xs font-semibold text-foreground"
               >
-                Extracto próxima cuota
+                Extracto de la próxima cuota
               </label>
               <select
                 id="pre-inst-period"
                 value={firstStatementPeriod}
                 onChange={(e) => setFirstStatementPeriod(e.target.value)}
-                className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className={CC_INPUT_CLASS}
               >
                 {periodOptions.map((opt) => (
                   <option key={opt.period} value={opt.period}>
@@ -267,22 +277,18 @@ export function PreexistingInstallmentModal({
                 type="button"
                 onClick={() => setWithInterest(false)}
                 className={cn(
-                  'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border cursor-pointer',
-                  !withInterest
-                    ? 'bg-primary text-primary-foreground border-primary'
-                    : 'bg-background text-muted-foreground border-border',
+                  'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer',
+                  !withInterest ? CC_CHIP_ACTIVE : CC_CHIP_INACTIVE,
                 )}
               >
-                Sin interés (0%)
+                Sin interés
               </button>
               <button
                 type="button"
                 onClick={() => setWithInterest(true)}
                 className={cn(
-                  'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border cursor-pointer',
-                  withInterest
-                    ? 'bg-primary text-primary-foreground border-primary'
-                    : 'bg-background text-muted-foreground border-border',
+                  'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer',
+                  withInterest ? CC_CHIP_ACTIVE : CC_CHIP_INACTIVE,
                 )}
               >
                 Con interés
@@ -301,15 +307,16 @@ export function PreexistingInstallmentModal({
                 inputMode={card.decimalPlaces === 0 ? 'numeric' : 'decimal'}
                 value={formatInputDisplay(interestPerInstallment)}
                 onChange={(e) => setInterestPerInstallment(parseInputRaw(e.target.value))}
-                className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm font-semibold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className={cn(CC_INPUT_CLASS, 'font-semibold tabular-nums')}
               />
             </div>
           )}
 
-          <div className="rounded-lg bg-muted/40 border border-border p-3 text-xs space-y-1">
+          <div className="rounded-lg bg-muted/25 border border-border/70 p-3 text-xs space-y-1">
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">
-                Capital vivo a registrar ({remainingCount} cuotas restantes):
+                Saldo pendiente a cargar ({remainingCount}{' '}
+                {remainingCount === 1 ? 'cuota restante' : 'cuotas restantes'}):
               </span>
               <strong className="text-foreground font-bold tracking-tight tabular-nums">
                 {formatCurrency(totalRemainingCapital, cardCurrency)}
@@ -317,19 +324,11 @@ export function PreexistingInstallmentModal({
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-11 px-4 py-2 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold cursor-pointer"
-            >
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border/70">
+            <button type="button" onClick={onClose} className={CC_BTN_SECONDARY}>
               Cancelar
             </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex items-center gap-2 min-h-11 px-5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-50 cursor-pointer"
-            >
+            <button type="submit" disabled={submitting} className={cn(CC_BTN_PRIMARY, 'px-5')}>
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>Agregar cuotas</span>
             </button>

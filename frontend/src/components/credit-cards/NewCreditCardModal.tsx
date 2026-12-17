@@ -19,7 +19,20 @@ import {
   type CurrencyInfo,
 } from '../../lib/utils';
 import { CreditCardOriginTiles } from './CreditCardOriginTiles';
-import { getTodayLocalIso } from './credit-card-ui';
+import {
+  CC_BTN_PRIMARY,
+  CC_BTN_SECONDARY,
+  CC_BTN_TONAL,
+  CC_CHIP_ACTIVE,
+  CC_CHIP_INACTIVE,
+  CC_ICON_BADGE,
+  CC_INPUT_CLASS,
+  CC_MODAL_CARD,
+  CC_MODAL_OVERLAY,
+  CC_TILE_ACTIVE,
+  CC_TILE_INACTIVE,
+  getTodayLocalIso,
+} from './credit-card-ui';
 
 export interface CurrencyItem {
   id: string;
@@ -191,7 +204,7 @@ export function NewCreditCardModal({
     if (openingMode === 'EXISTING') {
       const hasInitial = numericOpeningBal > 0 || preexisting.length > 0;
       if (hasInitial && counterpartType !== 'CAPITAL_ADJUSTMENT' && !counterpartAccountId) {
-        setError('Selecciona una cuenta contrapartida para el saldo inicial.');
+        setError('Selecciona una cuenta o categoría para registrar el saldo inicial.');
         return;
       }
 
@@ -261,7 +274,7 @@ export function NewCreditCardModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-xs p-0 sm:p-4"
+      className={CC_MODAL_OVERLAY}
       role="dialog"
       aria-modal="true"
       aria-labelledby="new-credit-card-title"
@@ -269,10 +282,10 @@ export function NewCreditCardModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-card text-card-foreground border border-border rounded-t-2xl sm:rounded-xl w-full max-w-2xl max-h-full flex flex-col overflow-hidden shadow-2xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border shrink-0">
+      <div className={cn(CC_MODAL_CARD, 'max-w-2xl')}>
+        <div className="flex items-center justify-between px-5 py-4 border-b border-border/70 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-lg bg-secondary text-primary flex items-center justify-center">
+            <div className={CC_ICON_BADGE}>
               <CreditCard className="w-5 h-5" />
             </div>
             <div>
@@ -280,7 +293,7 @@ export function NewCreditCardModal({
                 Nueva tarjeta de crédito
               </h2>
               <p className="text-xs text-muted-foreground">
-                Crea la tarjeta y su cuenta pasiva contable automáticamente.
+                Registra tu tarjeta para controlar consumos, cuotas y vencimientos.
               </p>
             </div>
           </div>
@@ -298,7 +311,7 @@ export function NewCreditCardModal({
           {error && (
             <div
               role="alert"
-              className="rounded-lg border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive"
+              className="rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-300"
             >
               {error}
             </div>
@@ -316,7 +329,7 @@ export function NewCreditCardModal({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Ej. Visa Itaú, Mastercard Ueno..."
-                className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className={CC_INPUT_CLASS}
               />
             </div>
 
@@ -328,7 +341,7 @@ export function NewCreditCardModal({
                 id="cc-currency"
                 value={currencyId}
                 onChange={(e) => setCurrencyId(e.target.value)}
-                className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className={CC_INPUT_CLASS}
               >
                 {currencies.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -353,7 +366,7 @@ export function NewCreditCardModal({
                   value={formatInputDisplay(creditLimit)}
                   onChange={(e) => setCreditLimit(parseInputRaw(e.target.value))}
                   placeholder="Sin límite definido"
-                  className="w-full min-h-11 rounded-lg border border-border bg-background pl-10 pr-3 py-2 text-sm font-medium tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className={cn(CC_INPUT_CLASS, 'pl-10 font-medium tabular-nums')}
                 />
               </div>
             </div>
@@ -373,7 +386,7 @@ export function NewCreditCardModal({
                 required
                 value={defaultClosingDay}
                 onChange={(e) => setDefaultClosingDay(e.target.value)}
-                className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className={cn(CC_INPUT_CLASS, 'tabular-nums')}
               />
             </div>
 
@@ -389,7 +402,7 @@ export function NewCreditCardModal({
                 required
                 value={defaultDueDay}
                 onChange={(e) => setDefaultDueDay(e.target.value)}
-                className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className={cn(CC_INPUT_CLASS, 'tabular-nums')}
               />
             </div>
           </div>
@@ -403,10 +416,8 @@ export function NewCreditCardModal({
                 type="button"
                 onClick={() => setOpeningMode('NEW')}
                 className={cn(
-                  'p-3 min-h-11 rounded-xl border text-left transition cursor-pointer',
-                  openingMode === 'NEW'
-                    ? 'border-primary bg-secondary text-foreground ring-2 ring-ring/20'
-                    : 'border-border bg-background text-muted-foreground hover:bg-muted/50',
+                  'p-3 min-h-11 rounded-xl border text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  openingMode === 'NEW' ? CC_TILE_ACTIVE : CC_TILE_INACTIVE,
                 )}
               >
                 <div className="text-xs font-semibold text-foreground">Nueva (saldo 0)</div>
@@ -419,22 +430,20 @@ export function NewCreditCardModal({
                 type="button"
                 onClick={() => setOpeningMode('EXISTING')}
                 className={cn(
-                  'p-3 min-h-11 rounded-xl border text-left transition cursor-pointer',
-                  openingMode === 'EXISTING'
-                    ? 'border-primary bg-secondary text-foreground ring-2 ring-ring/20'
-                    : 'border-border bg-background text-muted-foreground hover:bg-muted/50',
+                  'p-3 min-h-11 rounded-xl border text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  openingMode === 'EXISTING' ? CC_TILE_ACTIVE : CC_TILE_INACTIVE,
                 )}
               >
                 <div className="text-xs font-semibold text-foreground">Ya la vengo usando</div>
                 <div className="text-xs text-muted-foreground">
-                  Carga saldo actual y compras en cuotas vigentes.
+                  Carga tu saldo actual y compras en cuotas vigentes.
                 </div>
               </button>
             </div>
           </div>
 
           {openingMode === 'EXISTING' && (
-            <div className="space-y-4 rounded-xl border border-border bg-muted/30 p-4">
+            <div className="space-y-4 rounded-xl border border-border/70 bg-muted/20 p-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <label
@@ -450,7 +459,7 @@ export function NewCreditCardModal({
                     value={formatInputDisplay(openingBalance)}
                     onChange={(e) => setOpeningBalance(parseInputRaw(e.target.value))}
                     placeholder={decimals === 0 ? '0' : '0,00'}
-                    className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm font-semibold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className={cn(CC_INPUT_CLASS, 'bg-card font-semibold tabular-nums')}
                   />
                 </div>
 
@@ -466,14 +475,14 @@ export function NewCreditCardModal({
                     type="date"
                     value={openingDate}
                     onChange={(e) => setOpeningDate(e.target.value)}
-                    className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className={cn(CC_INPUT_CLASS, 'bg-card')}
                   />
                 </div>
               </div>
 
               <div className="space-y-2">
                 <span className="block text-xs font-semibold text-foreground">
-                  Contrapartida del saldo inicial
+                  ¿Cómo quieres registrar este saldo?
                 </span>
                 <CreditCardOriginTiles
                   value={counterpartType}
@@ -486,20 +495,20 @@ export function NewCreditCardModal({
                 />
               </div>
 
-              <div className="space-y-3 pt-2 border-t border-border">
-                <div className="flex items-center justify-between gap-2">
+              <div className="space-y-3 pt-3 border-t border-border/70">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h4 className="text-xs font-semibold text-foreground">
                       Compras en cuotas vigentes (opcional)
                     </h4>
                     <p className="text-xs text-muted-foreground">
-                      Cada plan se agendará automáticamente desde el próximo extracto.
+                      Cada compra se programará automáticamente desde el próximo extracto.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={addPreexistingRow}
-                    className="inline-flex items-center gap-1.5 min-h-11 px-3 py-2 rounded-lg bg-secondary text-secondary-foreground hover:bg-secondary/80 text-xs font-semibold transition cursor-pointer"
+                    className={cn(CC_BTN_TONAL, 'shrink-0')}
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Agregar compra en cuotas</span>
@@ -509,17 +518,17 @@ export function NewCreditCardModal({
                 {preexisting.map((row, idx) => (
                   <div
                     key={row.id}
-                    className="rounded-lg border border-border bg-card p-3 space-y-3"
+                    className="rounded-lg border border-border/70 bg-card p-3 space-y-3"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-muted-foreground">
-                        Plan vigente #{idx + 1}
+                        Compra en cuotas #{idx + 1}
                       </span>
                       <button
                         type="button"
                         onClick={() => removePreexistingRow(row.id)}
                         aria-label="Eliminar plan"
-                        className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                        className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -537,13 +546,13 @@ export function NewCreditCardModal({
                             updatePreexistingRow(row.id, { description: e.target.value })
                           }
                           placeholder="Ej. Heladera Samsung"
-                          className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className={cn(CC_INPUT_CLASS, 'text-xs')}
                         />
                       </div>
 
                       <div className="space-y-1">
                         <label className="block text-xs font-medium text-foreground">
-                          Próxima cuota (k)
+                          Próxima cuota
                         </label>
                         <input
                           type="number"
@@ -554,13 +563,13 @@ export function NewCreditCardModal({
                               startInstallmentNumber: Math.max(1, Number(e.target.value) || 1),
                             })
                           }
-                          className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className={cn(CC_INPUT_CLASS, 'text-xs tabular-nums')}
                         />
                       </div>
 
                       <div className="space-y-1">
                         <label className="block text-xs font-medium text-foreground">
-                          Total de cuotas (N)
+                          Total de cuotas
                         </label>
                         <input
                           type="number"
@@ -571,7 +580,7 @@ export function NewCreditCardModal({
                               installmentsCount: Math.max(2, Number(e.target.value) || 2),
                             })
                           }
-                          className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className={cn(CC_INPUT_CLASS, 'text-xs tabular-nums')}
                         />
                       </div>
 
@@ -589,7 +598,7 @@ export function NewCreditCardModal({
                             })
                           }
                           placeholder={decimals === 0 ? '0' : '0,00'}
-                          className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className={cn(CC_INPUT_CLASS, 'text-xs font-semibold tabular-nums')}
                         />
                       </div>
 
@@ -602,22 +611,18 @@ export function NewCreditCardModal({
                             type="button"
                             onClick={() => updatePreexistingRow(row.id, { withInterest: false })}
                             className={cn(
-                              'min-h-11 px-2 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer',
-                              !row.withInterest
-                                ? 'bg-primary text-primary-foreground border-primary'
-                                : 'bg-background text-muted-foreground border-border',
+                              'min-h-11 px-2 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer',
+                              !row.withInterest ? CC_CHIP_ACTIVE : CC_CHIP_INACTIVE,
                             )}
                           >
-                            0%
+                            Sin interés
                           </button>
                           <button
                             type="button"
                             onClick={() => updatePreexistingRow(row.id, { withInterest: true })}
                             className={cn(
-                              'min-h-11 px-2 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer',
-                              row.withInterest
-                                ? 'bg-primary text-primary-foreground border-primary'
-                                : 'bg-background text-muted-foreground border-border',
+                              'min-h-11 px-2 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer',
+                              row.withInterest ? CC_CHIP_ACTIVE : CC_CHIP_INACTIVE,
                             )}
                           >
                             Con interés
@@ -640,7 +645,7 @@ export function NewCreditCardModal({
                               })
                             }
                             placeholder={decimals === 0 ? '0' : '0,00'}
-                            className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className={cn(CC_INPUT_CLASS, 'text-xs font-semibold tabular-nums')}
                           />
                         </div>
                       )}
@@ -649,19 +654,19 @@ export function NewCreditCardModal({
                 ))}
 
                 {totalInitialDebtPreview > 0 && (
-                  <div className="rounded-lg bg-card border border-border p-3 text-xs space-y-1">
+                  <div className="rounded-lg bg-card border border-border/70 p-3 text-xs space-y-1">
                     <div className="flex items-center justify-between font-semibold text-foreground">
-                      <span>Preview apertura en Balance General:</span>
+                      <span>Resumen de saldo inicial:</span>
                       <span className="font-bold tracking-tight tabular-nums">
                         {formatCurrency(totalInitialDebtPreview, currencyInfo)}
                       </span>
                     </div>
                     <p className="text-muted-foreground">
-                      Saldo corriente:{' '}
+                      Saldo actual:{' '}
                       <strong className="tabular-nums text-foreground">
                         {formatCurrency(numericOpeningBal, currencyInfo)}
                       </strong>{' '}
-                      · Capital cuotas vigentes:{' '}
+                      · Cuotas pendientes:{' '}
                       <strong className="tabular-nums text-foreground">
                         {formatCurrency(installmentsAliveTotal, currencyInfo)}
                       </strong>
@@ -672,19 +677,11 @@ export function NewCreditCardModal({
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-11 px-4 py-2 rounded-lg bg-secondary text-secondary-foreground hover:bg-secondary/80 text-xs font-semibold transition cursor-pointer"
-            >
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border/70">
+            <button type="button" onClick={onClose} className={CC_BTN_SECONDARY}>
               Cancelar
             </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2 rounded-lg bg-brand-gradient text-white text-xs font-semibold shadow-brand-glow-sm hover:opacity-95 transition disabled:opacity-50 cursor-pointer"
-            >
+            <button type="submit" disabled={submitting} className={cn(CC_BTN_PRIMARY, 'px-5')}>
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>{submitting ? 'Creando...' : 'Crear tarjeta'}</span>
             </button>

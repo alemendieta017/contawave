@@ -397,7 +397,7 @@ export async function buildCreditCardDetail(
     !hasClosedStatements && !nonPreexistingPlans && !postedPlanInterests && !hasAdditionalMovements;
   const deleteBlockReason = canDelete
     ? null
-    : 'No se puede eliminar físicamente una tarjeta con movimientos adicionales o extractos cerrados. Puedes archivarla cuando su saldo sea 0.';
+    : 'No se puede eliminar una tarjeta con movimientos o extractos cerrados. Puedes archivarla cuando su saldo sea 0.';
 
   const installmentPlansDto: CreditCardInstallmentPlanDto[] = rawPlans.map((raw) => {
     const scheduled = raw.installments.filter((i) => i.status === 'SCHEDULED');

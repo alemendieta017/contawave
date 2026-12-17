@@ -386,7 +386,7 @@ export function QuickTransactionForm({
           const totInst = Number(totalInstallmentAmount);
           const avgCap = numericAmount / installmentsCount;
           if (!totalInstallmentAmount || isNaN(totInst) || totInst <= 0) {
-            newErrors.installmentInterest = 'Ingrese el monto de cada cuota';
+            newErrors.installmentInterest = 'Ingresa el monto de cada cuota';
           } else if (numericAmount > 0 && totInst + 0.0001 < avgCap) {
             newErrors.installmentInterest =
               'La cuota con interés no puede ser menor al capital por cuota';
@@ -939,7 +939,7 @@ export function QuickTransactionForm({
         {isCreditCardExpense && (
           <div
             data-testid="credit-card-installments-panel"
-            className="rounded-xl border border-border bg-secondary/40 p-4 space-y-4"
+            className="rounded-xl border border-border bg-card-tint/50 dark:bg-slate-900/50 p-4 space-y-4"
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
@@ -972,9 +972,9 @@ export function QuickTransactionForm({
                       clearFieldError('installmentsCount');
                     }}
                     className={cn(
-                      'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer',
+                      'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                       installmentsCount === n
-                        ? 'bg-primary text-primary-foreground border-primary'
+                        ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
                         : 'bg-card text-foreground border-border hover:bg-muted',
                     )}
                   >
@@ -1004,7 +1004,7 @@ export function QuickTransactionForm({
             </div>
 
             {installmentsCount > 1 && (
-              <div className="space-y-4 pt-2 border-t border-border">
+              <div className="space-y-4 pt-2 border-t border-border/70">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <label
@@ -1039,21 +1039,21 @@ export function QuickTransactionForm({
                           clearFieldError('installmentInterest');
                         }}
                         className={cn(
-                          'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer',
+                          'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                           !withInterest
-                            ? 'bg-primary text-primary-foreground border-primary'
+                            ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
                             : 'bg-card text-foreground border-border hover:bg-muted',
                         )}
                       >
-                        Sin interés (0%)
+                        Sin interés
                       </button>
                       <button
                         type="button"
                         onClick={() => setWithInterest(true)}
                         className={cn(
-                          'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer',
+                          'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                           withInterest
-                            ? 'bg-primary text-primary-foreground border-primary'
+                            ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
                             : 'bg-card text-foreground border-border hover:bg-muted',
                         )}
                       >
@@ -1064,7 +1064,7 @@ export function QuickTransactionForm({
                 </div>
 
                 {withInterest && (
-                  <div className="space-y-3 rounded-lg border border-border bg-card p-3">
+                  <div className="space-y-3 rounded-lg border border-border/70 bg-card p-3">
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
@@ -1073,10 +1073,10 @@ export function QuickTransactionForm({
                           clearFieldError('installmentInterest');
                         }}
                         className={cn(
-                          'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer',
+                          'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                           interestInputMode === 'TOTAL_INSTALLMENT_AMOUNT'
-                            ? 'bg-secondary text-secondary-foreground border-primary'
-                            : 'bg-background text-muted-foreground border-border',
+                            ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                            : 'bg-card text-muted-foreground border-border hover:bg-muted',
                         )}
                       >
                         Ingresar monto de cuota fija
@@ -1088,10 +1088,10 @@ export function QuickTransactionForm({
                           clearFieldError('installmentInterest');
                         }}
                         className={cn(
-                          'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer',
+                          'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                           interestInputMode === 'PER_INSTALLMENT'
-                            ? 'bg-secondary text-secondary-foreground border-primary'
-                            : 'bg-background text-muted-foreground border-border',
+                            ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                            : 'bg-card text-muted-foreground border-border hover:bg-muted',
                         )}
                       >
                         Ingresar interés por cuota

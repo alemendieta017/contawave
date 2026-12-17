@@ -9,12 +9,21 @@ import {
   CreditCardInstallmentPlanDto,
   CreditCardListItemDto,
   CreditCardStatementSummaryDto,
+  formatStatementPeriodLabel,
   resolvePeriodForDate,
 } from '@sistema-contable/shared';
-import { formatCurrency, type CurrencyInfo } from '../../lib/utils';
+import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
 import type { AccountOption } from '../../types/account';
 import AccountPickerSheet from '../transactions/AccountPickerSheet';
-import { getTodayLocalIso } from './credit-card-ui';
+import {
+  CC_BTN_PRIMARY,
+  CC_BTN_SECONDARY,
+  CC_ICON_BADGE,
+  CC_INPUT_CLASS,
+  CC_MODAL_CARD,
+  CC_MODAL_OVERLAY,
+  getTodayLocalIso,
+} from './credit-card-ui';
 
 export interface RefundInstallmentModalProps {
   isOpen: boolean;
@@ -103,7 +112,7 @@ export function RefundInstallmentModal({
       });
       onClose();
     } catch (err: any) {
-      setError(err?.message || 'No se pudo anular el plan de cuotas.');
+      setError(err?.message || 'No se pudo anular la compra en cuotas.');
     } finally {
       setSubmitting(false);
     }
@@ -114,15 +123,20 @@ export function RefundInstallmentModal({
       role="dialog"
       aria-modal="true"
       aria-label="Devolución o anulación de compra en cuotas"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+      className={CC_MODAL_OVERLAY}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="bg-card text-card-foreground border border-border rounded-t-2xl sm:rounded-xl w-full max-w-lg max-h-full flex flex-col overflow-hidden shadow-2xl">
-        <div className="px-5 py-4 border-b border-border flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <RotateCcw className="w-5 h-5 text-primary" />
+      <div className={cn(CC_MODAL_CARD, 'max-w-lg')}>
+        <div className="px-5 py-4 border-b border-border/70 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className={CC_ICON_BADGE}>
+              <RotateCcw className="w-5 h-5" />
+            </div>
             <div>
               <h2 className="text-base font-bold text-foreground">
-                Devolución / Anulación de compra
+                Devolución o anulación de compra
               </h2>
               <p className="text-xs text-muted-foreground">{plan.description}</p>
             </div>
@@ -141,22 +155,23 @@ export function RefundInstallmentModal({
           {error && (
             <div
               role="alert"
-              className="rounded-lg border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive"
+              className="rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-300"
             >
               {error}
             </div>
           )}
 
-          <div className="rounded-lg border border-border bg-muted/40 p-3.5 space-y-1.5 text-xs">
+          <div className="rounded-lg border border-border/70 bg-muted/25 p-3.5 space-y-1.5 text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Deuda liberada en Balance General:</span>
+              <span className="text-muted-foreground">Monto total a anular:</span>
               <span className="font-bold tabular-nums text-foreground">
                 -{formatCurrency(plan.totalCapital, currency)}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">
-                Crédito a Reintegros en {previewSplit.targetPeriod} (solo ya facturado):
+                Reintegro en {formatStatementPeriodLabel(previewSplit.targetPeriod)} (cuotas ya
+                facturadas):
               </span>
               <span className="font-bold tabular-nums text-foreground">
                 -{formatCurrency(previewSplit.billedCapital, currency)}
@@ -175,7 +190,7 @@ export function RefundInstallmentModal({
               htmlFor="refund-plan-date"
               className="block text-xs font-semibold text-foreground"
             >
-              Fecha de anulación / devolución
+              Fecha de devolución o anulación
             </label>
             <input
               id="refund-plan-date"
@@ -183,13 +198,13 @@ export function RefundInstallmentModal({
               required
               value={refundDate}
               onChange={(e) => setRefundDate(e.target.value)}
-              className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className={CC_INPUT_CLASS}
             />
           </div>
 
           <div className="space-y-1.5">
             <AccountPickerSheet
-              label="Cuenta contrapartida (sin caja)"
+              label="Categoría o cuenta"
               placeholder="Seleccionar categoría o cuenta"
               accounts={accounts.filter((a) => !a.isCashOrBank)}
               selectedAccountId={counterpartAccountId}
@@ -198,19 +213,11 @@ export function RefundInstallmentModal({
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-11 px-4 py-2 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold cursor-pointer"
-            >
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border/70">
+            <button type="button" onClick={onClose} className={CC_BTN_SECONDARY}>
               Cancelar
             </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="min-h-11 px-5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-50 cursor-pointer"
-            >
+            <button type="submit" disabled={submitting} className={cn(CC_BTN_PRIMARY, 'px-5')}>
               {submitting ? 'Anulando...' : 'Confirmar devolución'}
             </button>
           </div>

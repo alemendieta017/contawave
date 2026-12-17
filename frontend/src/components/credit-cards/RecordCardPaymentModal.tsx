@@ -6,13 +6,22 @@ import { CreditCardDetailResponse, CreditCardListItemDto } from '@sistema-contab
 import { api } from '../../services/api';
 import type { AccountOption } from '../../types/account';
 import {
+  cn,
   formatCurrency,
   formatInputDisplay,
   parseInputRaw,
   type CurrencyInfo,
 } from '../../lib/utils';
 import AccountPickerSheet from '../transactions/AccountPickerSheet';
-import { getTodayLocalIso } from './credit-card-ui';
+import {
+  CC_BTN_PRIMARY,
+  CC_BTN_SECONDARY,
+  CC_ICON_BADGE,
+  CC_INPUT_CLASS,
+  CC_MODAL_CARD,
+  CC_MODAL_OVERLAY,
+  getTodayLocalIso,
+} from './credit-card-ui';
 
 export interface RecordCardPaymentModalProps {
   isOpen: boolean;
@@ -119,7 +128,7 @@ export function RecordCardPaymentModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-xs p-0 sm:p-4"
+      className={CC_MODAL_OVERLAY}
       role="dialog"
       aria-modal="true"
       aria-labelledby="cc-payment-title"
@@ -127,10 +136,10 @@ export function RecordCardPaymentModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-card text-card-foreground border border-border rounded-t-2xl sm:rounded-xl w-full max-w-lg max-h-full flex flex-col overflow-hidden shadow-2xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border shrink-0">
+      <div className={cn(CC_MODAL_CARD, 'max-w-lg')}>
+        <div className="flex items-center justify-between px-5 py-4 border-b border-border/70 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-lg bg-secondary text-primary flex items-center justify-center">
+            <div className={CC_ICON_BADGE}>
               <Banknote className="w-5 h-5" />
             </div>
             <div>
@@ -138,7 +147,7 @@ export function RecordCardPaymentModal({
                 Pagar tarjeta
               </h2>
               <p className="text-xs text-muted-foreground">
-                {card.name} · Movimiento real desde Caja o Banco
+                {card.name} · Registra un pago desde tu cuenta o efectivo
               </p>
             </div>
           </div>
@@ -156,7 +165,7 @@ export function RecordCardPaymentModal({
           {error && (
             <div
               role="alert"
-              className="rounded-lg border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive"
+              className="rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-300"
             >
               {error}
             </div>
@@ -167,8 +176,8 @@ export function RecordCardPaymentModal({
             selectedAccountId={cashAccountId}
             onSelect={(acc) => setCashAccountId(acc.id)}
             filterMode="CASH_BANK"
-            label="Pagar desde (Caja o Banco)"
-            placeholder="Seleccionar cuenta líquida..."
+            label="Pagar desde"
+            placeholder="Seleccionar cuenta..."
             baseCurrency={cardCurrency}
           />
 
@@ -183,14 +192,14 @@ export function RecordCardPaymentModal({
               required
               value={formatInputDisplay(amount)}
               onChange={(e) => setAmount(parseInputRaw(e.target.value))}
-              className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-base font-bold tracking-tight tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className={cn(CC_INPUT_CLASS, 'text-base font-bold tracking-tight tabular-nums')}
             />
             <div className="flex flex-wrap gap-2 pt-1">
               {stmtTotal > 0 && (
                 <button
                   type="button"
                   onClick={() => setAmount(String(stmtTotal))}
-                  className="px-2.5 py-1 rounded-full bg-secondary text-secondary-foreground text-xs font-semibold tabular-nums cursor-pointer"
+                  className="px-3 py-1.5 rounded-full border border-border bg-card hover:border-indigo-300 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40 text-foreground text-xs font-semibold tabular-nums transition cursor-pointer"
                 >
                   Total extracto ({formatCurrency(stmtTotal, cardCurrency)})
                 </button>
@@ -199,7 +208,7 @@ export function RecordCardPaymentModal({
                 <button
                   type="button"
                   onClick={() => setAmount(String(minPayment))}
-                  className="px-2.5 py-1 rounded-full bg-secondary text-secondary-foreground text-xs font-semibold tabular-nums cursor-pointer"
+                  className="px-3 py-1.5 rounded-full border border-border bg-card hover:border-indigo-300 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40 text-foreground text-xs font-semibold tabular-nums transition cursor-pointer"
                 >
                   Mínimo ({formatCurrency(minPayment, cardCurrency)})
                 </button>
@@ -208,7 +217,7 @@ export function RecordCardPaymentModal({
                 <button
                   type="button"
                   onClick={() => setAmount(String(card.totalDebt))}
-                  className="px-2.5 py-1 rounded-full bg-secondary text-secondary-foreground text-xs font-semibold tabular-nums cursor-pointer"
+                  className="px-3 py-1.5 rounded-full border border-border bg-card hover:border-indigo-300 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40 text-foreground text-xs font-semibold tabular-nums transition cursor-pointer"
                 >
                   Deuda total ({formatCurrency(card.totalDebt, cardCurrency)})
                 </button>
@@ -240,7 +249,7 @@ export function RecordCardPaymentModal({
                 required
                 value={paidAt}
                 onChange={(e) => setPaidAt(e.target.value)}
-                className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className={CC_INPUT_CLASS}
               />
             </div>
 
@@ -253,24 +262,16 @@ export function RecordCardPaymentModal({
                 type="text"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className={CC_INPUT_CLASS}
               />
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-11 px-4 py-2 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold cursor-pointer"
-            >
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border/70">
+            <button type="button" onClick={onClose} className={CC_BTN_SECONDARY}>
               Cancelar
             </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex items-center gap-2 min-h-11 px-5 py-2 rounded-lg bg-brand-gradient text-white text-xs font-semibold shadow-brand-glow-sm disabled:opacity-50 cursor-pointer"
-            >
+            <button type="submit" disabled={submitting} className={cn(CC_BTN_PRIMARY, 'px-5')}>
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>Registrar pago</span>
             </button>
