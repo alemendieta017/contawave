@@ -34,7 +34,7 @@ export class DeleteCreditCardUseCase {
       if (!detail.card.canDelete) {
         throw new BadRequestException(
           detail.card.deleteBlockReason ||
-            'No se puede eliminar físicamente una tarjeta con movimientos o extractos cerrados.',
+            'No se puede eliminar una tarjeta con movimientos o extractos cerrados.',
         );
       }
 

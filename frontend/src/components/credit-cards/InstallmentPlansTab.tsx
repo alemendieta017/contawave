@@ -17,7 +17,13 @@ import {
   formatStatementPeriodLabel,
 } from '@sistema-contable/shared';
 import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
-import { formatCardDateShort, getInstallmentPlanStatusBadgeMeta } from './credit-card-ui';
+import {
+  CC_BTN_DESTRUCTIVE_OUTLINE,
+  CC_BTN_SECONDARY,
+  CC_BTN_TONAL,
+  formatCardDateShort,
+  getInstallmentPlanStatusBadgeMeta,
+} from './credit-card-ui';
 
 export interface InstallmentPlansTabProps {
   card: CreditCardListItemDto;
@@ -74,38 +80,34 @@ export function InstallmentPlansTab({
         <div>
           <h2 className="text-lg font-semibold text-foreground">Compras en cuotas</h2>
           <p className="text-xs text-muted-foreground">
-            Cada plan descuenta el capital total de tu Línea disponible hoy y agenda sus cuotas en
-            cada extracto.
+            El monto total ocupa tu línea desde el primer día y cada cuota entra en su extracto
+            correspondiente.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpenPreexistingModal}
-            className="inline-flex items-center gap-1.5 min-h-11 px-3.5 py-2 rounded-lg bg-secondary text-secondary-foreground hover:bg-secondary/80 text-xs font-semibold transition cursor-pointer"
-          >
-            <CalendarPlus className="w-4 h-4" />
-            <span>+ Cuotas preexistentes</span>
+          <button type="button" onClick={onOpenPreexistingModal} className={CC_BTN_SECONDARY}>
+            <CalendarPlus className="w-4 h-4 text-muted-foreground" />
+            <span>Cargar cuotas previas</span>
           </button>
 
           <Link
             href={`/transactions/new?mode=quick&type=EXPENSE&accountId=${card.liabilityAccountId}&installments=true&returnTo=/credit-cards/${card.id}`}
-            className="inline-flex items-center gap-1.5 min-h-11 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-95 transition"
+            className={CC_BTN_TONAL}
           >
             <Plus className="w-4 h-4" />
-            <span>+ Compra en cuotas</span>
+            <span>Compra en cuotas</span>
           </Link>
         </div>
       </div>
 
       {plans.length === 0 ? (
-        <div className="rounded-xl border border-border bg-card p-8 text-center space-y-3">
-          <p className="text-sm font-medium text-foreground">
+        <div className="rounded-xl border border-border bg-card p-8 text-center space-y-2.5">
+          <p className="text-sm font-semibold text-foreground">
             No tienes compras en cuotas registradas en esta tarjeta.
           </p>
           <p className="text-xs text-muted-foreground">
-            Registra una compra financiada desde Transacción Rápida o carga cuotas preexistentes.
+            Registra una compra financiada o carga cuotas que ya venías pagando.
           </p>
         </div>
       ) : (
@@ -140,21 +142,21 @@ export function InstallmentPlansTab({
                           {statusMeta.label}
                         </span>
                         {plan.isPreexisting && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground border border-border">
-                            Preexistente
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-muted/70 text-muted-foreground border border-border/70">
+                            Previa
                           </span>
                         )}
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        Fecha compra {formatCardDateShort(plan.purchaseDate)} ·{' '}
+                        Compra el {formatCardDateShort(plan.purchaseDate)} ·{' '}
                         {plan.categoryAccountName} · {plan.installmentsCount} cuotas (desde cuota #
                         {plan.startInstallmentNumber})
-                        {plan.withInterest ? ' · Con interés (A1)' : ' · Sin interés (0%)'}
+                        {plan.withInterest ? ' · Con interés' : ' · Sin interés'}
                       </p>
                     </div>
 
                     <div className="text-left sm:text-right shrink-0">
-                      <div className="text-xs text-muted-foreground">Capital registrado</div>
+                      <div className="text-xs text-muted-foreground">Monto original</div>
                       <div className="text-lg font-bold tracking-tight tabular-nums text-foreground">
                         {formatCurrency(plan.totalCapital, currency)}
                       </div>
@@ -167,7 +169,7 @@ export function InstallmentPlansTab({
                   </div>
 
                   {plan.status === 'ACTIVE' && (
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
                         <span>
                           Facturadas {plan.billedInstallmentsCount} de {totalScheduled} cuotas
@@ -180,18 +182,18 @@ export function InstallmentPlansTab({
                       </div>
                       <div className="h-2 rounded-full bg-muted overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-primary transition-all"
+                          className="h-full rounded-full bg-indigo-600 dark:bg-indigo-500 transition-all"
                           style={{ width: `${progressPct}%` }}
                         />
                       </div>
                     </div>
                   )}
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/70">
                     <button
                       type="button"
                       onClick={() => toggleExpand(plan.id)}
-                      className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold cursor-pointer"
+                      className={CC_BTN_SECONDARY}
                     >
                       <span>{isExpanded ? 'Ocultar cronograma' : 'Ver cronograma'}</span>
                       {isExpanded ? (
@@ -206,9 +208,9 @@ export function InstallmentPlansTab({
                         <button
                           type="button"
                           onClick={() => onOpenRefundModal(plan)}
-                          className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-muted text-xs font-semibold text-foreground cursor-pointer"
+                          className={CC_BTN_SECONDARY}
                         >
-                          <RotateCcw className="w-3.5 h-3.5" />
+                          <RotateCcw className="w-3.5 h-3.5 text-muted-foreground" />
                           <span>Devolución / Anulación</span>
                         </button>
                       )}
@@ -217,10 +219,10 @@ export function InstallmentPlansTab({
                         <button
                           type="button"
                           onClick={() => onOpenDecayModal(plan)}
-                          className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-muted text-xs font-semibold text-foreground cursor-pointer"
+                          className={CC_BTN_SECONDARY}
                         >
-                          <FastForward className="w-3.5 h-3.5" />
-                          <span>Decaimiento de cuotas</span>
+                          <FastForward className="w-3.5 h-3.5 text-muted-foreground" />
+                          <span>Adelantar cuotas</span>
                         </button>
                       )}
 
@@ -229,7 +231,7 @@ export function InstallmentPlansTab({
                           type="button"
                           disabled={busyPlanId === plan.id}
                           onClick={() => handleUndo(plan.id)}
-                          className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold cursor-pointer"
+                          className={CC_BTN_TONAL}
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           <span>Deshacer</span>
@@ -240,7 +242,7 @@ export function InstallmentPlansTab({
                         type="button"
                         disabled={busyPlanId === plan.id}
                         onClick={() => setConfirmDeleteId(plan.id)}
-                        className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 rounded-lg border border-destructive/30 text-destructive hover:bg-destructive/10 text-xs font-semibold cursor-pointer"
+                        className={CC_BTN_DESTRUCTIVE_OUTLINE}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>Eliminar</span>
@@ -249,15 +251,15 @@ export function InstallmentPlansTab({
                   </div>
 
                   {confirmDeleteId === plan.id && (
-                    <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-destructive">
-                        ¿Eliminar este plan y su asiento contable por error de carga?
+                    <div className="rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50/80 dark:bg-rose-950/30 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-rose-700 dark:text-rose-300">
+                        ¿Eliminar esta compra en cuotas? Se revertirá su registro.
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="min-h-11 px-3 py-1.5 rounded-lg bg-card border border-border text-xs font-semibold cursor-pointer"
+                          className={CC_BTN_SECONDARY}
                         >
                           Cancelar
                         </button>
@@ -265,7 +267,7 @@ export function InstallmentPlansTab({
                           type="button"
                           disabled={busyPlanId === plan.id}
                           onClick={() => handleDelete(plan.id)}
-                          className="min-h-11 px-3 py-1.5 rounded-lg bg-destructive text-destructive-foreground text-xs font-semibold cursor-pointer"
+                          className="min-h-11 px-3.5 py-1.5 rounded-lg bg-destructive text-destructive-foreground text-xs font-semibold hover:opacity-90 transition cursor-pointer"
                         >
                           Confirmar
                         </button>
@@ -275,10 +277,10 @@ export function InstallmentPlansTab({
                 </div>
 
                 {isExpanded && (
-                  <div className="border-t border-border bg-muted/20 overflow-x-auto">
+                  <div className="border-t border-border/70 bg-muted/20 overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
-                        <tr className="border-b border-border bg-muted/40 text-muted-foreground font-semibold">
+                        <tr className="border-b border-border/70 bg-muted/40 text-muted-foreground font-semibold">
                           <th className="py-2.5 px-4">Cuota</th>
                           <th className="py-2.5 px-4">Extracto</th>
                           <th className="py-2.5 px-4 text-right">Capital</th>
@@ -286,7 +288,7 @@ export function InstallmentPlansTab({
                           <th className="py-2.5 px-4">Estado</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-border">
+                      <tbody className="divide-y divide-border/70">
                         {plan.installments.map((inst) => (
                           <tr key={inst.id}>
                             <td className="py-2.5 px-4 font-semibold tabular-nums">
@@ -305,12 +307,12 @@ export function InstallmentPlansTab({
                               <span className="text-xs font-medium text-muted-foreground">
                                 {inst.status === 'SCHEDULED'
                                   ? inst.interestTransactionId
-                                    ? 'Asentado'
+                                    ? 'Registrada'
                                     : inst.absorbedByCatchup
-                                      ? 'Absorbido al día'
-                                      : 'Agendada'
+                                      ? 'Incluida al día'
+                                      : 'Programada'
                                   : inst.status === 'ACCELERATED'
-                                    ? 'Acelerada'
+                                    ? 'Adelantada'
                                     : 'Anulada'}
                               </span>
                             </td>

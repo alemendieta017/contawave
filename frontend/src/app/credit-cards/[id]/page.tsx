@@ -31,10 +31,10 @@ import { DecayInstallmentModal } from '../../../components/credit-cards/DecayIns
 import { RefundInstallmentModal } from '../../../components/credit-cards/RefundInstallmentModal';
 import { PaymentPlanningTab } from '../../../components/credit-cards/PaymentPlanningTab';
 import {
-  formatCardDateDayMonth,
+  CC_BTN_PRIMARY,
+  CC_BTN_SECONDARY,
   formatCardDateShort,
   getStatementPrimaryCtaLabel,
-  getStatementStatusBadgeMeta,
 } from '../../../components/credit-cards/credit-card-ui';
 
 type DetailTab = 'statements' | 'installments' | 'planning';
@@ -160,12 +160,12 @@ export default function CreditCardDetailPage() {
       <div className="max-w-4xl mx-auto p-6 space-y-4">
         <Link
           href="/credit-cards"
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Volver a Tarjetas</span>
         </Link>
-        <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+        <div className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 p-4 text-sm text-rose-700 dark:text-rose-300">
           {error || 'Tarjeta no encontrada.'}
         </div>
       </div>
@@ -186,7 +186,7 @@ export default function CreditCardDetailPage() {
         <div className="space-y-1 min-w-0">
           <Link
             href="/credit-cards"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Volver a Tarjetas</span>
@@ -196,7 +196,7 @@ export default function CreditCardDetailPage() {
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
               {card.name}
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-secondary text-secondary-foreground">
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-muted text-muted-foreground">
               {card.currencyCode}
             </span>
             {card.status === 'INACTIVE' && (
@@ -207,68 +207,61 @@ export default function CreditCardDetailPage() {
           </div>
 
           <p className="text-xs text-muted-foreground tabular-nums">
-            Cierre aprox. día {card.defaultClosingDay} · Vence aprox. día {card.defaultDueDay}
+            Cierre aprox. día {card.defaultClosingDay} · Vencimiento aprox. día {card.defaultDueDay}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowConfigModal(true)}
+            className={CC_BTN_SECONDARY}
+          >
+            <Settings className="w-4 h-4 text-muted-foreground" />
+            <span>Configurar</span>
+          </button>
+
           {card.status === 'ACTIVE' && (
             <button
               type="button"
               onClick={() => setShowPaymentModal(true)}
-              className="inline-flex items-center gap-1.5 min-h-11 px-4 py-2 rounded-lg bg-brand-gradient text-white text-xs font-semibold shadow-brand-glow-sm hover:opacity-95 transition cursor-pointer"
+              className={cn(CC_BTN_PRIMARY, 'px-5')}
             >
               <Banknote className="w-4 h-4" />
               <span>Pagar tarjeta</span>
             </button>
           )}
-
-          <Link
-            href={`/credit-cards/${card.id}/statements/${selectedCycle.period}`}
-            className="inline-flex items-center justify-center min-h-11 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-95 transition"
-          >
-            {primaryStatementCta}
-          </Link>
-
-          <button
-            type="button"
-            onClick={() => setShowConfigModal(true)}
-            className="inline-flex items-center gap-1.5 min-h-11 px-3.5 py-2 rounded-lg bg-secondary text-secondary-foreground hover:bg-secondary/80 text-xs font-semibold transition cursor-pointer"
-          >
-            <Settings className="w-4 h-4" />
-            <span>Configurar tarjeta</span>
-          </button>
         </div>
       </div>
 
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 flex items-center gap-2.5 text-sm text-destructive"
+          className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 px-4 py-3 flex items-center gap-2.5 text-sm text-rose-700 dark:text-rose-300"
         >
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      {/* Non-blocking banners for multi-pending or needs_review */}
+      {/* Banners for multi-pending or needs_review */}
       {card.pendingCloseCount >= 2 && (
-        <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs text-amber-900 dark:text-amber-200">
-            <strong>{card.pendingCloseCount} extractos sin cerrar.</strong> Cerrá el último para
-            ponerte al día.
+            <strong>Tienes {card.pendingCloseCount} extractos pendientes de cierre.</strong> Cierra
+            el último para ponerte al día.
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Link
               href={`/credit-cards/${card.id}/statements/${card.pendingClosePeriods[card.pendingClosePeriods.length - 1]}`}
-              className="inline-flex items-center min-h-11 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold"
+              className="inline-flex items-center justify-center min-h-11 px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition"
             >
               Cerrar último extracto
             </Link>
             {oldestPendingPeriod && (
               <Link
                 href={`/credit-cards/${card.id}/statements/${oldestPendingPeriod}?mode=sequential`}
-                className="inline-flex items-center min-h-11 px-3.5 py-2 rounded-lg bg-card border border-border text-xs font-semibold text-foreground"
+                className={CC_BTN_SECONDARY}
               >
                 Cerrar mes a mes
               </Link>
@@ -278,14 +271,14 @@ export default function CreditCardDetailPage() {
       )}
 
       {selectedCycle.derivedStatus === 'NEEDS_REVIEW' && (
-        <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs text-amber-900 dark:text-amber-200">
-            <strong>Revisar cambios:</strong> se modificó o eliminó retroactivamente un movimiento
-            en este extracto cerrado.
+            <strong>Extracto con cambios:</strong> se modificó o eliminó un movimiento después de
+            cerrar este extracto.
           </div>
           <Link
             href={`/credit-cards/${card.id}/statements/${selectedCycle.period}`}
-            className="inline-flex items-center min-h-11 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold shrink-0"
+            className="inline-flex items-center justify-center min-h-11 px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition shrink-0"
           >
             Revisar extracto
           </Link>
@@ -327,11 +320,25 @@ export default function CreditCardDetailPage() {
           icon={<Banknote className="w-5 h-5 text-muted-foreground" />}
           footer={
             card.utilizationPct !== null && card.creditLimit !== null ? (
-              <p className="text-xs text-muted-foreground tabular-nums">
-                {card.utilizationPct}% usado de {formatCurrency(card.creditLimit, cardCurrency)}
-              </p>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
+                  <span>{card.utilizationPct}% usado</span>
+                  <span>de {formatCurrency(card.creditLimit, cardCurrency)}</span>
+                </div>
+                <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                  <div
+                    className={cn(
+                      'h-full rounded-full transition-all',
+                      card.utilizationPct >= 85
+                        ? 'bg-rose-500'
+                        : 'bg-indigo-600 dark:bg-indigo-500',
+                    )}
+                    style={{ width: `${Math.min(100, card.utilizationPct)}%` }}
+                  />
+                </div>
+              </div>
             ) : (
-              <p className="text-xs text-muted-foreground">Línea de crédito opcional sin definir</p>
+              <p className="text-xs text-muted-foreground">Línea de crédito sin definir</p>
             )
           }
         />
@@ -350,81 +357,58 @@ export default function CreditCardDetailPage() {
         />
       </div>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-2">
+      {/* Segmented Tabs */}
+      <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-muted/70 p-1 border border-border">
         <button
           type="button"
           onClick={() => setActiveTab('statements')}
           className={cn(
-            'min-h-11 px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer',
+            'min-h-11 sm:min-h-9 px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             activeTab === 'statements'
-              ? 'bg-primary text-primary-foreground'
-              : 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
+              ? 'bg-card text-indigo-600 dark:text-indigo-400 shadow-xs'
+              : 'text-muted-foreground hover:text-foreground',
           )}
         >
-          Movimientos y Extractos
+          Extractos y movimientos
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('installments')}
           className={cn(
-            'min-h-11 px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer',
+            'min-h-11 sm:min-h-9 px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             activeTab === 'installments'
-              ? 'bg-primary text-primary-foreground'
-              : 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
+              ? 'bg-card text-indigo-600 dark:text-indigo-400 shadow-xs'
+              : 'text-muted-foreground hover:text-foreground',
           )}
         >
-          Compras en Cuotas ({card.activeInstallmentPlansCount})
+          Cuotas ({card.activeInstallmentPlansCount})
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('planning')}
           className={cn(
-            'min-h-11 px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer',
+            'min-h-11 sm:min-h-9 px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             activeTab === 'planning'
-              ? 'bg-primary text-primary-foreground'
-              : 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
+              ? 'bg-card text-indigo-600 dark:text-indigo-400 shadow-xs'
+              : 'text-muted-foreground hover:text-foreground',
           )}
         >
-          Planificación de Pagos
+          Planificación
         </button>
       </div>
 
       {activeTab === 'statements' && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <label
-                htmlFor="cycleSelect"
-                className="text-xs font-semibold text-muted-foreground shrink-0"
-              >
-                Ciclo:
-              </label>
-              <select
-                id="cycleSelect"
-                value={selectedCycle.period}
-                onChange={(e) => handleCycleChange(e.target.value)}
-                className="w-full sm:w-96 min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {cycles.map((c, idx) => {
-                  const prevClose = idx > 0 ? cycles[idx - 1].closingDate : null;
-                  const rangeLabel = prevClose
-                    ? `${formatCardDateDayMonth(prevClose)} – ${formatCardDateDayMonth(c.closingDate)}`
-                    : `hasta ${formatCardDateDayMonth(c.closingDate)}`;
-                  const meta = getStatementStatusBadgeMeta(c.derivedStatus);
-                  return (
-                    <option key={c.period} value={c.period}>
-                      {c.label} ({rangeLabel}) · {meta.shortLabel}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-          </div>
-
-          <StatementCompactBar statement={selectedCycle} currency={cardCurrency} />
+          <StatementCompactBar
+            statement={selectedCycle}
+            currency={cardCurrency}
+            cycles={cycles}
+            onCycleChange={handleCycleChange}
+            actionHref={`/credit-cards/${card.id}/statements/${selectedCycle.period}`}
+            actionLabel={primaryStatementCta}
+          />
 
           <StatementMovementsList
             movements={selectedCycle.movements}

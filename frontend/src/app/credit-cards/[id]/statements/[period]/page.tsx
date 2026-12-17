@@ -63,12 +63,12 @@ export default function CreditCardStatementClosePage() {
       <div className="max-w-4xl mx-auto p-6 space-y-4">
         <Link
           href={`/credit-cards/${cardId}`}
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Volver a la tarjeta</span>
         </Link>
-        <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+        <div className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 p-4 text-sm text-rose-700 dark:text-rose-300">
           {error || 'Extracto no encontrado.'}
         </div>
       </div>

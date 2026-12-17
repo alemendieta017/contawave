@@ -32,6 +32,10 @@ import type { AccountOption } from '../../types/account';
 import AccountPickerSheet from '../transactions/AccountPickerSheet';
 import { CreditCardOriginTiles } from './CreditCardOriginTiles';
 import {
+  CC_BTN_PRIMARY,
+  CC_BTN_SECONDARY,
+  CC_BTN_TONAL,
+  CC_INPUT_CLASS,
   formatCardDateDayMonth,
   formatCardDateShort,
   getMovementKindBadgeMeta,
@@ -506,7 +510,7 @@ export function StatementCloseWorkspace({
         balanceAdjustment.counterpartType !== 'CAPITAL_ADJUSTMENT' &&
         !balanceAdjustment.counterpartAccountId
       ) {
-        setError('Selecciona la cuenta contrapartida para el ajuste de saldo.');
+        setError('Selecciona una cuenta o categoría para registrar la diferencia.');
         return;
       }
 
@@ -613,19 +617,20 @@ export function StatementCloseWorkspace({
               {statusMeta.label}
             </span>
             {sequentialMode && seqIndex >= 0 && (
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-secondary text-secondary-foreground border border-border tabular-nums">
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50/80 text-indigo-700 border border-indigo-200/80 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800/60 tabular-nums">
                 {seqIndex + 1} de {pendingPeriods.length} pendientes
               </span>
             )}
             {!sequentialMode && olderPendingCycles.length > 0 && (
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-secondary text-secondary-foreground border border-border tabular-nums">
-                +{olderPendingCycles.length} anteriores sin cerrar
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60 tabular-nums">
+                +{olderPendingCycles.length}{' '}
+                {olderPendingCycles.length === 1 ? 'anterior pendiente' : 'anteriores pendientes'}
               </span>
             )}
           </div>
           <span className="text-xs font-semibold text-muted-foreground tabular-nums">
             {prevClosingDate
-              ? `Ventana ${formatCardDateDayMonth(prevClosingDate)} – ${formatCardDateDayMonth(closingDate)}`
+              ? `Período ${formatCardDateDayMonth(prevClosingDate)} al ${formatCardDateDayMonth(closingDate)}`
               : `Hasta ${formatCardDateShort(closingDate)}`}
           </span>
         </div>
@@ -633,12 +638,11 @@ export function StatementCloseWorkspace({
 
       {/* Review Banner */}
       {selectedCycle.derivedStatus === 'NEEDS_REVIEW' && (
-        <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-4 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+        <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 p-4 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <div>
-            <strong>Cambios detectados desde el Libro Diario:</strong> revisa los movimientos y
-            confirma el extracto (y ajusta el saldo solo si difiere del banco) para volver a
-            marcarlo al día.
+            <strong>Se detectaron cambios posteriores al cierre:</strong> revisa los movimientos y
+            confirma el extracto (ajusta el saldo solo si difiere del banco) para marcarlo al día.
           </div>
         </div>
       )}
@@ -648,25 +652,28 @@ export function StatementCloseWorkspace({
         <div className="rounded-xl border border-border bg-card p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
           <div className="space-y-1.5 text-xs">
             <p className="text-foreground font-medium">
-              Tienes <strong>{olderPendingCycles.length}</strong> extractos anteriores sin cerrar (
-              {olderPendingCycles.map((c) => c.label).join(', ')}).
+              Tienes <strong>{olderPendingCycles.length}</strong>{' '}
+              {olderPendingCycles.length === 1
+                ? 'extracto anterior pendiente'
+                : 'extractos anteriores pendientes'}{' '}
+              ({olderPendingCycles.map((c) => c.label).join(', ')}).
             </p>
             <label className="inline-flex items-center gap-2 cursor-pointer text-muted-foreground">
               <input
                 type="checkbox"
                 checked={catchUpOlderPending}
                 onChange={(e) => setCatchUpOlderPending(e.target.checked)}
-                className="rounded border-border"
+                className="rounded border-border accent-indigo-600"
               />
               <span>
-                Poner al día los {olderPendingCycles.length} anteriores al cerrar este extracto
-                (quedarán como <strong>Cerrado al día</strong>)
+                Marcar los {olderPendingCycles.length} anteriores como cerrados al guardar este
+                extracto
               </span>
             </label>
           </div>
           <Link
             href={`/credit-cards/${card.id}/statements/${olderPendingCycles[0].period}?mode=sequential`}
-            className="inline-flex items-center gap-1.5 min-h-11 px-3.5 py-2 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold shrink-0"
+            className={cn(CC_BTN_SECONDARY, 'shrink-0')}
           >
             <span>Cerrar mes a mes</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -677,12 +684,12 @@ export function StatementCloseWorkspace({
       {sequentialMode && latestPendingPeriod && latestPendingPeriod !== period && (
         <div className="rounded-xl border border-border bg-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
           <div className="text-xs text-muted-foreground">
-            Cerrando en secuencia ({seqIndex + 1} de {pendingPeriods.length}). ¿Prefieres cerrar
+            Cerrando mes a mes ({seqIndex + 1} de {pendingPeriods.length}). ¿Prefieres cerrar
             directamente el último pendiente y poner al día el resto?
           </div>
           <Link
             href={`/credit-cards/${card.id}/statements/${latestPendingPeriod}`}
-            className="inline-flex items-center gap-1.5 min-h-11 px-3.5 py-2 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold shrink-0"
+            className={cn(CC_BTN_SECONDARY, 'shrink-0')}
           >
             <span>Saltar a {formatStatementPeriodLabel(latestPendingPeriod)}</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -693,7 +700,7 @@ export function StatementCloseWorkspace({
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 flex items-center gap-2 text-xs font-medium text-destructive"
+          className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 px-4 py-3 flex items-center gap-2 text-xs font-medium text-rose-700 dark:text-rose-300"
         >
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
@@ -704,14 +711,14 @@ export function StatementCloseWorkspace({
         <div className="lg:col-span-2 space-y-6">
           {/* Paso 1: Fechas */}
           <section className="rounded-xl border border-border bg-card p-5 space-y-4 shadow-xs">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-semibold text-foreground">
                 1. Fechas reales del extracto
               </h2>
               <button
                 type="button"
                 onClick={() => setShowNextDates((v) => !v)}
-                className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
+                className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
               >
                 <span>Fechas del próximo mes</span>
                 {showNextDates ? (
@@ -735,7 +742,7 @@ export function StatementCloseWorkspace({
                   type="date"
                   value={closingDate}
                   onChange={(e) => setClosingDate(e.target.value)}
-                  className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className={CC_INPUT_CLASS}
                 />
               </div>
               <div className="space-y-1.5">
@@ -750,13 +757,13 @@ export function StatementCloseWorkspace({
                   type="date"
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
-                  className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className={CC_INPUT_CLASS}
                 />
               </div>
             </div>
 
             {showNextDates && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-border">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-border/70">
                 <div className="space-y-1.5">
                   <label
                     htmlFor="st-next-closing"
@@ -769,7 +776,7 @@ export function StatementCloseWorkspace({
                     type="date"
                     value={nextClosingDate}
                     onChange={(e) => setNextClosingDate(e.target.value)}
-                    className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className={CC_INPUT_CLASS}
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -784,7 +791,7 @@ export function StatementCloseWorkspace({
                     type="date"
                     value={nextDueDate}
                     onChange={(e) => setNextDueDate(e.target.value)}
-                    className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className={CC_INPUT_CLASS}
                   />
                 </div>
               </div>
@@ -793,31 +800,31 @@ export function StatementCloseWorkspace({
 
           {/* Paso 2: Movimientos del Ciclo */}
           <section className="rounded-xl border border-border bg-card overflow-hidden shadow-xs">
-            <div className="p-5 border-b border-border space-y-3">
+            <div className="p-5 border-b border-border/70 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-semibold text-foreground">
-                    2. Movimientos del ciclo
+                    2. Movimientos del período
                   </h2>
                   <p className="text-xs text-muted-foreground">
-                    Edita montos, ajusta intereses A1 o pasa consumos/pagos de borde al próximo
-                    extracto sin cambiar su fecha contable.
+                    Edita montos, ajusta intereses de cuotas o mueve consumos al próximo extracto
+                    sin cambiar su fecha.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowMissingForm((v) => !v)}
-                  className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold shrink-0 cursor-pointer"
+                  className={cn(CC_BTN_TONAL, 'shrink-0')}
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Agregar movimiento faltante</span>
+                  <span>Agregar movimiento</span>
                 </button>
               </div>
 
               {showMissingForm && (
                 <form
                   onSubmit={handleSaveMissingMovement}
-                  className="rounded-xl border border-border bg-muted/40 p-4 space-y-3"
+                  className="rounded-xl border border-border/70 bg-muted/25 p-4 space-y-3"
                 >
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <select
@@ -827,10 +834,10 @@ export function StatementCloseWorkspace({
                         setMissingKind(e.target.value as 'PURCHASE' | 'PAYMENT' | 'REFUND');
                         setMissingCounterpartId('');
                       }}
-                      className="min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground"
+                      className="min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <option value="PURCHASE">Compra (1 pago)</option>
-                      <option value="PAYMENT">Pago realizado (Banco)</option>
+                      <option value="PAYMENT">Pago realizado</option>
                       <option value="REFUND">Reintegro / devolución</option>
                     </select>
                     <input
@@ -838,7 +845,7 @@ export function StatementCloseWorkspace({
                       aria-label="Fecha del movimiento"
                       value={missingDate}
                       onChange={(e) => setMissingDate(e.target.value)}
-                      className="min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
+                      className="min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
                     <input
                       type="text"
@@ -846,16 +853,16 @@ export function StatementCloseWorkspace({
                       placeholder="Monto"
                       value={missingAmountStr}
                       onChange={(e) => setMissingAmountStr(e.target.value)}
-                      className="min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs text-right font-bold tabular-nums text-foreground"
+                      className="min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs text-right font-bold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <input
                       type="text"
-                      placeholder="Descripción / comercio"
+                      placeholder="Descripción o comercio"
                       value={missingDesc}
                       onChange={(e) => setMissingDesc(e.target.value)}
-                      className="min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
+                      className="min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
                     <AccountPickerSheet
                       accounts={
@@ -882,15 +889,11 @@ export function StatementCloseWorkspace({
                     <button
                       type="button"
                       onClick={() => setShowMissingForm(false)}
-                      className="min-h-11 px-3 py-1.5 rounded-lg bg-card border border-border text-xs font-semibold cursor-pointer"
+                      className={CC_BTN_SECONDARY}
                     >
                       Cancelar
                     </button>
-                    <button
-                      type="submit"
-                      disabled={savingMissing}
-                      className="min-h-11 px-4 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold cursor-pointer"
-                    >
+                    <button type="submit" disabled={savingMissing} className={CC_BTN_PRIMARY}>
                       {savingMissing ? 'Guardando...' : 'Agregar movimiento'}
                     </button>
                   </div>
@@ -904,17 +907,17 @@ export function StatementCloseWorkspace({
                   value={movementSearch}
                   onChange={(e) => setMovementSearch(e.target.value)}
                   placeholder="Buscar movimiento..."
-                  className="w-full min-h-11 rounded-lg border border-border bg-background pl-9 pr-3 py-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="w-full min-h-11 sm:min-h-9 rounded-lg border border-border bg-slate-50/70 dark:bg-slate-950/50 pl-9 pr-3 py-2 sm:py-1.5 text-xs text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
               </div>
             </div>
 
             {filteredMovements.length === 0 ? (
               <div className="p-6 text-center text-xs text-muted-foreground">
-                Sin movimientos en este ciclo.
+                Sin movimientos en este período.
               </div>
             ) : (
-              <div className="divide-y divide-border">
+              <div className="divide-y divide-border/70">
                 {filteredMovements.map((mv) => {
                   const badge = getMovementKindBadgeMeta(mv.kind);
                   const isEditingThisTx = Boolean(
@@ -943,7 +946,7 @@ export function StatementCloseWorkspace({
                               {badge.label}
                             </span>
                             {mv.isOverridden && (
-                              <span className="text-xs font-semibold text-primary">
+                              <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
                                 Movido desde {formatStatementPeriodLabel(mv.naturalPeriod)}
                               </span>
                             )}
@@ -970,14 +973,14 @@ export function StatementCloseWorkspace({
                                     [mv.installmentId!]: e.target.value,
                                   }))
                                 }
-                                className="w-28 min-h-11 rounded-lg border border-border bg-background px-2.5 py-1 text-xs text-right font-bold tabular-nums text-foreground"
+                                className="w-28 min-h-11 sm:min-h-9 rounded-lg border border-border bg-slate-50/70 dark:bg-slate-950/50 px-2.5 py-1 text-xs text-right font-bold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               />
                               <button
                                 type="button"
                                 onClick={() => setEditingInterestId(null)}
-                                className="min-h-11 px-3 py-1 rounded-lg bg-primary text-primary-foreground text-xs font-semibold cursor-pointer"
+                                className={cn(CC_BTN_TONAL, 'sm:min-h-9 px-3')}
                               >
-                                OK
+                                Listo
                               </button>
                             </div>
                           ) : (
@@ -1008,9 +1011,9 @@ export function StatementCloseWorkspace({
                             <button
                               type="button"
                               onClick={() => setEditingInterestId(mv.installmentId || null)}
-                              className="inline-flex items-center gap-1 min-h-11 px-2.5 py-1 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold cursor-pointer"
+                              className={cn(CC_BTN_SECONDARY, 'sm:min-h-9 px-2.5')}
                             >
-                              <Edit3 className="w-3.5 h-3.5" />
+                              <Edit3 className="w-3.5 h-3.5 text-muted-foreground" />
                               <span>Editar</span>
                             </button>
                           )}
@@ -1019,9 +1022,9 @@ export function StatementCloseWorkspace({
                             <button
                               type="button"
                               onClick={() => handleStartEditManualTx(mv)}
-                              className="inline-flex items-center gap-1 min-h-11 px-2.5 py-1 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold cursor-pointer"
+                              className={cn(CC_BTN_SECONDARY, 'sm:min-h-9 px-2.5')}
                             >
-                              <Edit3 className="w-3.5 h-3.5" />
+                              <Edit3 className="w-3.5 h-3.5 text-muted-foreground" />
                               <span>Editar</span>
                             </button>
                           )}
@@ -1031,17 +1034,17 @@ export function StatementCloseWorkspace({
                               type="button"
                               disabled={busyOverrideTxId === mv.transactionId}
                               onClick={() => handleToggleCycleOverride(mv)}
-                              className="inline-flex items-center gap-1 min-h-11 px-2.5 py-1 rounded-lg border border-border bg-card hover:bg-muted text-xs font-semibold text-foreground cursor-pointer"
+                              className={cn(CC_BTN_SECONDARY, 'sm:min-h-9 px-2.5')}
                             >
                               {mv.canRevertDefer ? (
                                 <>
-                                  <RotateCcw className="w-3.5 h-3.5" />
-                                  <span>Volver a este ciclo</span>
+                                  <RotateCcw className="w-3.5 h-3.5 text-muted-foreground" />
+                                  <span>Volver a este extracto</span>
                                 </>
                               ) : (
                                 <>
                                   <span>Pasar al próximo</span>
-                                  <ArrowRight className="w-3.5 h-3.5" />
+                                  <ArrowRight className="w-3.5 h-3.5 text-muted-foreground" />
                                 </>
                               )}
                             </button>
@@ -1050,20 +1053,20 @@ export function StatementCloseWorkspace({
                       </div>
 
                       {isEditingThisTx && (
-                        <div className="rounded-lg border border-border bg-muted/40 p-3 grid grid-cols-1 sm:grid-cols-4 gap-2 items-center">
+                        <div className="rounded-lg border border-border/70 bg-muted/25 p-3 grid grid-cols-1 sm:grid-cols-4 gap-2 items-center">
                           <input
                             type="date"
                             aria-label="Fecha edición"
                             value={editTxDate}
                             onChange={(e) => setEditTxDate(e.target.value)}
-                            className="min-h-11 rounded-lg border border-border bg-background px-2.5 py-1 text-xs text-foreground"
+                            className="min-h-11 rounded-lg border border-border bg-card px-2.5 py-1 text-xs text-foreground"
                           />
                           <input
                             type="text"
                             aria-label="Descripción edición"
                             value={editTxDesc}
                             onChange={(e) => setEditTxDesc(e.target.value)}
-                            className="min-h-11 rounded-lg border border-border bg-background px-2.5 py-1 text-xs text-foreground sm:col-span-2"
+                            className="min-h-11 rounded-lg border border-border bg-card px-2.5 py-1 text-xs text-foreground sm:col-span-2"
                           />
                           <input
                             type="text"
@@ -1071,13 +1074,13 @@ export function StatementCloseWorkspace({
                             inputMode={card.decimalPlaces === 0 ? 'numeric' : 'decimal'}
                             value={editTxAmountStr}
                             onChange={(e) => setEditTxAmountStr(e.target.value)}
-                            className="min-h-11 rounded-lg border border-border bg-background px-2.5 py-1 text-xs text-right font-bold tabular-nums text-foreground"
+                            className="min-h-11 rounded-lg border border-border bg-card px-2.5 py-1 text-xs text-right font-bold tabular-nums text-foreground"
                           />
                           <div className="sm:col-span-4 flex justify-end gap-2">
                             <button
                               type="button"
                               onClick={() => setEditingTxId(null)}
-                              className="min-h-11 px-3 py-1 rounded-lg bg-card border border-border text-xs font-semibold cursor-pointer"
+                              className={CC_BTN_SECONDARY}
                             >
                               Cancelar
                             </button>
@@ -1085,7 +1088,7 @@ export function StatementCloseWorkspace({
                               type="button"
                               disabled={savingTxEdit}
                               onClick={() => handleSaveManualTxEdit(mv)}
-                              className="min-h-11 px-3.5 py-1 rounded-lg bg-primary text-primary-foreground text-xs font-semibold cursor-pointer"
+                              className={CC_BTN_PRIMARY}
                             >
                               {savingTxEdit ? 'Guardando...' : 'Guardar movimiento'}
                             </button>
@@ -1107,8 +1110,7 @@ export function StatementCloseWorkspace({
                   3. Cargos e intereses del cierre
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  Comisiones, mantenimiento, IVA, intereses o bonificaciones negativas. Se asientan
-                  en un solo comprobante.
+                  Comisiones, mantenimiento, impuestos, intereses o bonificaciones.
                 </p>
               </div>
               <button
@@ -1124,23 +1126,23 @@ export function StatementCloseWorkspace({
                     },
                   ])
                 }
-                className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold shrink-0 cursor-pointer"
+                className={cn(CC_BTN_TONAL, 'shrink-0')}
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>+ Agregar cargo del cierre</span>
+                <span>Agregar cargo</span>
               </button>
             </div>
 
             {closingCharges.length === 0 ? (
               <p className="text-xs text-muted-foreground">
-                Sin cargos financieros registrados en este cierre.
+                Sin cargos registrados en este cierre.
               </p>
             ) : (
               <div className="space-y-3">
                 {closingCharges.map((row, idx) => (
                   <div
                     key={row.id}
-                    className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-start rounded-lg border border-border bg-muted/20 p-3"
+                    className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-start rounded-lg border border-border/70 bg-muted/20 p-3"
                   >
                     <div className="md:col-span-4">
                       <input
@@ -1155,7 +1157,7 @@ export function StatementCloseWorkspace({
                             ),
                           )
                         }
-                        className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="w-full min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       />
                     </div>
                     <div className="md:col-span-4">
@@ -1171,14 +1173,14 @@ export function StatementCloseWorkspace({
                         }
                         allowedTypes={[AccountType.EXPENSE]}
                         prioritizeFinancialExpenses
-                        placeholder="Cuenta de gasto..."
+                        placeholder="Categoría de gasto..."
                       />
                     </div>
                     <div className="md:col-span-3">
                       <input
                         type="text"
                         inputMode={card.decimalPlaces === 0 ? 'text' : 'decimal'}
-                        placeholder="0 (negativo = bonif.)"
+                        placeholder="0 (usa - para bonificación)"
                         aria-label={`Monto cargo ${idx + 1}`}
                         value={row.amountStr}
                         onChange={(e) =>
@@ -1188,7 +1190,7 @@ export function StatementCloseWorkspace({
                             ),
                           )
                         }
-                        className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs text-right font-bold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="w-full min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs text-right font-bold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       />
                     </div>
                     <div className="md:col-span-1 flex justify-end">
@@ -1198,7 +1200,7 @@ export function StatementCloseWorkspace({
                         onClick={() =>
                           setClosingCharges((prev) => prev.filter((item) => item.id !== row.id))
                         }
-                        className="min-h-11 min-w-11 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                        className="min-h-11 min-w-11 flex items-center justify-center rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1208,7 +1210,7 @@ export function StatementCloseWorkspace({
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-border items-end">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-border/70 items-end">
               <div className="space-y-1.5">
                 <label htmlFor="st-min-pay" className="block text-xs font-semibold text-foreground">
                   Pago mínimo informado por el banco (opcional)
@@ -1220,7 +1222,7 @@ export function StatementCloseWorkspace({
                   placeholder="Sin especificar"
                   value={minimumPaymentStr}
                   onChange={(e) => setMinimumPaymentStr(e.target.value)}
-                  className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm text-right font-bold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className={cn(CC_INPUT_CLASS, 'text-right font-bold tabular-nums')}
                 />
               </div>
 
@@ -1228,13 +1230,18 @@ export function StatementCloseWorkspace({
                 <button
                   type="button"
                   onClick={() => setShowAdjustSection((v) => !v)}
-                  className="min-h-11 text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  className="min-h-11 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   <span>
                     {showAdjustSection
-                      ? 'Ocultar ajuste de saldo ▴'
-                      : '¿El total difiere del banco? Ajustar saldo ▾'}
+                      ? 'Ocultar ajuste de saldo'
+                      : '¿El total difiere del banco? Ajustar saldo'}
                   </span>
+                  {showAdjustSection ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
                 </button>
               </div>
             </div>
@@ -1248,11 +1255,11 @@ export function StatementCloseWorkspace({
                   4. Ajuste de saldo (opcional)
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  Si el total final de tu banco difiere de{' '}
+                  Si el total de tu banco difiere de{' '}
                   <strong className="tabular-nums text-foreground">
                     {formatCurrency(livePreview.calculatedTotal, currency)}
                   </strong>
-                  , ingresa el total bancario para generar un único asiento por la diferencia.
+                  , ingresa el total bancario para ajustar la diferencia.
                 </p>
               </div>
 
@@ -1271,12 +1278,12 @@ export function StatementCloseWorkspace({
                     placeholder={String(livePreview.calculatedTotal)}
                     value={bankTotalStr}
                     onChange={(e) => setBankTotalStr(e.target.value)}
-                    className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm text-right font-bold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className={cn(CC_INPUT_CLASS, 'text-right font-bold tabular-nums')}
                   />
                 </div>
 
                 {livePreview.bankTotal !== null && (
-                  <div className="rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 flex items-center justify-between text-xs">
+                  <div className="rounded-lg border border-border/70 bg-muted/30 px-3.5 py-2.5 flex items-center justify-between text-xs">
                     <span className="text-muted-foreground">Diferencia a ajustar:</span>
                     <span className="font-bold tracking-tight tabular-nums text-foreground">
                       {livePreview.adjustmentDelta > 0 ? '+' : ''}
@@ -1304,7 +1311,7 @@ export function StatementCloseWorkspace({
 
         {/* Sticky Live Summary */}
         <aside className="rounded-xl border border-border bg-card p-5 space-y-3 shadow-xs lg:sticky lg:top-6">
-          <h3 className="text-sm font-semibold text-foreground">Resumen en vivo</h3>
+          <h3 className="text-sm font-semibold text-foreground">Resumen del extracto</h3>
           <div className="space-y-2 text-xs">
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Saldo cierre anterior</span>
@@ -1313,38 +1320,40 @@ export function StatementCloseWorkspace({
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">(-) Pagos realizados</span>
+              <span className="text-muted-foreground">Pagos realizados</span>
               <span className="font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
                 {formatCurrency(selectedCycle.paymentsRealized, currency)}
               </span>
             </div>
-            <div className="flex items-center justify-between pt-1 border-t border-border">
-              <span className="font-semibold text-foreground">(=) Saldo financiado</span>
+            <div className="flex items-center justify-between pt-2 border-t border-border/70">
+              <span className="font-semibold text-foreground">Saldo financiado</span>
               <span className="font-bold tabular-nums text-foreground">
                 {formatCurrency(selectedCycle.financedBalance, currency)}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">(+) Compras y cuotas</span>
+              <span className="text-muted-foreground">Compras y cuotas</span>
               <span className="font-semibold tabular-nums text-foreground">
                 {formatCurrency(selectedCycle.purchasesAndInstallmentsGross, currency)}
               </span>
             </div>
+            {selectedCycle.refundsAndCredits !== 0 && (
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Reintegros y devoluciones</span>
+                <span className="font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                  {formatCurrency(selectedCycle.refundsAndCredits, currency)}
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">(-) Reintegros y devoluciones</span>
-              <span className="font-semibold tabular-nums text-foreground">
-                {formatCurrency(selectedCycle.refundsAndCredits, currency)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">(+) Cargos financieros</span>
+              <span className="text-muted-foreground">Cargos e intereses</span>
               <span className="font-semibold tabular-nums text-foreground">
                 {formatCurrency(livePreview.financialCharges, currency)}
               </span>
             </div>
             {Math.abs(livePreview.adjustmentDelta) >= CREDIT_CARD_BALANCE_TOLERANCE && (
               <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">(±) Ajuste de saldo</span>
+                <span className="text-muted-foreground">Ajuste de saldo</span>
                 <span className="font-semibold tabular-nums text-foreground">
                   {livePreview.adjustmentDelta > 0 ? '+' : ''}
                   {formatCurrency(livePreview.adjustmentDelta, currency)}
@@ -1367,19 +1376,19 @@ export function StatementCloseWorkspace({
       {/* Sticky Footer */}
       <div className="fixed bottom-16 lg:bottom-0 left-0 right-0 z-30 border-t border-border bg-card/95 backdrop-blur-xs px-4 py-3">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-baseline gap-2 text-xs">
-            <span className="text-muted-foreground">Total oficial del extracto:</span>
+          <div className="flex lg:hidden items-baseline gap-2 text-xs">
+            <span className="text-muted-foreground">Total del extracto:</span>
             <span className="text-base font-bold tracking-tight tabular-nums text-foreground">
               {formatCurrency(livePreview.finalTotal, currency)}
             </span>
           </div>
 
+          <div className="hidden lg:flex items-center text-xs text-muted-foreground">
+            <span>Revisa los datos y confirma el cierre · Atajo Ctrl+Enter</span>
+          </div>
+
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={onExitToCard}
-              className="min-h-11 px-4 py-2 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold cursor-pointer"
-            >
+            <button type="button" onClick={onExitToCard} className={CC_BTN_SECONDARY}>
               Cancelar
             </button>
 
@@ -1388,7 +1397,7 @@ export function StatementCloseWorkspace({
                 type="button"
                 disabled={submitting}
                 onClick={() => void handleCloseSubmit(false)}
-                className="min-h-11 px-4 py-2 rounded-lg border border-border bg-card text-xs font-semibold text-foreground cursor-pointer"
+                className={CC_BTN_SECONDARY}
               >
                 Cerrar y salir
               </button>
@@ -1398,7 +1407,7 @@ export function StatementCloseWorkspace({
               type="button"
               disabled={submitting}
               onClick={() => void handleCloseSubmit(Boolean(sequentialMode && nextSeqPeriod))}
-              className="inline-flex items-center gap-1.5 min-h-11 px-5 py-2 rounded-lg bg-brand-gradient text-white text-xs font-semibold shadow-brand-glow-sm disabled:opacity-50 cursor-pointer"
+              className={cn(CC_BTN_PRIMARY, 'px-5')}
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>{primaryCtaLabel}</span>

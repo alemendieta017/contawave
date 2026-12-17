@@ -174,30 +174,37 @@ describe('Credit Cards UI (Sub-Spec 01)', () => {
 
     expect(screen.getAllByText(/Línea Disponible/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Cupo disponible/i)).not.toBeInTheDocument();
-    expect(screen.getByText('Extracto Octubre 2026')).toBeInTheDocument();
+    expect(screen.getByText(/Extracto Octubre 2026/i)).toBeInTheDocument();
     expect(screen.getByText('Pendiente de cierre')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Visa Itaú'));
     expect(pushMock).toHaveBeenCalledWith('/credit-cards/cc-1');
   });
 
-  test('StatementCompactBar separates Pagos realizados from Reintegros y devoluciones when expanded', () => {
+  test('StatementCompactBar separates Pagos realizados from Reintegros y devoluciones when expanded and integrates cycle selector', () => {
+    const onCycleChange = jest.fn();
     render(
       <StatementCompactBar
         statement={sampleStatement}
         currency={{ code: 'PYG', symbol: '₲', decimalPlaces: 0 }}
+        cycles={[sampleStatement]}
+        onCycleChange={onCycleChange}
+        actionHref="/credit-cards/cc-1/statements/2026-10"
+        actionLabel="Cerrar extracto"
       />,
     );
 
+    expect(screen.getByLabelText('Extracto')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Cerrar extracto' })).toBeInTheDocument();
     expect(screen.queryByTestId('statement-breakdown-panel')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Ver desglose/i }));
 
     const panel = screen.getByTestId('statement-breakdown-panel');
     expect(panel).toBeInTheDocument();
-    expect(panel).toHaveTextContent('(-) Pagos realizados (Caja / Banco)');
-    expect(panel).toHaveTextContent('(-) Reintegros y devoluciones (sin caja)');
-    expect(panel).toHaveTextContent('(=) Saldo financiado');
-    expect(panel).toHaveTextContent('intereses estimados de cuotas aún no asentados');
+    expect(panel).toHaveTextContent('Pagos realizados');
+    expect(panel).toHaveTextContent('Reintegros y devoluciones');
+    expect(panel).toHaveTextContent('Saldo financiado');
+    expect(panel).toHaveTextContent('intereses estimados de cuotas que se confirman al cerrar');
   });
 
   test('renders /credit-cards/[id] with Tabs 1 & 2 and allows switching to Compras en Cuotas', async () => {
@@ -247,7 +254,7 @@ describe('Credit Cards UI (Sub-Spec 01)', () => {
       expect(screen.getByText('Visa Itaú')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Compras en Cuotas/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Cuotas \(1\)/i }));
     expect(screen.getByText('Heladera Samsung')).toBeInTheDocument();
   });
 });
@@ -339,7 +346,7 @@ describe('Credit Cards UI (Sub-Spec 02)', () => {
     );
 
     expect(screen.getByText(/Cerrar extracto · Octubre 2026/i)).toBeInTheDocument();
-    expect(screen.getByText(/1 anteriores sin cerrar/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 anterior pendiente/i)).toBeInTheDocument();
     expect(screen.getByText('Cerrar y poner al día (2)')).toBeInTheDocument();
 
     // Test Pasar al próximo on border movement
@@ -356,7 +363,7 @@ describe('Credit Cards UI (Sub-Spec 02)', () => {
     // Enter bank total triggering 3-tile selector
     const bankInput = screen.getByLabelText(/Total del extracto según tu banco/i);
     fireEvent.change(bankInput, { target: { value: '1050000' } });
-    expect(screen.getByText('Ajuste contra Capital')).toBeInTheDocument();
+    expect(screen.getAllByText('Ajuste de saldo').length).toBeGreaterThan(0);
 
     // Submit close
     fireEvent.click(screen.getByRole('button', { name: /Cerrar y poner al día \(2\)/i }));
@@ -445,10 +452,10 @@ describe('Credit Cards UI (Sub-Spec 02)', () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText(/Comisión o cargo por decaimiento/i), {
+    fireEvent.change(screen.getByLabelText(/Comisión o cargo bancario/i), {
       target: { value: '25000' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Acelerar cuotas/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar adelanto/i }));
     await waitFor(() => {
       expect(onDecay).toHaveBeenCalledWith('plan-1', expect.objectContaining({ decayFee: 25000 }));
     });
@@ -551,18 +558,22 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Planificación de Pagos (12 meses)')).toBeInTheDocument();
+      expect(screen.getByText('Planificación de pagos (12 meses)')).toBeInTheDocument();
     });
 
     expect(screen.getByTestId('payment-plan-warnings')).toHaveTextContent(
       'El saldo proyectado supera tu línea de crédito.',
     );
 
-    // Edit Uso Previsto (+) and Pago Planeado (-) for row 0
-    const usageInput = screen.getByLabelText(/Uso previsto Mes 2026-10/i);
-    const payInput = screen.getByLabelText(/Pago planeado Mes 2026-10/i);
+    // Edit Consumos estimados and Pago planificado for row 0
+    const usageInput = screen.getByLabelText(/Consumos estimados Mes 2026-10/i);
+    const payInput = screen.getByLabelText(/Pago planificado Mes 2026-10/i);
     fireEvent.change(usageInput, { target: { value: '500000' } });
     fireEvent.change(payInput, { target: { value: '400000' } });
+
+    // Live recalculation + sticky unsaved changes bar
+    expect(screen.getByTestId('ending-financed-2026-10')).toHaveTextContent('600.000');
+    expect(screen.getByTestId('payment-plan-dirty-bar')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Guardar planificación/i }));
     await waitFor(() => {
@@ -581,7 +592,7 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
       );
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Resetear a Totalero \(100%\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Pagar todo al día/i }));
     await waitFor(() => {
       expect(api.creditCards.upsertPaymentPlan).toHaveBeenCalledWith(
         'cc-1',

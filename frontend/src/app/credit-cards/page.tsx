@@ -27,6 +27,9 @@ import { KpiCard } from '../../components/ui/KpiCard';
 import { CurrencyItem, NewCreditCardModal } from '../../components/credit-cards/NewCreditCardModal';
 import { RecordCardPaymentModal } from '../../components/credit-cards/RecordCardPaymentModal';
 import {
+  CC_BTN_PRIMARY,
+  CC_BTN_SECONDARY,
+  CC_BTN_TONAL,
   formatCardDateShort,
   getStatementPrimaryCtaLabel,
   getStatementStatusBadgeMeta,
@@ -139,23 +142,23 @@ export default function CreditCardsPage() {
             Tarjetas de Crédito
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Controla consumos, cuotas, cierres de extracto y vencimientos en un solo lugar.
+            Sigue tus consumos, cuotas y próximos vencimientos.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <Link
             href="/transactions/new?mode=quick&type=EXPENSE"
-            className="inline-flex items-center justify-center gap-2 min-h-11 px-4 py-2.5 rounded-lg bg-secondary text-secondary-foreground hover:bg-secondary/80 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn(CC_BTN_SECONDARY, 'px-4 py-2.5 text-sm')}
           >
-            <ShoppingBag className="w-4 h-4" />
+            <ShoppingBag className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
             <span>Registrar compra</span>
           </Link>
 
           <button
             type="button"
             onClick={() => setShowNewModal(true)}
-            className="inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 rounded-lg bg-brand-gradient text-white text-sm font-semibold shadow-brand-glow-sm hover:opacity-95 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn(CC_BTN_PRIMARY, 'px-5 py-2.5 text-sm')}
           >
             <Plus className="w-4 h-4" />
             <span>Nueva tarjeta</span>
@@ -166,7 +169,7 @@ export default function CreditCardsPage() {
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 flex items-center gap-2.5 text-sm text-destructive"
+          className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 px-4 py-3 flex items-center gap-2.5 text-sm text-rose-700 dark:text-rose-300"
         >
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
@@ -184,7 +187,7 @@ export default function CreditCardsPage() {
           footer={
             <p className="text-xs text-white/85">
               {kpis.activeCardsCount}{' '}
-              {kpis.activeCardsCount === 1 ? 'tarjeta activa' : 'tarjetas activas'} en cartera
+              {kpis.activeCardsCount === 1 ? 'tarjeta activa' : 'tarjetas activas'}
             </p>
           }
         />
@@ -200,7 +203,7 @@ export default function CreditCardsPage() {
           icon={<Banknote className="w-5 h-5 text-muted-foreground" />}
           footer={
             kpis.utilizationPct !== null ? (
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
                   <span>{kpis.utilizationPct}% usado</span>
                   {kpis.totalCreditLimitBase !== null && (
@@ -211,7 +214,9 @@ export default function CreditCardsPage() {
                   <div
                     className={cn(
                       'h-full rounded-full transition-all',
-                      kpis.utilizationPct >= 85 ? 'bg-destructive' : 'bg-primary',
+                      kpis.utilizationPct >= 85
+                        ? 'bg-rose-500'
+                        : 'bg-indigo-600 dark:bg-indigo-500',
                     )}
                     style={{ width: `${Math.min(100, kpis.utilizationPct)}%` }}
                   />
@@ -219,7 +224,7 @@ export default function CreditCardsPage() {
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">
-                Configura tu línea de crédito para ver disponibilidad
+                Define una línea de crédito para ver tu disponibilidad
               </p>
             )
           }
@@ -242,7 +247,7 @@ export default function CreditCardsPage() {
             kpis.totalPendingCloseCount > 0 ? (
               <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800">
                 {kpis.totalPendingCloseCount}{' '}
-                {kpis.totalPendingCloseCount === 1 ? 'pendiente de cierre' : 'extractos pendientes'}
+                {kpis.totalPendingCloseCount === 1 ? 'extracto por cerrar' : 'extractos por cerrar'}
               </span>
             ) : undefined
           }
@@ -259,7 +264,7 @@ export default function CreditCardsPage() {
       {/* Cards Grid or Empty State */}
       {cards.length === 0 ? (
         <div className="rounded-xl border border-border bg-card p-8 sm:p-12 text-center space-y-4">
-          <div className="w-12 h-12 rounded-xl bg-secondary text-primary flex items-center justify-center mx-auto">
+          <div className="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto">
             <CreditCard className="w-6 h-6" />
           </div>
           <div className="space-y-1 max-w-md mx-auto">
@@ -267,14 +272,14 @@ export default function CreditCardsPage() {
               Registra tu primera tarjeta de crédito
             </h2>
             <p className="text-sm text-muted-foreground">
-              Lleva el control exacto de tus compras en 1 pago o cuotas, cierra tus extractos en 30
-              segundos y proyecta tus pagos sin sorpresas.
+              Lleva el control de tus compras, cuotas, cierres de extracto y vencimientos desde un
+              solo lugar.
             </p>
           </div>
           <button
             type="button"
             onClick={() => setShowNewModal(true)}
-            className="inline-flex items-center gap-2 min-h-11 px-5 py-2.5 rounded-lg bg-brand-gradient text-white text-sm font-semibold shadow-brand-glow-sm hover:opacity-95 transition cursor-pointer"
+            className={cn(CC_BTN_PRIMARY, 'px-5 py-2.5 text-sm')}
           >
             <Plus className="w-4 h-4" />
             <span>Nueva tarjeta</span>
@@ -307,12 +312,12 @@ export default function CreditCardsPage() {
                     router.push(`/credit-cards/${card.id}`);
                   }
                 }}
-                className="rounded-xl border border-border bg-card p-5 shadow-xs hover:border-primary/50 hover:shadow-md transition text-left cursor-pointer space-y-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="rounded-xl border border-border bg-card p-5 shadow-xs hover:border-indigo-300 dark:hover:border-indigo-700/70 hover:shadow-md transition text-left cursor-pointer space-y-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {/* Card Header: Name + Currency Badge (NO status badge in top-right) */}
+                {/* Card Header */}
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-secondary text-primary flex items-center justify-center shrink-0">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
                       <CreditCard className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
@@ -320,55 +325,45 @@ export default function CreditCardsPage() {
                         <h2 className="text-base font-semibold text-foreground truncate">
                           {card.name}
                         </h2>
-                        <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-secondary text-secondary-foreground shrink-0">
+                        <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-muted text-muted-foreground shrink-0">
                           {card.currencyCode}
                         </span>
                         {card.totalDebt < -CREDIT_CARD_BALANCE_TOLERANCE && (
-                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800 shrink-0">
+                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800 shrink-0">
                             Saldo a favor
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-muted-foreground tabular-nums">
-                        Cierre aprox. día {card.defaultClosingDay} · Vence día {card.defaultDueDay}
+                      <p className="text-xs text-muted-foreground tabular-nums mt-0.5">
+                        Extracto {st.label} · Vence {formatCardDateShort(st.dueDate)}
                       </p>
                     </div>
                   </div>
+
+                  <span
+                    className={cn(
+                      'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border shrink-0',
+                      statusMeta.badgeClass,
+                    )}
+                  >
+                    {card.pendingCloseCount >= 2 && st.derivedStatus === 'PENDING_CLOSE'
+                      ? `${card.pendingCloseCount} por cerrar`
+                      : statusMeta.label}
+                  </span>
                 </div>
 
-                {/* Statement inline block */}
-                <div className="rounded-lg border border-border bg-muted/30 p-3.5 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-semibold text-foreground">
-                        Extracto {st.label}
-                      </span>
-                      <span
-                        className={cn(
-                          'inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border',
-                          statusMeta.badgeClass,
-                        )}
-                      >
-                        {card.pendingCloseCount >= 2 && st.derivedStatus === 'PENDING_CLOSE'
-                          ? `${card.pendingCloseCount} extractos pendientes`
-                          : statusMeta.label}
-                      </span>
-                    </div>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      Vence {formatCardDateShort(st.dueDate)}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-3 pt-1">
+                {/* Clean Metrics Row (no nested bordered box) */}
+                <div className="border-t border-border/60 pt-3.5 space-y-3">
+                  <div className="grid grid-cols-3 gap-3">
                     <div className="min-w-0">
                       <div className="text-xs text-muted-foreground truncate">Total extracto</div>
-                      <div className="text-sm sm:text-base font-bold tracking-tight tabular-nums text-foreground">
+                      <div className="text-sm sm:text-base font-bold tracking-tight tabular-nums text-foreground mt-0.5">
                         {formatCurrency(st.totalStatement, cardCurrency)}
                       </div>
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs text-muted-foreground truncate">Línea disponible</div>
-                      <div className="text-sm sm:text-base font-bold tracking-tight tabular-nums text-foreground">
+                      <div className="text-xs text-muted-foreground truncate">Disponible</div>
+                      <div className="text-sm sm:text-base font-bold tracking-tight tabular-nums text-foreground mt-0.5">
                         {card.availableCredit !== null
                           ? formatCurrency(card.availableCredit, cardCurrency)
                           : '—'}
@@ -376,40 +371,60 @@ export default function CreditCardsPage() {
                     </div>
                     <div className="min-w-0 text-right">
                       <div className="text-xs text-muted-foreground truncate">Deuda total</div>
-                      <div className="text-sm sm:text-base font-bold tracking-tight tabular-nums text-foreground">
+                      <div className="text-sm sm:text-base font-bold tracking-tight tabular-nums text-foreground mt-0.5">
                         {formatCurrency(card.totalDebt, cardCurrency)}
                       </div>
                     </div>
                   </div>
+
+                  {card.utilizationPct !== null && card.creditLimit !== null && (
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
+                        <span>{card.utilizationPct}% de línea usada</span>
+                        <span>Límite {formatCurrency(card.creditLimit, cardCurrency)}</span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                        <div
+                          className={cn(
+                            'h-full rounded-full transition-all',
+                            card.utilizationPct >= 85
+                              ? 'bg-rose-500'
+                              : 'bg-indigo-600 dark:bg-indigo-500',
+                          )}
+                          style={{ width: `${Math.min(100, card.utilizationPct)}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Footer actions */}
                 <div
-                  className="flex flex-wrap items-center justify-between gap-2 pt-1"
+                  className="border-t border-border/60 pt-3 flex flex-wrap items-center justify-between gap-2"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="flex flex-wrap items-center gap-2">
-                    <Link
-                      href={`/credit-cards/${card.id}/statements/${st.period}`}
-                      className="inline-flex items-center justify-center min-h-11 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-95 transition"
-                    >
-                      {primaryCta}
-                    </Link>
-
                     <button
                       type="button"
                       onClick={() => setPayCardTarget(card)}
-                      className="inline-flex items-center justify-center min-h-11 px-3.5 py-2 rounded-lg bg-secondary text-secondary-foreground hover:bg-secondary/80 text-xs font-semibold transition cursor-pointer"
+                      className={CC_BTN_TONAL}
                     >
                       Pagar
                     </button>
+
+                    <Link
+                      href={`/credit-cards/${card.id}/statements/${st.period}`}
+                      className={CC_BTN_SECONDARY}
+                    >
+                      {primaryCta}
+                    </Link>
                   </div>
 
                   <Link
                     href={`/credit-cards/${card.id}`}
-                    className="inline-flex items-center gap-1 min-h-11 px-2 text-xs font-semibold text-primary hover:underline"
+                    className="inline-flex items-center gap-1 min-h-11 px-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
                   >
-                    <span>Ver movimientos</span>
+                    <span>Ver detalle</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
@@ -445,9 +460,12 @@ export default function CreditCardsPage() {
                         {card.currencyCode}
                       </span>
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      Histórico contable disponible en{' '}
-                      <Link href="/transactions" className="text-primary hover:underline">
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Historial disponible en{' '}
+                      <Link
+                        href="/transactions"
+                        className="text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
+                      >
                         Libro Diario
                       </Link>
                       .
@@ -455,17 +473,14 @@ export default function CreditCardsPage() {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <Link
-                      href={`/credit-cards/${card.id}`}
-                      className="inline-flex items-center min-h-11 px-3 py-2 rounded-lg border border-border text-xs font-semibold text-foreground hover:bg-muted"
-                    >
-                      Ver ficha
+                    <Link href={`/credit-cards/${card.id}`} className={CC_BTN_SECONDARY}>
+                      Ver detalle
                     </Link>
                     <button
                       type="button"
                       disabled={reactivatingId === card.id}
                       onClick={() => handleReactivate(card.id)}
-                      className="inline-flex items-center gap-1.5 min-h-11 px-3.5 py-2 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold cursor-pointer"
+                      className={CC_BTN_TONAL}
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Reactivar</span>

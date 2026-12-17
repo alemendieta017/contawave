@@ -6,6 +6,10 @@ import { ExternalLink, Plus, RotateCcw, Search } from 'lucide-react';
 import { CreditCardMovementDto } from '@sistema-contable/shared';
 import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
 import {
+  CC_BTN_SECONDARY,
+  CC_BTN_TONAL,
+  CC_CHIP_ACTIVE,
+  CC_CHIP_INACTIVE,
   formatCardDateShort,
   getMovementKindBadgeMeta,
   matchesMovementFilter,
@@ -18,7 +22,7 @@ const FILTER_TABS: Array<{ id: MovementFilterTab; label: string }> = [
   { id: 'INSTALLMENTS', label: 'Cuotas' },
   { id: 'PAYMENTS', label: 'Pagos' },
   { id: 'REFUNDS', label: 'Reintegros' },
-  { id: 'CHARGES', label: 'Cargos banco' },
+  { id: 'CHARGES', label: 'Cargos' },
 ];
 
 export interface StatementMovementsListProps {
@@ -53,31 +57,27 @@ export function StatementMovementsList({
 
   return (
     <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
-      <div className="p-4 border-b border-border space-y-3">
+      <div className="p-4 sm:p-5 border-b border-border/70 space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-semibold text-foreground">Movimientos del ciclo</h3>
+            <h3 className="text-base font-semibold text-foreground">Movimientos del extracto</h3>
             <p className="text-xs text-muted-foreground">
-              Compras, cuotas del mes, pagos reales y reintegros sin caja.
+              Detalle de compras, cuotas, pagos y reintegros de este período.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={onOpenRefundModal}
-              className="inline-flex items-center gap-1.5 min-h-11 px-3 py-2 rounded-lg bg-secondary text-secondary-foreground hover:bg-secondary/80 text-xs font-semibold transition cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>+ Reintegro / devolución</span>
+            <button type="button" onClick={onOpenRefundModal} className={CC_BTN_SECONDARY}>
+              <RotateCcw className="w-3.5 h-3.5 text-muted-foreground" />
+              <span>Registrar reintegro</span>
             </button>
 
             <Link
               href={`/transactions/new?mode=quick&type=EXPENSE&accountId=${liabilityAccountId}&returnTo=/credit-cards/${cardId}`}
-              className="inline-flex items-center gap-1.5 min-h-11 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground hover:opacity-95 text-xs font-semibold transition"
+              className={CC_BTN_TONAL}
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>+ Nueva compra</span>
+              <span>Nueva compra</span>
             </Link>
           </div>
         </div>
@@ -90,10 +90,8 @@ export function StatementMovementsList({
                 type="button"
                 onClick={() => setFilter(tab.id)}
                 className={cn(
-                  'min-h-11 px-3 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer',
-                  filter === tab.id
-                    ? 'bg-primary text-primary-foreground border-primary'
-                    : 'bg-background text-muted-foreground border-border hover:bg-muted',
+                  'min-h-11 sm:min-h-9 px-3 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  filter === tab.id ? CC_CHIP_ACTIVE : CC_CHIP_INACTIVE,
                 )}
               >
                 {tab.label}
@@ -108,7 +106,7 @@ export function StatementMovementsList({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar movimiento..."
-              className="w-full min-h-11 rounded-lg border border-border bg-background pl-9 pr-3 py-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="w-full min-h-11 sm:min-h-9 rounded-lg border border-border bg-slate-50/70 dark:bg-slate-950/50 pl-9 pr-3 py-2 sm:py-1.5 text-xs text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
         </div>
@@ -116,7 +114,7 @@ export function StatementMovementsList({
 
       {filteredMovements.length === 0 ? (
         <div className="p-8 text-center text-xs text-muted-foreground">
-          No hay movimientos registrados para este filtro en el ciclo seleccionado.
+          No hay movimientos registrados para este filtro en el extracto seleccionado.
         </div>
       ) : (
         <>
@@ -124,15 +122,15 @@ export function StatementMovementsList({
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-border bg-muted/40 text-xs font-semibold text-muted-foreground">
+                <tr className="border-b border-border/70 bg-muted/30 text-xs font-semibold text-muted-foreground">
                   <th className="py-3 px-4">Fecha</th>
                   <th className="py-3 px-4">Concepto</th>
                   <th className="py-3 px-4">Tipo</th>
                   <th className="py-3 px-4">Cuenta / Categoría</th>
-                  <th className="py-3 px-4 text-right">Impacto</th>
+                  <th className="py-3 px-4 text-right">Monto</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border text-sm">
+              <tbody className="divide-y divide-border/70 text-sm">
                 {filteredMovements.map((mv) => {
                   const badge = getMovementKindBadgeMeta(mv.kind);
                   return (
@@ -143,15 +141,15 @@ export function StatementMovementsList({
                       <td className="py-3 px-4">
                         <div className="font-medium text-foreground">{mv.description}</div>
                         {mv.isOverridden && (
-                          <span className="inline-block mt-0.5 text-xs text-primary font-medium">
-                            Pasado al ciclo {mv.effectivePeriod}
+                          <span className="inline-block mt-0.5 text-xs text-indigo-600 dark:text-indigo-400 font-medium">
+                            Pasado al extracto {mv.effectivePeriod}
                           </span>
                         )}
                         {mv.kind === 'INSTALLMENT_INTEREST' &&
                           !mv.interestPosted &&
                           !mv.absorbedByCatchup && (
                             <span className="inline-block mt-0.5 text-xs text-muted-foreground">
-                              Pendiente de asentar al cerrar extracto
+                              Pendiente de confirmar al cerrar
                             </span>
                           )}
                       </td>
@@ -171,8 +169,8 @@ export function StatementMovementsList({
                           {mv.originModule === 'MANUAL' && mv.transactionId && (
                             <Link
                               href={`/transactions/new?edit=${mv.transactionId}&returnTo=/credit-cards/${cardId}`}
-                              title="Editar en Libro Diario"
-                              className="text-primary hover:underline inline-flex items-center"
+                              title="Editar movimiento"
+                              className="text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center"
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
                             </Link>
@@ -198,7 +196,7 @@ export function StatementMovementsList({
           </div>
 
           {/* Mobile stacked cards */}
-          <div className="md:hidden divide-y divide-border">
+          <div className="md:hidden divide-y divide-border/70">
             {filteredMovements.map((mv) => {
               const badge = getMovementKindBadgeMeta(mv.kind);
               return (
@@ -234,7 +232,7 @@ export function StatementMovementsList({
                     {mv.originModule === 'MANUAL' && mv.transactionId && (
                       <Link
                         href={`/transactions/new?edit=${mv.transactionId}&returnTo=/credit-cards/${cardId}`}
-                        className="text-xs font-semibold text-primary hover:underline"
+                        className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
                       >
                         Editar →
                       </Link>

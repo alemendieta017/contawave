@@ -1026,7 +1026,7 @@ export function computeCreditCardStatementChain(params: {
           transactionId: plan.purchaseTransactionId,
           planId: plan.id,
           date: plan.terminatedAtDate || plan.purchaseDate,
-          description: `Decaimiento de cuotas — ${plan.description}`,
+          description: `Adelanto de cuotas — ${plan.description}`,
           counterpartAccountId: plan.categoryAccountId,
           counterpartAccountName: plan.categoryAccountName,
           amount: roundCreditCardMoney(Number(plan.acceleratedCapitalAmount), decimalPlaces),
@@ -1715,7 +1715,7 @@ export function computeCreditCardPaymentPlan(
         code: 'BELOW_MINIMUM_PAYMENT',
         duePeriod: desc.duePeriod,
         severity: 'warning',
-        message: `El pago planeado en ${formatStatementPeriodLabel(desc.duePeriod)} es menor al pago mínimo del extracto.`,
+        message: `El pago planificado en ${formatStatementPeriodLabel(desc.duePeriod)} es menor al pago mínimo del extracto.`,
       };
       rowWarnings.push(w);
       allWarnings.push(w);
@@ -1731,7 +1731,7 @@ export function computeCreditCardPaymentPlan(
         code: 'USAGE_EXCEEDS_Q2_BUDGET',
         duePeriod: desc.duePeriod,
         severity: 'info',
-        message: `Uso previsto en ${formatStatementPeriodLabel(desc.duePeriod)} supera los egresos presupuestados en Q2 para ese mes.`,
+        message: `Los consumos estimados en ${formatStatementPeriodLabel(desc.duePeriod)} superan tu presupuesto de gastos para ese mes.`,
       };
       rowWarnings.push(w);
       allWarnings.push(w);

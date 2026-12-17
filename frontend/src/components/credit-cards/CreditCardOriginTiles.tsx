@@ -6,6 +6,7 @@ import { CreditCardCounterpartType } from '@sistema-contable/shared';
 import { cn, type CurrencyInfo } from '../../lib/utils';
 import type { AccountOption } from '../../types/account';
 import AccountPickerSheet from '../transactions/AccountPickerSheet';
+import { CC_TILE_ACTIVE, CC_TILE_INACTIVE } from './credit-card-ui';
 
 export interface CreditCardOriginTilesProps {
   value: CreditCardCounterpartType;
@@ -35,14 +36,14 @@ export function CreditCardOriginTiles({
       ? isDecrease
         ? 'Pagué desde mi cuenta'
         : 'Ingresó a mi cuenta'
-      : 'Ingresó a mi cuenta';
+      : 'Desde Caja o Banco';
 
   const cashDesc =
     mode === 'STATEMENT_ADJUSTMENT'
       ? isDecrease
-        ? 'Descuenta el pago de Caja o Banco'
-        : 'Registra el ingreso en Caja o Banco'
-      : 'Contrapartida en Caja o Banco';
+        ? 'Descuenta el pago de tu cuenta bancaria o efectivo'
+        : 'Registra el movimiento en tu cuenta bancaria o efectivo'
+      : 'Afecta tu saldo en Caja o Banco';
 
   const categoryTitle =
     mode === 'STATEMENT_ADJUSTMENT'
@@ -54,14 +55,16 @@ export function CreditCardOriginTiles({
   const categoryDesc =
     mode === 'STATEMENT_ADJUSTMENT'
       ? isDecrease
-        ? 'Bonificación o devolución de comercio'
-        : 'Impuestos, intereses o consumos del ciclo'
-      : 'Imputa el saldo a una categoría';
+        ? 'Bonificación o devolución del comercio'
+        : 'Impuestos, intereses o consumos del período'
+      : 'Registra el saldo en una categoría';
+
+  const capitalTitle = mode === 'STATEMENT_ADJUSTMENT' ? 'Ajuste de saldo' : 'Saldo inicial';
 
   const capitalDesc =
     mode === 'STATEMENT_ADJUSTMENT'
-      ? 'Cuadra el saldo sin mover caja ni gastos'
-      : 'No afecta caja ni resultados del mes';
+      ? 'Ajusta la diferencia sin mover caja ni gastos'
+      : 'No afecta tus saldos ni gastos del mes';
 
   return (
     <div className="space-y-3">
@@ -70,14 +73,12 @@ export function CreditCardOriginTiles({
           type="button"
           onClick={() => onChange('CASH_TRANSFER')}
           className={cn(
-            'flex flex-col items-start gap-1 p-3 min-h-11 rounded-xl border text-left transition cursor-pointer',
-            value === 'CASH_TRANSFER'
-              ? 'border-primary bg-secondary text-foreground ring-2 ring-ring/20'
-              : 'border-border bg-card text-muted-foreground hover:bg-muted/50',
+            'flex flex-col items-start gap-1 p-3 min-h-11 rounded-xl border text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            value === 'CASH_TRANSFER' ? CC_TILE_ACTIVE : CC_TILE_INACTIVE,
           )}
         >
           <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-            <Banknote className="w-4 h-4 text-primary shrink-0" />
+            <Banknote className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
             <span>{cashTitle}</span>
           </div>
           <span className="text-xs text-muted-foreground leading-snug">{cashDesc}</span>
@@ -87,14 +88,12 @@ export function CreditCardOriginTiles({
           type="button"
           onClick={() => onChange('CATEGORY')}
           className={cn(
-            'flex flex-col items-start gap-1 p-3 min-h-11 rounded-xl border text-left transition cursor-pointer',
-            value === 'CATEGORY'
-              ? 'border-primary bg-secondary text-foreground ring-2 ring-ring/20'
-              : 'border-border bg-card text-muted-foreground hover:bg-muted/50',
+            'flex flex-col items-start gap-1 p-3 min-h-11 rounded-xl border text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            value === 'CATEGORY' ? CC_TILE_ACTIVE : CC_TILE_INACTIVE,
           )}
         >
           <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-            <ReceiptText className="w-4 h-4 text-primary shrink-0" />
+            <ReceiptText className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
             <span>{categoryTitle}</span>
           </div>
           <span className="text-xs text-muted-foreground leading-snug">{categoryDesc}</span>
@@ -104,15 +103,13 @@ export function CreditCardOriginTiles({
           type="button"
           onClick={() => onChange('CAPITAL_ADJUSTMENT')}
           className={cn(
-            'flex flex-col items-start gap-1 p-3 min-h-11 rounded-xl border text-left transition cursor-pointer',
-            value === 'CAPITAL_ADJUSTMENT'
-              ? 'border-primary bg-secondary text-foreground ring-2 ring-ring/20'
-              : 'border-border bg-card text-muted-foreground hover:bg-muted/50',
+            'flex flex-col items-start gap-1 p-3 min-h-11 rounded-xl border text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            value === 'CAPITAL_ADJUSTMENT' ? CC_TILE_ACTIVE : CC_TILE_INACTIVE,
           )}
         >
           <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-            <Landmark className="w-4 h-4 text-primary shrink-0" />
-            <span>Ajuste contra Capital</span>
+            <Landmark className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <span>{capitalTitle}</span>
           </div>
           <span className="text-xs text-muted-foreground leading-snug">{capitalDesc}</span>
         </button>
@@ -124,8 +121,8 @@ export function CreditCardOriginTiles({
           selectedAccountId={accountId}
           onSelect={(acc) => onAccountChange(acc.id)}
           filterMode="CASH_BANK"
-          label="Cuenta de Caja o Banco"
-          placeholder="Seleccionar cuenta líquida..."
+          label="Cuenta bancaria o efectivo"
+          placeholder="Seleccionar cuenta..."
           baseCurrency={baseCurrency}
         />
       )}
@@ -136,7 +133,7 @@ export function CreditCardOriginTiles({
           selectedAccountId={accountId}
           onSelect={(acc) => onAccountChange(acc.id)}
           allowedTypes={['EXPENSE', 'INCOME']}
-          label="Categoría contable"
+          label="Categoría"
           placeholder="Seleccionar categoría de gasto o ingreso..."
           baseCurrency={baseCurrency}
         />

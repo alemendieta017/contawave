@@ -5,7 +5,16 @@ import Link from 'next/link';
 import { Archive, Loader2, RotateCcw, Settings, Trash2, X } from 'lucide-react';
 import { CreditCardDetailResponse, CreditCardListItemDto } from '@sistema-contable/shared';
 import { api } from '../../services/api';
-import { formatInputDisplay, parseInputRaw } from '../../lib/utils';
+import { cn, formatInputDisplay, parseInputRaw } from '../../lib/utils';
+import {
+  CC_BTN_DESTRUCTIVE_OUTLINE,
+  CC_BTN_PRIMARY,
+  CC_BTN_SECONDARY,
+  CC_ICON_BADGE,
+  CC_INPUT_CLASS,
+  CC_MODAL_CARD,
+  CC_MODAL_OVERLAY,
+} from './credit-card-ui';
 
 export interface CreditCardConfigModalProps {
   isOpen: boolean;
@@ -111,7 +120,7 @@ export function CreditCardConfigModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-xs p-0 sm:p-4"
+      className={CC_MODAL_OVERLAY}
       role="dialog"
       aria-modal="true"
       aria-labelledby="cc-config-title"
@@ -119,10 +128,10 @@ export function CreditCardConfigModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-card text-card-foreground border border-border rounded-t-2xl sm:rounded-xl w-full max-w-lg max-h-full flex flex-col overflow-hidden shadow-2xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border shrink-0">
+      <div className={cn(CC_MODAL_CARD, 'max-w-lg')}>
+        <div className="flex items-center justify-between px-5 py-4 border-b border-border/70 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-lg bg-secondary text-primary flex items-center justify-center">
+            <div className={CC_ICON_BADGE}>
               <Settings className="w-5 h-5" />
             </div>
             <div>
@@ -148,7 +157,7 @@ export function CreditCardConfigModal({
           {error && (
             <div
               role="alert"
-              className="rounded-lg border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive"
+              className="rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-300"
             >
               {error}
             </div>
@@ -164,7 +173,7 @@ export function CreditCardConfigModal({
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className={CC_INPUT_CLASS}
             />
           </div>
 
@@ -184,7 +193,7 @@ export function CreditCardConfigModal({
                 required
                 value={defaultClosingDay}
                 onChange={(e) => setDefaultClosingDay(e.target.value)}
-                className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className={cn(CC_INPUT_CLASS, 'tabular-nums')}
               />
             </div>
 
@@ -200,7 +209,7 @@ export function CreditCardConfigModal({
                 required
                 value={defaultDueDay}
                 onChange={(e) => setDefaultDueDay(e.target.value)}
-                className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className={cn(CC_INPUT_CLASS, 'tabular-nums')}
               />
             </div>
           </div>
@@ -216,27 +225,29 @@ export function CreditCardConfigModal({
               value={formatInputDisplay(creditLimit)}
               onChange={(e) => setCreditLimit(parseInputRaw(e.target.value))}
               placeholder="Sin límite definido"
-              className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-sm tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className={cn(CC_INPUT_CLASS, 'tabular-nums')}
             />
           </div>
 
-          <div className="rounded-lg border border-border bg-muted/40 p-3 flex items-center justify-between gap-2">
+          <div className="rounded-lg border border-border/70 bg-muted/25 p-3 flex items-center justify-between gap-2">
             <div className="text-xs">
-              <div className="font-semibold text-foreground">¿Saldo desfasado del banco?</div>
+              <div className="font-semibold text-foreground">
+                ¿Tu saldo no coincide con el banco?
+              </div>
               <div className="text-muted-foreground">
-                Ajusta el saldo contra tu último extracto oficial.
+                Ajusta la diferencia desde tu último extracto.
               </div>
             </div>
             <Link
               href={`/credit-cards/${card.id}/statements/${card.activePeriod}?openAdjust=true`}
               onClick={onClose}
-              className="text-xs font-semibold text-primary hover:underline shrink-0"
+              className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0"
             >
-              Ajustar saldo al último extracto →
+              Ajustar saldo →
             </Link>
           </div>
 
-          <div className="space-y-2.5 pt-2 border-t border-border">
+          <div className="space-y-2.5 pt-2 border-t border-border/70">
             <div className="flex flex-wrap items-center justify-between gap-2">
               {card.status === 'ACTIVE' ? (
                 <button
@@ -244,9 +255,9 @@ export function CreditCardConfigModal({
                   disabled={!card.canArchive || submitting}
                   title={card.archiveBlockReason || undefined}
                   onClick={handleArchiveToggle}
-                  className="inline-flex items-center gap-1.5 min-h-11 px-3.5 py-2 rounded-lg border border-border bg-secondary text-secondary-foreground text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  className={CC_BTN_SECONDARY}
                 >
-                  <Archive className="w-4 h-4" />
+                  <Archive className="w-4 h-4 text-muted-foreground" />
                   <span>Archivar tarjeta</span>
                 </button>
               ) : (
@@ -254,9 +265,9 @@ export function CreditCardConfigModal({
                   type="button"
                   disabled={submitting}
                   onClick={handleArchiveToggle}
-                  className="inline-flex items-center gap-1.5 min-h-11 px-3.5 py-2 rounded-lg border border-border bg-secondary text-secondary-foreground text-xs font-semibold cursor-pointer"
+                  className={CC_BTN_SECONDARY}
                 >
-                  <RotateCcw className="w-4 h-4" />
+                  <RotateCcw className="w-4 h-4 text-muted-foreground" />
                   <span>Reactivar tarjeta</span>
                 </button>
               )}
@@ -266,7 +277,7 @@ export function CreditCardConfigModal({
                   type="button"
                   disabled={submitting}
                   onClick={() => setConfirmDelete(true)}
-                  className="inline-flex items-center gap-1.5 min-h-11 px-3.5 py-2 rounded-lg border border-destructive/30 text-destructive hover:bg-destructive/10 text-xs font-semibold cursor-pointer"
+                  className={CC_BTN_DESTRUCTIVE_OUTLINE}
                 >
                   <Trash2 className="w-4 h-4" />
                   <span>Eliminar tarjeta</span>
@@ -279,16 +290,15 @@ export function CreditCardConfigModal({
             )}
 
             {confirmDelete && (
-              <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 space-y-2">
-                <p className="text-xs font-medium text-destructive">
-                  ¿Eliminar físicamente esta tarjeta y su cuenta contable? Esta acción no se puede
-                  deshacer.
+              <div className="rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50/80 dark:bg-rose-950/30 p-3 space-y-2">
+                <p className="text-xs font-medium text-rose-700 dark:text-rose-300">
+                  ¿Eliminar esta tarjeta? Esta acción no se puede deshacer.
                 </p>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(false)}
-                    className="min-h-11 px-3 py-1.5 rounded-lg bg-card border border-border text-xs font-semibold cursor-pointer"
+                    className={CC_BTN_SECONDARY}
                   >
                     Cancelar
                   </button>
@@ -296,7 +306,7 @@ export function CreditCardConfigModal({
                     type="button"
                     disabled={submitting}
                     onClick={handleDelete}
-                    className="min-h-11 px-3 py-1.5 rounded-lg bg-destructive text-destructive-foreground text-xs font-semibold cursor-pointer"
+                    className="min-h-11 px-3.5 py-1.5 rounded-lg bg-destructive text-destructive-foreground text-xs font-semibold hover:opacity-90 transition cursor-pointer"
                   >
                     Confirmar eliminación
                   </button>
@@ -305,19 +315,11 @@ export function CreditCardConfigModal({
             )}
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-11 px-4 py-2 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold cursor-pointer"
-            >
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border/70">
+            <button type="button" onClick={onClose} className={CC_BTN_SECONDARY}>
               Cancelar
             </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex items-center gap-2 min-h-11 px-5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-50 cursor-pointer"
-            >
+            <button type="submit" disabled={submitting} className={cn(CC_BTN_PRIMARY, 'px-5')}>
               {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>Guardar cambios</span>
             </button>
