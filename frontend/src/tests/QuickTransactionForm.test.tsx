@@ -606,4 +606,109 @@ describe('QuickTransactionForm Component (T007)', () => {
       expect(expenseBtn.className).toMatch(/rose/);
     });
   });
+
+  describe('Credit Card 1-Pay vs N Installments (A1)', () => {
+    const cardAccount: AccountOption = {
+      id: 'acc-visa',
+      name: 'Visa Itaú',
+      type: AccountType.LIABILITY,
+      isCashOrBank: false,
+      isControlAccount: true,
+      controlType: 'CREDIT_CARD',
+      linkedCreditCardId: 'cc-1',
+      currencyCode: 'PYG',
+      currencySymbol: '₲',
+      decimalPlaces: 0,
+      rateToBase: 1,
+      status: 'ACTIVE',
+    };
+
+    const mockCardItem = {
+      id: 'cc-1',
+      name: 'Visa Itaú',
+      currencyId: 'pyg',
+      currencyCode: 'PYG',
+      currencySymbol: '₲',
+      decimalPlaces: 0,
+      rateToBase: 1,
+      liabilityAccountId: 'acc-visa',
+      liabilityAccountName: 'Visa Itaú',
+      defaultClosingDay: 24,
+      defaultDueDay: 10,
+      creditLimit: 10000000,
+      openingDate: '2026-10-01',
+      openingTransactionId: null,
+      status: 'ACTIVE' as const,
+      activePeriod: '2026-10',
+      activeStatement: {} as any,
+      pendingCloseCount: 0,
+      pendingClosePeriods: [],
+      needsReviewCount: 0,
+      totalDebt: 0,
+      totalDebtBase: 0,
+      availableCredit: 10000000,
+      availableCreditBase: 10000000,
+      utilizationPct: 0,
+      futureInstallments: 0,
+      futureInstallmentsBase: 0,
+      activeInstallmentPlansCount: 0,
+      canArchive: true,
+      archiveBlockReason: null,
+      canDelete: true,
+      deleteBlockReason: null,
+      createdAt: '2026-10-01T00:00:00Z',
+    };
+
+    test('submits normal transaction for 1-pay credit card expense and installment plan when N > 1 with A1 interest', async () => {
+      const onSubmit = jest.fn().mockResolvedValue(undefined);
+      const onSubmitPlan = jest.fn().mockResolvedValue(undefined);
+
+      render(
+        <QuickTransactionForm
+          {...defaultProps}
+          accounts={[...mockAccounts, cardAccount]}
+          creditCards={[mockCardItem]}
+          onSubmit={onSubmit}
+          onSubmitInstallmentPlan={onSubmitPlan}
+          initialValues={{
+            operationType: QuickOperationType.EXPENSE,
+            accountingDate: '2026-10-10',
+            primaryAccountId: 'acc-visa',
+            secondaryAccountId: 'acc-exp-fuel',
+            amount: 300000,
+            description: 'Compra Tarjeta',
+          }}
+        />,
+      );
+
+      expect(screen.getByTestId('credit-card-installments-panel')).toBeInTheDocument();
+
+      // Default 1 pago -> calls onSubmit
+      fireEvent.click(screen.getByRole('button', { name: /guardar transacción/i }));
+      await waitFor(() => {
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+      });
+      expect(onSubmitPlan).not.toHaveBeenCalled();
+
+      // Switch to 3 cuotas with interest (total installment amount 115000)
+      fireEvent.click(screen.getByRole('button', { name: '3 cuotas' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Con interés' }));
+      const installmentInput = screen.getByLabelText(/Monto total de cada cuota/i);
+      fireEvent.change(installmentInput, { target: { value: '115000' } });
+
+      fireEvent.click(screen.getByRole('button', { name: /guardar transacción/i }));
+      await waitFor(() => {
+        expect(onSubmitPlan).toHaveBeenCalledWith(
+          'cc-1',
+          expect.objectContaining({
+            installmentsCount: 3,
+            totalCapital: 300000,
+            withInterest: true,
+            interestInputMode: 'TOTAL_INSTALLMENT_AMOUNT',
+            totalInstallmentAmount: 115000,
+          }),
+        );
+      });
+    });
+  });
 });

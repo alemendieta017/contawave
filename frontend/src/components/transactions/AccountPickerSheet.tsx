@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { Search, ChevronDown, Plus, X, Check, Lock } from 'lucide-react';
 import { formatCurrency, cn, type CurrencyInfo } from '../../lib/utils';
 import type { AccountOption } from '../../types/account';
-import { AccountType } from '@sistema-contable/shared';
+import { AccountType, getAccountCapabilities } from '@sistema-contable/shared';
 
 export type AccountPickerFilterMode =
   | 'ALL'
@@ -319,7 +319,8 @@ export default function AccountPickerSheet({
     }
     displayGroups.forEach((grp) => {
       grp.accounts.forEach((acc) => {
-        if (!getControlAccountMeta(acc)) {
+        const caps = acc.capabilities ?? getAccountCapabilities(acc);
+        if (caps.allowManualEntry) {
           items.push({ kind: 'ACCOUNT', account: acc });
         }
       });
@@ -789,8 +790,10 @@ export default function AccountPickerSheet({
                     <div className="space-y-0.5">
                       {group.accounts.map((acc) => {
                         const isSelected = acc.id === selectedAccountId;
+                        const caps = acc.capabilities ?? getAccountCapabilities(acc);
                         const controlMeta = getControlAccountMeta(acc);
-                        const isLocked = Boolean(controlMeta);
+                        const isCreditCard = acc.controlType === 'CREDIT_CARD';
+                        const isLocked = !caps.allowManualEntry;
                         const flatIdx = flatItems.findIndex(
                           (item) => item.kind === 'ACCOUNT' && item.account.id === acc.id,
                         );
@@ -804,7 +807,7 @@ export default function AccountPickerSheet({
                             aria-selected={isSelected}
                             aria-disabled={isLocked}
                             disabled={isLocked}
-                            title={controlMeta?.tooltip}
+                            title={isLocked ? controlMeta?.tooltip : undefined}
                             data-testid={`account-option-${acc.id}`}
                             id={`account-sheet-opt-${acc.id}`}
                             onClick={() => {
@@ -839,11 +842,16 @@ export default function AccountPickerSheet({
                                 <span className="text-sm sm:text-xs font-medium truncate">
                                   {highlightMatch(acc.name, search)}
                                 </span>
+                                {isCreditCard && (
+                                  <span className="text-xs font-semibold px-1.5 py-0.5 rounded-full bg-secondary text-secondary-foreground shrink-0">
+                                    Tarjeta
+                                  </span>
+                                )}
                                 {isSelected && !isLocked && (
                                   <Check className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                                 )}
                               </div>
-                              {controlMeta && (
+                              {isLocked && controlMeta && (
                                 <span className="text-xs text-slate-400 dark:text-slate-500 truncate mt-0.5">
                                   {controlMeta.tooltip}
                                 </span>

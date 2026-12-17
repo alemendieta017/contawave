@@ -232,4 +232,39 @@ describe('BudgetAccountModal Component (T022 & T042)', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(defaultProps.onClose).toHaveBeenCalledTimes(2);
   });
+
+  test('should exclude CREDIT_CARD and LOAN control accounts from Q4 liability selection', async () => {
+    (api.accounts.list as jest.Mock).mockResolvedValue([
+      {
+        id: 'acc-cc-1',
+        name: 'Visa Itaú',
+        type: 'LIABILITY',
+        isCashOrBank: false,
+        isControlAccount: true,
+        controlType: 'CREDIT_CARD',
+        status: 'ACTIVE',
+      },
+      {
+        id: 'acc-liab-free',
+        name: 'Deuda Particular',
+        type: 'LIABILITY',
+        isCashOrBank: false,
+        isControlAccount: false,
+        status: 'ACTIVE',
+      },
+    ]);
+
+    render(<BudgetAccountModal {...defaultProps} targetSection="LIABILITY" />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Deuda Particular/)).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText(/Visa Itaú/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('budget-q4-credit-card-bridge')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Ir a Planificación de Pagos/i })).toHaveAttribute(
+      'href',
+      '/credit-cards',
+    );
+  });
 });

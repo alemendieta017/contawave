@@ -19,6 +19,7 @@ import {
   EyeOff,
   SlidersHorizontal,
 } from 'lucide-react';
+import { AccountCapabilities, getAccountCapabilities } from '@sistema-contable/shared';
 import { formatCurrency } from '../lib/utils';
 
 export interface AccountSummary {
@@ -36,6 +37,8 @@ export interface AccountSummary {
   isControlAccount?: boolean;
   controlType?: string | null;
   linkedLoanId?: string | null;
+  linkedCreditCardId?: string | null;
+  capabilities?: AccountCapabilities;
 }
 
 export interface AccountsListProps {
@@ -151,8 +154,11 @@ export default function AccountsList({
           {ordered.map((a) => {
             const isChild = !!a.parentId;
             const isInactive = a.status === 'INACTIVE';
-            const isLockedControl = Boolean(a.systemRole) || Boolean(a.isControlAccount);
+            const caps = a.capabilities ?? getAccountCapabilities(a);
+            const isLockedControl =
+              !caps.allowDirectManagement || Boolean(a.systemRole) || Boolean(a.isControlAccount);
             const isLoanControl = a.controlType === 'LOAN';
+            const isCreditCardControl = a.controlType === 'CREDIT_CARD';
             const isMenuOpen = activeMenuId === a.id;
             const isReactivating = reactivatingId === a.id;
             const isDeletingOrDeactivating = deletingId === a.id || deactivatingId === a.id;
@@ -228,6 +234,16 @@ export default function AccountsList({
                         >
                           <Lock className="w-2.5 h-2.5" />
                           <span>Préstamos</span>
+                        </span>
+                      )}
+
+                      {!a.systemRole && isCreditCardControl && (
+                        <span
+                          className="inline-flex items-center gap-1 text-xs leading-none bg-secondary text-secondary-foreground px-1.5 py-0.5 rounded uppercase tracking-wider font-semibold shrink-0"
+                          title="Cuenta de pasivo gestionada desde el módulo Tarjetas de Crédito"
+                        >
+                          <Lock className="w-2.5 h-2.5" />
+                          <span>Tarjetas de Crédito</span>
                         </span>
                       )}
                     </div>
@@ -334,7 +350,23 @@ export default function AccountsList({
                             </Link>
                           )}
 
-                          {!isLockedControl &&
+                          {isCreditCardControl && (
+                            <Link
+                              href={
+                                a.linkedCreditCardId
+                                  ? `/credit-cards/${a.linkedCreditCardId}`
+                                  : '/credit-cards'
+                              }
+                              onClick={() => setActiveMenuId(null)}
+                              className="w-full text-left px-3.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-700/50 flex items-center gap-2 text-slate-700 dark:text-slate-200 transition"
+                            >
+                              <CreditCard className="w-3.5 h-3.5 text-slate-400" />
+                              <span>Ver en Tarjetas de Crédito</span>
+                            </Link>
+                          )}
+
+                          {caps.allowManualBalanceAdjustment &&
+                            !isLockedControl &&
                             !isInactive &&
                             onAdjustBalance &&
                             (a.type === 'ASSET' || a.type === 'LIABILITY') && (

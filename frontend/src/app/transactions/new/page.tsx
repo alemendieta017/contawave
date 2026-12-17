@@ -10,6 +10,8 @@ import {
   QuickOperationType,
   AccountType,
   type CreateTransactionRequest,
+  type CreateCreditCardInstallmentPlanRequest,
+  type CreditCardListItemDto,
 } from '@sistema-contable/shared';
 import {
   ModeSelector,
@@ -126,6 +128,10 @@ function TransactionPageContent() {
 
   // Determine initial mode from URL param
   const modeParam = searchParams.get('mode');
+  const typeParam = searchParams.get('type');
+  const accountIdParam = searchParams.get('accountId');
+  const installmentsParam = searchParams.get('installments');
+  const returnToParam = searchParams.get('returnTo');
   const initialMode =
     modeParam?.toUpperCase() === 'FREE_JOURNAL'
       ? TransactionMode.FREE_JOURNAL
@@ -138,9 +144,17 @@ function TransactionPageContent() {
 
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [currencies, setCurrencies] = useState<any[]>([]);
+  const [creditCards, setCreditCards] = useState<CreditCardListItemDto[]>([]);
   const [quickInitialValues, setQuickInitialValues] = useState<Partial<QuickTransactionFormValues>>(
     {
       accountingDate: getTodayString(),
+      operationType:
+        typeParam === 'INCOME'
+          ? QuickOperationType.INCOME
+          : typeParam === 'TRANSFER'
+            ? QuickOperationType.TRANSFER
+            : QuickOperationType.EXPENSE,
+      primaryAccountId: accountIdParam || '',
     },
   );
   const [freeJournalInitialValues, setFreeJournalInitialValues] = useState<
@@ -186,16 +200,18 @@ function TransactionPageContent() {
 
   const fetchInitialData = async () => {
     try {
-      const [accData, curData] = await Promise.all([
+      const [accData, curData, ccData] = await Promise.all([
         api.accounts.summary
           ? api.accounts.summary().catch(() => api.accounts.list('ACTIVE'))
           : api.accounts.list('ACTIVE'),
         api.currencies.list(),
+        api.creditCards?.list ? api.creditCards.list().catch(() => null) : Promise.resolve(null),
       ]);
       const rawAccounts: Account[] = Array.isArray(accData) ? accData : accData?.accounts || [];
       const activeAccs = rawAccounts.filter((a) => a.status !== 'INACTIVE');
       setAccounts(activeAccs);
       setCurrencies(curData || []);
+      setCreditCards(ccData?.cards || []);
 
       if (isEditMode || isCloneMode) {
         await loadTransactionDetails(editId || cloneId || '', activeAccs);
@@ -222,9 +238,13 @@ function TransactionPageContent() {
                 ? tx.originEntityId
                   ? `/loans/${tx.originEntityId}`
                   : '/loans'
-                : tx.originModule === 'BALANCE_ADJUSTMENT'
-                  ? '/accounts'
-                  : '/commitments';
+                : tx.originModule === 'CREDIT_CARD'
+                  ? tx.originEntityId
+                    ? `/credit-cards/${tx.originEntityId}`
+                    : '/credit-cards'
+                  : tx.originModule === 'BALANCE_ADJUSTMENT'
+                    ? '/accounts'
+                    : '/commitments';
           const originLabel =
             tx.originModule === 'COMMITMENT'
               ? 'Pagos y Cobros'
@@ -321,7 +341,7 @@ function TransactionPageContent() {
       setIsDirty(false);
 
       setTimeout(() => {
-        router.push('/transactions');
+        router.push(returnToParam || '/transactions');
       }, 1000);
     } catch (err: any) {
       const msg = err?.message || 'Error al procesar la solicitud.';
@@ -340,6 +360,27 @@ function TransactionPageContent() {
       } else {
         setError(msg);
       }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleInstallmentPlanSubmit = async (
+    creditCardId: string,
+    payload: CreateCreditCardInstallmentPlanRequest,
+  ) => {
+    setError('');
+    setSuccess('');
+    setLoading(true);
+    try {
+      await api.creditCards.createInstallmentPlan(creditCardId, payload);
+      setSuccess('Compra en cuotas registrada exitosamente.');
+      setIsDirty(false);
+      setTimeout(() => {
+        router.push(returnToParam || `/credit-cards/${creditCardId}`);
+      }, 800);
+    } catch (err: any) {
+      setError(err?.message || 'Error al registrar la compra en cuotas.');
     } finally {
       setLoading(false);
     }
@@ -444,7 +485,11 @@ function TransactionPageContent() {
                   accounts={accounts}
                   baseCurrency={baseCurrency}
                   initialValues={quickInitialValues}
+                  isEditMode={isEditMode}
+                  creditCards={creditCards}
+                  initialInstallmentMode={installmentsParam === 'true'}
                   onSubmit={handleSubmit}
+                  onSubmitInstallmentPlan={handleInstallmentPlanSubmit}
                   onCancel={handleCancelClick}
                   loading={loading}
                   onQuickCreateAccount={(initialName, targetField, suggestedType) => {

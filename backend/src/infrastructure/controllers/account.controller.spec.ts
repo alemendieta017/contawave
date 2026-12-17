@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { AccountStatus } from '@sistema-contable/shared';
+import { AccountStatus, AccountType, getAccountCapabilities } from '@sistema-contable/shared';
 import { AccountController } from './account.controller';
 import { AccountEntity } from '../database/entities/account.entity';
 import { GetAccountsSummaryUseCase } from '../../application/accounts/get-accounts-summary.use-case';
@@ -110,7 +110,13 @@ describe('AccountController (US3)', () => {
         relations: ['currency'],
         order: { name: 'ASC' },
       });
-      expect(result).toEqual(activeAccounts);
+      expect(result).toEqual(
+        activeAccounts.map((a) => ({
+          ...a,
+          capabilities: getAccountCapabilities(a),
+          linkedCreditCardId: null,
+        })),
+      );
     });
 
     it('should query only ACTIVE accounts when status is explicitly "ACTIVE"', async () => {
@@ -124,7 +130,13 @@ describe('AccountController (US3)', () => {
         relations: ['currency'],
         order: { name: 'ASC' },
       });
-      expect(result).toEqual(activeAccounts);
+      expect(result).toEqual(
+        activeAccounts.map((a) => ({
+          ...a,
+          capabilities: getAccountCapabilities(a),
+          linkedCreditCardId: null,
+        })),
+      );
     });
 
     it('should query only INACTIVE accounts when status is "INACTIVE"', async () => {
@@ -138,7 +150,13 @@ describe('AccountController (US3)', () => {
         relations: ['currency'],
         order: { name: 'ASC' },
       });
-      expect(result).toEqual(inactiveAccounts);
+      expect(result).toEqual(
+        inactiveAccounts.map((a) => ({
+          ...a,
+          capabilities: getAccountCapabilities(a),
+          linkedCreditCardId: null,
+        })),
+      );
     });
 
     it('should query ALL accounts without status filter when status is "ALL"', async () => {
@@ -155,7 +173,51 @@ describe('AccountController (US3)', () => {
         relations: ['currency'],
         order: { name: 'ASC' },
       });
-      expect(result).toEqual(allAccounts);
+      expect(result).toEqual(
+        allAccounts.map((a) => ({
+          ...a,
+          capabilities: getAccountCapabilities(a),
+          linkedCreditCardId: null,
+        })),
+      );
+    });
+
+    it('should attach CREDIT_CARD capabilities (allowManualEntry: true, others: false)', async () => {
+      const cardAccount = {
+        id: 'acc-cc',
+        name: 'Visa Itaú',
+        type: 'LIABILITY',
+        status: 'ACTIVE',
+        isControlAccount: true,
+        controlType: 'CREDIT_CARD',
+      };
+      accountRepoMock.find.mockResolvedValue([cardAccount]);
+      accountRepoMock.manager.find = jest
+        .fn()
+        .mockResolvedValue([{ id: 'cc-1', liabilityAccountId: 'acc-cc' }]);
+
+      const result = await controller.list(mockUser);
+      expect(result[0].capabilities).toEqual({
+        allowManualEntry: true,
+        allowManualBudget: false,
+        allowManualBalanceAdjustment: false,
+        allowDirectManagement: false,
+      });
+      expect(result[0].linkedCreditCardId).toBe('cc-1');
+    });
+  });
+
+  describe('create', () => {
+    it('should preserve isCashOrBank: true when creating a cash/bank account', async () => {
+      const result = await controller.create(mockUser, {
+        name: 'Banco Atlas',
+        type: AccountType.ASSET,
+        currencyId: '22222222-2222-4222-8222-222222222222',
+        isCashOrBank: true,
+      });
+
+      expect(result.isCashOrBank).toBe(true);
+      expect(result.name).toBe('Banco Atlas');
     });
   });
 

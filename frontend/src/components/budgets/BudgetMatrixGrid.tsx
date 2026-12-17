@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import {
   BudgetMatrixResponse,
   BudgetMatrixRow,
@@ -519,7 +520,7 @@ export const BudgetMatrixGrid: React.FC<BudgetMatrixGridProps> = ({
 
                   {/* Add balance account button at the bottom of the section */}
                   {isBalanceSec && onAddBalanceRow && (
-                    <div className="p-3 bg-slate-50/40 dark:bg-slate-800/20 text-center rounded-b-2xl">
+                    <div className="p-3 bg-slate-50/40 dark:bg-slate-800/20 text-center rounded-b-2xl space-y-2">
                       <button
                         type="button"
                         onClick={() =>
@@ -538,6 +539,17 @@ export const BudgetMatrixGrid: React.FC<BudgetMatrixGridProps> = ({
                             : 'Presupuestar Deuda'}
                         </span>
                       </button>
+                      {sec.sectionKey === BudgetMatrixSectionKey.DEUDAS_FINANCIACION && (
+                        <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400 px-2">
+                          <span>💳 ¿Planificar uso o pagos de tu Tarjeta de Crédito?</span>
+                          <Link
+                            href="/credit-cards"
+                            className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                          >
+                            Ir a Tarjetas →
+                          </Link>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -629,27 +641,38 @@ export const BudgetMatrixGrid: React.FC<BudgetMatrixGridProps> = ({
                           </span>
                         </div>
                         {(sec.sectionKey === BudgetMatrixSectionKey.AHORRO_INVERSIONES ||
-                          sec.sectionKey === BudgetMatrixSectionKey.DEUDAS_FINANCIACION) &&
-                          onAddBalanceRow && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setAccountModalState({
-                                  isOpen: true,
-                                  targetSection: sec.sectionKey as BudgetMatrixSectionKey,
-                                  editRow: null,
-                                })
-                              }
-                              className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-lg text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 transition-colors cursor-pointer shadow-2xs"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                              <span>
-                                {sec.sectionKey === BudgetMatrixSectionKey.AHORRO_INVERSIONES
-                                  ? 'Presupuestar Activo'
-                                  : 'Presupuestar Deuda'}
-                              </span>
-                            </button>
-                          )}
+                          sec.sectionKey === BudgetMatrixSectionKey.DEUDAS_FINANCIACION) && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {sec.sectionKey === BudgetMatrixSectionKey.DEUDAS_FINANCIACION && (
+                              <Link
+                                href="/credit-cards"
+                                className="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                              >
+                                ¿Tarjetas de Crédito? →
+                              </Link>
+                            )}
+                            {onAddBalanceRow && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setAccountModalState({
+                                    isOpen: true,
+                                    targetSection: sec.sectionKey as BudgetMatrixSectionKey,
+                                    editRow: null,
+                                  })
+                                }
+                                className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-lg text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 transition-colors cursor-pointer shadow-2xs"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>
+                                  {sec.sectionKey === BudgetMatrixSectionKey.AHORRO_INVERSIONES
+                                    ? 'Presupuestar Activo'
+                                    : 'Presupuestar Deuda'}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </td>
                   </tr>

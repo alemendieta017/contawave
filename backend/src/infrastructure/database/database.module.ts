@@ -19,6 +19,12 @@ import { LoanEntity } from './entities/loan.entity';
 import { LoanChargeColumnEntity } from './entities/loan-charge-column.entity';
 import { LoanInstallmentEntity } from './entities/loan-installment.entity';
 import { LoanPaymentAllocationEntity } from './entities/loan-payment-allocation.entity';
+import { CreditCardEntity } from './entities/credit-card.entity';
+import { CreditCardStatementEntity } from './entities/credit-card-statement.entity';
+import { CreditCardInstallmentPlanEntity } from './entities/credit-card-installment-plan.entity';
+import { CreditCardInstallmentEntity } from './entities/credit-card-installment.entity';
+import { CreditCardTransactionCycleOverrideEntity } from './entities/credit-card-transaction-cycle-override.entity';
+import { CreditCardPaymentPlanEntity } from './entities/credit-card-payment-plan.entity';
 
 @Module({
   imports: [
@@ -75,6 +81,12 @@ import { LoanPaymentAllocationEntity } from './entities/loan-payment-allocation.
       LoanChargeColumnEntity,
       LoanInstallmentEntity,
       LoanPaymentAllocationEntity,
+      CreditCardEntity,
+      CreditCardStatementEntity,
+      CreditCardInstallmentPlanEntity,
+      CreditCardInstallmentEntity,
+      CreditCardTransactionCycleOverrideEntity,
+      CreditCardPaymentPlanEntity,
     ]),
   ],
   exports: [TypeOrmModule],

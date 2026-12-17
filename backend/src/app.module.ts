@@ -7,6 +7,7 @@ import { ReportsModule } from './infrastructure/reports/reports.module';
 import { BackupModule } from './infrastructure/backup/backup.module';
 import { CommitmentsModule } from './infrastructure/commitments/commitments.module';
 import { LoansModule } from './infrastructure/loans/loans.module';
+import { CreditCardsModule } from './infrastructure/credit-cards/credit-cards.module';
 
 import { DangerZoneModule } from './infrastructure/danger-zone/danger-zone.module';
 
@@ -19,6 +20,7 @@ import { DangerZoneModule } from './infrastructure/danger-zone/danger-zone.modul
     ReportsModule,
     CommitmentsModule,
     LoansModule,
+    CreditCardsModule,
     BackupModule,
     DangerZoneModule,
   ],

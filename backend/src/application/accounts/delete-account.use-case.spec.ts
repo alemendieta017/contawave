@@ -134,4 +134,19 @@ describe('DeleteAccountUseCase (US2)', () => {
 
     expect(entityManagerMock.delete).not.toHaveBeenCalled();
   });
+
+  it('should reject deleting a CREDIT_CARD control account', async () => {
+    entityManagerMock.findOne.mockResolvedValue({
+      id: 'acc-cc-ctrl',
+      userId: 'user-1',
+      name: 'Visa Itaú',
+      type: 'LIABILITY',
+      isControlAccount: true,
+      controlType: 'CREDIT_CARD',
+    });
+
+    await expect(useCase.execute('user-1', 'acc-cc-ctrl')).rejects.toThrow(/Tarjetas de Crédito/i);
+
+    expect(entityManagerMock.delete).not.toHaveBeenCalled();
+  });
 });

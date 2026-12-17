@@ -1,10 +1,11 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource } from 'typeorm';
+import { In, Repository, DataSource } from 'typeorm';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
 import { JournalEntryEntity } from '../../infrastructure/database/entities/journal-entry.entity';
 import { AccountEntity } from '../../infrastructure/database/entities/account.entity';
 import { CurrencyEntity } from '../../infrastructure/database/entities/currency.entity';
+import { CreditCardTransactionCycleOverrideEntity } from '../../infrastructure/database/entities/credit-card-transaction-cycle-override.entity';
 import { Transaction, JournalEntry } from '../../domain/ledger/ledger.model';
 import { CreateTransactionDto } from './create-transaction.use-case';
 import { BalanceUpdateService } from '../periods/balance-update.service';
@@ -13,6 +14,10 @@ import {
   assertAccountOperableForManualEntry,
   assertTransactionMutationAllowed,
 } from './transaction-guards';
+import {
+  CreditCardStatementTouch,
+  markClosedCreditCardStatementsForReview,
+} from './credit-card-review-trigger';
 
 @Injectable()
 export class UpdateTransactionUseCase {
@@ -52,6 +57,26 @@ export class UpdateTransactionUseCase {
       const newTxDate = dto.accountingDate;
       await this.ensurePeriodService.ensurePeriod(entityManager, userId, newTxDate.substring(0, 7));
 
+      const oldAccountIds = Array.from(new Set(originalTx.entries.map((e) => e.accountId)));
+      const oldAccountsList =
+        oldAccountIds.length > 0 && typeof entityManager.find === 'function'
+          ? (await entityManager.find(AccountEntity, {
+              where: { id: In(oldAccountIds), userId },
+            })) || []
+          : [];
+      const oldAccountsById = new Map<string, AccountEntity>();
+      for (const acc of oldAccountsList) {
+        oldAccountsById.set(acc.id, acc);
+      }
+
+      const existingOverride =
+        typeof entityManager.findOne === 'function' &&
+        Array.from(oldAccountsById.values()).some((a) => a.controlType === 'CREDIT_CARD')
+          ? await entityManager.findOne(CreditCardTransactionCycleOverrideEntity, {
+              where: { transactionId: originalTx.id },
+            })
+          : null;
+
       // 2. Call balance-update.service to subtract old balances
       const oldBalanceChanges = originalTx.entries.map((e) => ({
         accountId: e.accountId,
@@ -71,6 +96,7 @@ export class UpdateTransactionUseCase {
 
       const journalEntries: JournalEntry[] = [];
       const dbEntriesToSave: JournalEntryEntity[] = [];
+      const newAccountsById = new Map<string, AccountEntity>();
 
       for (const entry of dto.entries) {
         // Find account with locks to prevent concurrent mutations during verification
@@ -82,6 +108,8 @@ export class UpdateTransactionUseCase {
         if (!account) {
           throw new NotFoundException(`Account with ID ${entry.accountId} not found`);
         }
+
+        newAccountsById.set(account.id, account);
 
         const currency = await entityManager.findOne(CurrencyEntity, {
           where: { id: account.currencyId },
@@ -152,6 +180,29 @@ export class UpdateTransactionUseCase {
         newTxDate,
         newBalanceChanges,
       );
+
+      const cardTouches: CreditCardStatementTouch[] = [];
+      for (const e of originalTx.entries) {
+        const acc = oldAccountsById.get(e.accountId);
+        if (acc) {
+          cardTouches.push({
+            account: acc,
+            accountingDate: oldTxDate,
+            overridePeriod: existingOverride?.targetStatementPeriod || null,
+          });
+        }
+      }
+      for (const e of dbEntriesToSave) {
+        const acc = newAccountsById.get(e.accountId);
+        if (acc) {
+          cardTouches.push({
+            account: acc,
+            accountingDate: newTxDate,
+            overridePeriod: existingOverride?.targetStatementPeriod || null,
+          });
+        }
+      }
+      await markClosedCreditCardStatementsForReview(entityManager, userId, cardTouches);
 
       return {
         id: originalTx.id,

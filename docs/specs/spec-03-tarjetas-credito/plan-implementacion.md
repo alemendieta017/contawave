@@ -5,9 +5,10 @@
 Implementar **de principio a fin la especificación completa Spec 03** ([`00-spec-padre.md`](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/docs/specs/spec-03-tarjetas-credito/00-spec-padre.md)) abarcando las 3 Sub-Specs incrementales ([`01`](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/docs/specs/spec-03-tarjetas-credito/01-core-tarjetas-y-consumos.md), [`02`](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/docs/specs/spec-03-tarjetas-credito/02-cierre-extractos-catchup-y-cuotas-avanzadas.md) y [`03`](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/docs/specs/spec-03-tarjetas-credito/03-planificacion-pagos-y-rolling-forecast.md)) y el mockup oficial sincronizado ([`tarjetas-credito-mock.html`](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/docs/mocks/tarjetas-credito-mock.html)), con **quality gates en verde al final de cada fase** y **verificación exhaustiva en navegador real sobre todos los flujos posibles** en Fase 4.
 
 El plan entrega:
+
 - **Contrato `account.capabilities`** transversal en `@sistema-contable/shared`, Backend y Frontend (`CREDIT_CARD` operable en Transacción Rápida/Diario pero protegida en Cuentas, Ajustes y Presupuestos Q4).
 - **Motor contable de cuenta corriente continua** derivada del Libro Diario (`6` tablas nuevas, sin columna `status` estática en extractos, sin `credit_card_statement_payments`, y con separación estricta **Pagos realizados `touchesCash = true`** vs. **Reintegros y devoluciones `touchesCash = false`**).
-- **Operación diaria y mensual completa:** alta `Nueva` / `Ya la vengo usando` (selector 3 cuadritos + planes vigentes), *Transacción Rápida* (1 pago y N cuotas con gracia e interés `A1` unificado), página dedicada de cierre/re-edición (`/credit-cards/[id]/statements/[period]`), `Pasar al próximo` en compras/reintegros/pagos, `needs_review` retroactivo desde Diario, ausencia prolongada (`Cerrar último extracto` / `Cerrado al día`, `Cerrar mes a mes`), y **Decaimiento** / **Anulación** de planes en cuotas (reversibles limpiamente).
+- **Operación diaria y mensual completa:** alta `Nueva` / `Ya la vengo usando` (selector 3 cuadritos + planes vigentes), _Transacción Rápida_ (1 pago y N cuotas con gracia e interés `A1` unificado), página dedicada de cierre/re-edición (`/credit-cards/[id]/statements/[period]`), `Pasar al próximo` en compras/reintegros/pagos, `needs_review` retroactivo desde Diario, ausencia prolongada (`Cerrar último extracto` / `Cerrado al día`, `Cerrar mes a mes`), y **Decaimiento** / **Anulación** de planes en cuotas (reversibles limpiamente).
 - **Planificación de Pagos (12 meses) + Rolling Forecast + Puente Q4:** `Uso Previsto (+)` y `Pagos Planeados (-)` sin tasa rotativa artificial, `CreditCardCashFlowAdapter` con anti-doble-conteo en `ACTUAL` y absorción automática de presupuesto Q2/Q3 en `CashFlowStatementForecastUseCase`.
 
 ---
@@ -51,6 +52,7 @@ flowchart TB
 ### Fase 1 (Sub-Spec 01) — Core de Tarjetas, `account.capabilities`, Consumos (1 Pago y Cuotas A1), Pagos y Reintegros
 
 #### 1.1 `@sistema-contable/shared`
+
 - #### [NEW] [account-policies.ts](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/shared/src/account-policies.ts)
   - `AccountCapabilities` (`allowManualEntry`, `allowManualBudget`, `allowManualBalanceAdjustment`, `allowDirectManagement`) y función pura `getAccountCapabilities(account)`:
     - `controlType === 'CREDIT_CARD'` activa → `{ allowManualEntry: true, allowManualBudget: false, allowManualBalanceAdjustment: false, allowDirectManagement: false }`.
@@ -68,6 +70,7 @@ flowchart TB
   - Re-exportar `account-policies.ts` y `credit-cards.ts`.
 
 #### 1.2 Backend — Persistencia, Migración #1 y Limpieza Transversal
+
 - #### [NEW] Entidades TypeORM en `backend/src/infrastructure/database/entities/`
   - `credit-card.entity.ts` (`credit_cards`)
   - `credit-card-statement.entity.ts` (`credit_card_statements`, sin columna `status`)
@@ -79,6 +82,7 @@ flowchart TB
   - Registrar las 4 entidades y agregarlas en orden FK seguro al `TRUNCATE` y a las rutinas de borrado/reset de usuario.
 
 #### 1.3 Backend — Capacidades de Cuenta y Guards de Ledger
+
 - #### [MODIFY] [transaction-guards.ts](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/backend/src/application/ledger/transaction-guards.ts)
   - `assertAccountOperableForManualEntry`: delegar a `getAccountCapabilities(account).allowManualEntry` (permite `CREDIT_CARD` activa; mantiene bloqueo en `LOAN`/`RECEIVABLE`/`PAYABLE`/`NET_INCOME`).
   - `assertTransactionMutationAllowed`: agregar verificación defensiva contra transacciones estructurales de tarjetas (`opening_transaction_id`, `purchase_transaction_id`, `interest_transaction_id`, `closing_charges_transaction_id`, `balance_adjustment_transaction_id`, `decay_fee_transaction_id`, `refund_transaction_id`).
@@ -86,6 +90,7 @@ flowchart TB
   - Exponer `capabilities` y `linkedCreditCardId` en `GET /api/accounts` y `GET /api/accounts/summary`; exigir `capabilities.allowDirectManagement` / `allowManualBalanceAdjustment` en mutaciones directas.
 
 #### 1.4 Backend — Bounded Context `credit-cards` (Fase 1)
+
 - #### [NEW] `backend/src/domain/credit-cards/credit-card-calculator.ts` y `backend/src/application/credit-cards/credit-card-mapper.ts`
   - Clasificación de asientos del ledger (`PAYMENT` si toca cuenta `isCashOrBank`, `REFUND` si es `DEBIT` sin caja, `PURCHASE` si es `CREDIT`, excluyendo asientos estructurales inyectados por el motor) y mapeo a DTOs.
 - #### [NEW] 9 Casos de Uso `SERIALIZABLE` en `backend/src/application/credit-cards/`
@@ -101,6 +106,7 @@ flowchart TB
 - #### [NEW] `credit-card.controller.ts`, `credit-cards.module.ts` y #### [MODIFY] [app.module.ts](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/backend/src/app.module.ts)
 
 #### 1.5 Frontend — Integración Core y Pantallas `/credit-cards` y `/credit-cards/[id]`
+
 - #### [MODIFY] [account.ts](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/frontend/src/types/account.ts), [api.ts](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/frontend/src/services/api.ts), [navigation.ts](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/frontend/src/config/navigation.ts)
 - #### [MODIFY] [AccountPickerSheet.tsx](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/frontend/src/components/transactions/AccountPickerSheet.tsx), [AccountsList.tsx](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/frontend/src/components/AccountsList.tsx), [AdjustBalanceModal.tsx](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/frontend/src/components/AdjustBalanceModal.tsx), [BudgetAccountModal.tsx](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/frontend/src/components/budgets/BudgetAccountModal.tsx)
 - #### [MODIFY] [QuickTransactionForm.tsx](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/frontend/src/components/transactions/QuickTransactionForm.tsx), [app/transactions/new/page.tsx](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/frontend/src/app/transactions/new/page.tsx)
@@ -118,11 +124,13 @@ flowchart TB
 ### Fase 2 (Sub-Spec 02) — Cierre/Re-edición de Extractos, `Pasar al próximo`, `needs_review`, Ausencia Prolongada (`Catch-up`) y Cuotas Avanzadas
 
 #### 2.1 `@sistema-contable/shared`
+
 - #### [MODIFY] [credit-cards.ts](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/shared/src/credit-cards.ts)
   - Schemas Zod y DTOs: `SetTransactionCycleOverrideRequestSchema`, `CloseOrAdjustStatementRequestSchema` (fechas, `nextClosingDate`/`nextDueDate`, `minimumPayment`, `closingCharges[]` dinámicos, `installmentInterestOverrides[]`, `balanceAdjustment`, `catchUpOlderPending`), `DecayInstallmentPlanRequestSchema`, `RefundInstallmentPlanRequestSchema`, `StatementCloseDetailResponse`.
   - Extender `computeCreditCardStatementChain` para soportar `cycleOverridesMap` (movimientos desplazados sin cambiar `accounting_date`), inyección de capital acelerado por decaimiento (`DECAYED`) y crédito facturado por anulación (`REFUNDED`, estrictamente en `Reintegros y devoluciones`, nunca en `Pagos realizados`).
 
 #### 2.2 Backend — Migración #2, Trigger `needs_review` y Casos de Uso de Fase 2
+
 - #### [NEW] [credit-card-transaction-cycle-override.entity.ts](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/backend/src/infrastructure/database/entities/credit-card-transaction-cycle-override.entity.ts)
 - #### [NEW] [1786700000000-AddCreditCardCycleOverrides.ts](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/backend/src/infrastructure/database/migrations/1786700000000-AddCreditCardCycleOverrides.ts)
   - Tabla `credit_card_transaction_cycle_overrides (id, credit_card_id, transaction_id UNIQUE, target_statement_period, created_at)` + actualización de `DatabaseModule`, `run-seeder.ts`, `DeleteUserAccountUseCase`, `FactoryResetUseCase`.
@@ -146,9 +154,10 @@ flowchart TB
 - #### [MODIFY] `credit-card.controller.ts` y `credit-cards.module.ts`
 
 #### 2.3 Frontend — Página Dedicada de Cierre y Acciones Avanzadas de Cuotas
+
 - #### [NEW] `frontend/src/app/credit-cards/[id]/statements/[period]/page.tsx` (+ alias `frontend/src/app/tarjetas/[id]/extractos/[period]/page.tsx`)
   - Página única para cierre normal, re-edición (`Ajustar extracto`), `Revisar extracto`, `Cerrar último extracto` (`Cerrar y poner al día (N)`) y `Cerrar mes a mes` (`X de N`, `Cerrar y seguir con [Siguiente] →`, `Cerrar y salir`, `Saltar a [Último] →`).
-  - Paso 1 (Fechas + Próx. cierre + Resumen en vivo 8 líneas), Paso 2 (buscador, `+ Agregar movimiento faltante`, edición inline de montos e intereses `A1`, `Pasar al próximo` / `Devolver aquí`), Paso 3 (cargos dinámicos estilo *Préstamos* + pago mínimo), Paso 4 (`Ajuste de saldo (opcional)` colapsado por defecto con selector 3 cuadritos y preview del asiento), y sticky bar con `Ctrl+Enter`.
+  - Paso 1 (Fechas + Próx. cierre + Resumen en vivo 8 líneas), Paso 2 (buscador, `+ Agregar movimiento faltante`, edición inline de montos e intereses `A1`, `Pasar al próximo` / `Devolver aquí`), Paso 3 (cargos dinámicos estilo _Préstamos_ + pago mínimo), Paso 4 (`Ajuste de saldo (opcional)` colapsado por defecto con selector 3 cuadritos y preview del asiento), y sticky bar con `Ctrl+Enter`.
 - #### [NEW] `DecayInstallmentModal.tsx` y `RefundInstallmentModal.tsx` en `frontend/src/components/credit-cards/`
 - #### [MODIFY] Listado, Ficha, `CreditCardConfigModal.tsx`, `InstallmentPlansTab.tsx`, `api.ts`
   - Banners multi-pendiente (`>= 2` pendientes → `Cerrar último extracto` + `Cerrar mes a mes`), badge `Revisar cambios` + banner no bloqueante, acceso `Ajustar saldo al último extracto →` en Config, y botones `Devolución / Anulación`, `Decaimiento` y `Deshacer` en Tab 2.
@@ -160,6 +169,7 @@ flowchart TB
 ### Fase 3 (Sub-Spec 03) — Planificación de Pagos (12 Meses), `CreditCardCashFlowAdapter`, Absorción Q2 en Rolling Forecast y Puente UX Q4
 
 #### 3.1 `@sistema-contable/shared`
+
 - #### [MODIFY] [credit-cards.ts](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/shared/src/credit-cards.ts)
   - `UpsertCreditCardPaymentPlanRequestSchema`, `CreditCardPaymentPlanResponse`, `CreditCardPaymentPlanRowDto`, `CreditCardPaymentPlanWarningDto`.
   - Motor puro **`computeCreditCardPaymentPlan`** (12 meses consecutivos, **sin tasa rotativa artificial**):
@@ -169,6 +179,7 @@ flowchart TB
     - Alertas suaves: `EXCEEDS_CREDIT_LIMIT`, `BELOW_MINIMUM_PAYMENT`, `USAGE_EXCEEDS_Q2_BUDGET`.
 
 #### 3.2 Backend — Migración #3, Payment Plans, `CreditCardCashFlowAdapter` y Absorción Q2
+
 - #### [NEW] [credit-card-payment-plan.entity.ts](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/backend/src/infrastructure/database/entities/credit-card-payment-plan.entity.ts)
 - #### [NEW] [1786800000000-AddCreditCardPaymentPlans.ts](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/backend/src/infrastructure/database/migrations/1786800000000-AddCreditCardPaymentPlans.ts)
   - Tabla `credit_card_payment_plans (id, credit_card_id, due_period, planned_usage, planned_payment NULL, updated_at)` + `DatabaseModule`, `run-seeder.ts`, `DeleteUserAccountUseCase`, `FactoryResetUseCase`.
@@ -182,11 +193,12 @@ flowchart TB
 - #### [MODIFY] `credit-card.controller.ts` y `credit-cards.module.ts`
 
 #### 3.3 Frontend — Tab 3 `Planificación de Pagos` y Puente UX Q4
+
 - #### [NEW] [PaymentPlanningTab.tsx](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/frontend/src/components/credit-cards/PaymentPlanningTab.tsx)
   - Tabla de 12 meses (desktop) / cards apiladas (mobile, cero scroll horizontal), inputs de `Uso Previsto (+)` y `Pagos Planeados (-)` con guardado reactivo/debounced, alertas suaves no bloqueantes, botón `Resetear a Totalero (100%)` y footer con resumen de 12m.
 - #### [MODIFY] `frontend/src/app/credit-cards/[id]/page.tsx` y `api.ts`: conectar Tab 3 real (soporte `?tab=planning` desde puente Q4 y cards cerradas).
 - #### [MODIFY] [BudgetAccountModal.tsx](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/frontend/src/components/budgets/BudgetAccountModal.tsx), [BudgetMatrixGrid.tsx](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/frontend/src/components/budgets/BudgetMatrixGrid.tsx), [BudgetMobileView.tsx](file:///Users/alejandromendieta/.gemini/antigravity/worktrees/contawave/tarjetas_credito_mockup_html/frontend/src/components/budgets/BudgetMobileView.tsx)
-  - Agregar el banner Puente UX oficial en Cuadrante 4 (*Deudas y Financiación*) y dentro de `BudgetAccountModal` cuando se abre Q4, navegando a `/credit-cards` (o directo a `Planificación de Pagos`).
+  - Agregar el banner Puente UX oficial en Cuadrante 4 (_Deudas y Financiación_) y dentro de `BudgetAccountModal` cuando se abre Q4, navegando a `/credit-cards` (o directo a `Planificación de Pagos`).
 
 **Quality Gate Fase 3:** Tests unitarios de `computeCreditCardPaymentPlan` + `CreditCardCashFlowAdapter` + tests de integración en `get-cash-flow.use-case.spec.ts` (absorción Q2, reintegro revierte absorción, pago parcial/adelantado anti-doble-conteo, vencimiento vencido impago, tope mensual `Uso Previsto`, multi-moneda) + tests frontend de `PaymentPlanningTab` y Puente Q4 + `npm run shared:build && npm run validate && npm run format:check`. Marcar Sub-Spec 03 `[x]` en `00-spec-padre.md`.
 
@@ -204,6 +216,7 @@ npm run build
 ```
 
 Y sobre la base de datos local de desarrollo (preservando datos existentes):
+
 ```bash
 npm run migration:run --workspace=backend
 ```
@@ -212,23 +225,24 @@ npm run migration:run --workspace=backend
 
 Levantaremos el stack completo local (PostgreSQL + Backend + Frontend en puertos libres si corresponde) y ejecutaremos **12 escenarios completos en navegador real** validando UI, respuestas de red (0 errores `4xx/5xx` no esperados, 0 errores de consola), cálculos contables y capturas de evidencia para `walkthrough.md`:
 
-| # | Flujo E2E en Browser | Qué se verifica en pantalla y en contabilidad |
-| :-: | :--- | :--- |
-| **1** | **Auth, Navegación y Alias** | Login/registro de usuario de prueba limpio → item `Tarjetas de Crédito` visible en Sidebar y drawer móvil → `/tarjetas` redirige a `/credit-cards` → Empty state renderizado con CTA. |
-| **2** | **Alta Nueva, `Ya la vengo usando` y Multi-moneda** | Crear **Visa Itaú (PYG, Nueva)**, **Mastercard Ueno (PYG, Ya la vengo usando: saldo inicial + 1 compra en cuotas vigentes + selector 3 cuadritos)** y **Visa USD (USD, Nueva)** → sin filtro de moneda en `/credit-cards` → KPIs superiores consolidan todas las tarjetas a moneda base PYG → verificar en `/reports/balance-sheet` que `Deuda Total === Saldo Pasivo Tarjeta`. |
-| **3** | **Transacción Rápida: 1 Pago y N Cuotas (`A1`)** | Desde `/transactions/new`: cargar 1 compra en `1 pago` (`Supermercado`), 1 compra en `6 cuotas sin interés`, y 1 compra en `12 cuotas con interés` (probando modo **Monto de cuota fija** + gracia +30d) → verificar que `Línea disponible` descuenta el capital total hoy, el interés NO aparece en Estado de Resultados todavía, y en Tab 1 + Tab 2 figuran los montos exactos. |
-| **4** | **Pagos vs. Reintegros (`touchesCash`)** | En ficha `/credit-cards/[id]`: registrar 1 **Pago parcial** desde Banco (`touchesCash = true`) y 1 **Reintegro** (`touchesCash = false`) → expandir `Ver desglose` → confirmar que **solo** el pago reduce `Saldo financiado` y que el reintegro aparece separado en `(-) Reintegros y devoluciones` sin alterar el flujo de caja. |
-| **5** | **Cierre de Extracto (`/statements/[period]`)** | Abrir `Cerrar extracto`: ajustar fecha de cierre + próximo cierre, editar monto inline (cotización), usar `Pasar al próximo` y `Devolver aquí` en una compra y en un pago de borde, agregar movimiento faltante inline, editar interés `A1` inline, añadir 2 cargos dinámicos (`Intereses` + `Seguro`), confirmar cierre (`Cerrado`) → comprobar asiento compuesto en `/transactions` y cuadre exacto en `/reports/balance-sheet`. |
-| **6** | **Re-edición y `needs_review` Retroactivo** | Editar una compra `MANUAL` del extracto cerrado desde `/transactions` → volver a la ficha y verificar badge `Revisar cambios` + banner no bloqueante → abrir `Revisar extracto` y guardar → vuelve a `Cerrado`. Intentar editar un asiento `CREDIT_CARD` (cuotas/cargos) desde `/transactions` → confirmar bloqueo y enlace directo a `/credit-cards/[id]`. |
-| **7** | **Ausencia Prolongada (`Catch-up` y `Mes a mes`)** | En tarjeta con múltiples meses pendientes (+ 1 mes vacío `Sin actividad` sin badge amarillo): probar `Cerrar mes a mes` (`1 de N`, `Cerrar y seguir`) y luego `Cerrar último extracto` con `Ajuste de saldo` (selector 3 cuadritos) → verificar `Cerrado al día` en meses intermedios y cuadre al guaraní con el monto del banco. |
-| **8** | **Cuotas Avanzadas (Decaimiento y Anulación)** | En Tab 2: cargar `+ Cuotas preexistentes`, ejecutar **Decaimiento** (con comisión opcional) → verificar aceleración en Tab 1 + **Deshacer** restaurando cuotas; ejecutar **Anulación / Devolución de compra en cuotas** → verificar en `/reports/balance-sheet` reducción del 100% del capital y en Tab 1 crédito solo por lo facturado bajo Reintegros → **Deshacer**; y probar **Eliminar plan** por error. |
-| **9** | **Planificación de Pagos (12 Meses)** | En Tab 3: verificar tabla de 12 meses sin campo/toggle de tasa rotativa, cargar `Uso Previsto (+)` y `Pagos Planeados (-)` parciales, disparar alertas suaves (`Supera línea`, menor al mínimo, uso > egresos presupuestados), recargar página comprobando persistencia y probar `Resetear a Totalero (100%)`. |
-| **10** | **Rolling Forecast y Puente UX Q4** | En `/budgets/matrix` (Q2 + Q4): verificar banner Puente UX Q4 y que `BudgetAccountModal` excluye tarjetas y enlaza a Planificación. En `/reports/cash-flow`: comprobar absorción del presupuesto Q2 por compra con tarjeta en mes `ACTUAL`, anti-doble-conteo tras pago parcial en `ACTUAL`, y proyección `INFLOW`/`OUTFLOW` de `Uso Previsto`/`Pagos Planeados` en meses `PROYECTADO`. |
-| **11** | **Ciclo de Vida y Plan de Cuentas (`/accounts`)** | En `/accounts`: comprobar que cuentas `CREDIT_CARD` bloquean edición/ajuste directo y enlazan a `/credit-cards/[id]`. En Configurar tarjeta: comprobar bloqueo de archivo con deuda > 0 → saldar a 0 → **Archivar** → ver en `Tarjetas archivadas` → **Reactivar**; y crear tarjeta sin movimientos → **Eliminar físicamente**. |
-| **12** | **Responsive Mobile (`375×812`) y Dark Mode** | Recorrer `/credit-cards`, `/credit-cards/[id]` (Tabs 1–3) y `/credit-cards/[id]/statements/[period]` en móvil (`375px`) y Dark Mode verificando cero scroll horizontal, cero clipping, touch targets `>= 44px` y contraste correcto de tokens semánticos. |
+|   #    | Flujo E2E en Browser                                | Qué se verifica en pantalla y en contabilidad                                                                                                                                                                                                                                                                                                                                                                                      |
+| :----: | :-------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1**  | **Auth, Navegación y Alias**                        | Login/registro de usuario de prueba limpio → item `Tarjetas de Crédito` visible en Sidebar y drawer móvil → `/tarjetas` redirige a `/credit-cards` → Empty state renderizado con CTA.                                                                                                                                                                                                                                              |
+| **2**  | **Alta Nueva, `Ya la vengo usando` y Multi-moneda** | Crear **Visa Itaú (PYG, Nueva)**, **Mastercard Ueno (PYG, Ya la vengo usando: saldo inicial + 1 compra en cuotas vigentes + selector 3 cuadritos)** y **Visa USD (USD, Nueva)** → sin filtro de moneda en `/credit-cards` → KPIs superiores consolidan todas las tarjetas a moneda base PYG → verificar en `/reports/balance-sheet` que `Deuda Total === Saldo Pasivo Tarjeta`.                                                    |
+| **3**  | **Transacción Rápida: 1 Pago y N Cuotas (`A1`)**    | Desde `/transactions/new`: cargar 1 compra en `1 pago` (`Supermercado`), 1 compra en `6 cuotas sin interés`, y 1 compra en `12 cuotas con interés` (probando modo **Monto de cuota fija** + gracia +30d) → verificar que `Línea disponible` descuenta el capital total hoy, el interés NO aparece en Estado de Resultados todavía, y en Tab 1 + Tab 2 figuran los montos exactos.                                                  |
+| **4**  | **Pagos vs. Reintegros (`touchesCash`)**            | En ficha `/credit-cards/[id]`: registrar 1 **Pago parcial** desde Banco (`touchesCash = true`) y 1 **Reintegro** (`touchesCash = false`) → expandir `Ver desglose` → confirmar que **solo** el pago reduce `Saldo financiado` y que el reintegro aparece separado en `(-) Reintegros y devoluciones` sin alterar el flujo de caja.                                                                                                 |
+| **5**  | **Cierre de Extracto (`/statements/[period]`)**     | Abrir `Cerrar extracto`: ajustar fecha de cierre + próximo cierre, editar monto inline (cotización), usar `Pasar al próximo` y `Devolver aquí` en una compra y en un pago de borde, agregar movimiento faltante inline, editar interés `A1` inline, añadir 2 cargos dinámicos (`Intereses` + `Seguro`), confirmar cierre (`Cerrado`) → comprobar asiento compuesto en `/transactions` y cuadre exacto en `/reports/balance-sheet`. |
+| **6**  | **Re-edición y `needs_review` Retroactivo**         | Editar una compra `MANUAL` del extracto cerrado desde `/transactions` → volver a la ficha y verificar badge `Revisar cambios` + banner no bloqueante → abrir `Revisar extracto` y guardar → vuelve a `Cerrado`. Intentar editar un asiento `CREDIT_CARD` (cuotas/cargos) desde `/transactions` → confirmar bloqueo y enlace directo a `/credit-cards/[id]`.                                                                        |
+| **7**  | **Ausencia Prolongada (`Catch-up` y `Mes a mes`)**  | En tarjeta con múltiples meses pendientes (+ 1 mes vacío `Sin actividad` sin badge amarillo): probar `Cerrar mes a mes` (`1 de N`, `Cerrar y seguir`) y luego `Cerrar último extracto` con `Ajuste de saldo` (selector 3 cuadritos) → verificar `Cerrado al día` en meses intermedios y cuadre al guaraní con el monto del banco.                                                                                                  |
+| **8**  | **Cuotas Avanzadas (Decaimiento y Anulación)**      | En Tab 2: cargar `+ Cuotas preexistentes`, ejecutar **Decaimiento** (con comisión opcional) → verificar aceleración en Tab 1 + **Deshacer** restaurando cuotas; ejecutar **Anulación / Devolución de compra en cuotas** → verificar en `/reports/balance-sheet` reducción del 100% del capital y en Tab 1 crédito solo por lo facturado bajo Reintegros → **Deshacer**; y probar **Eliminar plan** por error.                      |
+| **9**  | **Planificación de Pagos (12 Meses)**               | En Tab 3: verificar tabla de 12 meses sin campo/toggle de tasa rotativa, cargar `Uso Previsto (+)` y `Pagos Planeados (-)` parciales, disparar alertas suaves (`Supera línea`, menor al mínimo, uso > egresos presupuestados), recargar página comprobando persistencia y probar `Resetear a Totalero (100%)`.                                                                                                                     |
+| **10** | **Rolling Forecast y Puente UX Q4**                 | En `/budgets/matrix` (Q2 + Q4): verificar banner Puente UX Q4 y que `BudgetAccountModal` excluye tarjetas y enlaza a Planificación. En `/reports/cash-flow`: comprobar absorción del presupuesto Q2 por compra con tarjeta en mes `ACTUAL`, anti-doble-conteo tras pago parcial en `ACTUAL`, y proyección `INFLOW`/`OUTFLOW` de `Uso Previsto`/`Pagos Planeados` en meses `PROYECTADO`.                                            |
+| **11** | **Ciclo de Vida y Plan de Cuentas (`/accounts`)**   | En `/accounts`: comprobar que cuentas `CREDIT_CARD` bloquean edición/ajuste directo y enlazan a `/credit-cards/[id]`. En Configurar tarjeta: comprobar bloqueo de archivo con deuda > 0 → saldar a 0 → **Archivar** → ver en `Tarjetas archivadas` → **Reactivar**; y crear tarjeta sin movimientos → **Eliminar físicamente**.                                                                                                    |
+| **12** | **Responsive Mobile (`375×812`) y Dark Mode**       | Recorrer `/credit-cards`, `/credit-cards/[id]` (Tabs 1–3) y `/credit-cards/[id]/statements/[period]` en móvil (`375px`) y Dark Mode verificando cero scroll horizontal, cero clipping, touch targets `>= 44px` y contraste correcto de tokens semánticos.                                                                                                                                                                          |
 
 ### 3. Cierre y Walkthrough
 
 Al completar las 4 fases y todas las pruebas automatizadas + browser:
+
 - Actualizar `docs/specs/spec-03-tarjetas-credito/00-spec-padre.md` marcando Sub-Specs `01`, `02` y `03` como `[x] Completado`.
 - Generar el artefacto `walkthrough.md` documentando cambios, resultados de `npm run validate` / `format:check` / `build` / migraciones, y capturas verificadas de los flujos en navegador.

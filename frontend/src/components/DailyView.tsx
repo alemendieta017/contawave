@@ -57,7 +57,10 @@ function getOriginMeta(
         href: originEntityId ? `/loans/${originEntityId}` : '/loans',
       };
     case 'CREDIT_CARD':
-      return { label: 'Tarjetas de Crédito', href: '/commitments' };
+      return {
+        label: 'Tarjetas de Crédito',
+        href: originEntityId ? `/credit-cards/${originEntityId}` : '/credit-cards',
+      };
     case 'BALANCE_ADJUSTMENT':
       return { label: 'Ajuste de Saldo', href: '/accounts' };
     default:

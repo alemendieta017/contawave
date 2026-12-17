@@ -4,6 +4,7 @@ import {
   Wallet,
   Handshake,
   Landmark,
+  CreditCard,
   PieChart,
   CalendarRange,
   Target,
@@ -132,6 +133,14 @@ export const navigationRegistry: NavEntry[] = [
     href: '/loans',
     aliasHrefs: ['/prestamos', '/prestamos/nuevo'],
     icon: Landmark,
+    mobilePlacement: 'drawer',
+  },
+  {
+    id: 'credit-cards',
+    name: 'Tarjetas de Crédito',
+    href: '/credit-cards',
+    aliasHrefs: ['/tarjetas'],
+    icon: CreditCard,
     mobilePlacement: 'drawer',
   },
   {

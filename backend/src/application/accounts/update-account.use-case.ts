@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
+import { getAccountCapabilities } from '@sistema-contable/shared';
 import { AccountEntity } from '../../infrastructure/database/entities/account.entity';
 import { JournalEntryEntity } from '../../infrastructure/database/entities/journal-entry.entity';
 
@@ -28,7 +29,17 @@ export class UpdateAccountUseCase {
         throw new NotFoundException(`Account with ID ${accountId} not found`);
       }
 
-      if (account.isControlAccount || account.controlType === 'LOAN') {
+      const capabilities = getAccountCapabilities(account);
+      if (account.controlType === 'CREDIT_CARD') {
+        throw new BadRequestException(
+          'Esta cuenta pertenece a una tarjeta de crédito y debe gestionarse desde el módulo Tarjetas de Crédito.',
+        );
+      }
+      if (
+        !capabilities.allowDirectManagement ||
+        account.isControlAccount ||
+        account.controlType === 'LOAN'
+      ) {
         throw new BadRequestException(
           'No se puede modificar ni desactivar manualmente una cuenta de control vinculada a un módulo especializado.',
         );

@@ -1,0 +1,592 @@
+import React from 'react';
+import '@testing-library/jest-dom';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { CreditCardsListResponse, CreditCardDetailResponse } from '@sistema-contable/shared';
+import CreditCardsPage from '../app/credit-cards/page';
+import CreditCardDetailPage from '../app/credit-cards/[id]/page';
+import { StatementCompactBar } from '../components/credit-cards/StatementCompactBar';
+import { StatementCloseWorkspace } from '../components/credit-cards/StatementCloseWorkspace';
+import { DecayInstallmentModal } from '../components/credit-cards/DecayInstallmentModal';
+import { RefundInstallmentModal } from '../components/credit-cards/RefundInstallmentModal';
+import { PaymentPlanningTab } from '../components/credit-cards/PaymentPlanningTab';
+import { api } from '../services/api';
+
+const pushMock = jest.fn();
+
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: pushMock }),
+  useParams: () => ({ id: 'cc-1' }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+jest.mock('../services/api', () => ({
+  api: {
+    creditCards: {
+      list: jest.fn(),
+      get: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+      archive: jest.fn(),
+      reactivate: jest.fn(),
+      delete: jest.fn(),
+      createInstallmentPlan: jest.fn(),
+      deleteInstallmentPlan: jest.fn(),
+      recordPayment: jest.fn(),
+      recordRefund: jest.fn(),
+      setTransactionCycleOverride: jest.fn(),
+      closeOrAdjustStatement: jest.fn(),
+      decayInstallmentPlan: jest.fn(),
+      refundInstallmentPlan: jest.fn(),
+      undoInstallmentPlanTermination: jest.fn(),
+      getPaymentPlan: jest.fn(),
+      upsertPaymentPlan: jest.fn(),
+    },
+    accounts: {
+      summary: jest.fn(),
+    },
+    currencies: {
+      list: jest.fn(),
+    },
+  },
+}));
+
+const sampleStatement = {
+  id: 'st-1',
+  period: '2026-10',
+  label: 'Octubre 2026',
+  closingDate: '2026-10-24',
+  dueDate: '2026-11-10',
+  nextClosingDate: null,
+  nextDueDate: null,
+  minimumPayment: 200000,
+  closedAt: null,
+  closedByCatchup: false,
+  needsReview: false,
+  lastClosedTotal: null,
+  derivedStatus: 'PENDING_CLOSE' as const,
+  previousClosingBalance: 1000000,
+  paymentsRealized: -400000,
+  financedBalance: 600000,
+  purchasesAndInstallmentsGross: 500000,
+  refundsAndCredits: -100000,
+  netPurchasesAndInstallments: 400000,
+  financialCharges: 25000,
+  balanceAdjustment: 0,
+  totalStatement: 1025000,
+  futureInstallments: 1200000,
+  totalDebt: 2225000,
+  forecastPayable: 1025000,
+  unpostedInstallmentInterest: 25000,
+  deferredMovedOutAmount: 0,
+  closingCharges: [],
+  closingChargesTransactionId: null,
+  balanceAdjustmentTransactionId: null,
+  balanceAdjustmentMeta: null,
+  movementsCount: 3,
+};
+
+const sampleCard = {
+  id: 'cc-1',
+  name: 'Visa Itaú',
+  currencyId: 'pyg',
+  currencyCode: 'PYG',
+  currencySymbol: '₲',
+  decimalPlaces: 0,
+  rateToBase: 1,
+  liabilityAccountId: 'acc-cc-1',
+  liabilityAccountName: 'Visa Itaú',
+  defaultClosingDay: 24,
+  defaultDueDay: 10,
+  creditLimit: 10000000,
+  openingDate: '2026-09-01',
+  openingTransactionId: null,
+  status: 'ACTIVE' as const,
+  activePeriod: '2026-10',
+  activeStatement: sampleStatement,
+  pendingCloseCount: 1,
+  pendingClosePeriods: ['2026-10'],
+  needsReviewCount: 0,
+  totalDebt: 2225000,
+  totalDebtBase: 2225000,
+  availableCredit: 7775000,
+  availableCreditBase: 7775000,
+  utilizationPct: 22.3,
+  futureInstallments: 1200000,
+  futureInstallmentsBase: 1200000,
+  activeInstallmentPlansCount: 1,
+  canArchive: false,
+  archiveBlockReason: 'Debe tener saldo 0',
+  canDelete: false,
+  deleteBlockReason: 'Tiene movimientos',
+  createdAt: '2026-09-01T00:00:00Z',
+};
+
+describe('Credit Cards UI (Sub-Spec 01)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (api.accounts.summary as jest.Mock).mockResolvedValue({ accounts: [] });
+    (api.currencies.list as jest.Mock).mockResolvedValue([
+      {
+        id: 'pyg',
+        code: 'PYG',
+        name: 'Guaraní',
+        symbol: '₲',
+        decimalPlaces: 0,
+        rateToBase: 1,
+        isBase: true,
+      },
+    ]);
+  });
+
+  test('renders /credit-cards with official terminology, 3 KPIs, no currency filter, and clickable card navigation', async () => {
+    const listRes: CreditCardsListResponse = {
+      kpis: {
+        totalDebtBase: 2225000,
+        totalAvailableCreditBase: 7775000,
+        totalCreditLimitBase: 10000000,
+        utilizationPct: 22.3,
+        activeCardsCount: 1,
+        archivedCardsCount: 0,
+        totalPendingCloseCount: 1,
+        nextDue: {
+          creditCardId: 'cc-1',
+          creditCardName: 'Visa Itaú',
+          period: '2026-10',
+          dueDate: '2026-11-10',
+          amount: 1025000,
+          amountBase: 1025000,
+          currencyCode: 'PYG',
+          currencySymbol: '₲',
+          decimalPlaces: 0,
+          isOverdue: false,
+        },
+      },
+      cards: [sampleCard],
+      archivedCards: [],
+    };
+    (api.creditCards.list as jest.Mock).mockResolvedValue(listRes);
+
+    render(<CreditCardsPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Visa Itaú')).toBeInTheDocument();
+    });
+
+    expect(screen.getAllByText(/Línea Disponible/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Cupo disponible/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Extracto Octubre 2026')).toBeInTheDocument();
+    expect(screen.getByText('Pendiente de cierre')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Visa Itaú'));
+    expect(pushMock).toHaveBeenCalledWith('/credit-cards/cc-1');
+  });
+
+  test('StatementCompactBar separates Pagos realizados from Reintegros y devoluciones when expanded', () => {
+    render(
+      <StatementCompactBar
+        statement={sampleStatement}
+        currency={{ code: 'PYG', symbol: '₲', decimalPlaces: 0 }}
+      />,
+    );
+
+    expect(screen.queryByTestId('statement-breakdown-panel')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Ver desglose/i }));
+
+    const panel = screen.getByTestId('statement-breakdown-panel');
+    expect(panel).toBeInTheDocument();
+    expect(panel).toHaveTextContent('(-) Pagos realizados (Caja / Banco)');
+    expect(panel).toHaveTextContent('(-) Reintegros y devoluciones (sin caja)');
+    expect(panel).toHaveTextContent('(=) Saldo financiado');
+    expect(panel).toHaveTextContent('intereses estimados de cuotas aún no asentados');
+  });
+
+  test('renders /credit-cards/[id] with Tabs 1 & 2 and allows switching to Compras en Cuotas', async () => {
+    const detailRes: CreditCardDetailResponse = {
+      card: sampleCard,
+      cycles: [sampleStatement],
+      selectedCycle: { ...sampleStatement, movements: [] },
+      installmentPlans: [
+        {
+          id: 'plan-1',
+          creditCardId: 'cc-1',
+          purchaseTransactionId: 'tx-p1',
+          description: 'Heladera Samsung',
+          categoryAccountId: 'cat-1',
+          categoryAccountName: 'Hogar',
+          interestExpenseAccountId: null,
+          interestExpenseAccountName: null,
+          purchaseDate: '2026-10-01',
+          totalCapital: 1200000,
+          startInstallmentNumber: 1,
+          installmentsCount: 6,
+          remainingInstallmentsCount: 6,
+          billedInstallmentsCount: 0,
+          withInterest: false,
+          isPreexisting: false,
+          status: 'ACTIVE',
+          terminatedAtDate: null,
+          terminatedStatementPeriod: null,
+          acceleratedCapitalAmount: null,
+          refundedBilledCapital: null,
+          decayFeeTransactionId: null,
+          refundTransactionId: null,
+          canUndoTermination: false,
+          nextInstallmentPeriod: '2026-11',
+          nextInstallmentNumber: 1,
+          futureCapital: 1200000,
+          installments: [],
+          createdAt: '2026-10-01T00:00:00Z',
+        },
+      ],
+    };
+    (api.creditCards.get as jest.Mock).mockResolvedValue(detailRes);
+
+    render(<CreditCardDetailPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Visa Itaú')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Compras en Cuotas/i }));
+    expect(screen.getByText('Heladera Samsung')).toBeInTheDocument();
+  });
+});
+
+describe('Credit Cards UI (Sub-Spec 02)', () => {
+  const sampleAccountOptions = [
+    {
+      id: 'exp-int',
+      name: 'Intereses y Cargos Financieros',
+      type: 'EXPENSE' as any,
+      status: 'ACTIVE' as const,
+      isCashOrBank: false,
+    },
+    {
+      id: 'bank-1',
+      name: 'Banco Itaú',
+      type: 'ASSET' as any,
+      status: 'ACTIVE' as const,
+      isCashOrBank: true,
+    },
+  ];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('StatementCloseWorkspace renders multi-pending catch-up banner, Closing Charges, 3-tile Balance Adjustment and submits payload', async () => {
+    const sepPending = {
+      ...sampleStatement,
+      id: 'st-sep',
+      period: '2026-09',
+      label: 'Septiembre 2026',
+      closingDate: '2026-09-24',
+      dueDate: '2026-10-10',
+      totalStatement: 500000,
+      movements: [],
+    };
+    const octPending = {
+      ...sampleStatement,
+      period: '2026-10',
+      label: 'Octubre 2026',
+      movements: [
+        {
+          id: 'mv-1',
+          kind: 'PURCHASE' as const,
+          transactionId: 'tx-1',
+          date: '2026-10-24',
+          description: 'Supermercado borde',
+          counterpartAccountId: 'exp-int',
+          counterpartAccountName: 'Supermercado',
+          amount: 200000,
+          touchesCash: false,
+          originModule: 'MANUAL' as const,
+          naturalPeriod: '2026-10',
+          effectivePeriod: '2026-10',
+          isOverridden: false,
+          canEditInline: true,
+          canDeferToNext: true,
+          canRevertDefer: false,
+        },
+      ],
+    };
+
+    const detailRes: CreditCardDetailResponse = {
+      card: {
+        ...sampleCard,
+        pendingCloseCount: 2,
+        pendingClosePeriods: ['2026-09', '2026-10'],
+      },
+      cycles: [sepPending, octPending],
+      selectedCycle: octPending,
+      installmentPlans: [],
+    };
+
+    (api.creditCards.closeOrAdjustStatement as jest.Mock).mockResolvedValue(detailRes);
+    (api.creditCards.setTransactionCycleOverride as jest.Mock).mockResolvedValue(detailRes);
+
+    const onExit = jest.fn();
+    render(
+      <StatementCloseWorkspace
+        detail={detailRes}
+        accounts={sampleAccountOptions}
+        period="2026-10"
+        initialOpenAdjust
+        onReload={jest.fn()}
+        onNavigatePeriod={jest.fn()}
+        onExitToCard={onExit}
+      />,
+    );
+
+    expect(screen.getByText(/Cerrar extracto · Octubre 2026/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 anteriores sin cerrar/i)).toBeInTheDocument();
+    expect(screen.getByText('Cerrar y poner al día (2)')).toBeInTheDocument();
+
+    // Test Pasar al próximo on border movement
+    fireEvent.click(screen.getByRole('button', { name: /Pasar al próximo/i }));
+    await waitFor(() => {
+      expect(api.creditCards.setTransactionCycleOverride).toHaveBeenCalledWith(
+        'cc-1',
+        'tx-1',
+        { targetStatementPeriod: '2026-11' },
+        '2026-10',
+      );
+    });
+
+    // Enter bank total triggering 3-tile selector
+    const bankInput = screen.getByLabelText(/Total del extracto según tu banco/i);
+    fireEvent.change(bankInput, { target: { value: '1050000' } });
+    expect(screen.getByText('Ajuste contra Capital')).toBeInTheDocument();
+
+    // Submit close
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar y poner al día \(2\)/i }));
+    await waitFor(() => {
+      expect(api.creditCards.closeOrAdjustStatement).toHaveBeenCalledWith(
+        'cc-1',
+        '2026-10',
+        expect.objectContaining({
+          catchUpOlderPending: true,
+          balanceAdjustment: expect.objectContaining({
+            bankTotal: 1050000,
+            counterpartType: 'CAPITAL_ADJUSTMENT',
+          }),
+        }),
+      );
+      expect(onExit).toHaveBeenCalled();
+    });
+  });
+
+  test('DecayInstallmentModal & RefundInstallmentModal submit cleanly', async () => {
+    const plan = {
+      id: 'plan-1',
+      creditCardId: 'cc-1',
+      purchaseTransactionId: 'tx-p1',
+      description: 'Notebook',
+      categoryAccountId: 'exp-int',
+      categoryAccountName: 'Tecnología',
+      interestExpenseAccountId: null,
+      interestExpenseAccountName: null,
+      purchaseDate: '2026-10-01',
+      totalCapital: 1200000,
+      startInstallmentNumber: 1,
+      installmentsCount: 3,
+      remainingInstallmentsCount: 2,
+      billedInstallmentsCount: 1,
+      withInterest: false,
+      isPreexisting: false,
+      status: 'ACTIVE' as const,
+      terminatedAtDate: null,
+      terminatedStatementPeriod: null,
+      acceleratedCapitalAmount: null,
+      refundedBilledCapital: null,
+      decayFeeTransactionId: null,
+      refundTransactionId: null,
+      canUndoTermination: false,
+      nextInstallmentPeriod: '2026-11',
+      nextInstallmentNumber: 2,
+      futureCapital: 800000,
+      installments: [
+        {
+          id: 'i1',
+          planId: 'plan-1',
+          installmentNumber: 1,
+          targetStatementPeriod: '2026-10',
+          principalAmount: 400000,
+          interestAmount: 0,
+          interestTransactionId: null,
+          absorbedByCatchup: false,
+          status: 'SCHEDULED' as const,
+        },
+        {
+          id: 'i2',
+          planId: 'plan-1',
+          installmentNumber: 2,
+          targetStatementPeriod: '2026-11',
+          principalAmount: 400000,
+          interestAmount: 0,
+          interestTransactionId: null,
+          absorbedByCatchup: false,
+          status: 'SCHEDULED' as const,
+        },
+      ],
+      createdAt: '2026-10-01T00:00:00Z',
+    };
+
+    const onDecay = jest.fn().mockResolvedValue(undefined);
+    const { rerender } = render(
+      <DecayInstallmentModal
+        isOpen
+        onClose={jest.fn()}
+        card={sampleCard}
+        plan={plan}
+        currency={{ code: 'PYG', symbol: '₲', decimalPlaces: 0 }}
+        accounts={sampleAccountOptions}
+        onSubmit={onDecay}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText(/Comisión o cargo por decaimiento/i), {
+      target: { value: '25000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Acelerar cuotas/i }));
+    await waitFor(() => {
+      expect(onDecay).toHaveBeenCalledWith('plan-1', expect.objectContaining({ decayFee: 25000 }));
+    });
+
+    const onRefund = jest.fn().mockResolvedValue(undefined);
+    rerender(
+      <RefundInstallmentModal
+        isOpen
+        onClose={jest.fn()}
+        card={sampleCard}
+        cycles={[sampleStatement]}
+        plan={plan}
+        currency={{ code: 'PYG', symbol: '₲', decimalPlaces: 0 }}
+        accounts={sampleAccountOptions}
+        onSubmit={onRefund}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar devolución/i }));
+    await waitFor(() => {
+      expect(onRefund).toHaveBeenCalledWith(
+        'plan-1',
+        expect.objectContaining({ counterpartAccountId: 'exp-int' }),
+      );
+    });
+  });
+});
+
+describe('Credit Cards UI (Sub-Spec 03)', () => {
+  test('PaymentPlanningTab renders 12 rows, soft warnings, inline edits and Resetear a Totalero (100%)', async () => {
+    const sampleRows = Array.from({ length: 12 }, (_, idx) => {
+      const m = ((9 + idx) % 12) + 1;
+      const y = 2026 + Math.floor((9 + idx) / 12);
+      const periodStr = `${y}-${String(m).padStart(2, '0')}`;
+      return {
+        duePeriod: periodStr,
+        duePeriodLabel: `Mes ${periodStr}`,
+        statementPeriod: periodStr,
+        statementClosingDate: `${periodStr}-24`,
+        statementDueDate: `${periodStr}-10`,
+        periodStatus: (idx === 0 ? 'ACTUAL' : 'PROYECTADO') as 'ACTUAL' | 'PROYECTADO',
+        baseDue: idx === 0 ? 1000000 : 0,
+        carryFinancedIn: 0,
+        carryPlannedUsageIn: 0,
+        debtOfMonth: idx === 0 ? 1000000 : 0,
+        plannedUsage: 0,
+        realCardPurchasesInMonth: 0,
+        effectivePlannedUsage: 0,
+        plannedPayment: null,
+        effectivePayment: idx === 0 ? 1000000 : 0,
+        isTotalero: true,
+        paidAfterClosing: 0,
+        forecastOutflowNative: idx === 0 ? 1000000 : 0,
+        forecastOutflowBase: idx === 0 ? 1000000 : 0,
+        forecastInflowNative: 0,
+        forecastInflowBase: 0,
+        endingFinanced: 0,
+        futureInstallmentsCapital: 0,
+        projectedTotalBalance: 0,
+        minimumPayment: idx === 0 ? 300000 : null,
+        statusLabel: 'TOTALERO' as const,
+        warnings: [],
+      };
+    });
+
+    const planRes = {
+      creditCardId: 'cc-1',
+      currencyCode: 'PYG',
+      currencySymbol: '₲',
+      decimalPlaces: 0,
+      rateToBase: 1,
+      creditLimit: 10000000,
+      monthsCount: 12,
+      rows: sampleRows,
+      warnings: [
+        {
+          code: 'EXCEEDS_CREDIT_LIMIT' as const,
+          duePeriod: '2026-10',
+          severity: 'warning' as const,
+          message: 'El saldo proyectado supera tu línea de crédito.',
+        },
+      ],
+      summary: {
+        totalPlannedUsageNative: 0,
+        totalPlannedUsageBase: 0,
+        totalPlannedPaymentsNative: 1000000,
+        totalPlannedPaymentsBase: 1000000,
+        monthsWithFinancingCount: 0,
+        monthsExceedingLimitCount: 1,
+      },
+    };
+
+    (api.creditCards.getPaymentPlan as jest.Mock).mockResolvedValue(planRes);
+    (api.creditCards.upsertPaymentPlan as jest.Mock).mockResolvedValue(planRes);
+
+    render(
+      <PaymentPlanningTab
+        card={sampleCard}
+        currency={{ code: 'PYG', symbol: '₲', decimalPlaces: 0 }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Planificación de Pagos (12 meses)')).toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId('payment-plan-warnings')).toHaveTextContent(
+      'El saldo proyectado supera tu línea de crédito.',
+    );
+
+    // Edit Uso Previsto (+) and Pago Planeado (-) for row 0
+    const usageInput = screen.getByLabelText(/Uso previsto Mes 2026-10/i);
+    const payInput = screen.getByLabelText(/Pago planeado Mes 2026-10/i);
+    fireEvent.change(usageInput, { target: { value: '500000' } });
+    fireEvent.change(payInput, { target: { value: '400000' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar planificación/i }));
+    await waitFor(() => {
+      expect(api.creditCards.upsertPaymentPlan).toHaveBeenCalledWith(
+        'cc-1',
+        expect.objectContaining({
+          resetToTotalero: false,
+          items: expect.arrayContaining([
+            expect.objectContaining({
+              duePeriod: '2026-10',
+              plannedUsage: 500000,
+              plannedPayment: 400000,
+            }),
+          ]),
+        }),
+      );
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Resetear a Totalero \(100%\)/i }));
+    await waitFor(() => {
+      expect(api.creditCards.upsertPaymentPlan).toHaveBeenCalledWith(
+        'cc-1',
+        expect.objectContaining({ resetToTotalero: true }),
+      );
+    });
+  });
+});

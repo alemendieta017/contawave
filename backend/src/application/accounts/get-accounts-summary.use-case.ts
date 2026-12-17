@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { getAccountCapabilities } from '@sistema-contable/shared';
 import { AccountEntity } from '../../infrastructure/database/entities/account.entity';
 import { JournalEntryEntity } from '../../infrastructure/database/entities/journal-entry.entity';
 import { PeriodEntity } from '../../infrastructure/database/entities/period.entity';
 import { AccountPeriodBalanceEntity } from '../../infrastructure/database/entities/account-period-balance.entity';
 import { LoanEntity } from '../../infrastructure/database/entities/loan.entity';
+import { CreditCardEntity } from '../../infrastructure/database/entities/credit-card.entity';
 
 @Injectable()
 export class GetAccountsSummaryUseCase {
@@ -18,13 +20,23 @@ export class GetAccountsSummaryUseCase {
         relations: ['currency'],
       });
 
-      // 1b. Map loan control accounts to their loan ID for direct UI navigation
+      // 1b. Map loan & credit card control accounts to their entity IDs for direct UI navigation
       const loanIdByLiabilityAccountId = new Map<string, string>();
       if (accounts.some((acc) => acc.controlType === 'LOAN')) {
         const userLoans = (await entityManager.find(LoanEntity, { where: { userId } })) || [];
         for (const loan of userLoans) {
           if (loan?.id && loan?.liabilityAccountId) {
             loanIdByLiabilityAccountId.set(loan.liabilityAccountId, loan.id);
+          }
+        }
+      }
+
+      const creditCardIdByLiabilityAccountId = new Map<string, string>();
+      if (accounts.some((acc) => acc.controlType === 'CREDIT_CARD')) {
+        const userCards = (await entityManager.find(CreditCardEntity, { where: { userId } })) || [];
+        for (const card of userCards) {
+          if (card?.id && card?.liabilityAccountId) {
+            creditCardIdByLiabilityAccountId.set(card.liabilityAccountId, card.id);
           }
         }
       }
@@ -115,6 +127,7 @@ export class GetAccountsSummaryUseCase {
           currencyCode: acc.currency?.code || '',
           currencySymbol: acc.currency?.symbol || '',
           decimalPlaces: acc.currency?.decimalPlaces ?? 2,
+          rateToBase: Number(acc.currency?.rateToBase ?? 1),
           parentId: acc.parentId,
           status: acc.status,
           isCashOrBank: acc.isCashOrBank,
@@ -122,6 +135,8 @@ export class GetAccountsSummaryUseCase {
           isControlAccount: Boolean(acc.isControlAccount),
           controlType: acc.controlType || null,
           linkedLoanId: loanIdByLiabilityAccountId.get(acc.id) || null,
+          linkedCreditCardId: creditCardIdByLiabilityAccountId.get(acc.id) || null,
+          capabilities: getAccountCapabilities(acc),
           balance,
         };
       });

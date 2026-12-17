@@ -237,4 +237,23 @@ describe('AdjustAccountBalanceUseCase', () => {
       }),
     ).rejects.toThrow(NotFoundException);
   });
+
+  it('should reject direct balance adjustment on CREDIT_CARD control account', async () => {
+    entityManagerMock.findOne.mockResolvedValue({
+      id: 'acc-cc',
+      userId: 'user-1',
+      name: 'Visa Itaú',
+      type: 'LIABILITY',
+      status: 'ACTIVE',
+      isControlAccount: true,
+      controlType: 'CREDIT_CARD',
+    });
+
+    await expect(
+      useCase.execute('user-1', 'acc-cc', {
+        targetBalance: 500,
+        adjustmentType: 'CAPITAL',
+      }),
+    ).rejects.toThrow(/Tarjetas de Crédito/i);
+  });
 });

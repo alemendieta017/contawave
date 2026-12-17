@@ -8,37 +8,37 @@ Referencia detallada complementaria para [SKILL.md](../SKILL.md).
 
 ### Backend (`backend/`)
 
-| Variable | Requerida en Prod | Default en Dev | Dónde se lee | Notas |
-| :--- | :--- | :--- | :--- | :--- |
-| `NODE_ENV` | Sí (`production`) | `development` | `database.module.ts`, `auth.module.ts`, `email.service.ts` | Activa `migrationsRun: true`, desactiva `synchronize`, exige `JWT_SECRET` y suprime URLs de reset en logs. |
-| `PORT` | No | `3001` | `main.ts` | El servidor hace bind en `0.0.0.0`. |
-| `JWT_SECRET` | **Sí** | `supersecretjwtkey1234!` | `auth.module.ts`, `jwt.strategy.ts` | Sin esta variable en producción, NestJS lanza error al iniciar. |
-| `APP_URL` | Recomendada | `http://localhost:3000` | `auth.service.ts` | Base URL para el enlace `/reset-password?token=...`. |
-| `DATABASE_URL` | Opcional* | — | `database.module.ts` | Alternativa a host/port/user/pass/name. Si incluye `sslmode=require`, habilita SSL automáticamente. |
-| `DATABASE_SSL` | Opcional | `false` | `database.module.ts` | Si es `'true'`, configura `ssl: { rejectUnauthorized: false }`. |
-| `DATABASE_HOST` | Sí* | `localhost` (`db` en Compose) | `database.module.ts`, `data-source.ts` | Necesaria para TypeORM CLI (`data-source.ts`), que no lee `DATABASE_URL`. |
-| `DATABASE_PORT` | Sí* | `5432` | `database.module.ts`, `data-source.ts` | En host con Compose customizado, usar el valor de `POSTGRES_PORT`. |
-| `DATABASE_USER` | Sí* | `postgres` | `database.module.ts`, `data-source.ts` | Usuario PostgreSQL. |
-| `DATABASE_PASSWORD` | Sí* | `postgres_password` | `database.module.ts`, `data-source.ts` | Contraseña PostgreSQL. |
-| `DATABASE_NAME` | Sí* | `sistema_contable` | `database.module.ts`, `data-source.ts` | Base de datos objetivo. |
+| Variable            | Requerida en Prod | Default en Dev                | Dónde se lee                                               | Notas                                                                                                      |
+| :------------------ | :---------------- | :---------------------------- | :--------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`          | Sí (`production`) | `development`                 | `database.module.ts`, `auth.module.ts`, `email.service.ts` | Activa `migrationsRun: true`, desactiva `synchronize`, exige `JWT_SECRET` y suprime URLs de reset en logs. |
+| `PORT`              | No                | `3001`                        | `main.ts`                                                  | El servidor hace bind en `0.0.0.0`.                                                                        |
+| `JWT_SECRET`        | **Sí**            | `supersecretjwtkey1234!`      | `auth.module.ts`, `jwt.strategy.ts`                        | Sin esta variable en producción, NestJS lanza error al iniciar.                                            |
+| `APP_URL`           | Recomendada       | `http://localhost:3000`       | `auth.service.ts`                                          | Base URL para el enlace `/reset-password?token=...`.                                                       |
+| `DATABASE_URL`      | Opcional\*        | —                             | `database.module.ts`                                       | Alternativa a host/port/user/pass/name. Si incluye `sslmode=require`, habilita SSL automáticamente.        |
+| `DATABASE_SSL`      | Opcional          | `false`                       | `database.module.ts`                                       | Si es `'true'`, configura `ssl: { rejectUnauthorized: false }`.                                            |
+| `DATABASE_HOST`     | Sí\*              | `localhost` (`db` en Compose) | `database.module.ts`, `data-source.ts`                     | Necesaria para TypeORM CLI (`data-source.ts`), que no lee `DATABASE_URL`.                                  |
+| `DATABASE_PORT`     | Sí\*              | `5432`                        | `database.module.ts`, `data-source.ts`                     | En host con Compose customizado, usar el valor de `POSTGRES_PORT`.                                         |
+| `DATABASE_USER`     | Sí\*              | `postgres`                    | `database.module.ts`, `data-source.ts`                     | Usuario PostgreSQL.                                                                                        |
+| `DATABASE_PASSWORD` | Sí\*              | `postgres_password`           | `database.module.ts`, `data-source.ts`                     | Contraseña PostgreSQL.                                                                                     |
+| `DATABASE_NAME`     | Sí\*              | `sistema_contable`            | `database.module.ts`, `data-source.ts`                     | Base de datos objetivo.                                                                                    |
 
 _\* En producción se requiere `DATABASE_URL` o el conjunto completo `DATABASE_HOST/PORT/USER/PASSWORD/NAME`._
 
 ### Frontend (`frontend/`)
 
-| Variable | Momento | Default | Dónde se lee | Notas |
-| :--- | :--- | :--- | :--- | :--- |
+| Variable              | Momento                        | Default                     | Dónde se lee                                          | Notas                                                               |
+| :-------------------- | :----------------------------- | :-------------------------- | :---------------------------------------------------- | :------------------------------------------------------------------ |
 | `NEXT_PUBLIC_API_URL` | **Build time** (y runtime dev) | `http://localhost:3001/api` | `frontend/src/services/api.ts`, `frontend/Dockerfile` | Debe pasarse como `--build-arg` al construir `frontend/Dockerfile`. |
-| `PORT` | Runtime | `3000` | `frontend/Dockerfile`, `frontend/package.json` | `frontend/package.json` fija `-p 3000` en `dev` y `start`. |
-| `NEXT_DIST_DIR` | Build/Runtime | `.next` | `frontend/next.config.js` | Permite aislar directorios `.next` si hace falta. |
+| `PORT`                | Runtime                        | `3000`                      | `frontend/Dockerfile`, `frontend/package.json`        | `frontend/package.json` fija `-p 3000` en `dev` y `start`.          |
+| `NEXT_DIST_DIR`       | Build/Runtime                  | `.next`                     | `frontend/next.config.js`                             | Permite aislar directorios `.next` si hace falta.                   |
 
 ### Docker Compose (`docker-compose.yml` raíz)
 
-| Variable | Default | Uso |
-| :--- | :--- | :--- |
-| `FRONTEND_PORT` | `3000` | Puerto expuesto en host y usado en `NEXT_PUBLIC_API_URL` dentro de Compose (`http://localhost:${BACKEND_PORT:-3001}/api`). |
-| `BACKEND_PORT` | `3001` | Puerto expuesto en host para la API. |
-| `POSTGRES_PORT` | `5432` | Puerto expuesto en host para PostgreSQL. |
+| Variable        | Default | Uso                                                                                                                        |
+| :-------------- | :------ | :------------------------------------------------------------------------------------------------------------------------- |
+| `FRONTEND_PORT` | `3000`  | Puerto expuesto en host y usado en `NEXT_PUBLIC_API_URL` dentro de Compose (`http://localhost:${BACKEND_PORT:-3001}/api`). |
+| `BACKEND_PORT`  | `3001`  | Puerto expuesto en host para la API.                                                                                       |
+| `POSTGRES_PORT` | `5432`  | Puerto expuesto en host para PostgreSQL.                                                                                   |
 
 ---
 

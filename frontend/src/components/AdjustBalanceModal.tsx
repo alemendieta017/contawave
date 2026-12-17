@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { getAccountCapabilities, type AccountCapabilities } from '@sistema-contable/shared';
 import {
   X,
   AlertCircle,
@@ -27,6 +29,11 @@ interface AdjustBalanceModalProps {
     currencyCode?: string;
     currencySymbol?: string;
     decimalPlaces?: number;
+    isControlAccount?: boolean;
+    controlType?: string | null;
+    systemRole?: string | null;
+    linkedCreditCardId?: string | null;
+    capabilities?: AccountCapabilities;
   };
   allAccounts: AccountOption[];
 }
@@ -73,6 +80,10 @@ export default function AdjustBalanceModal({
   }, [isOpen, onClose]);
 
   if (!isOpen || !account) return null;
+
+  const capabilities = account.capabilities ?? getAccountCapabilities(account);
+  const isBlockedCreditCard = account.controlType === 'CREDIT_CARD';
+  const isBlockedAdjustment = !capabilities.allowManualBalanceAdjustment;
 
   const currentBalance = account.balance || 0;
   const numTargetBalance =
@@ -204,6 +215,29 @@ export default function AdjustBalanceModal({
           onSubmit={handleSave}
           className="p-4 sm:p-6 space-y-3.5 sm:space-y-4 overflow-y-auto flex-1"
         >
+          {isBlockedAdjustment && (
+            <div className="p-3 text-xs text-amber-800 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-300 rounded-xl border border-amber-200 dark:border-amber-800 flex flex-col gap-2">
+              <span>
+                {isBlockedCreditCard
+                  ? 'El saldo de esta tarjeta se ajusta desde el cierre de extracto en Tarjetas de Crédito.'
+                  : 'Esta cuenta es de control o sistema y no admite ajuste manual de saldo.'}
+              </span>
+              {isBlockedCreditCard && (
+                <Link
+                  href={
+                    account.linkedCreditCardId
+                      ? `/credit-cards/${account.linkedCreditCardId}`
+                      : '/credit-cards'
+                  }
+                  onClick={onClose}
+                  className="font-bold underline"
+                >
+                  Ir a Tarjetas de Crédito →
+                </Link>
+              )}
+            </div>
+          )}
+
           {error && (
             <div className="p-3 text-xs text-red-700 bg-red-50 dark:bg-red-950/30 dark:text-red-400 rounded-xl flex items-start gap-2">
               <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
@@ -342,7 +376,10 @@ export default function AdjustBalanceModal({
             <button
               type="submit"
               disabled={
-                loading || !hasDelta || (adjustmentType === 'CATEGORY' && !selectedCategoryId)
+                loading ||
+                isBlockedAdjustment ||
+                !hasDelta ||
+                (adjustmentType === 'CATEGORY' && !selectedCategoryId)
               }
               className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow-md transition disabled:opacity-50"
             >

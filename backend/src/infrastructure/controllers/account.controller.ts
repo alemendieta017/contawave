@@ -13,10 +13,12 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { getAccountCapabilities } from '@sistema-contable/shared';
 import { AccountEntity } from '../database/entities/account.entity';
 import { CurrencyEntity } from '../database/entities/currency.entity';
 import { TransactionEntity } from '../database/entities/transaction.entity';
 import { JournalEntryEntity } from '../database/entities/journal-entry.entity';
+import { CreditCardEntity } from '../database/entities/credit-card.entity';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { UserEntity } from '../database/entities/user.entity';
@@ -55,11 +57,33 @@ export class AccountController {
       where.status = 'ACTIVE';
     }
 
-    return this.accountRepository.find({
+    const accounts = await this.accountRepository.find({
       where,
       relations: ['currency'],
       order: { name: 'ASC' },
     });
+
+    const creditCardIdByLiabilityAccountId = new Map<string, string>();
+    if (
+      accounts.some((acc) => acc.controlType === 'CREDIT_CARD') &&
+      typeof this.accountRepository.manager?.find === 'function'
+    ) {
+      const cards =
+        (await this.accountRepository.manager.find(CreditCardEntity, {
+          where: { userId: user.id },
+        })) || [];
+      for (const card of cards) {
+        if (card?.id && card?.liabilityAccountId) {
+          creditCardIdByLiabilityAccountId.set(card.liabilityAccountId, card.id);
+        }
+      }
+    }
+
+    return accounts.map((acc) => ({
+      ...acc,
+      capabilities: getAccountCapabilities(acc),
+      linkedCreditCardId: creditCardIdByLiabilityAccountId.get(acc.id) || null,
+    }));
   }
 
   @Get('summary')
@@ -100,6 +124,7 @@ export class AccountController {
         type: body.type,
         currencyId,
         parentId: body.parentId,
+        isCashOrBank: body.type === 'ASSET' ? Boolean(body.isCashOrBank) : false,
         metadata: body.metadata,
         systemRole: body.systemRole || null,
         status: 'ACTIVE',

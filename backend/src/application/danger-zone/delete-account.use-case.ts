@@ -22,6 +22,12 @@ import { LoanEntity } from '../../infrastructure/database/entities/loan.entity';
 import { LoanChargeColumnEntity } from '../../infrastructure/database/entities/loan-charge-column.entity';
 import { LoanInstallmentEntity } from '../../infrastructure/database/entities/loan-installment.entity';
 import { LoanPaymentAllocationEntity } from '../../infrastructure/database/entities/loan-payment-allocation.entity';
+import { CreditCardEntity } from '../../infrastructure/database/entities/credit-card.entity';
+import { CreditCardStatementEntity } from '../../infrastructure/database/entities/credit-card-statement.entity';
+import { CreditCardInstallmentPlanEntity } from '../../infrastructure/database/entities/credit-card-installment-plan.entity';
+import { CreditCardInstallmentEntity } from '../../infrastructure/database/entities/credit-card-installment.entity';
+import { CreditCardTransactionCycleOverrideEntity } from '../../infrastructure/database/entities/credit-card-transaction-cycle-override.entity';
+import { CreditCardPaymentPlanEntity } from '../../infrastructure/database/entities/credit-card-payment-plan.entity';
 import { DeleteAccountDto } from '../../infrastructure/controllers/dto/danger-zone.dto';
 
 @Injectable()
@@ -136,6 +142,50 @@ export class DeleteUserAccountUseCase {
           .where('loan_id IN (:...loanIds)', { loanIds })
           .execute();
         await manager.delete(LoanEntity, { userId });
+      }
+
+      // 3d. Delete user's credit card installments, plans, statements, and credit cards
+      const userCards = (await manager.find(CreditCardEntity, { where: { userId } })) || [];
+      const cardIds = userCards.map((c) => c.id);
+      if (cardIds.length > 0) {
+        const cardPlans = await manager
+          .createQueryBuilder(CreditCardInstallmentPlanEntity, 'ccplan')
+          .where('ccplan.credit_card_id IN (:...cardIds)', { cardIds })
+          .getMany();
+        const planIds = cardPlans.map((p) => p.id);
+        if (planIds.length > 0) {
+          await manager
+            .createQueryBuilder()
+            .delete()
+            .from(CreditCardInstallmentEntity)
+            .where('plan_id IN (:...planIds)', { planIds })
+            .execute();
+        }
+        await manager
+          .createQueryBuilder()
+          .delete()
+          .from(CreditCardInstallmentPlanEntity)
+          .where('credit_card_id IN (:...cardIds)', { cardIds })
+          .execute();
+        await manager
+          .createQueryBuilder()
+          .delete()
+          .from(CreditCardPaymentPlanEntity)
+          .where('credit_card_id IN (:...cardIds)', { cardIds })
+          .execute();
+        await manager
+          .createQueryBuilder()
+          .delete()
+          .from(CreditCardTransactionCycleOverrideEntity)
+          .where('credit_card_id IN (:...cardIds)', { cardIds })
+          .execute();
+        await manager
+          .createQueryBuilder()
+          .delete()
+          .from(CreditCardStatementEntity)
+          .where('credit_card_id IN (:...cardIds)', { cardIds })
+          .execute();
+        await manager.delete(CreditCardEntity, { userId });
       }
 
       // 4. Delete user's journal entries and transactions

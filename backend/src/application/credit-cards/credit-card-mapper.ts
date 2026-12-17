@@ -1,0 +1,531 @@
+import { NotFoundException } from '@nestjs/common';
+import { EntityManager, In } from 'typeorm';
+import {
+  buildCreditCardCycleWindows,
+  comparePeriods,
+  computeCreditCardStatementChain,
+  computeCreditCardsPortfolioKpis,
+  CREDIT_CARD_BALANCE_TOLERANCE,
+  CreditCardDetailResponse,
+  CreditCardInstallmentPlanDto,
+  CreditCardListItemDto,
+  CreditCardsListResponse,
+  PersistedStatementSnapshot,
+  RawCardInstallmentPlan,
+  roundCreditCardMoney,
+} from '@sistema-contable/shared';
+import { CreditCardEntity } from '../../infrastructure/database/entities/credit-card.entity';
+import { CreditCardStatementEntity } from '../../infrastructure/database/entities/credit-card-statement.entity';
+import { CreditCardInstallmentPlanEntity } from '../../infrastructure/database/entities/credit-card-installment-plan.entity';
+import { CreditCardTransactionCycleOverrideEntity } from '../../infrastructure/database/entities/credit-card-transaction-cycle-override.entity';
+import { JournalEntryEntity } from '../../infrastructure/database/entities/journal-entry.entity';
+import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
+import {
+  extractLedgerMovementsForCard,
+  resolveTodayIso,
+} from '../../domain/credit-cards/credit-card-calculator';
+
+export interface CreditCardLoadOptions {
+  requestedPeriod?: string;
+  timezoneOffset?: number;
+  cycleOverridesMap?: Map<string, string>;
+}
+
+export async function loadCardTransactions(
+  em: EntityManager,
+  userId: string,
+  liabilityAccountId: string,
+): Promise<TransactionEntity[]> {
+  if (typeof em.createQueryBuilder !== 'function') {
+    const txs = (await em.find(TransactionEntity, {
+      where: { userId },
+      relations: ['entries', 'entries.account'],
+    })) as TransactionEntity[];
+    return (txs || []).filter((tx) =>
+      (tx.entries || []).some((e) => e.accountId === liabilityAccountId),
+    );
+  }
+
+  const rawRows = await em
+    .createQueryBuilder(JournalEntryEntity, 'je')
+    .select('DISTINCT je.transactionId', 'transactionId')
+    .innerJoin('je.transaction', 'tx', 'tx.userId = :userId', { userId })
+    .where('je.accountId = :liabilityAccountId', { liabilityAccountId })
+    .getRawMany();
+
+  const txIds = rawRows.map((r) => r.transactionId).filter(Boolean);
+  if (txIds.length === 0) {
+    return [];
+  }
+
+  return (
+    (await em.find(TransactionEntity, {
+      where: { id: In(txIds), userId },
+      relations: ['entries', 'entries.account'],
+      order: { accountingDate: 'ASC', createdAt: 'ASC' },
+    })) || []
+  );
+}
+
+export async function loadCycleOverridesForCard(
+  em: EntityManager,
+  creditCardId: string,
+): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  if (typeof em?.find !== 'function') {
+    return result;
+  }
+  const rows =
+    (await em.find(CreditCardTransactionCycleOverrideEntity, {
+      where: { creditCardId },
+    })) || [];
+  for (const row of rows) {
+    result.set(row.transactionId, row.targetStatementPeriod);
+  }
+  return result;
+}
+
+export function buildPersistedSnapshots(
+  statements: CreditCardStatementEntity[],
+  transactionsById: Map<string, TransactionEntity>,
+  liabilityAccountId: string,
+  decimalPlaces: number,
+): PersistedStatementSnapshot[] {
+  return statements.map((st) => {
+    let balanceAdjustmentAmount = 0;
+    if (st.balanceAdjustmentTransactionId) {
+      const adjTx = transactionsById.get(st.balanceAdjustmentTransactionId);
+      if (adjTx) {
+        for (const e of adjTx.entries || []) {
+          if (e.accountId === liabilityAccountId) {
+            balanceAdjustmentAmount +=
+              e.entryType === 'CREDIT' ? Number(e.amount || 0) : -Number(e.amount || 0);
+          }
+        }
+      }
+    }
+
+    return {
+      id: st.id,
+      statementPeriod: st.statementPeriod,
+      closingDate: String(st.closingDate),
+      dueDate: String(st.dueDate),
+      nextClosingDate: st.nextClosingDate ? String(st.nextClosingDate) : null,
+      nextDueDate: st.nextDueDate ? String(st.nextDueDate) : null,
+      minimumPayment: st.minimumPayment !== null ? Number(st.minimumPayment) : null,
+      closingCharges: Array.isArray(st.closingChargesJson) ? st.closingChargesJson : [],
+      closingChargesTransactionId: st.closingChargesTransactionId || null,
+      balanceAdjustmentMeta: st.balanceAdjustmentMetaJson || null,
+      balanceAdjustmentTransactionId: st.balanceAdjustmentTransactionId || null,
+      balanceAdjustmentAmount: roundCreditCardMoney(balanceAdjustmentAmount, decimalPlaces),
+      closedAt: st.closedAt ? new Date(st.closedAt).toISOString() : null,
+      closedByCatchup: Boolean(st.closedByCatchup),
+      needsReview: Boolean(st.needsReview),
+      lastClosedTotal: st.lastClosedTotal !== null ? Number(st.lastClosedTotal) : null,
+    };
+  });
+}
+
+export function buildRawPlans(
+  plans: CreditCardInstallmentPlanEntity[],
+  transactionsById: Map<string, TransactionEntity>,
+  liabilityAccountId: string,
+  decimalPlaces: number,
+): { rawPlans: RawCardInstallmentPlan[]; dtoPlans: CreditCardInstallmentPlanDto[] } {
+  const rawPlans: RawCardInstallmentPlan[] = [];
+  const dtoPlans: CreditCardInstallmentPlanDto[] = [];
+
+  const sortedPlans = [...plans].sort((a, b) =>
+    String(b.purchaseDate).localeCompare(String(a.purchaseDate)),
+  );
+
+  for (const plan of sortedPlans) {
+    const sortedInst = [...(plan.installments || [])].sort(
+      (a, b) => a.installmentNumber - b.installmentNumber,
+    );
+
+    let decayFeeAmount = 0;
+    let decayFeeAccountId: string | null = null;
+    let decayFeeAccountName: string | null = null;
+    if (plan.decayFeeTransactionId) {
+      const feeTx = transactionsById.get(plan.decayFeeTransactionId);
+      if (feeTx) {
+        for (const e of feeTx.entries || []) {
+          if (e.accountId === liabilityAccountId && e.entryType === 'CREDIT') {
+            decayFeeAmount += Number(e.amount || 0);
+          } else if (e.accountId !== liabilityAccountId) {
+            decayFeeAccountId = e.accountId;
+            decayFeeAccountName = e.account?.name || null;
+          }
+        }
+      }
+    }
+
+    const raw: RawCardInstallmentPlan = {
+      id: plan.id,
+      purchaseTransactionId: plan.purchaseTransactionId,
+      description: plan.description,
+      categoryAccountId: plan.categoryAccountId,
+      categoryAccountName: plan.categoryAccount?.name || 'Categoría',
+      interestExpenseAccountId: plan.interestExpenseAccountId || null,
+      interestExpenseAccountName: plan.interestExpenseAccount?.name || null,
+      purchaseDate: String(plan.purchaseDate),
+      totalCapital: roundCreditCardMoney(Number(plan.totalCapital), decimalPlaces),
+      startInstallmentNumber: plan.startInstallmentNumber,
+      installmentsCount: plan.installmentsCount,
+      withInterest: Boolean(plan.withInterest),
+      isPreexisting: Boolean(plan.isPreexisting),
+      status: plan.status,
+      terminatedAtDate: plan.terminatedAtDate ? String(plan.terminatedAtDate) : null,
+      terminatedStatementPeriod: plan.terminatedStatementPeriod || null,
+      acceleratedCapitalAmount:
+        plan.acceleratedCapitalAmount !== null ? Number(plan.acceleratedCapitalAmount) : null,
+      refundedBilledCapital:
+        plan.refundedBilledCapital !== null ? Number(plan.refundedBilledCapital) : null,
+      decayFeeTransactionId: plan.decayFeeTransactionId || null,
+      decayFeeAmount: roundCreditCardMoney(decayFeeAmount, decimalPlaces),
+      decayFeeAccountId,
+      decayFeeAccountName,
+      refundTransactionId: plan.refundTransactionId || null,
+      canUndoTermination:
+        (plan.status === 'DECAYED' || plan.status === 'REFUNDED') &&
+        Boolean(plan.terminationSnapshotJson),
+      createdAt: plan.createdAt ? new Date(plan.createdAt).toISOString() : new Date().toISOString(),
+      installments: sortedInst.map((inst) => ({
+        id: inst.id,
+        installmentNumber: inst.installmentNumber,
+        targetStatementPeriod: inst.targetStatementPeriod,
+        principalAmount: roundCreditCardMoney(Number(inst.principalAmount), decimalPlaces),
+        interestAmount: roundCreditCardMoney(Number(inst.interestAmount || 0), decimalPlaces),
+        interestTransactionId: inst.interestTransactionId || null,
+        absorbedByCatchup: Boolean(inst.absorbedByCatchup),
+        status: inst.status,
+      })),
+    };
+    rawPlans.push(raw);
+  }
+
+  return { rawPlans, dtoPlans };
+}
+
+export async function buildCreditCardDetail(
+  em: EntityManager,
+  userId: string,
+  cardId: string,
+  options: CreditCardLoadOptions = {},
+): Promise<CreditCardDetailResponse> {
+  const card = await em.findOne(CreditCardEntity, {
+    where: { id: cardId, userId },
+    relations: [
+      'currency',
+      'liabilityAccount',
+      'statements',
+      'installmentPlans',
+      'installmentPlans.installments',
+      'installmentPlans.categoryAccount',
+      'installmentPlans.interestExpenseAccount',
+    ],
+  });
+
+  if (!card) {
+    throw new NotFoundException('Tarjeta de crédito no encontrada');
+  }
+
+  const todayIso = resolveTodayIso(options.timezoneOffset);
+  const decimalPlaces = card.currency?.decimalPlaces ?? 0;
+  const rateToBase =
+    Number(card.currency?.rateToBase || 1) > 0 ? Number(card.currency?.rateToBase || 1) : 1;
+
+  const transactions = await loadCardTransactions(em, userId, card.liabilityAccountId);
+  const transactionsById = new Map<string, TransactionEntity>();
+  for (const tx of transactions) {
+    transactionsById.set(tx.id, tx);
+  }
+
+  const cycleOverridesMap =
+    options.cycleOverridesMap ?? (await loadCycleOverridesForCard(em, card.id));
+
+  const statements = card.statements || [];
+  const plans = card.installmentPlans || [];
+
+  const excludedTransactionIds = new Set<string>();
+  for (const st of statements) {
+    if (st.closingChargesTransactionId) excludedTransactionIds.add(st.closingChargesTransactionId);
+    if (st.balanceAdjustmentTransactionId) {
+      excludedTransactionIds.add(st.balanceAdjustmentTransactionId);
+    }
+  }
+  for (const plan of plans) {
+    excludedTransactionIds.add(plan.purchaseTransactionId);
+    if (plan.decayFeeTransactionId) excludedTransactionIds.add(plan.decayFeeTransactionId);
+    if (plan.refundTransactionId) excludedTransactionIds.add(plan.refundTransactionId);
+    for (const inst of plan.installments || []) {
+      if (inst.interestTransactionId) excludedTransactionIds.add(inst.interestTransactionId);
+    }
+  }
+
+  const ledgerMovements = extractLedgerMovementsForCard({
+    liabilityAccountId: card.liabilityAccountId,
+    openingTransactionId: card.openingTransactionId,
+    excludedTransactionIds,
+    transactions,
+    decimalPlaces,
+  });
+
+  const earliestMovementDate = ledgerMovements.reduce<string | null>(
+    (min, mv) => (!min || mv.date < min ? mv.date : min),
+    null,
+  );
+
+  let latestRequiredPeriod: string | null = options.requestedPeriod || null;
+  for (const plan of plans) {
+    for (const inst of plan.installments || []) {
+      if (
+        !latestRequiredPeriod ||
+        comparePeriods(inst.targetStatementPeriod, latestRequiredPeriod) > 0
+      ) {
+        latestRequiredPeriod = inst.targetStatementPeriod;
+      }
+    }
+  }
+  for (const overridePeriod of cycleOverridesMap.values()) {
+    if (!latestRequiredPeriod || comparePeriods(overridePeriod, latestRequiredPeriod) > 0) {
+      latestRequiredPeriod = overridePeriod;
+    }
+  }
+
+  const persistedSnapshots = buildPersistedSnapshots(
+    statements,
+    transactionsById,
+    card.liabilityAccountId,
+    decimalPlaces,
+  );
+
+  const windows = buildCreditCardCycleWindows({
+    openingDate: String(card.openingDate),
+    defaultClosingDay: card.defaultClosingDay,
+    defaultDueDay: card.defaultDueDay,
+    todayIso,
+    persistedStatements: persistedSnapshots,
+    earliestMovementDate,
+    latestRequiredPeriod,
+  });
+
+  const { rawPlans } = buildRawPlans(
+    plans,
+    transactionsById,
+    card.liabilityAccountId,
+    decimalPlaces,
+  );
+
+  const { cycles, cycleMap } = computeCreditCardStatementChain({
+    windows,
+    ledgerMovements,
+    installmentPlans: rawPlans,
+    cycleOverrides: cycleOverridesMap,
+    todayIso,
+    decimalPlaces,
+  });
+
+  // Determine active cycle (present cycle: latest PENDING_CLOSE or NEEDS_REVIEW if due soon, else first OPEN cycle)
+  const pendingOrReview = cycles.filter(
+    (c) => c.derivedStatus === 'PENDING_CLOSE' || c.derivedStatus === 'NEEDS_REVIEW',
+  );
+  const openCycles = cycles.filter((c) => c.derivedStatus === 'OPEN');
+  const currentOpenCycle = openCycles[0] || cycles[cycles.length - 1];
+  const activeStatement =
+    pendingOrReview.length > 0 ? pendingOrReview[pendingOrReview.length - 1] : currentOpenCycle;
+
+  const selectedCycle =
+    (options.requestedPeriod && cycleMap.get(options.requestedPeriod)) || activeStatement;
+
+  const pendingCloseCycles = cycles.filter((c) => c.derivedStatus === 'PENDING_CLOSE');
+  const needsReviewCount = cycles.filter((c) => c.derivedStatus === 'NEEDS_REVIEW').length;
+
+  const creditLimit = card.creditLimit !== null ? Number(card.creditLimit) : null;
+  const totalDebt = currentOpenCycle ? currentOpenCycle.totalDebt : activeStatement.totalDebt;
+  const totalDebtBase = roundCreditCardMoney(totalDebt * rateToBase, 4);
+
+  const futureInstallments = currentOpenCycle
+    ? currentOpenCycle.futureInstallments
+    : activeStatement.futureInstallments;
+  const futureInstallmentsBase = roundCreditCardMoney(futureInstallments * rateToBase, 4);
+
+  const availableCredit =
+    creditLimit !== null
+      ? roundCreditCardMoney(Math.max(0, creditLimit - Math.max(0, totalDebt)), decimalPlaces)
+      : null;
+  const availableCreditBase =
+    availableCredit !== null ? roundCreditCardMoney(availableCredit * rateToBase, 4) : null;
+  const utilizationPct =
+    creditLimit !== null && creditLimit > 0
+      ? Math.round((Math.max(0, totalDebt) / creditLimit) * 1000) / 10
+      : null;
+
+  const futureScheduledCount = rawPlans.reduce(
+    (count, plan) =>
+      count +
+      plan.installments.filter(
+        (i) =>
+          i.status === 'SCHEDULED' &&
+          comparePeriods(i.targetStatementPeriod, currentOpenCycle.period) > 0,
+      ).length,
+    0,
+  );
+
+  const canArchive =
+    Math.abs(totalDebt) < CREDIT_CARD_BALANCE_TOLERANCE && futureScheduledCount === 0;
+  const archiveBlockReason = canArchive
+    ? null
+    : Math.abs(totalDebt) >= CREDIT_CARD_BALANCE_TOLERANCE
+      ? 'La tarjeta debe tener deuda total en 0 antes de archivarse.'
+      : 'La tarjeta tiene cuotas futuras programadas.';
+
+  const hasClosedStatements = statements.some((s) => s.closedAt !== null);
+  const nonPreexistingPlans = plans.some((p) => !p.isPreexisting);
+  const postedPlanInterests = plans.some((p) =>
+    (p.installments || []).some((i) => Boolean(i.interestTransactionId)),
+  );
+  const allowedTxIds = new Set<string>();
+  if (card.openingTransactionId) allowedTxIds.add(card.openingTransactionId);
+  for (const p of plans) {
+    if (p.isPreexisting) allowedTxIds.add(p.purchaseTransactionId);
+  }
+  const hasAdditionalMovements = transactions.some((t) => !allowedTxIds.has(t.id));
+
+  const canDelete =
+    !hasClosedStatements && !nonPreexistingPlans && !postedPlanInterests && !hasAdditionalMovements;
+  const deleteBlockReason = canDelete
+    ? null
+    : 'No se puede eliminar físicamente una tarjeta con movimientos adicionales o extractos cerrados. Puedes archivarla cuando su saldo sea 0.';
+
+  const installmentPlansDto: CreditCardInstallmentPlanDto[] = rawPlans.map((raw) => {
+    const scheduled = raw.installments.filter((i) => i.status === 'SCHEDULED');
+    const billed = scheduled.filter(
+      (i) => comparePeriods(i.targetStatementPeriod, activeStatement.period) <= 0,
+    );
+    const future = scheduled.filter(
+      (i) => comparePeriods(i.targetStatementPeriod, activeStatement.period) > 0,
+    );
+    const nextInst = scheduled.find(
+      (i) => comparePeriods(i.targetStatementPeriod, activeStatement.period) >= 0,
+    );
+    return {
+      id: raw.id,
+      creditCardId: card.id,
+      purchaseTransactionId: raw.purchaseTransactionId,
+      description: raw.description,
+      categoryAccountId: raw.categoryAccountId,
+      categoryAccountName: raw.categoryAccountName,
+      interestExpenseAccountId: raw.interestExpenseAccountId,
+      interestExpenseAccountName: raw.interestExpenseAccountName,
+      purchaseDate: raw.purchaseDate,
+      totalCapital: raw.totalCapital,
+      startInstallmentNumber: raw.startInstallmentNumber,
+      installmentsCount: raw.installmentsCount,
+      remainingInstallmentsCount:
+        future.length +
+        (nextInst && nextInst.targetStatementPeriod === activeStatement.period ? 1 : 0),
+      billedInstallmentsCount: billed.length,
+      withInterest: raw.withInterest,
+      isPreexisting: raw.isPreexisting,
+      status: raw.status,
+      terminatedAtDate: raw.terminatedAtDate,
+      terminatedStatementPeriod: raw.terminatedStatementPeriod,
+      acceleratedCapitalAmount: raw.acceleratedCapitalAmount,
+      refundedBilledCapital: raw.refundedBilledCapital,
+      decayFeeTransactionId: raw.decayFeeTransactionId,
+      refundTransactionId: raw.refundTransactionId,
+      canUndoTermination: raw.canUndoTermination,
+      nextInstallmentPeriod: nextInst?.targetStatementPeriod || null,
+      nextInstallmentNumber: nextInst?.installmentNumber || null,
+      futureCapital: roundCreditCardMoney(
+        future.reduce((s, i) => s + i.principalAmount, 0),
+        decimalPlaces,
+      ),
+      installments: raw.installments.map((i) => ({
+        ...i,
+        planId: raw.id,
+      })),
+      createdAt: raw.createdAt,
+    };
+  });
+
+  const activeSummary = (({ movements: _m, ...rest }) => rest)(activeStatement);
+
+  const cardDto: CreditCardListItemDto = {
+    id: card.id,
+    name: card.name,
+    currencyId: card.currencyId,
+    currencyCode: card.currency?.code || 'PYG',
+    currencySymbol: card.currency?.symbol || '₲',
+    decimalPlaces,
+    rateToBase,
+    liabilityAccountId: card.liabilityAccountId,
+    liabilityAccountName: card.liabilityAccount?.name || card.name,
+    defaultClosingDay: card.defaultClosingDay,
+    defaultDueDay: card.defaultDueDay,
+    creditLimit,
+    openingDate: String(card.openingDate),
+    openingTransactionId: card.openingTransactionId,
+    status: card.status,
+    activePeriod: activeStatement.period,
+    activeStatement: activeSummary,
+    pendingCloseCount: pendingCloseCycles.length,
+    pendingClosePeriods: pendingCloseCycles.map((c) => c.period),
+    needsReviewCount,
+    totalDebt,
+    totalDebtBase,
+    availableCredit,
+    availableCreditBase,
+    utilizationPct,
+    futureInstallments,
+    futureInstallmentsBase,
+    activeInstallmentPlansCount: rawPlans.filter((p) => p.status === 'ACTIVE').length,
+    canArchive,
+    archiveBlockReason,
+    canDelete,
+    deleteBlockReason,
+    createdAt: card.createdAt ? new Date(card.createdAt).toISOString() : new Date().toISOString(),
+  };
+
+  return {
+    card: cardDto,
+    cycles: cycles.map(({ movements: _m, ...summary }) => summary),
+    selectedCycle,
+    installmentPlans: installmentPlansDto,
+  };
+}
+
+export async function buildCreditCardsList(
+  em: EntityManager,
+  userId: string,
+  timezoneOffset?: number,
+): Promise<CreditCardsListResponse> {
+  const todayIso = resolveTodayIso(timezoneOffset);
+  const allCards =
+    (await em.find(CreditCardEntity, {
+      where: { userId },
+      order: { createdAt: 'ASC' },
+    })) || [];
+
+  const activeItems: CreditCardListItemDto[] = [];
+  const archivedItems: CreditCardListItemDto[] = [];
+
+  for (const card of allCards) {
+    const detail = await buildCreditCardDetail(em, userId, card.id, { timezoneOffset });
+    if (detail.card.status === 'ACTIVE') {
+      activeItems.push(detail.card);
+    } else {
+      archivedItems.push(detail.card);
+    }
+  }
+
+  const kpis = computeCreditCardsPortfolioKpis(activeItems, archivedItems.length, todayIso);
+
+  return {
+    kpis,
+    cards: activeItems,
+    archivedCards: archivedItems,
+  };
+}

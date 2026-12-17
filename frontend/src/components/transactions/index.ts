@@ -6,6 +6,8 @@ import type {
   QuickOperationType,
   CreateTransactionRequest,
   JournalEntryRequest,
+  CreateCreditCardInstallmentPlanRequest,
+  CreditCardListItemDto,
 } from '@sistema-contable/shared';
 
 // Re-export shared types for transaction consumers
@@ -43,7 +45,14 @@ export interface QuickTransactionFormProps {
   accounts: AccountOption[];
   baseCurrency?: CurrencyInfo;
   initialValues?: Partial<QuickTransactionFormValues>;
+  isEditMode?: boolean;
+  creditCards?: CreditCardListItemDto[];
+  initialInstallmentMode?: boolean;
   onSubmit: (payload: CreateTransactionRequest) => Promise<void>;
+  onSubmitInstallmentPlan?: (
+    creditCardId: string,
+    payload: CreateCreditCardInstallmentPlanRequest,
+  ) => Promise<void>;
   onCancel: () => void;
   loading?: boolean;
   onQuickCreateAccount?: (

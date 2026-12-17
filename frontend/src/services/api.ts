@@ -41,6 +41,19 @@ import {
   UpdateLoanPlanRequest,
   PayLoanInstallmentRequest,
   DeleteLoanResponse,
+  CreditCardsListResponse,
+  CreditCardDetailResponse,
+  CreateCreditCardRequest,
+  UpdateCreditCardRequest,
+  CreateCreditCardInstallmentPlanRequest,
+  RecordCreditCardPaymentRequest,
+  RecordCreditCardRefundRequest,
+  SetTransactionCycleOverrideRequest,
+  CloseOrAdjustStatementRequest,
+  DecayInstallmentPlanRequest,
+  RefundInstallmentPlanRequest,
+  UpsertCreditCardPaymentPlanRequest,
+  CreditCardPaymentPlanResponse,
 } from '@sistema-contable/shared';
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
@@ -957,6 +970,253 @@ export const api = {
         method: 'DELETE',
         headers: getHeaders(),
       });
+      return handleResponse(res);
+    },
+  },
+
+  creditCards: {
+    async list(): Promise<CreditCardsListResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(`${API_BASE_URL}/credit-cards?timezoneOffset=${tzOffset}`, {
+        headers: getHeaders(),
+      });
+      return handleResponse(res);
+    },
+
+    async get(id: string, period?: string): Promise<CreditCardDetailResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const params = new URLSearchParams({ timezoneOffset: String(tzOffset) });
+      if (period) params.set('period', period);
+      const res = await fetch(`${API_BASE_URL}/credit-cards/${id}?${params.toString()}`, {
+        headers: getHeaders(),
+      });
+      return handleResponse(res);
+    },
+
+    async create(data: CreateCreditCardRequest): Promise<CreditCardDetailResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(`${API_BASE_URL}/credit-cards?timezoneOffset=${tzOffset}`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify(data),
+      });
+      return handleResponse(res);
+    },
+
+    async update(id: string, data: UpdateCreditCardRequest): Promise<CreditCardDetailResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(`${API_BASE_URL}/credit-cards/${id}?timezoneOffset=${tzOffset}`, {
+        method: 'PATCH',
+        headers: getHeaders(),
+        body: JSON.stringify(data),
+      });
+      return handleResponse(res);
+    },
+
+    async archive(id: string): Promise<CreditCardDetailResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(
+        `${API_BASE_URL}/credit-cards/${id}/archive?timezoneOffset=${tzOffset}`,
+        {
+          method: 'POST',
+          headers: getHeaders(),
+        },
+      );
+      return handleResponse(res);
+    },
+
+    async reactivate(id: string): Promise<CreditCardDetailResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(
+        `${API_BASE_URL}/credit-cards/${id}/reactivate?timezoneOffset=${tzOffset}`,
+        {
+          method: 'POST',
+          headers: getHeaders(),
+        },
+      );
+      return handleResponse(res);
+    },
+
+    async delete(id: string): Promise<{ success: boolean; action: 'DELETED' }> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(`${API_BASE_URL}/credit-cards/${id}?timezoneOffset=${tzOffset}`, {
+        method: 'DELETE',
+        headers: getHeaders(),
+      });
+      return handleResponse(res);
+    },
+
+    async createInstallmentPlan(
+      id: string,
+      data: CreateCreditCardInstallmentPlanRequest,
+    ): Promise<CreditCardDetailResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(
+        `${API_BASE_URL}/credit-cards/${id}/installment-plans?timezoneOffset=${tzOffset}`,
+        {
+          method: 'POST',
+          headers: getHeaders(),
+          body: JSON.stringify(data),
+        },
+      );
+      return handleResponse(res);
+    },
+
+    async deleteInstallmentPlan(id: string, planId: string): Promise<CreditCardDetailResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(
+        `${API_BASE_URL}/credit-cards/${id}/installment-plans/${planId}?timezoneOffset=${tzOffset}`,
+        {
+          method: 'DELETE',
+          headers: getHeaders(),
+        },
+      );
+      return handleResponse(res);
+    },
+
+    async recordPayment(
+      id: string,
+      data: RecordCreditCardPaymentRequest,
+    ): Promise<CreditCardDetailResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(
+        `${API_BASE_URL}/credit-cards/${id}/payments?timezoneOffset=${tzOffset}`,
+        {
+          method: 'POST',
+          headers: getHeaders(),
+          body: JSON.stringify(data),
+        },
+      );
+      return handleResponse(res);
+    },
+
+    async recordRefund(
+      id: string,
+      data: RecordCreditCardRefundRequest,
+    ): Promise<CreditCardDetailResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(
+        `${API_BASE_URL}/credit-cards/${id}/refunds?timezoneOffset=${tzOffset}`,
+        {
+          method: 'POST',
+          headers: getHeaders(),
+          body: JSON.stringify(data),
+        },
+      );
+      return handleResponse(res);
+    },
+
+    async setTransactionCycleOverride(
+      id: string,
+      txId: string,
+      data: SetTransactionCycleOverrideRequest,
+      requestedPeriod?: string,
+    ): Promise<CreditCardDetailResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const params = new URLSearchParams({ timezoneOffset: String(tzOffset) });
+      if (requestedPeriod) params.set('requestedPeriod', requestedPeriod);
+      const res = await fetch(
+        `${API_BASE_URL}/credit-cards/${id}/transactions/${txId}/cycle-override?${params.toString()}`,
+        {
+          method: 'PUT',
+          headers: getHeaders(),
+          body: JSON.stringify(data),
+        },
+      );
+      return handleResponse(res);
+    },
+
+    async closeOrAdjustStatement(
+      id: string,
+      period: string,
+      data: CloseOrAdjustStatementRequest,
+    ): Promise<CreditCardDetailResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(
+        `${API_BASE_URL}/credit-cards/${id}/statements/${period}/close?timezoneOffset=${tzOffset}`,
+        {
+          method: 'POST',
+          headers: getHeaders(),
+          body: JSON.stringify(data),
+        },
+      );
+      return handleResponse(res);
+    },
+
+    async decayInstallmentPlan(
+      id: string,
+      planId: string,
+      data: DecayInstallmentPlanRequest,
+    ): Promise<CreditCardDetailResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(
+        `${API_BASE_URL}/credit-cards/${id}/installment-plans/${planId}/decay?timezoneOffset=${tzOffset}`,
+        {
+          method: 'POST',
+          headers: getHeaders(),
+          body: JSON.stringify(data),
+        },
+      );
+      return handleResponse(res);
+    },
+
+    async refundInstallmentPlan(
+      id: string,
+      planId: string,
+      data: RefundInstallmentPlanRequest,
+    ): Promise<CreditCardDetailResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(
+        `${API_BASE_URL}/credit-cards/${id}/installment-plans/${planId}/refund?timezoneOffset=${tzOffset}`,
+        {
+          method: 'POST',
+          headers: getHeaders(),
+          body: JSON.stringify(data),
+        },
+      );
+      return handleResponse(res);
+    },
+
+    async undoInstallmentPlanTermination(
+      id: string,
+      planId: string,
+    ): Promise<CreditCardDetailResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(
+        `${API_BASE_URL}/credit-cards/${id}/installment-plans/${planId}/undo-termination?timezoneOffset=${tzOffset}`,
+        {
+          method: 'POST',
+          headers: getHeaders(),
+        },
+      );
+      return handleResponse(res);
+    },
+
+    async getPaymentPlan(id: string, months = 12): Promise<CreditCardPaymentPlanResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(
+        `${API_BASE_URL}/credit-cards/${id}/payment-plan?months=${months}&timezoneOffset=${tzOffset}`,
+        {
+          headers: getHeaders(),
+        },
+      );
+      return handleResponse(res);
+    },
+
+    async upsertPaymentPlan(
+      id: string,
+      data: UpsertCreditCardPaymentPlanRequest,
+      months = 12,
+    ): Promise<CreditCardPaymentPlanResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await fetch(
+        `${API_BASE_URL}/credit-cards/${id}/payment-plan?months=${months}&timezoneOffset=${tzOffset}`,
+        {
+          method: 'PUT',
+          headers: getHeaders(),
+          body: JSON.stringify(data),
+        },
+      );
       return handleResponse(res);
     },
   },

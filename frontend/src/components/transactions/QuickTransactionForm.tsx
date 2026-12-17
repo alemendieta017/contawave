@@ -1,22 +1,41 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Loader2 } from 'lucide-react';
 import {
   QuickOperationType,
   AccountType,
+  addMonthsToPeriod,
+  computeCycleDatesForPeriod,
+  formatStatementPeriodLabel,
+  roundCreditCardMoney,
+  type CreateCreditCardInstallmentPlanRequest,
   type CreateTransactionRequest,
+  type CreditCardListItemDto,
 } from '@sistema-contable/shared';
 import AccountPickerSheet from './AccountPickerSheet';
 import type { AccountOption } from '../../types/account';
-import { cn, formatInputDisplay, parseInputRaw, type CurrencyInfo } from '../../lib/utils';
+import {
+  cn,
+  formatCurrency,
+  formatInputDisplay,
+  parseInputRaw,
+  type CurrencyInfo,
+} from '../../lib/utils';
 import type { QuickTransactionFormValues } from './index';
 
 export interface QuickTransactionFormProps {
   accounts: AccountOption[];
   baseCurrency?: CurrencyInfo;
   initialValues?: Partial<QuickTransactionFormValues>;
+  isEditMode?: boolean;
+  creditCards?: CreditCardListItemDto[];
+  initialInstallmentMode?: boolean;
   onSubmit: (payload: CreateTransactionRequest) => Promise<void>;
+  onSubmitInstallmentPlan?: (
+    creditCardId: string,
+    payload: CreateCreditCardInstallmentPlanRequest,
+  ) => Promise<void>;
   onCancel: () => void;
   loading: boolean;
   onQuickCreateAccount?: (
@@ -39,7 +58,11 @@ export function QuickTransactionForm({
   accounts,
   baseCurrency = { code: 'PYG', symbol: '₲', decimalPlaces: 0 },
   initialValues,
+  isEditMode = false,
+  creditCards = [],
+  initialInstallmentMode = false,
   onSubmit,
+  onSubmitInstallmentPlan,
   onCancel,
   loading = false,
   onQuickCreateAccount,
@@ -62,6 +85,21 @@ export function QuickTransactionForm({
     initialValues?.amount !== undefined ? initialValues.amount : '',
   );
   const [description, setDescription] = useState<string>(initialValues?.description || '');
+
+  // Credit card installments state (A1)
+  const [installmentsCount, setInstallmentsCount] = useState<number>(
+    initialInstallmentMode ? 3 : 1,
+  );
+  const [firstStatementPeriod, setFirstStatementPeriod] = useState<string>('');
+  const [withInterest, setWithInterest] = useState<boolean>(false);
+  const [interestInputMode, setInterestInputMode] = useState<
+    'PER_INSTALLMENT' | 'TOTAL_INSTALLMENT_AMOUNT'
+  >('TOTAL_INSTALLMENT_AMOUNT');
+  const [interestAmountPerInstallment, setInterestAmountPerInstallment] = useState<number | string>(
+    '',
+  );
+  const [totalInstallmentAmount, setTotalInstallmentAmount] = useState<number | string>('');
+  const [interestExpenseAccountId, setInterestExpenseAccountId] = useState<string>('');
 
   // Validation error states
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -192,6 +230,100 @@ export function QuickTransactionForm({
     }
   };
 
+  const primaryAccount = useMemo(
+    () => accounts.find((a) => a.id === primaryAccountId),
+    [accounts, primaryAccountId],
+  );
+  const secondaryAccount = useMemo(
+    () => accounts.find((a) => a.id === secondaryAccountId),
+    [accounts, secondaryAccountId],
+  );
+
+  const selectedCreditCard = useMemo(() => {
+    if (!primaryAccount || primaryAccount.controlType !== 'CREDIT_CARD') return null;
+    return (
+      creditCards.find(
+        (c) =>
+          c.liabilityAccountId === primaryAccount.id || c.id === primaryAccount.linkedCreditCardId,
+      ) || null
+    );
+  }, [primaryAccount, creditCards]);
+
+  const isCreditCardExpense =
+    !isEditMode &&
+    operationType === QuickOperationType.EXPENSE &&
+    primaryAccount?.controlType === 'CREDIT_CARD' &&
+    Boolean(selectedCreditCard || primaryAccount.linkedCreditCardId);
+
+  const resolvedCardId = selectedCreditCard?.id || primaryAccount?.linkedCreditCardId || null;
+
+  const activeCurrency: CurrencyInfo = useMemo(() => {
+    if (primaryAccount?.currencyCode) {
+      return {
+        code: primaryAccount.currencyCode,
+        symbol: primaryAccount.currencySymbol,
+        decimalPlaces: primaryAccount.decimalPlaces,
+      };
+    }
+    return baseCurrency;
+  }, [primaryAccount, baseCurrency]);
+
+  const upcomingCardPeriods = useMemo(() => {
+    const baseMonth = (accountingDate || getLocalDateString()).substring(0, 7);
+    const closingDay = selectedCreditCard?.defaultClosingDay ?? 24;
+    const dueDay = selectedCreditCard?.defaultDueDay ?? 10;
+    const baseDates = computeCycleDatesForPeriod(baseMonth, closingDay, dueDay);
+    const currentCyclePeriod =
+      accountingDate <= baseDates.closingDate ? baseMonth : addMonthsToPeriod(baseMonth, 1);
+
+    return [0, 1, 2, 3].map((offset) => {
+      const p = addMonthsToPeriod(currentCyclePeriod, offset);
+      const label = formatStatementPeriodLabel(p);
+      const suffix =
+        offset === 0
+          ? 'Extracto actual (sin gracia)'
+          : offset === 1
+            ? 'Próximo extracto (+30 días)'
+            : `+${offset * 30} días`;
+      return { period: p, label: `${label} · ${suffix}` };
+    });
+  }, [accountingDate, selectedCreditCard]);
+
+  useEffect(() => {
+    if (
+      upcomingCardPeriods.length > 0 &&
+      (!firstStatementPeriod ||
+        !upcomingCardPeriods.some((opt) => opt.period === firstStatementPeriod))
+    ) {
+      setFirstStatementPeriod(upcomingCardPeriods[0].period);
+    }
+  }, [upcomingCardPeriods, firstStatementPeriod]);
+
+  useEffect(() => {
+    if (!interestExpenseAccountId && accounts.length > 0) {
+      const defaultExp =
+        accounts.find(
+          (a) =>
+            a.status !== 'INACTIVE' &&
+            a.type === AccountType.EXPENSE &&
+            !a.isCashOrBank &&
+            !a.isControlAccount &&
+            a.name.toLowerCase().includes('intereses y cargos'),
+        ) ||
+        accounts.find(
+          (a) =>
+            a.status !== 'INACTIVE' &&
+            a.type === AccountType.EXPENSE &&
+            !a.isCashOrBank &&
+            !a.isControlAccount &&
+            a.name.toLowerCase().includes('interes'),
+        );
+      if (defaultExp) {
+        setInterestExpenseAccountId(defaultExp.id);
+      }
+    }
+  }, [accounts, interestExpenseAccountId]);
+
   const validateForm = useCallback((): boolean => {
     const newErrors: Record<string, string> = {};
 
@@ -245,9 +377,45 @@ export function QuickTransactionForm({
       newErrors.description = 'El concepto es obligatorio';
     }
 
+    if (isCreditCardExpense && installmentsCount > 1) {
+      if (!Number.isInteger(installmentsCount) || installmentsCount < 2) {
+        newErrors.installmentsCount = 'La cantidad de cuotas debe ser mayor o igual a 2';
+      }
+      if (withInterest) {
+        if (interestInputMode === 'TOTAL_INSTALLMENT_AMOUNT') {
+          const totInst = Number(totalInstallmentAmount);
+          const avgCap = numericAmount / installmentsCount;
+          if (!totalInstallmentAmount || isNaN(totInst) || totInst <= 0) {
+            newErrors.installmentInterest = 'Ingrese el monto de cada cuota';
+          } else if (numericAmount > 0 && totInst + 0.0001 < avgCap) {
+            newErrors.installmentInterest =
+              'La cuota con interés no puede ser menor al capital por cuota';
+          }
+        } else {
+          const intAmt = Number(interestAmountPerInstallment || 0);
+          if (isNaN(intAmt) || intAmt < 0) {
+            newErrors.installmentInterest = 'El interés por cuota no puede ser negativo';
+          }
+        }
+      }
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
-  }, [accountingDate, primaryAccountId, secondaryAccountId, operationType, amount, description]);
+  }, [
+    accountingDate,
+    primaryAccountId,
+    secondaryAccountId,
+    operationType,
+    amount,
+    description,
+    isCreditCardExpense,
+    installmentsCount,
+    withInterest,
+    interestInputMode,
+    totalInstallmentAmount,
+    interestAmountPerInstallment,
+  ]);
 
   const handleSubmit = useCallback(
     async (e?: React.FormEvent) => {
@@ -262,6 +430,65 @@ export function QuickTransactionForm({
       }
 
       const numericAmount = Number(amount);
+
+      if (
+        isCreditCardExpense &&
+        installmentsCount > 1 &&
+        resolvedCardId &&
+        onSubmitInstallmentPlan
+      ) {
+        const decimals = activeCurrency?.decimalPlaces ?? 0;
+        const planPayload: CreateCreditCardInstallmentPlanRequest = {
+          description: description.trim(),
+          purchaseDate: accountingDate,
+          categoryAccountId: secondaryAccountId,
+          interestExpenseAccountId: withInterest ? interestExpenseAccountId || null : null,
+          totalCapital: roundCreditCardMoney(numericAmount, decimals),
+          startInstallmentNumber: 1,
+          installmentsCount,
+          firstStatementPeriod:
+            firstStatementPeriod ||
+            upcomingCardPeriods[0]?.period ||
+            accountingDate.substring(0, 7),
+          withInterest,
+          interestInputMode,
+          interestAmountPerInstallment:
+            withInterest && interestInputMode === 'PER_INSTALLMENT'
+              ? roundCreditCardMoney(Number(interestAmountPerInstallment || 0), decimals)
+              : 0,
+          totalInstallmentAmount:
+            withInterest && interestInputMode === 'TOTAL_INSTALLMENT_AMOUNT'
+              ? roundCreditCardMoney(Number(totalInstallmentAmount || 0), decimals)
+              : undefined,
+          isPreexisting: false,
+        };
+
+        setIsSubmitting(true);
+        try {
+          await onSubmitInstallmentPlan(resolvedCardId, planPayload);
+        } catch {
+          // Error feedback is handled by parent container
+        } finally {
+          setIsSubmitting(false);
+        }
+        return;
+      }
+
+      const primaryRate =
+        primaryAccount?.rateToBase && primaryAccount.rateToBase > 0 ? primaryAccount.rateToBase : 1;
+      const secondaryRate =
+        secondaryAccount?.rateToBase && secondaryAccount.rateToBase > 0
+          ? secondaryAccount.rateToBase
+          : 1;
+      const counterpartAmount =
+        primaryRate !== secondaryRate
+          ? Number(
+              ((numericAmount * primaryRate) / secondaryRate).toFixed(
+                secondaryRate === 1 ? (secondaryAccount?.decimalPlaces ?? 0) : 4,
+              ),
+            )
+          : numericAmount;
+
       let entries: CreateTransactionRequest['entries'];
 
       if (operationType === QuickOperationType.EXPENSE) {
@@ -270,7 +497,7 @@ export function QuickTransactionForm({
           {
             accountId: secondaryAccountId,
             entryType: 'DEBIT',
-            amount: numericAmount,
+            amount: counterpartAmount,
           },
           {
             accountId: primaryAccountId,
@@ -289,7 +516,7 @@ export function QuickTransactionForm({
           {
             accountId: secondaryAccountId,
             entryType: 'CREDIT',
-            amount: numericAmount,
+            amount: counterpartAmount,
           },
         ];
       } else {
@@ -298,7 +525,7 @@ export function QuickTransactionForm({
           {
             accountId: secondaryAccountId,
             entryType: 'DEBIT',
-            amount: numericAmount,
+            amount: counterpartAmount,
           },
           {
             accountId: primaryAccountId,
@@ -326,14 +553,28 @@ export function QuickTransactionForm({
     [
       loading,
       isSubmitting,
-      accountingDate,
-      description,
+      validateForm,
       amount,
+      isCreditCardExpense,
+      installmentsCount,
+      resolvedCardId,
+      onSubmitInstallmentPlan,
+      activeCurrency,
+      description,
+      accountingDate,
+      secondaryAccountId,
+      withInterest,
+      interestExpenseAccountId,
+      firstStatementPeriod,
+      upcomingCardPeriods,
+      interestInputMode,
+      interestAmountPerInstallment,
+      totalInstallmentAmount,
+      primaryAccount,
+      secondaryAccount,
       operationType,
       primaryAccountId,
-      secondaryAccountId,
       onSubmit,
-      validateForm,
     ],
   );
 
@@ -349,9 +590,54 @@ export function QuickTransactionForm({
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, [handleSubmit]);
 
-  const isZeroDecimal = baseCurrency?.decimalPlaces === 0 || baseCurrency?.code === 'PYG';
+  const isZeroDecimal = activeCurrency?.decimalPlaces === 0 || activeCurrency?.code === 'PYG';
   const primaryConfig = getPrimaryConfig();
   const secondaryConfig = getSecondaryConfig();
+  const numericAmountValue = Number(amount) || 0;
+  const primaryRateForPreview =
+    primaryAccount?.rateToBase && primaryAccount.rateToBase > 0 ? primaryAccount.rateToBase : 1;
+  const secondaryRateForPreview =
+    secondaryAccount?.rateToBase && secondaryAccount.rateToBase > 0
+      ? secondaryAccount.rateToBase
+      : 1;
+  const showCrossCurrencyHint =
+    numericAmountValue > 0 &&
+    primaryAccount &&
+    secondaryAccount &&
+    primaryAccount.currencyCode &&
+    secondaryAccount.currencyCode &&
+    primaryAccount.currencyCode !== secondaryAccount.currencyCode;
+  const convertedPreviewAmount =
+    showCrossCurrencyHint && secondaryRateForPreview > 0
+      ? (numericAmountValue * primaryRateForPreview) / secondaryRateForPreview
+      : 0;
+
+  const avgInstallmentCapital =
+    installmentsCount > 1 && numericAmountValue > 0
+      ? roundCreditCardMoney(
+          numericAmountValue / installmentsCount,
+          activeCurrency?.decimalPlaces ?? 0,
+        )
+      : 0;
+  const derivedInterestPerInstallment =
+    withInterest && installmentsCount > 1
+      ? interestInputMode === 'TOTAL_INSTALLMENT_AMOUNT'
+        ? Math.max(
+            0,
+            roundCreditCardMoney(
+              (Number(totalInstallmentAmount) || 0) - avgInstallmentCapital,
+              activeCurrency?.decimalPlaces ?? 0,
+            ),
+          )
+        : roundCreditCardMoney(
+            Number(interestAmountPerInstallment) || 0,
+            activeCurrency?.decimalPlaces ?? 0,
+          )
+      : 0;
+  const previewInstallmentTotal = roundCreditCardMoney(
+    avgInstallmentCapital + derivedInterestPerInstallment,
+    activeCurrency?.decimalPlaces ?? 0,
+  );
 
   return (
     <form
@@ -570,7 +856,7 @@ export function QuickTransactionForm({
           </label>
           <div className="relative flex items-center group">
             <span className="absolute left-3.5 text-xs sm:text-sm font-semibold text-slate-400 dark:text-slate-500 pointer-events-none select-none">
-              {baseCurrency?.symbol || '$'}
+              {activeCurrency?.symbol || '$'}
             </span>
             <input
               id="quick-amount"
@@ -587,7 +873,7 @@ export function QuickTransactionForm({
               }}
               placeholder={isZeroDecimal ? '0' : '0,00'}
               className={cn(
-                'w-full bg-slate-50/70 dark:bg-slate-800/80 border rounded-xl pl-9 pr-3.5 py-2.5 text-xs sm:text-sm font-medium tabular-nums text-slate-900 dark:text-slate-50 outline-none transition-all duration-200',
+                'w-full bg-slate-50/70 dark:bg-slate-800/80 border rounded-xl pl-12 pr-3.5 py-2.5 text-xs sm:text-sm font-medium tabular-nums text-slate-900 dark:text-slate-50 outline-none transition-all duration-200',
                 errors.amount
                   ? 'border-rose-500 dark:border-rose-500/80 focus:ring-4 focus:ring-rose-500/15 bg-rose-50/20'
                   : 'border-slate-200 dark:border-slate-700/70 focus:bg-white dark:focus:bg-slate-800 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 shadow-xs',
@@ -595,6 +881,19 @@ export function QuickTransactionForm({
               )}
             />
           </div>
+          {showCrossCurrencyHint && secondaryAccount && (
+            <p className="text-xs text-muted-foreground tabular-nums">
+              Equivale a{' '}
+              <span className="font-semibold text-foreground">
+                {formatCurrency(convertedPreviewAmount, {
+                  code: secondaryAccount.currencyCode,
+                  symbol: secondaryAccount.currencySymbol,
+                  decimalPlaces: secondaryAccount.decimalPlaces,
+                })}
+              </span>{' '}
+              en {secondaryAccount.name}.
+            </p>
+          )}
           {errors.amount && (
             <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
               {errors.amount}
@@ -635,6 +934,259 @@ export function QuickTransactionForm({
             </p>
           )}
         </div>
+
+        {/* Dynamic Credit Card Installments Panel */}
+        {isCreditCardExpense && (
+          <div
+            data-testid="credit-card-installments-panel"
+            className="rounded-xl border border-border bg-secondary/40 p-4 space-y-4"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">Forma de pago con tarjeta</h3>
+                <p className="text-xs text-muted-foreground">
+                  Elige si la compra entra en 1 pago o financiada en cuotas con tu tarjeta.
+                </p>
+              </div>
+              {selectedCreditCard && selectedCreditCard.availableCredit !== null && (
+                <span className="text-xs font-semibold text-muted-foreground tabular-nums">
+                  Línea disponible:{' '}
+                  <strong className="text-foreground">
+                    {formatCurrency(selectedCreditCard.availableCredit, activeCurrency)}
+                  </strong>
+                </span>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-foreground">
+                Cantidad de pagos
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                {[1, 2, 3, 6, 12, 18, 24].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => {
+                      setInstallmentsCount(n);
+                      clearFieldError('installmentsCount');
+                    }}
+                    className={cn(
+                      'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer',
+                      installmentsCount === n
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'bg-card text-foreground border-border hover:bg-muted',
+                    )}
+                  >
+                    {n === 1 ? 'En 1 pago' : `${n} cuotas`}
+                  </button>
+                ))}
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={1}
+                    max={72}
+                    aria-label="Cantidad personalizada de cuotas"
+                    value={installmentsCount}
+                    onChange={(e) => {
+                      const val = Math.max(1, Math.floor(Number(e.target.value) || 1));
+                      setInstallmentsCount(val);
+                      clearFieldError('installmentsCount');
+                    }}
+                    className="w-20 min-h-11 rounded-lg border border-border bg-card px-2.5 py-2 text-xs font-semibold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                  <span className="text-xs text-muted-foreground">cuotas</span>
+                </div>
+              </div>
+              {errors.installmentsCount && (
+                <p className="text-xs font-medium text-destructive">{errors.installmentsCount}</p>
+              )}
+            </div>
+
+            {installmentsCount > 1 && (
+              <div className="space-y-4 pt-2 border-t border-border">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="cc-first-period"
+                      className="block text-xs font-semibold text-foreground"
+                    >
+                      Primera cuota en
+                    </label>
+                    <select
+                      id="cc-first-period"
+                      value={firstStatementPeriod}
+                      onChange={(e) => setFirstStatementPeriod(e.target.value)}
+                      className="w-full min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {upcomingCardPeriods.map((opt) => (
+                        <option key={opt.period} value={opt.period}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="block text-xs font-semibold text-foreground">
+                      Modalidad de interés
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setWithInterest(false);
+                          clearFieldError('installmentInterest');
+                        }}
+                        className={cn(
+                          'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer',
+                          !withInterest
+                            ? 'bg-primary text-primary-foreground border-primary'
+                            : 'bg-card text-foreground border-border hover:bg-muted',
+                        )}
+                      >
+                        Sin interés (0%)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setWithInterest(true)}
+                        className={cn(
+                          'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer',
+                          withInterest
+                            ? 'bg-primary text-primary-foreground border-primary'
+                            : 'bg-card text-foreground border-border hover:bg-muted',
+                        )}
+                      >
+                        Con interés
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {withInterest && (
+                  <div className="space-y-3 rounded-lg border border-border bg-card p-3">
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInterestInputMode('TOTAL_INSTALLMENT_AMOUNT');
+                          clearFieldError('installmentInterest');
+                        }}
+                        className={cn(
+                          'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer',
+                          interestInputMode === 'TOTAL_INSTALLMENT_AMOUNT'
+                            ? 'bg-secondary text-secondary-foreground border-primary'
+                            : 'bg-background text-muted-foreground border-border',
+                        )}
+                      >
+                        Ingresar monto de cuota fija
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInterestInputMode('PER_INSTALLMENT');
+                          clearFieldError('installmentInterest');
+                        }}
+                        className={cn(
+                          'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer',
+                          interestInputMode === 'PER_INSTALLMENT'
+                            ? 'bg-secondary text-secondary-foreground border-primary'
+                            : 'bg-background text-muted-foreground border-border',
+                        )}
+                      >
+                        Ingresar interés por cuota
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {interestInputMode === 'TOTAL_INSTALLMENT_AMOUNT' ? (
+                        <div className="space-y-1">
+                          <label
+                            htmlFor="cc-total-installment-amount"
+                            className="block text-xs font-semibold text-foreground"
+                          >
+                            Monto total de cada cuota ({activeCurrency?.symbol})
+                          </label>
+                          <input
+                            id="cc-total-installment-amount"
+                            type="text"
+                            inputMode="decimal"
+                            value={formatInputDisplay(totalInstallmentAmount)}
+                            onChange={(e) => {
+                              const parsed = parseInputRaw(e.target.value);
+                              setTotalInstallmentAmount(parsed === '' ? '' : parsed);
+                              clearFieldError('installmentInterest');
+                            }}
+                            placeholder={isZeroDecimal ? '0' : '0,00'}
+                            className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          />
+                        </div>
+                      ) : (
+                        <div className="space-y-1">
+                          <label
+                            htmlFor="cc-interest-per-installment"
+                            className="block text-xs font-semibold text-foreground"
+                          >
+                            Interés por cuota ({activeCurrency?.symbol})
+                          </label>
+                          <input
+                            id="cc-interest-per-installment"
+                            type="text"
+                            inputMode="decimal"
+                            value={formatInputDisplay(interestAmountPerInstallment)}
+                            onChange={(e) => {
+                              const parsed = parseInputRaw(e.target.value);
+                              setInterestAmountPerInstallment(parsed === '' ? '' : parsed);
+                              clearFieldError('installmentInterest');
+                            }}
+                            placeholder={isZeroDecimal ? '0' : '0,00'}
+                            className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          />
+                        </div>
+                      )}
+
+                      <AccountPickerSheet
+                        accounts={accounts}
+                        selectedAccountId={interestExpenseAccountId}
+                        onSelect={(acc) => setInterestExpenseAccountId(acc.id)}
+                        filterMode="EXPENSES"
+                        prioritizeFinancialExpenses={true}
+                        label="Categoría de interés (opcional)"
+                        placeholder="Intereses y Cargos Financieros"
+                        baseCurrency={baseCurrency}
+                      />
+                    </div>
+
+                    {errors.installmentInterest && (
+                      <p className="text-xs font-medium text-destructive">
+                        {errors.installmentInterest}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div className="rounded-lg bg-card border border-border p-3 text-xs text-muted-foreground space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span>Cuota estimada ({installmentsCount}x):</span>
+                    <strong className="text-foreground font-bold tracking-tight tabular-nums">
+                      {formatCurrency(previewInstallmentTotal, activeCurrency)}
+                    </strong>
+                  </div>
+                  <p>
+                    Hoy se registra el capital total (
+                    <span className="font-semibold text-foreground tabular-nums">
+                      {formatCurrency(numericAmountValue, activeCurrency)}
+                    </span>
+                    ) reduciendo tu Línea disponible.
+                    {withInterest
+                      ? ' El interés por cuota se asentará recién al cerrar cada extracto.'
+                      : ''}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 3. Consolidated Action Bar */}

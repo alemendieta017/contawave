@@ -1278,7 +1278,10 @@
         color: hsl(var(--foreground));
         text-align: left;
         cursor: pointer;
-        transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+        transition:
+          border-color 150ms ease,
+          background-color 150ms ease,
+          box-shadow 150ms ease;
       }
 
       .origin-tile:hover {
@@ -1956,11 +1959,7 @@
       </div>
       <div class="proto-group">
         <span class="proto-label">Estado:</span>
-        <button
-          class="proto-pill active"
-          data-state-btn="normal"
-          onclick="setListState('normal')"
-        >
+        <button class="proto-pill active" data-state-btn="normal" onclick="setListState('normal')">
           Normal
         </button>
         <button class="proto-pill" data-state-btn="absent" onclick="setListState('absent')">
@@ -2011,9 +2010,7 @@
             <span class="nav-section-title">Día a día</span>
             <button class="nav-item" data-nav="quick-tx" onclick="switchView('quick-tx')">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"
-                />
+                <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
                 <path d="M8 7h8" />
                 <path d="M8 11h8" />
                 <path d="M8 15h5" />
@@ -2058,7 +2055,11 @@
             </button>
             <button
               class="nav-item"
-              onclick="showToast('Caja Proyectada lee automáticamente Uso Previsto (+) y Pagos Planeados (-) de cada tarjeta')"
+              onclick="
+                showToast(
+                  'Caja Proyectada lee automáticamente Uso Previsto (+) y Pagos Planeados (-) de cada tarjeta',
+                )
+              "
             >
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                 <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
@@ -2071,7 +2072,8 @@
 
         <div class="sidebar-foot">
           <strong>Armonía contable activa:</strong><br />
-          Cada tarjeta opera con partida doble real (<code class="text-xs">1 Tarjeta = 1 Moneda</code
+          Cada tarjeta opera con partida doble real (<code class="text-xs"
+            >1 Tarjeta = 1 Moneda</code
           >) y alimenta tu Caja Proyectada sin doble conteo.
         </div>
       </aside>
@@ -2196,35 +2198,74 @@
             </div>
 
             <!-- Loading Skeleton State (Zero CLS) -->
-            <div id="list-state-skeleton" style="display: none; flex-direction: column; gap: 1.25rem">
+            <div
+              id="list-state-skeleton"
+              style="display: none; flex-direction: column; gap: 1.25rem"
+            >
               <div class="kpi-grid">
                 <div class="card" style="height: 7.25rem">
-                  <div class="skeleton" style="height: 0.75rem; width: 45%; margin-bottom: 1rem"></div>
-                  <div class="skeleton" style="height: 1.75rem; width: 65%; margin-bottom: 0.5rem"></div>
+                  <div
+                    class="skeleton"
+                    style="height: 0.75rem; width: 45%; margin-bottom: 1rem"
+                  ></div>
+                  <div
+                    class="skeleton"
+                    style="height: 1.75rem; width: 65%; margin-bottom: 0.5rem"
+                  ></div>
                   <div class="skeleton" style="height: 0.75rem; width: 55%"></div>
                 </div>
                 <div class="card" style="height: 7.25rem">
-                  <div class="skeleton" style="height: 0.75rem; width: 45%; margin-bottom: 1rem"></div>
-                  <div class="skeleton" style="height: 1.75rem; width: 60%; margin-bottom: 0.5rem"></div>
+                  <div
+                    class="skeleton"
+                    style="height: 0.75rem; width: 45%; margin-bottom: 1rem"
+                  ></div>
+                  <div
+                    class="skeleton"
+                    style="height: 1.75rem; width: 60%; margin-bottom: 0.5rem"
+                  ></div>
                   <div class="skeleton" style="height: 0.5rem; width: 100%"></div>
                 </div>
                 <div class="card" style="height: 7.25rem">
-                  <div class="skeleton" style="height: 0.75rem; width: 50%; margin-bottom: 1rem"></div>
-                  <div class="skeleton" style="height: 1.75rem; width: 55%; margin-bottom: 0.5rem"></div>
+                  <div
+                    class="skeleton"
+                    style="height: 0.75rem; width: 50%; margin-bottom: 1rem"
+                  ></div>
+                  <div
+                    class="skeleton"
+                    style="height: 1.75rem; width: 55%; margin-bottom: 0.5rem"
+                  ></div>
                   <div class="skeleton" style="height: 0.75rem; width: 70%"></div>
                 </div>
               </div>
               <div class="cards-grid">
                 <div class="card" style="height: 15rem">
-                  <div class="skeleton" style="height: 1.25rem; width: 40%; margin-bottom: 1rem"></div>
-                  <div class="skeleton" style="height: 4.5rem; width: 100%; margin-bottom: 1rem"></div>
-                  <div class="skeleton" style="height: 0.5rem; width: 100%; margin-bottom: 1.25rem"></div>
+                  <div
+                    class="skeleton"
+                    style="height: 1.25rem; width: 40%; margin-bottom: 1rem"
+                  ></div>
+                  <div
+                    class="skeleton"
+                    style="height: 4.5rem; width: 100%; margin-bottom: 1rem"
+                  ></div>
+                  <div
+                    class="skeleton"
+                    style="height: 0.5rem; width: 100%; margin-bottom: 1.25rem"
+                  ></div>
                   <div class="skeleton" style="height: 2.25rem; width: 45%"></div>
                 </div>
                 <div class="card" style="height: 15rem">
-                  <div class="skeleton" style="height: 1.25rem; width: 45%; margin-bottom: 1rem"></div>
-                  <div class="skeleton" style="height: 4.5rem; width: 100%; margin-bottom: 1rem"></div>
-                  <div class="skeleton" style="height: 0.5rem; width: 100%; margin-bottom: 1.25rem"></div>
+                  <div
+                    class="skeleton"
+                    style="height: 1.25rem; width: 45%; margin-bottom: 1rem"
+                  ></div>
+                  <div
+                    class="skeleton"
+                    style="height: 4.5rem; width: 100%; margin-bottom: 1rem"
+                  ></div>
+                  <div
+                    class="skeleton"
+                    style="height: 0.5rem; width: 100%; margin-bottom: 1.25rem"
+                  ></div>
                   <div class="skeleton" style="height: 2.25rem; width: 45%"></div>
                 </div>
               </div>
@@ -2362,9 +2403,16 @@
                   <div class="statement-compact-primary">
                     <div class="statement-compact-eyebrow">
                       <span>Total del extracto</span>
-                      <span class="text-xs font-medium" style="text-transform: none; letter-spacing: 0" id="cycleWindowLabel">25/09 – 24/10/2026</span>
+                      <span
+                        class="text-xs font-medium"
+                        style="text-transform: none; letter-spacing: 0"
+                        id="cycleWindowLabel"
+                        >25/09 – 24/10/2026</span
+                      >
                     </div>
-                    <div class="statement-compact-total" id="compactTotalStatement">₲ 1.565.500</div>
+                    <div class="statement-compact-total" id="compactTotalStatement">
+                      ₲ 1.565.500
+                    </div>
                     <div class="statement-compact-meta">
                       <span>Cierre <strong id="actionClosingDate">24/10/2026</strong></span>
                       <span aria-hidden="true">·</span>
@@ -2414,8 +2462,8 @@
                   <div class="summary-lines" id="detailStatementSummary"></div>
                   <div class="statement-breakdown-footer">
                     <p class="text-xs text-muted" style="margin: 0">
-                      El cierre nunca bloquea el uso diario ni es irreversible: podés ajustar fechas,
-                      movimientos o cargos cuando lo necesites.
+                      El cierre nunca bloquea el uso diario ni es irreversible: podés ajustar
+                      fechas, movimientos o cargos cuando lo necesites.
                     </p>
                   </div>
                 </div>
@@ -2444,10 +2492,7 @@
                     </p>
                   </div>
                   <div class="actions-row">
-                    <button
-                      class="btn btn-sm btn-outline"
-                      onclick="openModal('refundModal')"
-                    >
+                    <button class="btn btn-sm btn-outline" onclick="openModal('refundModal')">
                       + Reintegro / devolución
                     </button>
                     <button class="btn btn-sm btn-primary" onclick="switchView('quick-tx')">
@@ -2468,10 +2513,18 @@
                   "
                 >
                   <div class="pill-group" id="txTypeFilters">
-                    <button class="filter-pill active" data-tx-filter="ALL" onclick="setTxFilter('ALL')">
+                    <button
+                      class="filter-pill active"
+                      data-tx-filter="ALL"
+                      onclick="setTxFilter('ALL')"
+                    >
                       Todos
                     </button>
-                    <button class="filter-pill" data-tx-filter="PURCHASE" onclick="setTxFilter('PURCHASE')">
+                    <button
+                      class="filter-pill"
+                      data-tx-filter="PURCHASE"
+                      onclick="setTxFilter('PURCHASE')"
+                    >
                       Compras
                     </button>
                     <button
@@ -2481,13 +2534,25 @@
                     >
                       Cuotas
                     </button>
-                    <button class="filter-pill" data-tx-filter="PAYMENT" onclick="setTxFilter('PAYMENT')">
+                    <button
+                      class="filter-pill"
+                      data-tx-filter="PAYMENT"
+                      onclick="setTxFilter('PAYMENT')"
+                    >
                       Pagos
                     </button>
-                    <button class="filter-pill" data-tx-filter="REFUND" onclick="setTxFilter('REFUND')">
+                    <button
+                      class="filter-pill"
+                      data-tx-filter="REFUND"
+                      onclick="setTxFilter('REFUND')"
+                    >
                       Reintegros
                     </button>
-                    <button class="filter-pill" data-tx-filter="CHARGE" onclick="setTxFilter('CHARGE')">
+                    <button
+                      class="filter-pill"
+                      data-tx-filter="CHARGE"
+                      onclick="setTxFilter('CHARGE')"
+                    >
                       Cargos banco
                     </button>
                   </div>
@@ -2532,20 +2597,23 @@
                     </p>
                   </div>
                   <div class="actions-row">
-                    <button class="btn btn-sm btn-outline" onclick="openModal('preexistingInstModal')">
+                    <button
+                      class="btn btn-sm btn-outline"
+                      onclick="openModal('preexistingInstModal')"
+                    >
                       + Cuotas preexistentes
                     </button>
-                    <button
-                      class="btn btn-sm btn-brand"
-                      onclick="openQuickTxInInstallmentsMode()"
-                    >
+                    <button class="btn btn-sm btn-brand" onclick="openQuickTxInInstallmentsMode()">
                       + Compra en cuotas
                     </button>
                   </div>
                 </div>
               </div>
 
-              <div id="installmentPlansContainer" style="display: flex; flex-direction: column; gap: 1rem"></div>
+              <div
+                id="installmentPlansContainer"
+                style="display: flex; flex-direction: column; gap: 1rem"
+              ></div>
             </div>
 
             <!-- TAB 3: PLANIFICACIÓN DE PAGOS -->
@@ -2649,11 +2717,7 @@
                SCREEN 3: PÁGINA DEDICADA CONFIRMAR / AJUSTAR EXTRACTO
                (/tarjetas/:id/extractos/:period)
                ================================================================ -->
-          <section
-            id="view-confirm"
-            class="view-section"
-            aria-label="Cerrar o ajustar extracto"
-          >
+          <section id="view-confirm" class="view-section" aria-label="Cerrar o ajustar extracto">
             <div>
               <button class="breadcrumb-btn" onclick="switchView('detail')">
                 <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
@@ -2684,7 +2748,10 @@
                 <h2 class="section-title">1. Fechas del Extracto</h2>
 
                 <div>
-                  <div class="text-xs font-bold text-muted" style="text-transform: uppercase; margin-bottom: 0.5rem">
+                  <div
+                    class="text-xs font-bold text-muted"
+                    style="text-transform: uppercase; margin-bottom: 0.5rem"
+                  >
                     Este extracto (ajustables según tu banco)
                   </div>
                   <div class="form-grid-2">
@@ -2710,17 +2777,16 @@
                 </div>
 
                 <div>
-                  <div class="text-xs font-bold text-muted" style="text-transform: uppercase; margin-bottom: 0.5rem">
+                  <div
+                    class="text-xs font-bold text-muted"
+                    style="text-transform: uppercase; margin-bottom: 0.5rem"
+                  >
                     Próximo extracto (opcional · informado en el PDF bancario)
                   </div>
                   <div class="form-grid-2">
                     <div class="field">
                       <label class="field-label" for="confirmNextClosingDate">Próx. cierre</label>
-                      <input
-                        id="confirmNextClosingDate"
-                        type="date"
-                        class="input tabular-nums"
-                      />
+                      <input id="confirmNextClosingDate" type="date" class="input tabular-nums" />
                     </div>
                     <div class="field">
                       <label class="field-label" for="confirmNextDueDate">Próx. vencimiento</label>
@@ -2794,10 +2860,7 @@
                     oninput="renderConfirmPage()"
                     aria-label="Filtrar movimientos del extracto"
                   />
-                  <button
-                    class="btn btn-sm btn-outline"
-                    onclick="toggleInlineAddMissing()"
-                  >
+                  <button class="btn btn-sm btn-outline" onclick="toggleInlineAddMissing()">
                     + Agregar movimiento faltante
                   </button>
                 </div>
@@ -2905,9 +2968,15 @@
                 </button>
               </div>
 
-              <div id="closingChargesRows" style="display: flex; flex-direction: column; gap: 0.625rem"></div>
+              <div
+                id="closingChargesRows"
+                style="display: flex; flex-direction: column; gap: 0.625rem"
+              ></div>
 
-              <div class="form-grid-2" style="padding-top: 0.5rem; border-top: 1px solid hsl(var(--border))">
+              <div
+                class="form-grid-2"
+                style="padding-top: 0.5rem; border-top: 1px solid hsl(var(--border))"
+              >
                 <div class="field">
                   <label class="field-label" for="confirmMinPaymentInput">
                     Pago mínimo informado por el banco (opcional)
@@ -3038,7 +3107,15 @@
                     <path d="M20 6 9 17l-5-5" />
                   </svg>
                   <span id="stickyConfirmBtnLabel">Cerrar extracto</span>
-                  <span class="kbd kbd-desktop" style="background: rgba(255, 255, 255, 0.2); color: #fff; border-color: rgba(255,255,255,0.3)">Ctrl+Enter</span>
+                  <span
+                    class="kbd kbd-desktop"
+                    style="
+                      background: rgba(255, 255, 255, 0.2);
+                      color: #fff;
+                      border-color: rgba(255, 255, 255, 0.3);
+                    "
+                    >Ctrl+Enter</span
+                  >
                 </button>
               </div>
             </div>
@@ -3066,12 +3143,18 @@
             </header>
 
             <div class="split-2">
-              <form class="card" style="display: flex; flex-direction: column; gap: 1rem" onsubmit="submitQuickTx(event)">
+              <form
+                class="card"
+                style="display: flex; flex-direction: column; gap: 1rem"
+                onsubmit="submitQuickTx(event)"
+              >
                 <div class="form-grid-2">
                   <div class="field">
                     <label class="field-label" for="qtCategory">Categoría de gasto / activo</label>
                     <select id="qtCategory" class="select">
-                      <option value="Supermercado · Alimentación">Supermercado · Alimentación</option>
+                      <option value="Supermercado · Alimentación">
+                        Supermercado · Alimentación
+                      </option>
                       <option value="Restaurantes">Restaurantes</option>
                       <option value="Tecnología y Equipos">Tecnología y Equipos</option>
                       <option value="Viajes y Vuelos">Viajes y Vuelos</option>
@@ -3091,7 +3174,7 @@
                     id="qtDesc"
                     type="text"
                     class="input"
-                    value="Monitor LG UltraWide 34&quot;"
+                    value='Monitor LG UltraWide 34"'
                     required
                   />
                 </div>
@@ -3147,7 +3230,10 @@
                     </div>
                   </div>
 
-                  <div id="qtInterestModeWrap" style="display: flex; flex-direction: column; gap: 0.75rem">
+                  <div
+                    id="qtInterestModeWrap"
+                    style="display: flex; flex-direction: column; gap: 0.75rem"
+                  >
                     <div class="segmented" role="group" aria-label="Modalidad de cuotas">
                       <button
                         type="button"
@@ -3201,7 +3287,15 @@
                 <div class="actions-row" style="justify-content: flex-end">
                   <button type="submit" class="btn btn-brand">
                     <span>Asentar compra</span>
-                    <span class="kbd" style="background: rgba(255, 255, 255, 0.2); color: #fff; border-color: rgba(255,255,255,0.3)">Ctrl+Enter</span>
+                    <span
+                      class="kbd"
+                      style="
+                        background: rgba(255, 255, 255, 0.2);
+                        color: #fff;
+                        border-color: rgba(255, 255, 255, 0.3);
+                      "
+                      >Ctrl+Enter</span
+                    >
                   </button>
                 </div>
               </form>
@@ -3209,7 +3303,10 @@
               <!-- Live Double-Entry & Forecast Impact Preview -->
               <div class="card" style="display: flex; flex-direction: column; gap: 1rem">
                 <h2 class="section-title">Qué ocurre bajo el capó (en tiempo real)</h2>
-                <div id="qtImpactPreview" style="display: flex; flex-direction: column; gap: 0.75rem"></div>
+                <div
+                  id="qtImpactPreview"
+                  style="display: flex; flex-direction: column; gap: 0.75rem"
+                ></div>
               </div>
             </div>
           </section>
@@ -3226,8 +3323,10 @@
               <div>
                 <h1 class="page-title">Presupuestos · Deudas y Financiación (Q4)</h1>
                 <p class="page-subtitle">
-                  Demostración del puente UX oficial y la política de cuentas de control
-                  (<code class="text-xs">capabilities</code>) definida en Spec 03.
+                  Demostración del puente UX oficial y la política de cuentas de control (<code
+                    class="text-xs"
+                    >capabilities</code
+                  >) definida en Spec 03.
                 </p>
               </div>
               <button class="btn btn-outline" onclick="switchView('detail')">
@@ -3262,8 +3361,8 @@
                   </div>
                   <p class="text-xs text-muted" style="margin: 0.25rem 0 0">
                     Las tarjetas gestionan su propio <strong>Uso Previsto (+)</strong> y
-                    <strong>Pagos Planeados (-)</strong> sin crear cuentas artificiales ni
-                    duplicar flujos en Presupuestos Q4.
+                    <strong>Pagos Planeados (-)</strong> sin crear cuentas artificiales ni duplicar
+                    flujos en Presupuestos Q4.
                   </p>
                 </div>
               </div>
@@ -3281,7 +3380,9 @@
                 </div>
                 <div class="field">
                   <label class="field-label" for="q4AccountSelect">
-                    <span>Cuenta elegible (<code class="text-xs">allowManualBudget: true</code>)</span>
+                    <span
+                      >Cuenta elegible (<code class="text-xs">allowManualBudget: true</code>)</span
+                    >
                   </label>
                   <select id="q4AccountSelect" class="select">
                     <option>2.1.04 — Ahorro Programado / CDA</option>
@@ -3305,18 +3406,25 @@
               </div>
 
               <div class="card" style="display: flex; flex-direction: column; gap: 0.875rem">
-                <h2 class="section-title">Contrato <code class="text-sm">account.capabilities</code> (Web + Mobile)</h2>
+                <h2 class="section-title">
+                  Contrato <code class="text-sm">account.capabilities</code> (Web + Mobile)
+                </h2>
                 <p class="text-xs text-muted" style="margin: 0">
                   Calculado en el dominio backend (<code class="text-xs">account-policies.ts</code>)
                   y expuesto en <code class="text-xs">GET /api/accounts</code>:
                 </p>
                 <div style="display: flex; flex-direction: column; gap: 0.5rem">
                   <div class="summary-row highlight">
-                    <span><code class="text-xs">allowManualEntry</code> (Transacción Rápida / Diario)</span>
+                    <span
+                      ><code class="text-xs">allowManualEntry</code> (Transacción Rápida /
+                      Diario)</span
+                    >
                     <span class="badge badge-teal">true</span>
                   </div>
                   <div class="summary-row highlight">
-                    <span><code class="text-xs">allowManualBudget</code> (Matriz Presupuestos Q4)</span>
+                    <span
+                      ><code class="text-xs">allowManualBudget</code> (Matriz Presupuestos Q4)</span
+                    >
                     <span class="badge badge-muted">false</span>
                   </div>
                   <div class="summary-row highlight">
@@ -3324,7 +3432,9 @@
                     <span class="badge badge-muted">false</span>
                   </div>
                   <div class="summary-row highlight">
-                    <span><code class="text-xs">allowDirectManagement</code> (Plan de Cuentas)</span>
+                    <span
+                      ><code class="text-xs">allowDirectManagement</code> (Plan de Cuentas)</span
+                    >
                     <span class="badge badge-muted">false</span>
                   </div>
                 </div>
@@ -3372,7 +3482,13 @@
     <!-- ======================================================================
          MODAL 1: ALTA RÁPIDA DE TARJETA (Nueva vs Ya la uso)
          ====================================================================== -->
-    <div class="modal-backdrop" id="newCardModal" role="dialog" aria-modal="true" aria-labelledby="newCardTitle">
+    <div
+      class="modal-backdrop"
+      id="newCardModal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="newCardTitle"
+    >
       <div class="modal-panel">
         <div class="modal-header">
           <div>
@@ -3381,7 +3497,11 @@
               1 pantalla · Auto-crea tu cuenta de Pasivo en el Plan de Cuentas.
             </p>
           </div>
-          <button class="btn btn-xs btn-ghost" aria-label="Cerrar" onclick="closeModal('newCardModal')">
+          <button
+            class="btn btn-xs btn-ghost"
+            aria-label="Cerrar"
+            onclick="closeModal('newCardModal')"
+          >
             ✕
           </button>
         </div>
@@ -3479,7 +3599,9 @@
             >
               <div class="form-grid-2">
                 <div class="field">
-                  <label class="field-label" for="ncInitBalance">Saldo actual / último cierre</label>
+                  <label class="field-label" for="ncInitBalance"
+                    >Saldo actual / último cierre</label
+                  >
                   <input
                     id="ncInitBalance"
                     type="number"
@@ -3515,7 +3637,15 @@
                   gap: 0.625rem;
                 "
               >
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap">
+                <div
+                  style="
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    gap: 0.5rem;
+                    flex-wrap: wrap;
+                  "
+                >
                   <div>
                     <span class="text-xs font-semibold">Compras en cuotas vigentes (opcional)</span>
                     <div class="text-xs text-muted">
@@ -3530,7 +3660,10 @@
                     + Agregar compra en cuotas
                   </button>
                 </div>
-                <div id="ncPreexistingRows" style="display: flex; flex-direction: column; gap: 0.625rem"></div>
+                <div
+                  id="ncPreexistingRows"
+                  style="display: flex; flex-direction: column; gap: 0.625rem"
+                ></div>
               </div>
 
               <div class="callout callout-info" style="padding: 0.625rem 0.75rem">
@@ -3555,7 +3688,13 @@
     <!-- ======================================================================
          MODAL 2: REGISTRAR PAGO DE TARJETA (1 Clic)
          ====================================================================== -->
-    <div class="modal-backdrop" id="payModal" role="dialog" aria-modal="true" aria-labelledby="payModalTitle">
+    <div
+      class="modal-backdrop"
+      id="payModal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="payModalTitle"
+    >
       <div class="modal-panel">
         <div class="modal-header">
           <div>
@@ -3571,13 +3710,28 @@
         <form onsubmit="submitPayment(event)">
           <div class="modal-body">
             <div class="pill-group">
-              <button type="button" class="filter-pill active" id="payQuickTotal" onclick="setQuickPayAmount('total')">
+              <button
+                type="button"
+                class="filter-pill active"
+                id="payQuickTotal"
+                onclick="setQuickPayAmount('total')"
+              >
                 Pago total
               </button>
-              <button type="button" class="filter-pill" id="payQuickMin" onclick="setQuickPayAmount('min')">
+              <button
+                type="button"
+                class="filter-pill"
+                id="payQuickMin"
+                onclick="setQuickPayAmount('min')"
+              >
                 Pago mínimo
               </button>
-              <button type="button" class="filter-pill" id="payQuickPartial" onclick="setQuickPayAmount('partial')">
+              <button
+                type="button"
+                class="filter-pill"
+                id="payQuickPartial"
+                onclick="setQuickPayAmount('partial')"
+              >
                 Pago parcial (50%)
               </button>
             </div>
@@ -3596,12 +3750,20 @@
               </div>
               <div class="field">
                 <label class="field-label" for="payDateInput">Fecha de pago</label>
-                <input id="payDateInput" type="date" class="input tabular-nums" value="2026-11-05" required />
+                <input
+                  id="payDateInput"
+                  type="date"
+                  class="input tabular-nums"
+                  value="2026-11-05"
+                  required
+                />
               </div>
             </div>
 
             <div class="field">
-              <label class="field-label" for="paySourceAccount">Cuenta de origen (Banco / Efectivo)</label>
+              <label class="field-label" for="paySourceAccount"
+                >Cuenta de origen (Banco / Efectivo)</label
+              >
               <select id="paySourceAccount" class="select">
                 <option value="Banco Itaú PYG">Banco Itaú PYG (Disp. ₲ 18.450.000)</option>
                 <option value="Banco Ueno PYG">Banco Ueno PYG (Disp. ₲ 4.200.000)</option>
@@ -3625,16 +3787,27 @@
     <!-- ======================================================================
          MODAL 3: DECAIMIENTO DE CUOTAS (Cancelación Anticipada)
          ====================================================================== -->
-    <div class="modal-backdrop" id="decayModal" role="dialog" aria-modal="true" aria-labelledby="decayModalTitle">
+    <div
+      class="modal-backdrop"
+      id="decayModal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="decayModalTitle"
+    >
       <div class="modal-panel">
         <div class="modal-header">
           <div>
             <h2 class="section-title" id="decayModalTitle">Decaimiento de Cuotas</h2>
             <p class="text-xs text-muted" style="margin: 0.125rem 0 0">
-              Acelera el capital pendiente al ciclo actual y descarta intereses futuros no devengados.
+              Acelera el capital pendiente al ciclo actual y descarta intereses futuros no
+              devengados.
             </p>
           </div>
-          <button class="btn btn-xs btn-ghost" aria-label="Cerrar" onclick="closeModal('decayModal')">
+          <button
+            class="btn btn-xs btn-ghost"
+            aria-label="Cerrar"
+            onclick="closeModal('decayModal')"
+          >
             ✕
           </button>
         </div>
@@ -3645,11 +3818,19 @@
             <div class="form-grid-2">
               <div class="field">
                 <label class="field-label" for="decayDate">Fecha del decaimiento</label>
-                <input id="decayDate" type="date" class="input tabular-nums" value="2026-10-23" required />
+                <input
+                  id="decayDate"
+                  type="date"
+                  class="input tabular-nums"
+                  value="2026-10-23"
+                  required
+                />
                 <span class="field-hint">Define el extracto receptor del capital acelerado.</span>
               </div>
               <div class="field">
-                <label class="field-label" for="decayFee">Comisión / interés puntual (opcional)</label>
+                <label class="field-label" for="decayFee"
+                  >Comisión / interés puntual (opcional)</label
+                >
                 <input
                   id="decayFee"
                   type="number"
@@ -3676,16 +3857,28 @@
     <!-- ======================================================================
          MODAL 4: REINTEGRO / DEVOLUCIÓN (touchesCash = false)
          ====================================================================== -->
-    <div class="modal-backdrop" id="refundModal" role="dialog" aria-modal="true" aria-labelledby="refundModalTitle">
+    <div
+      class="modal-backdrop"
+      id="refundModal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="refundModalTitle"
+    >
       <div class="modal-panel">
         <div class="modal-header">
           <div>
             <h2 class="section-title" id="refundModalTitle">Registrar Reintegro o Devolución</h2>
             <p class="text-xs text-muted" style="margin: 0.125rem 0 0">
-              Crédito directo a la tarjeta sin flujo de efectivo real (<code class="text-xs">touchesCash = false</code>).
+              Crédito directo a la tarjeta sin flujo de efectivo real (<code class="text-xs"
+                >touchesCash = false</code
+              >).
             </p>
           </div>
-          <button class="btn btn-xs btn-ghost" aria-label="Cerrar" onclick="closeModal('refundModal')">
+          <button
+            class="btn btn-xs btn-ghost"
+            aria-label="Cerrar"
+            onclick="closeModal('refundModal')"
+          >
             ✕
           </button>
         </div>
@@ -3721,9 +3914,13 @@
             <div class="field">
               <label class="field-label" for="refundCat">Cuenta contrapartida</label>
               <select id="refundCat" class="select">
-                <option value="Combustible · Transporte">Reduce gasto: Combustible · Transporte</option>
+                <option value="Combustible · Transporte">
+                  Reduce gasto: Combustible · Transporte
+                </option>
                 <option value="Alimentación">Reduce gasto: Alimentación</option>
-                <option value="Ingresos por Reintegros / Cashback">Ingreso por Reintegros / Cashback</option>
+                <option value="Ingresos por Reintegros / Cashback">
+                  Ingreso por Reintegros / Cashback
+                </option>
               </select>
             </div>
           </div>
@@ -3779,11 +3976,25 @@
             <div class="form-grid-2">
               <div class="field">
                 <label class="field-label" for="preCurrentK">Próxima cuota a vencer (k)</label>
-                <input id="preCurrentK" type="number" min="1" class="input tabular-nums" value="4" required />
+                <input
+                  id="preCurrentK"
+                  type="number"
+                  min="1"
+                  class="input tabular-nums"
+                  value="4"
+                  required
+                />
               </div>
               <div class="field">
                 <label class="field-label" for="preTotalN">Total de cuotas (N)</label>
-                <input id="preTotalN" type="number" min="2" class="input tabular-nums" value="12" required />
+                <input
+                  id="preTotalN"
+                  type="number"
+                  min="2"
+                  class="input tabular-nums"
+                  value="12"
+                  required
+                />
               </div>
             </div>
             <div class="form-grid-2">
@@ -3799,7 +4010,9 @@
                 />
               </div>
               <div class="field">
-                <label class="field-label" for="preIntPerInst">Interés por cuota (0 si sin interés)</label>
+                <label class="field-label" for="preIntPerInst"
+                  >Interés por cuota (0 si sin interés)</label
+                >
                 <input
                   id="preIntPerInst"
                   type="number"
@@ -3827,11 +4040,21 @@
     <!-- ======================================================================
          MODAL 6: CONFIGURAR TARJETA
          ====================================================================== -->
-    <div class="modal-backdrop" id="configModal" role="dialog" aria-modal="true" aria-labelledby="configModalTitle">
+    <div
+      class="modal-backdrop"
+      id="configModal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="configModalTitle"
+    >
       <div class="modal-panel">
         <div class="modal-header">
           <h2 class="section-title" id="configModalTitle">Configurar Tarjeta</h2>
-          <button class="btn btn-xs btn-ghost" aria-label="Cerrar" onclick="closeModal('configModal')">
+          <button
+            class="btn btn-xs btn-ghost"
+            aria-label="Cerrar"
+            onclick="closeModal('configModal')"
+          >
             ✕
           </button>
         </div>
@@ -3844,11 +4067,25 @@
             <div class="form-grid-2">
               <div class="field">
                 <label class="field-label" for="cfgClosingDay">Día aprox. cierre</label>
-                <input id="cfgClosingDay" type="number" min="1" max="31" class="input tabular-nums" required />
+                <input
+                  id="cfgClosingDay"
+                  type="number"
+                  min="1"
+                  max="31"
+                  class="input tabular-nums"
+                  required
+                />
               </div>
               <div class="field">
                 <label class="field-label" for="cfgDueDay">Día aprox. vencimiento</label>
-                <input id="cfgDueDay" type="number" min="1" max="31" class="input tabular-nums" required />
+                <input
+                  id="cfgDueDay"
+                  type="number"
+                  min="1"
+                  max="31"
+                  class="input tabular-nums"
+                  required
+                />
               </div>
             </div>
             <span class="field-hint">
@@ -3869,7 +4106,10 @@
                 <button
                   type="button"
                   class="btn btn-xs btn-secondary"
-                  onclick="closeModal('configModal'); openQuickCatchUpPage(getActiveCard().id, true);"
+                  onclick="
+                    closeModal('configModal');
+                    openQuickCatchUpPage(getActiveCard().id, true);
+                  "
                 >
                   Ajustar saldo al último extracto →
                 </button>
@@ -4599,8 +4839,7 @@
         // Sidebar active state
         document.querySelectorAll('.sidebar .nav-item').forEach((item) => {
           const target = item.dataset.nav;
-          const isCards =
-            target === 'cards' && ['list', 'detail', 'confirm'].includes(viewName);
+          const isCards = target === 'cards' && ['list', 'detail', 'confirm'].includes(viewName);
           item.classList.toggle('active', isCards || target === viewName);
         });
 
@@ -5544,10 +5783,7 @@
           fin.futureInstallments,
           card,
         );
-        document.getElementById('compactTotalDebt').textContent = formatMoney(
-          fin.totalDebt,
-          card,
-        );
+        document.getElementById('compactTotalDebt').textContent = formatMoney(fin.totalDebt, card);
 
         // Special Banners (Multi-Pending, NEEDS_REVIEW, Cerrado al día, or Saldo a favor)
         const bannerEl = document.getElementById('cycleSpecialBanner');
@@ -5612,7 +5848,9 @@
         );
 
         // Action Box / Compact Meta
-        document.getElementById('actionClosingDate').textContent = formatDateShort(cycle.closingDate);
+        document.getElementById('actionClosingDate').textContent = formatDateShort(
+          cycle.closingDate,
+        );
         document.getElementById('actionDueDate').textContent = formatDateShort(cycle.dueDate);
         document.getElementById('actionMinPay').textContent =
           cycle.minPayment > 0 ? formatMoney(cycle.minPayment, card) : 'No informado';
@@ -5656,7 +5894,8 @@
           rows.push({
             date: cycle.closingDate,
             description: `${inst.description} — Cuota ${inst.num}/${inst.total} (Capital)`,
-            category: inst.category + (inst.withInterest ? ' · Cuota con interés' : ' · Sin interés'),
+            category:
+              inst.category + (inst.withInterest ? ' · Cuota con interés' : ' · Sin interés'),
             type: 'INSTALLMENT',
             typeLabel: `Cuota ${inst.num}/${inst.total}`,
             amount: inst.principal,
@@ -5980,8 +6219,14 @@
               text: `${m.label}: Uso Previsto (${formatMoney(plannedUsage, card)}) supera tus egresos presupuestados del mes — válido si proyectás adelanto de efectivo o aún no cargaste tus gastos.`,
             });
           }
-          const minPayRef = idx === 0 && card.cycles['2026-10'] ? card.cycles['2026-10'].minPayment : 0;
-          if (idx === 0 && minPayRef > 0 && effectivePayment < minPayRef && debtOfMonth >= minPayRef) {
+          const minPayRef =
+            idx === 0 && card.cycles['2026-10'] ? card.cycles['2026-10'].minPayment : 0;
+          if (
+            idx === 0 &&
+            minPayRef > 0 &&
+            effectivePayment < minPayRef &&
+            debtOfMonth >= minPayRef
+          ) {
             warnings.push({
               tone: 'callout-amber',
               text: `${m.label}: tu Pago Planeado (${formatMoney(effectivePayment, card)}) es menor al pago mínimo informado (${formatMoney(minPayRef, card)}).`,
@@ -6192,7 +6437,12 @@
           });
 
           if (state.confirmAdjType === 'CASH_TRANSFER') {
-            const cashAccounts = ['Banco Itaú PYG', 'Banco Ueno PYG', 'Efectivo PYG', 'Banco Itaú USD'];
+            const cashAccounts = [
+              'Banco Itaú PYG',
+              'Banco Ueno PYG',
+              'Efectivo PYG',
+              'Banco Itaú USD',
+            ];
             subfieldEl.innerHTML = `
               <div class="field">
                 <label class="field-label">${isDecrease ? 'Cuenta desde donde pagaste' : 'Cuenta donde ingresó el dinero'}</label>
@@ -6209,7 +6459,12 @@
           } else if (state.confirmAdjType === 'CATEGORY') {
             const cats = isDecrease
               ? ['Reintegros y Promos', 'Otros Ingresos', 'Alimentación', 'Restaurantes']
-              : ['Gastos no categorizados', 'Intereses y Cargos Financieros', 'Alimentación', 'Otros Gastos'];
+              : [
+                  'Gastos no categorizados',
+                  'Intereses y Cargos Financieros',
+                  'Alimentación',
+                  'Otros Gastos',
+                ];
             if (!cats.includes(state.confirmAdjCategoryAccount)) {
               state.confirmAdjCategoryAccount = cats[0];
             }
@@ -6400,7 +6655,10 @@
             amount: inst.principal,
             movedToNext: false,
           });
-          if (!inst.ref?.absorbedByReconciliation && (inst.withInterest || inst.interest + inst.tax > 0)) {
+          if (
+            !inst.ref?.absorbedByReconciliation &&
+            (inst.withInterest || inst.interest + inst.tax > 0)
+          ) {
             combinedItems.push({
               kind: 'INST_INT',
               id: `inst-int-${inst.planId}-${inst.num}`,
@@ -6547,7 +6805,8 @@
                 onchange="updateClosingChargeRow('${ch.id}', 'category', this.value)"
               >
                 ${CLOSING_CHARGE_CATEGORIES.map(
-                  (cat) => `<option value="${cat}" ${cat === ch.category ? 'selected' : ''}>${cat}</option>`,
+                  (cat) =>
+                    `<option value="${cat}" ${cat === ch.category ? 'selected' : ''}>${cat}</option>`,
                 ).join('')}
               </select>
             </div>
@@ -6828,9 +7087,7 @@
           state.editingTxId = null;
           renderAll();
           window.scrollTo({ top: 0, behavior: 'smooth' });
-          showToast(
-            `Extracto ${cycle.label} cerrado. Continuando con ${nextPending.label}...`,
-          );
+          showToast(`Extracto ${cycle.label} cerrado. Continuando con ${nextPending.label}...`);
           return;
         }
 
@@ -6983,8 +7240,10 @@
           const startIdx = Math.max(0, baseMonths.indexOf(firstCycle));
           const cap = Math.floor(amount / n);
           const rem = amount - cap * n;
-          const inputMode = document.getElementById('qtInterestInputMode')?.value || 'byInstallment';
-          const rawInterestVal = parseFloat(document.getElementById('qtMonthlyInterest').value) || 0;
+          const inputMode =
+            document.getElementById('qtInterestInputMode')?.value || 'byInstallment';
+          const rawInterestVal =
+            parseFloat(document.getElementById('qtMonthlyInterest').value) || 0;
           const mInt = state.qtWithInterest
             ? inputMode === 'byInstallment'
               ? Math.max(0, rawInterestVal - Math.round(amount / n))
@@ -7059,7 +7318,12 @@
         });
 
         if (state.ncAdjType === 'CASH_TRANSFER') {
-          const cashAccounts = ['Banco Itaú PYG', 'Banco Ueno PYG', 'Efectivo PYG', 'Banco Itaú USD'];
+          const cashAccounts = [
+            'Banco Itaú PYG',
+            'Banco Ueno PYG',
+            'Efectivo PYG',
+            'Banco Itaú USD',
+          ];
           subEl.innerHTML = `
             <select class="select input-sm" onchange="setNcAdjSubAccount('CASH_TRANSFER', this.value)">
               ${cashAccounts
@@ -7098,7 +7362,9 @@
       function setNewCardMode(mode) {
         state.newCardMode = mode;
         document.getElementById('ncModeNewBtn').classList.toggle('active', mode === 'new');
-        document.getElementById('ncModeExistingBtn').classList.toggle('active', mode === 'existing');
+        document
+          .getElementById('ncModeExistingBtn')
+          .classList.toggle('active', mode === 'existing');
         document.getElementById('ncExistingSection').style.display =
           mode === 'existing' ? 'flex' : 'none';
         if (mode === 'existing') renderNewCardOriginTiles();
@@ -7248,7 +7514,9 @@
                   totalCapital: remainingCount * (r.capPerInst || 0),
                   installmentsCount: r.totalN || remainingCount,
                   withInterest: Boolean(r.withInterest),
-                  tnaLabel: r.withInterest ? 'Preexistente · Con interés' : 'Preexistente · Sin interés (0%)',
+                  tnaLabel: r.withInterest
+                    ? 'Preexistente · Con interés'
+                    : 'Preexistente · Sin interés (0%)',
                   status: 'ACTIVE',
                   installments: Array.from({ length: remainingCount }, (_, idx) => ({
                     num: (r.currentK || 1) + idx,
@@ -7597,7 +7865,9 @@
 
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
-          document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
+          document
+            .querySelectorAll('.modal-backdrop.open')
+            .forEach((m) => m.classList.remove('open'));
         }
         if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
           if (state.view === 'confirm') {

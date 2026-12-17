@@ -551,4 +551,48 @@ describe('AccountPickerSheet Component', () => {
       expect(screen.getByTestId('account-option-acc-5')).toBeInTheDocument();
     });
   });
+
+  describe('Account Capabilities Enforcement', () => {
+    test('allows selecting CREDIT_CARD control accounts with Tarjeta badge while keeping LOAN locked', () => {
+      const onSelect = jest.fn();
+      const accountsWithControls: AccountOption[] = [
+        {
+          id: 'acc-cc',
+          name: 'Visa Itaú',
+          type: AccountType.LIABILITY,
+          isControlAccount: true,
+          controlType: 'CREDIT_CARD',
+          status: 'ACTIVE',
+        },
+        {
+          id: 'acc-loan',
+          name: 'Préstamo Personal',
+          type: AccountType.LIABILITY,
+          isControlAccount: true,
+          controlType: 'LOAN',
+          status: 'ACTIVE',
+        },
+      ];
+
+      render(
+        <AccountPickerSheet
+          {...defaultProps}
+          accounts={accountsWithControls}
+          filterMode="PAYMENT_ACCOUNTS"
+          onSelect={onSelect}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('combobox'));
+
+      const ccOption = screen.getByTestId('account-option-acc-cc');
+      const loanOption = screen.getByTestId('account-option-acc-loan');
+      expect(ccOption).not.toBeDisabled();
+      expect(ccOption).toHaveTextContent('Tarjeta');
+      expect(loanOption).toBeDisabled();
+
+      fireEvent.click(ccOption);
+      expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'acc-cc' }));
+    });
+  });
 });

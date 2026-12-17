@@ -13,6 +13,12 @@ import { LoanChargeColumnEntity } from '../../infrastructure/database/entities/l
 import { LoanEntity } from '../../infrastructure/database/entities/loan.entity';
 import { LoanInstallmentEntity } from '../../infrastructure/database/entities/loan-installment.entity';
 import { LoanPaymentAllocationEntity } from '../../infrastructure/database/entities/loan-payment-allocation.entity';
+import { CreditCardEntity } from '../../infrastructure/database/entities/credit-card.entity';
+import { CreditCardStatementEntity } from '../../infrastructure/database/entities/credit-card-statement.entity';
+import { CreditCardInstallmentPlanEntity } from '../../infrastructure/database/entities/credit-card-installment-plan.entity';
+import { CreditCardInstallmentEntity } from '../../infrastructure/database/entities/credit-card-installment.entity';
+import { CreditCardTransactionCycleOverrideEntity } from '../../infrastructure/database/entities/credit-card-transaction-cycle-override.entity';
+import { CreditCardPaymentPlanEntity } from '../../infrastructure/database/entities/credit-card-payment-plan.entity';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
 import { PasswordResetTokenEntity } from '../../infrastructure/database/entities/password-reset-token.entity';
 
@@ -116,6 +122,9 @@ describe('DeleteUserAccountUseCase (US3)', () => {
       if (entityClass === LoanEntity) {
         return Promise.resolve([{ id: 'loan-1' }]);
       }
+      if (entityClass === CreditCardEntity) {
+        return Promise.resolve([{ id: 'cc-1' }]);
+      }
       if (entityClass === AccountEntity) {
         return Promise.resolve([{ id: 'acc-1' }]);
       }
@@ -156,7 +165,21 @@ describe('DeleteUserAccountUseCase (US3)', () => {
       firstOrderOf(LoanInstallmentEntity),
     );
     expect(firstOrderOf(LoanEntity)).toBeGreaterThan(firstOrderOf(LoanChargeColumnEntity));
-    expect(firstOrderOf(TransactionEntity)).toBeGreaterThan(firstOrderOf(LoanEntity));
+    expect(firstOrderOf(CreditCardInstallmentEntity)).toBeGreaterThan(firstOrderOf(LoanEntity));
+    expect(firstOrderOf(CreditCardInstallmentPlanEntity)).toBeGreaterThan(
+      firstOrderOf(CreditCardInstallmentEntity),
+    );
+    expect(firstOrderOf(CreditCardPaymentPlanEntity)).toBeGreaterThan(
+      firstOrderOf(CreditCardInstallmentPlanEntity),
+    );
+    expect(firstOrderOf(CreditCardTransactionCycleOverrideEntity)).toBeGreaterThan(
+      firstOrderOf(CreditCardPaymentPlanEntity),
+    );
+    expect(firstOrderOf(CreditCardStatementEntity)).toBeGreaterThan(
+      firstOrderOf(CreditCardTransactionCycleOverrideEntity),
+    );
+    expect(firstOrderOf(CreditCardEntity)).toBeGreaterThan(firstOrderOf(CreditCardStatementEntity));
+    expect(firstOrderOf(TransactionEntity)).toBeGreaterThan(firstOrderOf(CreditCardEntity));
     expect(firstOrderOf(AccountEntity)).toBeGreaterThan(firstOrderOf(TransactionEntity));
 
     // Verify user entity and tokens deletion

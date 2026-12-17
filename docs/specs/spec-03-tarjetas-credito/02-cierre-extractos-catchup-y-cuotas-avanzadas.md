@@ -9,9 +9,10 @@
 ## 1. Objetivo
 
 Completar el flujo operativo mensual y de recuperación del módulo de Tarjetas de Crédito:
+
 1. Tabla `credit_card_transaction_cycle_overrides` para reasignar movimientos de borde (**`Pasar al próximo`** y revertir) en compras, reintegros y pagos sin modificar `transactions.accounting_date`.
 2. Página dedicada **`/credit-cards/[id]/statements/[period]`** (alias `/tarjetas/[id]/extractos/[period]`) para cerrar y re-editar extractos en 30 segundos (fechas reales + próximo cierre, edición inline, faltantes, intereses `A1` inline, cargos dinámicos del cierre y ajuste de saldo discreto con selector de 3 cuadritos).
-3. Detección automática **`needs_review = true`** cuando se edita o elimina retroactivamente un movimiento `MANUAL` de un extracto ya cerrado desde *Transacciones* o *Libro Diario*.
+3. Detección automática **`needs_review = true`** cuando se edita o elimina retroactivamente un movimiento `MANUAL` de un extracto ya cerrado desde _Transacciones_ o _Libro Diario_.
 4. Flujo de **Ausencia Prolongada** (`>= 2` extractos `PENDING_CLOSE`): camino principal **`Cerrar último extracto` / `Cerrar y poner al día (N)`** marcando anteriores como **`Cerrado al día`** (`closed_by_catchup = true`), alternativa secundaria **`Cerrar mes a mes`**, y regla explícita para intereses `A1` de meses saltados.
 5. Operaciones avanzadas de planes en cuotas: **Decaimiento (aceleración total)** y **Anulación / Devolución de compra en cuotas**, ambos con reversión limpia si hubo error.
 
@@ -22,6 +23,7 @@ Completar el flujo operativo mensual y de recuperación del módulo de Tarjetas 
 Crear migración reversible (`up` y `down`) con timestamp secuencial:
 
 ### `credit_card_transaction_cycle_overrides`
+
 - `id` (`uuid` PK)
 - `credit_card_id` (`uuid` FK `credit_cards.id` `ON DELETE CASCADE`)
 - `transaction_id` (`uuid` `UNIQUE` FK `transactions.id` `ON DELETE CASCADE`)
@@ -36,6 +38,7 @@ Actualizar `run-seeder.ts` (`TRUNCATE`), `DeleteUserAccountUseCase` y `FactoryRe
 ## 3. Motor de Cierre, Re-edición, `Catch-up` y `needs_review`
 
 ### 3.1 Reasignación de Movimientos de Borde (`Pasar al próximo` / Volver)
+
 - **Endpoint:** `PUT /api/credit-cards/:id/transactions/:transactionId/cycle-override` (`{ targetStatementPeriod: string | null }`).
 - **Alcance:** permitido para cualquier movimiento de borde del ciclo — **compras (`PURCHASE`), reintegros (`REFUND`) y pagos (`PAYMENT`)** — sin modificar `transactions.accounting_date` en el Libro Diario.
 - Restricción sana: permite mover al ciclo siguiente (`+1`) o volver al ciclo natural (`null` / `-1` si estaba desplazado).
@@ -45,25 +48,30 @@ Actualizar `run-seeder.ts` (`TRUNCATE`), `DeleteUserAccountUseCase` y `FactoryRe
 - Si el cambio afecta a un extracto ya cerrado (`closed_at != NULL`) distinto del que se está editando, marcar ese extracto con `needs_review = true`.
 
 ### 3.2 Trigger `needs_review` desde Transacciones / Libro Diario
+
 En `UpdateTransactionUseCase` y `DeleteTransactionUseCase` (y `CreateTransactionUseCase` cuando se carga un asiento retroactivo manual sobre una tarjeta):
+
 - Dentro de la misma transacción `SERIALIZABLE`, verificar si alguno de los `journal_entries` (anteriores o nuevos) toca una cuenta con `controlType === 'CREDIT_CARD'`.
 - Si es así, identificar el período de extracto afectado (respetando `credit_card_transaction_cycle_overrides` si existe, o la ventana de `closing_date`) y si ese `credit_card_statement` existe con `closed_at IS NOT NULL`:
   - Marcar `needs_review = true` en ese extracto **sin bloquear la operación ni deshacer `closed_at`**.
 - **Regla de alcance:** si el extracto nunca fue cerrado (`closed_at IS NULL`), nunca se marca `needs_review`.
 
 ### 3.3 Caso de Uso `CloseOrAdjustStatementUseCase` (`POST /api/credit-cards/:id/statements/:period/close`)
+
 Ejecuta de forma atómica en transacción **`SERIALIZABLE`**:
 
 **Payload recibido:**
+
 - `closingDate`, `dueDate` (obligatorias; `closingDate` no puede invadir `closing_date` de un extracto anterior ya cerrado).
 - `nextClosingDate?`, `nextDueDate?` (opcionales; si se informan y el ciclo $P+1$ aún no está cerrado, prevalecen sobre `default_closing_day` / `default_due_day`).
 - `minimumPayment?` (opcional, `>= 0`).
-- `closingCharges`: array dinámico `[{ id?, concept, expenseAccountId, amount }]` (patrón *Préstamos*; cada `expenseAccountId` validada como cuenta `EXPENSE` operable).
+- `closingCharges`: array dinámico `[{ id?, concept, expenseAccountId, amount }]` (patrón _Préstamos_; cada `expenseAccountId` validada como cuenta `EXPENSE` operable).
 - `installmentInterestOverrides?`: array `[{ installmentId, interestAmount }]` (si el usuario editó inline el interés `A1` de alguna cuota del ciclo).
 - `balanceAdjustment?`: opcional `{ bankTotal: number, counterpartType: 'CASH_TRANSFER' | 'CATEGORY' | 'CAPITAL_ADJUSTMENT', counterpartAccountId?: string | null }` (solo genera asiento si `delta = bankTotal - calculatedTotal != 0`).
 - `catchUpOlderPending?`: `boolean` (default `true` cuando el usuario cierra el último extracto existiendo $K \ge 1$ extractos anteriores `PENDING_CLOSE`).
 
 **Pasos atómicos dentro de `SERIALIZABLE`:**
+
 1. **Validar / materializar `credit_card_statements` para $P$:** crear si no existe o cargar si es re-edición (`Ajustar extracto`).
 2. **Persistir fechas, `next_*` y `minimumPayment`:** si se informaron `nextClosingDate`/`nextDueDate` y ya existía fila de $P+1$ sin cerrar, actualizar sus fechas también.
 3. **Intereses de cuotas `A1` del ciclo actual $P$:**
@@ -96,7 +104,9 @@ Ejecuta de forma atómica en transacción **`SERIALIZABLE`**:
 ## 4. Acciones Avanzadas de Planes en Cuotas (Decaimiento y Anulación)
 
 ### 4.1 Decaimiento de Cuotas (`POST /api/credit-cards/:id/installment-plans/:planId/decay`)
+
 Aceleración total del capital de cuotas futuras al ciclo de la fecha elegida (`decayDate`), descartando intereses futuros no devengados:
+
 - **Validaciones:** `plan.status === 'ACTIVE'` y debe existir al menos 1 cuota `SCHEDULED` en períodos posteriores al ciclo receptor (`targetPeriod`).
 - **Ejecución `SERIALIZABLE`:**
   1. Guardar `termination_snapshot_json` con los IDs y datos originales de las cuotas futuras a acelerar (para reversión limpia).
@@ -108,7 +118,9 @@ Aceleración total del capital de cuotas futuras al ciclo de la fecha elegida (`
   7. Si `targetPeriod` ya estaba cerrado (`closed_at != NULL`), marcar `needs_review = true`.
 
 ### 4.2 Anulación / Devolución de Compra en Cuotas (`POST /api/credit-cards/:id/installment-plans/:planId/refund`)
+
 Devolución real del comercio en fecha `refundDate` (con contrapartida default = `plan.category_account_id`, editable a cualquier `EXPENSE`/`INCOME`/`ASSET` no líquida):
+
 - **Validaciones:** `plan.status === 'ACTIVE'`.
 - **Ejecución `SERIALIZABLE`:**
   1. Determinar el período receptor `targetPeriod` según `refundDate`.
@@ -118,14 +130,16 @@ Devolución real del comercio en fecha `refundDate` (con contrapartida default =
   3. Guardar `termination_snapshot_json` para reversión limpia.
   4. **Asiento contable por el 100% del capital (`total_capital = billedCapital + futureCapital`):**
      `Dr Pasivo Tarjeta (total_capital) / Cr Contrapartida (total_capital)` con fecha `refundDate`, `originModule = 'CREDIT_CARD'`, `touchesCash = false`. Guardar `refund_transaction_id`.
-     *(Garantiza que Balance General y Línea Disponible recuperen el 100% del capital original).*
+     _(Garantiza que Balance General y Línea Disponible recuperen el 100% del capital original)._
   5. Marcar las `futureInstallments` con `status = 'CANCELLED'`.
   6. Actualizar el plan: `status = 'REFUNDED'`, `terminated_at_date = refundDate`, `terminated_statement_period = targetPeriod`, `refunded_billed_capital = billedCapital`.
   7. En `computeCreditCardStatementFinancials(targetPeriod)`: inyectar línea de **Reintegro / Devolución** (`touchesCash = false`, **NO** en `Pagos realizados`) por **`-billedCapital`** (solo lo ya facturado!).
   8. **Verificación de Invariante:** Ledger `-total_capital` = Extracto `-billedCapital` + Cuotas futuras `-futureCapital` ✅.
 
 ### 4.3 Deshacer Limpiamente Decaimiento o Anulación (`POST /api/credit-cards/:id/installment-plans/:planId/undo-termination`)
+
 Siguiendo `spec-00` §5 (corrección limpia sin contra-asientos `REVERSED`):
+
 - Solo disponible si `plan.status IN ('DECAYED', 'REFUNDED')` y existe `termination_snapshot_json`.
 - En `SERIALIZABLE`: elimina físicamente `decay_fee_transaction_id` o `refund_transaction_id` vía `deleteTransactionWithBalances`, restaura el `status = 'SCHEDULED'` de las cuotas del snapshot, devuelve `plan.status = 'ACTIVE'`, limpia campos de terminación y marca `needs_review = true` si `terminated_statement_period` ya estaba cerrado.
 
@@ -133,7 +147,7 @@ Siguiendo `spec-00` §5 (corrección limpia sin contra-asientos `REVERSED`):
 
 ## 5. Interfaz de Usuario (`/credit-cards/[id]/statements/[period]` y Acciones)
 
-1. **Página dedicada `/credit-cards/[id]/statements/[period]`** *(sin modal paralelo; misma página para cierre normal, re-edición, `Cerrar último extracto` y `Cerrar mes a mes`)*:
+1. **Página dedicada `/credit-cards/[id]/statements/[period]`** _(sin modal paralelo; misma página para cierre normal, re-edición, `Cerrar último extracto` y `Cerrar mes a mes`)_:
    - Header con breadcrumb, título contextual (`Cerrar Extracto` / `Ajustar Extracto` / `Revisar Extracto`), badge de estado derivado y progreso (`X de N` en modo mes a mes, o `+K anteriores` en modo catch-up).
    - **Banner contextual** solo si hay múltiples pendientes:
      - Modo catch-up: `K extractos anteriores sin cerrar (Jun – Sep). Al cerrar Octubre se pondrán al día.` + botón secundario `Cerrar mes a mes →`.

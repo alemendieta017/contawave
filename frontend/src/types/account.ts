@@ -1,4 +1,4 @@
-import type { AccountType } from '@sistema-contable/shared';
+import type { AccountCapabilities, AccountType } from '@sistema-contable/shared';
 
 export interface AccountOption {
   id: string;
@@ -8,11 +8,14 @@ export interface AccountOption {
   currencyCode?: string;
   currencySymbol?: string;
   decimalPlaces?: number;
+  rateToBase?: number;
   parentId?: string | null;
   systemRole?: string | null;
   isControlAccount?: boolean;
   controlType?: string | null;
   linkedLoanId?: string | null;
+  linkedCreditCardId?: string | null;
+  capabilities?: AccountCapabilities;
   status?: 'ACTIVE' | 'INACTIVE';
   balance?: number;
   isCashOrBank?: boolean;

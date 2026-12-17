@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { getAccountCapabilities } from '@sistema-contable/shared';
 import { AccountEntity } from '../../infrastructure/database/entities/account.entity';
 import { CurrencyEntity } from '../../infrastructure/database/entities/currency.entity';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
@@ -32,7 +33,17 @@ export class AdjustAccountBalanceUseCase {
         throw new BadRequestException(`Account ${account.name} is inactive and cannot be adjusted`);
       }
 
-      if (account.isControlAccount || account.systemRole) {
+      if (account.controlType === 'CREDIT_CARD') {
+        throw new BadRequestException(
+          `La cuenta "${account.name}" pertenece a una tarjeta de crédito. Ajusta su saldo desde el cierre de extracto en Tarjetas de Crédito.`,
+        );
+      }
+
+      if (
+        !getAccountCapabilities(account).allowManualBalanceAdjustment ||
+        account.isControlAccount ||
+        account.systemRole
+      ) {
         throw new BadRequestException(
           `La cuenta "${account.name}" es una cuenta de sistema o control y no admite ajuste manual de saldo.`,
         );

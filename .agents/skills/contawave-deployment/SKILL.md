@@ -156,10 +156,10 @@ Scripts definidos en `backend/package.json` usando `backend/src/infrastructure/d
 
 El seeder (`backend/src/infrastructure/database/seeds/run-seeder.ts`) limpia las tablas (`TRUNCATE ... CASCADE`) y ejecuta uno de los **2 escenarios vigentes**:
 
-| Escenario | Comando (desde raíz) | Qué siembra |
-| :--- | :--- | :--- |
-| **`default`** *(por defecto)* | `npm run db:seed --workspace=backend` | Monedas `PYG` y `USD`, usuario de pruebas, plan de cuentas completo (12 cuentas incluyendo `Capital` con `systemRole: 'CAPITAL'`), 24 períodos mensuales (`2026-01` a `2027-12`) con presupuestos 1:1 en los 4 cuadrantes y 7 transacciones balanceadas con saldos propagados. |
-| **`base`** | `npm run db:seed --workspace=backend -- --scenario=base` | Solo monedas (`PYG` y `USD`) y usuario de pruebas. Plan de cuentas y períodos vacíos para probar flujos desde cero. |
+| Escenario                     | Comando (desde raíz)                                     | Qué siembra                                                                                                                                                                                                                                                                    |
+| :---------------------------- | :------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`default`** _(por defecto)_ | `npm run db:seed --workspace=backend`                    | Monedas `PYG` y `USD`, usuario de pruebas, plan de cuentas completo (12 cuentas incluyendo `Capital` con `systemRole: 'CAPITAL'`), 24 períodos mensuales (`2026-01` a `2027-12`) con presupuestos 1:1 en los 4 cuadrantes y 7 transacciones balanceadas con saldos propagados. |
+| **`base`**                    | `npm run db:seed --workspace=backend -- --scenario=base` | Solo monedas (`PYG` y `USD`) y usuario de pruebas. Plan de cuentas y períodos vacíos para probar flujos desde cero.                                                                                                                                                            |
 
 _(Nota: El antiguo escenario `closed-year` documentado históricamente en `README.md` ya no existe tras la eliminación de años fiscales)._
 

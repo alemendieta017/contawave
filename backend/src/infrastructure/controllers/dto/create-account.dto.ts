@@ -1,4 +1,12 @@
-import { IsString, IsNotEmpty, IsEnum, IsUUID, IsOptional, IsNumber } from 'class-validator';
+import {
+  IsBoolean,
+  IsEnum,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+} from 'class-validator';
 import { CreateAccountRequest, AccountType, SystemRole } from '@sistema-contable/shared';
 
 export class CreateAccountDto implements CreateAccountRequest {
@@ -15,6 +23,10 @@ export class CreateAccountDto implements CreateAccountRequest {
   @IsUUID()
   @IsOptional()
   parentId?: string | null;
+
+  @IsBoolean()
+  @IsOptional()
+  isCashOrBank?: boolean;
 
   @IsOptional()
   metadata?: Record<string, any>;

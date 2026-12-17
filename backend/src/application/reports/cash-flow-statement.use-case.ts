@@ -10,6 +10,11 @@ import { TransactionEntity } from '../../infrastructure/database/entities/transa
 import { CommitmentSettlementEntity } from '../../infrastructure/database/entities/commitment-settlement.entity';
 import { CommitmentCashFlowAdapter } from '../commitments/commitment-cash-flow.adapter';
 import { LoanCashFlowAdapter } from '../loans/loan-cash-flow.adapter';
+import { CreditCardCashFlowAdapter } from '../credit-cards/credit-card-cash-flow.adapter';
+import { CreditCardEntity } from '../../infrastructure/database/entities/credit-card.entity';
+import { CreditCardStatementEntity } from '../../infrastructure/database/entities/credit-card-statement.entity';
+import { CreditCardInstallmentPlanEntity } from '../../infrastructure/database/entities/credit-card-installment-plan.entity';
+import { CreditCardInstallmentEntity } from '../../infrastructure/database/entities/credit-card-installment.entity';
 
 export type ForecastPeriodStatus = 'REAL' | 'ACTUAL' | 'PROYECTADO';
 
@@ -38,7 +43,56 @@ export class CashFlowStatementForecastUseCase {
     private readonly commitmentCashFlowAdapter?: CommitmentCashFlowAdapter,
     @Optional()
     private readonly loanCashFlowAdapter?: LoanCashFlowAdapter,
+    @Optional()
+    private readonly creditCardCashFlowAdapter?: CreditCardCashFlowAdapter,
   ) {}
+
+  private async loadExcludedCardStructuralTxIds(
+    entityManager: any,
+    userId: string,
+  ): Promise<Set<string>> {
+    const excluded = new Set<string>();
+    if (typeof entityManager?.find !== 'function') {
+      return excluded;
+    }
+    const cards = (await entityManager.find(CreditCardEntity, { where: { userId } })) || [];
+    if (cards.length === 0) {
+      return excluded;
+    }
+    const cardIds: string[] = [];
+    for (const card of cards) {
+      cardIds.push(card.id);
+      if (card.openingTransactionId) excluded.add(card.openingTransactionId);
+    }
+    const statements =
+      (await entityManager.find(CreditCardStatementEntity, {
+        where: { creditCardId: In(cardIds) },
+      })) || [];
+    for (const st of statements) {
+      if (st.closingChargesTransactionId) excluded.add(st.closingChargesTransactionId);
+      if (st.balanceAdjustmentTransactionId) excluded.add(st.balanceAdjustmentTransactionId);
+    }
+    const plans =
+      (await entityManager.find(CreditCardInstallmentPlanEntity, {
+        where: { creditCardId: In(cardIds) },
+      })) || [];
+    const planIds: string[] = [];
+    for (const p of plans) {
+      planIds.push(p.id);
+      if (p.decayFeeTransactionId) excluded.add(p.decayFeeTransactionId);
+      if (p.isPreexisting && p.purchaseTransactionId) excluded.add(p.purchaseTransactionId);
+    }
+    if (planIds.length > 0) {
+      const insts =
+        (await entityManager.find(CreditCardInstallmentEntity, {
+          where: { planId: In(planIds) },
+        })) || [];
+      for (const inst of insts) {
+        if (inst.interestTransactionId) excluded.add(inst.interestTransactionId);
+      }
+    }
+    return excluded;
+  }
 
   private async ensureMonthlyPeriods(
     entityManager: any,
@@ -339,7 +393,20 @@ export class CashFlowStatementForecastUseCase {
               String(periods[periods.length - 1].endDate),
             )) || []
           : [];
-      const scheduledItems: ScheduledCashFlowItem[] = [...commitmentItems, ...loanItems];
+      const creditCardItems: ScheduledCashFlowItem[] =
+        this.creditCardCashFlowAdapter && periods.length > 0
+          ? (await this.creditCardCashFlowAdapter.getScheduledCashFlowItems(
+              userId,
+              String(periods[0].startDate),
+              String(periods[periods.length - 1].endDate),
+              todayStr,
+            )) || []
+          : [];
+      const scheduledItems: ScheduledCashFlowItem[] = [
+        ...commitmentItems,
+        ...loanItems,
+        ...creditCardItems,
+      ];
 
       // Desglose virtual por contacto para cuentas de control (Cuentas por Cobrar / Cuentas por Pagar)
       const contactBreakdownsByAccount = new Map<string, Map<string, VirtualContactSubRow>>();
@@ -463,12 +530,54 @@ export class CashFlowStatementForecastUseCase {
             const rawIncomeOut = new Map<string, number>();
             const rawExpenseIn = new Map<string, number>();
             const rawExpenseOut = new Map<string, number>();
+            let excludedCardStructuralTxIds: Set<string> | null = null;
 
             for (const tx of periodTxs as any[]) {
               const entries = Array.isArray(tx.entries) ? tx.entries : [];
               const touchesCash = entries.some(
                 (e: any) => e.account?.isCashOrBank || accountById.get(e.accountId)?.isCashOrBank,
               );
+              if (!touchesCash && periodStatus === 'ACTUAL') {
+                const cardEntry = entries.find((e: any) => {
+                  const acc = e.account || accountById.get(e.accountId);
+                  return acc?.controlType === 'CREDIT_CARD';
+                });
+                if (cardEntry) {
+                  if (excludedCardStructuralTxIds === null) {
+                    excludedCardStructuralTxIds = await this.loadExcludedCardStructuralTxIds(
+                      entityManager,
+                      userId,
+                    );
+                  }
+                  if (!excludedCardStructuralTxIds.has(tx.id)) {
+                    for (const counterpart of entries) {
+                      if (counterpart === cardEntry) continue;
+                      const counterAcc =
+                        counterpart.account || accountById.get(counterpart.accountId);
+                      if (!counterAcc || counterAcc.controlType === 'CREDIT_CARD') continue;
+                      const isEligibleCounterpart =
+                        counterAcc.type === 'EXPENSE' ||
+                        (counterAcc.type === 'ASSET' && !counterAcc.isCashOrBank);
+                      if (!isEligibleCounterpart) continue;
+                      const amtBase = Number(counterpart.amountBase || 0);
+                      if (cardEntry.entryType === 'CREDIT' && counterpart.entryType === 'DEBIT') {
+                        absorbedBudgetOutflowMap.set(
+                          counterAcc.id,
+                          (absorbedBudgetOutflowMap.get(counterAcc.id) || 0) + amtBase,
+                        );
+                      } else if (
+                        cardEntry.entryType === 'DEBIT' &&
+                        counterpart.entryType === 'CREDIT'
+                      ) {
+                        absorbedBudgetOutflowMap.set(
+                          counterAcc.id,
+                          (absorbedBudgetOutflowMap.get(counterAcc.id) || 0) - amtBase,
+                        );
+                      }
+                    }
+                  }
+                }
+              }
               if (!touchesCash) continue; // Regla Anti-Distorsión: ignorar devengos sin caja
 
               for (const entry of entries) {

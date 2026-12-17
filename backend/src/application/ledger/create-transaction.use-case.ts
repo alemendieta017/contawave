@@ -9,6 +9,10 @@ import { Transaction, JournalEntry } from '../../domain/ledger/ledger.model';
 import { BalanceUpdateService } from '../periods/balance-update.service';
 import { EnsurePeriodService } from '../periods/ensure-period.service';
 import { assertAccountOperableForManualEntry } from './transaction-guards';
+import {
+  CreditCardStatementTouch,
+  markClosedCreditCardStatementsForReview,
+} from './credit-card-review-trigger';
 
 export interface CreateTransactionDto {
   accountingDate: string;
@@ -47,6 +51,7 @@ export class CreateTransactionUseCase {
 
       const journalEntries: JournalEntry[] = [];
       const dbEntriesToSave: JournalEntryEntity[] = [];
+      const loadedAccountsById = new Map<string, AccountEntity>();
 
       for (const entry of dto.entries) {
         // Find account with locks to prevent concurrent mutations during verification
@@ -58,6 +63,8 @@ export class CreateTransactionUseCase {
         if (!account) {
           throw new NotFoundException(`Account with ID ${entry.accountId} not found`);
         }
+
+        loadedAccountsById.set(account.id, account);
 
         const currency = await entityManager.findOne(CurrencyEntity, {
           where: { id: account.currencyId },
@@ -126,6 +133,15 @@ export class CreateTransactionUseCase {
       }));
 
       await this.balanceUpdateService.updateBalances(entityManager, userId, txDate, balanceChanges);
+
+      const cardTouches: CreditCardStatementTouch[] = [];
+      for (const e of dbEntriesToSave) {
+        const acc = loadedAccountsById.get(e.accountId);
+        if (acc) {
+          cardTouches.push({ account: acc, accountingDate: txDate });
+        }
+      }
+      await markClosedCreditCardStatementsForReview(entityManager, userId, cardTouches);
 
       return {
         id: savedTx.id,

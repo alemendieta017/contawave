@@ -1,8 +1,14 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { api } from '../../services/api';
-import { CashFlowDirection, BudgetMatrixSectionKey } from '@sistema-contable/shared';
+import {
+  CashFlowDirection,
+  BudgetMatrixSectionKey,
+  getAccountCapabilities,
+  type AccountCapabilities,
+} from '@sistema-contable/shared';
 import { useIsMobile } from '../../hooks/useMediaQuery';
 import {
   X,
@@ -44,8 +50,11 @@ interface AccountItem {
   type: string;
   isCashOrBank?: boolean;
   isControlAccount?: boolean;
+  controlType?: string | null;
   systemRole?: string | null;
   status?: string;
+  isSystem?: boolean;
+  capabilities?: AccountCapabilities;
 }
 
 export const BudgetAccountModal: React.FC<BudgetAccountModalProps> = ({
@@ -91,8 +100,9 @@ export const BudgetAccountModal: React.FC<BudgetAccountModalProps> = ({
         const filtered = rawAccounts.filter((acc) => {
           if (acc.status && acc.status !== 'ACTIVE' && (!editRow || editRow.accountId !== acc.id))
             return false;
-          // Capital / Equity, control accounts (CxC/CxP), and system capital accounts cannot be budgeted
+          const caps = acc.capabilities ?? getAccountCapabilities(acc);
           if (
+            !caps.allowManualBudget ||
             (acc as any).isSystem ||
             acc.isControlAccount ||
             acc.systemRole === 'CAPITAL' ||
@@ -347,6 +357,24 @@ export const BudgetAccountModal: React.FC<BudgetAccountModalProps> = ({
               </select>
             )}
           </div>
+
+          {!isAsset && !isEditMode && (
+            <div
+              data-testid="budget-q4-credit-card-bridge"
+              className="rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/70 dark:bg-indigo-950/30 p-3 flex items-center justify-between gap-2 text-xs"
+            >
+              <span className="text-slate-700 dark:text-slate-300">
+                ¿Buscabas planificar tu Tarjeta de Crédito?
+              </span>
+              <Link
+                href="/credit-cards"
+                onClick={onClose}
+                className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0"
+              >
+                Ir a Planificación de Pagos →
+              </Link>
+            </div>
+          )}
 
           {/* 2. Flow Direction Selection */}
           <div>

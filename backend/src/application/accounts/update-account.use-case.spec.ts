@@ -190,5 +190,24 @@ describe('UpdateAccountUseCase (US3)', () => {
 
       expect(entityManagerMock.save).not.toHaveBeenCalled();
     });
+
+    it('should reject renaming or status changes on CREDIT_CARD control accounts', async () => {
+      const ccAccount = {
+        id: 'acc-cc-ctrl',
+        userId: 'user-1',
+        name: 'Visa Itaú',
+        type: 'LIABILITY',
+        status: 'ACTIVE',
+        isControlAccount: true,
+        controlType: 'CREDIT_CARD',
+      };
+      entityManagerMock.findOne.mockResolvedValue(ccAccount);
+
+      await expect(
+        useCase.execute('user-1', 'acc-cc-ctrl', { name: 'Otro Nombre' }),
+      ).rejects.toThrow(/Tarjetas de Crédito/i);
+
+      expect(entityManagerMock.save).not.toHaveBeenCalled();
+    });
   });
 });

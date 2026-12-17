@@ -3,6 +3,7 @@ import { DataSource, EntityManager } from 'typeorm';
 import { AccountEntity } from '../../infrastructure/database/entities/account.entity';
 import { CommitmentEntity } from '../../infrastructure/database/entities/commitment.entity';
 import { CommitmentSettlementEntity } from '../../infrastructure/database/entities/commitment-settlement.entity';
+import { CreditCardInstallmentPlanEntity } from '../../infrastructure/database/entities/credit-card-installment-plan.entity';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
 import { BalanceUpdateService } from '../periods/balance-update.service';
 import { EnsurePeriodService } from '../periods/ensure-period.service';
@@ -60,7 +61,7 @@ describe('Ledger Transaction & Control Account Guards', () => {
       ).toThrow(BadRequestException);
     });
 
-    it('allows normal active accounts', () => {
+    it('allows normal active accounts and active CREDIT_CARD control accounts', () => {
       expect(() =>
         assertAccountOperableForManualEntry({
           id: 'a-5',
@@ -68,6 +69,18 @@ describe('Ledger Transaction & Control Account Guards', () => {
           status: 'ACTIVE',
           systemRole: null,
           isControlAccount: false,
+        } as AccountEntity),
+      ).not.toThrow();
+
+      expect(() =>
+        assertAccountOperableForManualEntry({
+          id: 'a-cc-1',
+          name: 'Visa Itaú',
+          type: 'LIABILITY',
+          status: 'ACTIVE',
+          systemRole: null,
+          isControlAccount: true,
+          controlType: 'CREDIT_CARD',
         } as AccountEntity),
       ).not.toThrow();
     });
@@ -133,6 +146,19 @@ describe('Ledger Transaction & Control Account Guards', () => {
       } as unknown as EntityManager;
 
       await expect(assertTransactionMutationAllowed(emWithSettlement, legacyTx)).rejects.toThrow(
+        BadRequestException,
+      );
+
+      const emWithCardPlan = {
+        findOne: jest.fn(async (entity: any) => {
+          if (entity === CreditCardInstallmentPlanEntity) {
+            return { id: 'plan-1', purchaseTransactionId: 'tx-legacy' };
+          }
+          return null;
+        }),
+      } as unknown as EntityManager;
+
+      await expect(assertTransactionMutationAllowed(emWithCardPlan, legacyTx)).rejects.toThrow(
         BadRequestException,
       );
     });

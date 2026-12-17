@@ -1,0 +1,1814 @@
+import { z } from 'zod';
+
+const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const PERIOD_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+export const CREDIT_CARD_BALANCE_TOLERANCE = 0.0001;
+
+// Enums & Schemas
+export const CreditCardStatusSchema = z.enum(['ACTIVE', 'INACTIVE']);
+export type CreditCardStatus = z.infer<typeof CreditCardStatusSchema>;
+
+export const CreditCardOpeningModeSchema = z.enum(['NEW', 'EXISTING']);
+export type CreditCardOpeningMode = z.infer<typeof CreditCardOpeningModeSchema>;
+
+export const CreditCardCounterpartTypeSchema = z.enum([
+  'CASH_TRANSFER',
+  'CATEGORY',
+  'CAPITAL_ADJUSTMENT',
+]);
+export type CreditCardCounterpartType = z.infer<typeof CreditCardCounterpartTypeSchema>;
+
+export const CreditCardStatementDerivedStatusSchema = z.enum([
+  'OPEN',
+  'INACTIVE',
+  'PENDING_CLOSE',
+  'CLOSED',
+  'CLOSED_BY_CATCHUP',
+  'NEEDS_REVIEW',
+]);
+export type CreditCardStatementDerivedStatus = z.infer<
+  typeof CreditCardStatementDerivedStatusSchema
+>;
+
+export const CreditCardInstallmentPlanStatusSchema = z.enum(['ACTIVE', 'DECAYED', 'REFUNDED']);
+export type CreditCardInstallmentPlanStatus = z.infer<typeof CreditCardInstallmentPlanStatusSchema>;
+
+export const CreditCardInstallmentStatusSchema = z.enum(['SCHEDULED', 'ACCELERATED', 'CANCELLED']);
+export type CreditCardInstallmentStatus = z.infer<typeof CreditCardInstallmentStatusSchema>;
+
+export const CreditCardMovementKindSchema = z.enum([
+  'OPENING_BALANCE',
+  'PURCHASE',
+  'INSTALLMENT_PRINCIPAL',
+  'INSTALLMENT_INTEREST',
+  'PAYMENT',
+  'REFUND',
+  'CLOSING_CHARGE',
+  'BALANCE_ADJUSTMENT',
+  'PLAN_DECAY',
+  'PLAN_DECAY_FEE',
+  'PLAN_REFUND',
+]);
+export type CreditCardMovementKind = z.infer<typeof CreditCardMovementKindSchema>;
+
+export const PreexistingInstallmentInputSchema = z
+  .object({
+    description: z.string().trim().min(1, 'La descripción es obligatoria').max(200),
+    startInstallmentNumber: z.number().int().min(1, 'La próxima cuota debe ser mayor o igual a 1'),
+    installmentsCount: z.number().int().min(2, 'El plan debe tener al menos 2 cuotas'),
+    principalPerInstallment: z.number().positive('El capital por cuota debe ser mayor a 0'),
+    withInterest: z.boolean().optional().default(false),
+    interestPerInstallment: z
+      .number()
+      .min(0, 'El interés por cuota no puede ser negativo')
+      .optional()
+      .default(0),
+    categoryAccountId: z.string().uuid('Categoría inválida').nullable().optional(),
+    interestExpenseAccountId: z
+      .string()
+      .uuid('Categoría de interés inválida')
+      .nullable()
+      .optional(),
+    firstStatementPeriod: z
+      .string()
+      .regex(PERIOD_REGEX, 'Período debe tener formato YYYY-MM')
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.startInstallmentNumber > data.installmentsCount) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'La próxima cuota no puede superar el total de cuotas',
+        path: ['startInstallmentNumber'],
+      });
+    }
+  });
+export type PreexistingInstallmentInput = z.infer<typeof PreexistingInstallmentInputSchema>;
+
+export const CreateCreditCardRequestSchema = z
+  .object({
+    name: z.string().trim().min(1, 'El nombre de la tarjeta es obligatorio').max(100),
+    currencyId: z.string().uuid('Moneda inválida').optional(),
+    defaultClosingDay: z.number().int().min(1).max(31),
+    defaultDueDay: z.number().int().min(1).max(31),
+    creditLimit: z
+      .number()
+      .positive('La línea de crédito debe ser mayor a 0')
+      .nullable()
+      .optional(),
+    openingMode: CreditCardOpeningModeSchema.optional().default('NEW'),
+    openingDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD').optional(),
+    openingBalance: z
+      .number()
+      .min(0, 'El saldo inicial no puede ser negativo')
+      .optional()
+      .default(0),
+    counterpartType: CreditCardCounterpartTypeSchema.optional().default('CAPITAL_ADJUSTMENT'),
+    counterpartAccountId: z.string().uuid('Cuenta contrapartida inválida').nullable().optional(),
+    preexistingInstallments: z.array(PreexistingInstallmentInputSchema).optional().default([]),
+  })
+  .superRefine((data, ctx) => {
+    const hasInitialValue =
+      (data.openingBalance ?? 0) > 0 || (data.preexistingInstallments?.length ?? 0) > 0;
+    if (
+      data.openingMode === 'EXISTING' &&
+      hasInitialValue &&
+      data.counterpartType !== 'CAPITAL_ADJUSTMENT' &&
+      !data.counterpartAccountId
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Debe seleccionar una cuenta contrapartida',
+        path: ['counterpartAccountId'],
+      });
+    }
+  });
+export type CreateCreditCardRequest = z.infer<typeof CreateCreditCardRequestSchema>;
+
+export const UpdateCreditCardRequestSchema = z.object({
+  name: z.string().trim().min(1, 'El nombre de la tarjeta es obligatorio').max(100).optional(),
+  defaultClosingDay: z.number().int().min(1).max(31).optional(),
+  defaultDueDay: z.number().int().min(1).max(31).optional(),
+  creditLimit: z.number().positive('La línea de crédito debe ser mayor a 0').nullable().optional(),
+});
+export type UpdateCreditCardRequest = z.infer<typeof UpdateCreditCardRequestSchema>;
+
+export const CreateCreditCardInstallmentPlanRequestSchema = z
+  .object({
+    description: z.string().trim().min(1, 'La descripción es obligatoria').max(200),
+    purchaseDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD'),
+    categoryAccountId: z.string().uuid('Categoría inválida').nullable().optional(),
+    interestExpenseAccountId: z
+      .string()
+      .uuid('Categoría de interés inválida')
+      .nullable()
+      .optional(),
+    totalCapital: z.number().positive('El capital total debe ser mayor a 0'),
+    startInstallmentNumber: z.number().int().min(1).optional().default(1),
+    installmentsCount: z.number().int().min(2, 'Debe tener al menos 2 cuotas'),
+    firstStatementPeriod: z.string().regex(PERIOD_REGEX, 'Período debe tener formato YYYY-MM'),
+    withInterest: z.boolean().optional().default(false),
+    interestInputMode: z
+      .enum(['PER_INSTALLMENT', 'TOTAL_INSTALLMENT_AMOUNT'])
+      .optional()
+      .default('PER_INSTALLMENT'),
+    interestAmountPerInstallment: z
+      .number()
+      .min(0, 'El interés no puede ser negativo')
+      .optional()
+      .default(0),
+    totalInstallmentAmount: z.number().positive().optional(),
+    isPreexisting: z.boolean().optional().default(false),
+  })
+  .superRefine((data, ctx) => {
+    if (data.startInstallmentNumber > data.installmentsCount) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'La cuota inicial no puede superar el total de cuotas',
+        path: ['startInstallmentNumber'],
+      });
+    }
+    if (!data.isPreexisting && !data.categoryAccountId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'La categoría de gasto es obligatoria',
+        path: ['categoryAccountId'],
+      });
+    }
+  });
+export type CreateCreditCardInstallmentPlanRequest = z.infer<
+  typeof CreateCreditCardInstallmentPlanRequestSchema
+>;
+
+export const RecordCreditCardPaymentRequestSchema = z.object({
+  cashAccountId: z.string().uuid('Cuenta de pago inválida'),
+  amount: z.number().positive('El monto del pago debe ser mayor a 0'),
+  paidAt: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD'),
+  description: z.string().trim().max(200).optional(),
+});
+export type RecordCreditCardPaymentRequest = z.infer<typeof RecordCreditCardPaymentRequestSchema>;
+
+export const RecordCreditCardRefundRequestSchema = z.object({
+  counterpartAccountId: z.string().uuid('Cuenta contrapartida inválida'),
+  amount: z.number().positive('El monto del reintegro debe ser mayor a 0'),
+  refundedAt: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD'),
+  description: z.string().trim().min(1, 'El concepto es obligatorio').max(200),
+});
+export type RecordCreditCardRefundRequest = z.infer<typeof RecordCreditCardRefundRequestSchema>;
+
+// Phase 2 Schemas (Cycle Overrides, Statement Closing/Catch-up & Installment Termination)
+export const SetTransactionCycleOverrideRequestSchema = z.object({
+  targetStatementPeriod: z
+    .string()
+    .regex(PERIOD_REGEX, 'Período debe tener formato YYYY-MM')
+    .nullable(),
+});
+export type SetTransactionCycleOverrideRequest = z.infer<
+  typeof SetTransactionCycleOverrideRequestSchema
+>;
+
+export const ClosingChargeInputSchema = z.object({
+  id: z.string().trim().min(1).max(80).optional(),
+  concept: z.string().trim().min(1, 'El concepto es obligatorio').max(160),
+  expenseAccountId: z.string().uuid('Cuenta de gasto inválida'),
+  amount: z.number().refine((v) => v !== 0, 'El monto no puede ser 0'),
+});
+export type ClosingChargeInput = z.infer<typeof ClosingChargeInputSchema>;
+
+export const InstallmentInterestOverrideInputSchema = z.object({
+  installmentId: z.string().uuid('Cuota inválida'),
+  interestAmount: z.number().min(0, 'El interés no puede ser negativo'),
+});
+export type InstallmentInterestOverrideInput = z.infer<
+  typeof InstallmentInterestOverrideInputSchema
+>;
+
+export const StatementBalanceAdjustmentInputSchema = z
+  .object({
+    bankTotal: z.number(),
+    counterpartType: CreditCardCounterpartTypeSchema,
+    counterpartAccountId: z.string().uuid('Cuenta contrapartida inválida').nullable().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.counterpartType !== 'CAPITAL_ADJUSTMENT' && !data.counterpartAccountId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Debe seleccionar una cuenta contrapartida para el ajuste',
+        path: ['counterpartAccountId'],
+      });
+    }
+  });
+export type StatementBalanceAdjustmentInput = z.infer<typeof StatementBalanceAdjustmentInputSchema>;
+
+export const CloseOrAdjustStatementRequestSchema = z
+  .object({
+    closingDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD'),
+    dueDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD'),
+    nextClosingDate: z
+      .string()
+      .regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD')
+      .nullable()
+      .optional(),
+    nextDueDate: z
+      .string()
+      .regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD')
+      .nullable()
+      .optional(),
+    minimumPayment: z.number().min(0, 'El pago mínimo no puede ser negativo').nullable().optional(),
+    closingCharges: z.array(ClosingChargeInputSchema).optional().default([]),
+    installmentInterestOverrides: z
+      .array(InstallmentInterestOverrideInputSchema)
+      .optional()
+      .default([]),
+    balanceAdjustment: StatementBalanceAdjustmentInputSchema.nullable().optional(),
+    catchUpOlderPending: z.boolean().optional().default(true),
+  })
+  .superRefine((data, ctx) => {
+    if (data.dueDate < data.closingDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'La fecha de vencimiento no puede ser anterior al cierre',
+        path: ['dueDate'],
+      });
+    }
+    if (data.nextClosingDate && data.nextDueDate && data.nextDueDate < data.nextClosingDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'El próximo vencimiento no puede ser anterior al próximo cierre',
+        path: ['nextDueDate'],
+      });
+    }
+  });
+export type CloseOrAdjustStatementRequest = z.infer<typeof CloseOrAdjustStatementRequestSchema>;
+
+export const DecayInstallmentPlanRequestSchema = z.object({
+  decayDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD'),
+  decayFee: z.number().min(0, 'La comisión no puede ser negativa').optional().default(0),
+  feeExpenseAccountId: z.string().uuid('Categoría inválida').nullable().optional(),
+});
+export type DecayInstallmentPlanRequest = z.infer<typeof DecayInstallmentPlanRequestSchema>;
+
+export const RefundInstallmentPlanRequestSchema = z.object({
+  refundDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD'),
+  counterpartAccountId: z.string().uuid('Cuenta contrapartida inválida').nullable().optional(),
+});
+export type RefundInstallmentPlanRequest = z.infer<typeof RefundInstallmentPlanRequestSchema>;
+
+// Phase 3 Schemas (12-Month Payment Planning & Rolling Forecast)
+export const CreditCardPaymentPlanItemInputSchema = z.object({
+  duePeriod: z.string().regex(PERIOD_REGEX, 'Período debe tener formato YYYY-MM'),
+  plannedUsage: z.number().min(0, 'El uso previsto no puede ser negativo'),
+  plannedPayment: z.number().min(0, 'El pago planeado no puede ser negativo').nullable(),
+});
+export type CreditCardPaymentPlanItemInput = z.infer<typeof CreditCardPaymentPlanItemInputSchema>;
+
+export const UpsertCreditCardPaymentPlanRequestSchema = z.object({
+  items: z.array(CreditCardPaymentPlanItemInputSchema).optional().default([]),
+  resetToTotalero: z.boolean().optional().default(false),
+});
+export type UpsertCreditCardPaymentPlanRequest = z.infer<
+  typeof UpsertCreditCardPaymentPlanRequestSchema
+>;
+
+export type CreditCardPaymentPlanWarningCode =
+  | 'EXCEEDS_CREDIT_LIMIT'
+  | 'BELOW_MINIMUM_PAYMENT'
+  | 'USAGE_EXCEEDS_Q2_BUDGET';
+
+export interface CreditCardPaymentPlanWarningDto {
+  code: CreditCardPaymentPlanWarningCode;
+  duePeriod: string;
+  message: string;
+  severity: 'warning' | 'info';
+}
+
+export interface CreditCardPaymentPlanRowDto {
+  duePeriod: string;
+  duePeriodLabel: string;
+  statementPeriod: string;
+  statementClosingDate: string;
+  statementDueDate: string;
+  periodStatus: 'ACTUAL' | 'PROYECTADO';
+  baseDue: number;
+  carryFinancedIn: number;
+  carryPlannedUsageIn: number;
+  debtOfMonth: number;
+  plannedUsage: number;
+  realCardPurchasesInMonth: number;
+  effectivePlannedUsage: number;
+  plannedPayment: number | null;
+  effectivePayment: number;
+  isTotalero: boolean;
+  paidAfterClosing: number;
+  forecastOutflowNative: number;
+  forecastOutflowBase: number;
+  forecastInflowNative: number;
+  forecastInflowBase: number;
+  endingFinanced: number;
+  futureInstallmentsCapital: number;
+  projectedTotalBalance: number;
+  minimumPayment: number | null;
+  statusLabel: 'TOTALERO' | 'FINANCED' | 'EXCEEDS_LIMIT';
+  warnings: CreditCardPaymentPlanWarningDto[];
+}
+
+export interface CreditCardPaymentPlanResponse {
+  creditCardId: string;
+  currencyCode: string;
+  currencySymbol: string;
+  decimalPlaces: number;
+  rateToBase: number;
+  creditLimit: number | null;
+  monthsCount: number;
+  rows: CreditCardPaymentPlanRowDto[];
+  warnings: CreditCardPaymentPlanWarningDto[];
+  summary: {
+    totalPlannedUsageNative: number;
+    totalPlannedUsageBase: number;
+    totalPlannedPaymentsNative: number;
+    totalPlannedPaymentsBase: number;
+    monthsWithFinancingCount: number;
+    monthsExceedingLimitCount: number;
+  };
+}
+
+// DTOs
+export interface CreditCardClosingChargeItemDto {
+  id: string;
+  concept: string;
+  expenseAccountId: string;
+  expenseAccountName?: string | null;
+  amount: number;
+}
+
+export interface CreditCardBalanceAdjustmentMetaDto {
+  bankTotal: number;
+  calculatedTotal: number;
+  delta: number;
+  counterpartType: CreditCardCounterpartType;
+  counterpartAccountId: string | null;
+  counterpartAccountName?: string | null;
+}
+
+export interface CreditCardMovementDto {
+  id: string;
+  kind: CreditCardMovementKind;
+  transactionId: string | null;
+  installmentId?: string | null;
+  planId?: string | null;
+  installmentNumber?: number | null;
+  installmentsCount?: number | null;
+  date: string;
+  description: string;
+  counterpartAccountId?: string | null;
+  counterpartAccountName?: string | null;
+  amount: number; // Signed impact on statement total in native currency
+  touchesCash: boolean;
+  originModule: 'MANUAL' | 'CREDIT_CARD';
+  naturalPeriod: string;
+  effectivePeriod: string;
+  isOverridden: boolean;
+  canEditInline: boolean;
+  canDeferToNext: boolean;
+  canRevertDefer: boolean;
+  interestPosted?: boolean;
+  absorbedByCatchup?: boolean;
+}
+
+export interface CreditCardStatementSummaryDto {
+  id: string | null;
+  period: string;
+  label: string;
+  closingDate: string;
+  dueDate: string;
+  nextClosingDate: string | null;
+  nextDueDate: string | null;
+  minimumPayment: number | null;
+  closedAt: string | null;
+  closedByCatchup: boolean;
+  needsReview: boolean;
+  lastClosedTotal: number | null;
+  derivedStatus: CreditCardStatementDerivedStatus;
+  previousClosingBalance: number;
+  paymentsRealized: number; // <= 0
+  financedBalance: number;
+  purchasesAndInstallmentsGross: number; // >= 0
+  refundsAndCredits: number; // <= 0
+  netPurchasesAndInstallments: number;
+  financialCharges: number;
+  balanceAdjustment: number;
+  totalStatement: number;
+  futureInstallments: number;
+  totalDebt: number;
+  forecastPayable: number;
+  unpostedInstallmentInterest: number;
+  deferredMovedOutAmount: number;
+  closingCharges: CreditCardClosingChargeItemDto[];
+  closingChargesTransactionId: string | null;
+  balanceAdjustmentTransactionId: string | null;
+  balanceAdjustmentMeta: CreditCardBalanceAdjustmentMetaDto | null;
+  movementsCount: number;
+}
+
+export interface CreditCardStatementDetailDto extends CreditCardStatementSummaryDto {
+  movements: CreditCardMovementDto[];
+}
+
+export interface CreditCardInstallmentDto {
+  id: string;
+  planId: string;
+  installmentNumber: number;
+  targetStatementPeriod: string;
+  principalAmount: number;
+  interestAmount: number;
+  interestTransactionId: string | null;
+  absorbedByCatchup: boolean;
+  status: CreditCardInstallmentStatus;
+}
+
+export interface CreditCardInstallmentPlanDto {
+  id: string;
+  creditCardId: string;
+  purchaseTransactionId: string;
+  description: string;
+  categoryAccountId: string;
+  categoryAccountName: string;
+  interestExpenseAccountId: string | null;
+  interestExpenseAccountName: string | null;
+  purchaseDate: string;
+  totalCapital: number;
+  startInstallmentNumber: number;
+  installmentsCount: number;
+  remainingInstallmentsCount: number;
+  billedInstallmentsCount: number;
+  withInterest: boolean;
+  isPreexisting: boolean;
+  status: CreditCardInstallmentPlanStatus;
+  terminatedAtDate: string | null;
+  terminatedStatementPeriod: string | null;
+  acceleratedCapitalAmount: number | null;
+  refundedBilledCapital: number | null;
+  decayFeeTransactionId: string | null;
+  refundTransactionId: string | null;
+  canUndoTermination: boolean;
+  nextInstallmentPeriod: string | null;
+  nextInstallmentNumber: number | null;
+  futureCapital: number;
+  installments: CreditCardInstallmentDto[];
+  createdAt: string;
+}
+
+export interface CreditCardListItemDto {
+  id: string;
+  name: string;
+  currencyId: string;
+  currencyCode: string;
+  currencySymbol: string;
+  decimalPlaces: number;
+  rateToBase: number;
+  liabilityAccountId: string;
+  liabilityAccountName: string;
+  defaultClosingDay: number;
+  defaultDueDay: number;
+  creditLimit: number | null;
+  openingDate: string;
+  openingTransactionId: string | null;
+  status: CreditCardStatus;
+  activePeriod: string;
+  activeStatement: CreditCardStatementSummaryDto;
+  pendingCloseCount: number;
+  pendingClosePeriods: string[];
+  needsReviewCount: number;
+  totalDebt: number;
+  totalDebtBase: number;
+  availableCredit: number | null;
+  availableCreditBase: number | null;
+  utilizationPct: number | null;
+  futureInstallments: number;
+  futureInstallmentsBase: number;
+  activeInstallmentPlansCount: number;
+  canArchive: boolean;
+  archiveBlockReason: string | null;
+  canDelete: boolean;
+  deleteBlockReason: string | null;
+  createdAt: string;
+}
+
+export interface CreditCardsPortfolioKpisDto {
+  totalDebtBase: number;
+  totalAvailableCreditBase: number | null;
+  totalCreditLimitBase: number | null;
+  utilizationPct: number | null;
+  activeCardsCount: number;
+  archivedCardsCount: number;
+  totalPendingCloseCount: number;
+  nextDue: {
+    creditCardId: string;
+    creditCardName: string;
+    period: string;
+    dueDate: string;
+    amount: number;
+    amountBase: number;
+    currencyCode: string;
+    currencySymbol: string;
+    decimalPlaces: number;
+    isOverdue: boolean;
+  } | null;
+}
+
+export interface CreditCardsListResponse {
+  kpis: CreditCardsPortfolioKpisDto;
+  cards: CreditCardListItemDto[];
+  archivedCards: CreditCardListItemDto[];
+}
+
+export interface CreditCardDetailResponse {
+  card: CreditCardListItemDto;
+  cycles: CreditCardStatementSummaryDto[];
+  selectedCycle: CreditCardStatementDetailDto;
+  installmentPlans: CreditCardInstallmentPlanDto[];
+}
+
+// ============================================================================
+// Pure Domain Calculation Engine (100% Deterministic, Native Currency)
+// ============================================================================
+
+const MONTH_NAMES_ES = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
+
+export function roundCreditCardMoney(value: number, decimals: number): number {
+  const safeDec = Math.max(0, Math.min(4, Math.floor(decimals ?? 0)));
+  const factor = Math.pow(10, safeDec);
+  return Math.round((Number(value || 0) + Number.EPSILON) * factor) / factor;
+}
+
+export function addMonthsToPeriod(period: string, deltaMonths: number): string {
+  const match = String(period).match(/^(\d{4})-(\d{2})$/);
+  if (!match) return period;
+  const year = parseInt(match[1], 10);
+  const month = parseInt(match[2], 10);
+  const date = new Date(Date.UTC(year, month - 1 + deltaMonths, 1));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+export function comparePeriods(a: string, b: string): number {
+  return String(a).localeCompare(String(b));
+}
+
+export function formatStatementPeriodLabel(period: string): string {
+  const match = String(period).match(/^(\d{4})-(\d{2})$/);
+  if (!match) return period;
+  const year = match[1];
+  const mIdx = parseInt(match[2], 10) - 1;
+  return `${MONTH_NAMES_ES[mIdx] || match[2]} ${year}`;
+}
+
+export function clampDayToMonth(year: number, month: number, day: number): string {
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const safeDay = Math.max(1, Math.min(day, lastDay));
+  return `${year}-${String(month).padStart(2, '0')}-${String(safeDay).padStart(2, '0')}`;
+}
+
+export function computeCycleDatesForPeriod(
+  period: string,
+  defaultClosingDay: number,
+  defaultDueDay: number,
+): { closingDate: string; dueDate: string } {
+  const match = String(period).match(/^(\d{4})-(\d{2})$/);
+  if (!match) {
+    return { closingDate: `${period}-28`, dueDate: `${period}-28` };
+  }
+  const year = parseInt(match[1], 10);
+  const month = parseInt(match[2], 10);
+  const closingDate = clampDayToMonth(year, month, defaultClosingDay);
+  const duePeriod = defaultDueDay <= defaultClosingDay ? addMonthsToPeriod(period, 1) : period;
+  const [dueYear, dueMonth] = duePeriod.split('-').map(Number);
+  const dueDate = clampDayToMonth(dueYear, dueMonth, defaultDueDay);
+  return { closingDate, dueDate };
+}
+
+export interface PersistedStatementSnapshot {
+  id: string | null;
+  statementPeriod: string;
+  closingDate: string;
+  dueDate: string;
+  nextClosingDate: string | null;
+  nextDueDate: string | null;
+  minimumPayment: number | null;
+  closingCharges: CreditCardClosingChargeItemDto[];
+  closingChargesTransactionId: string | null;
+  balanceAdjustmentMeta: CreditCardBalanceAdjustmentMetaDto | null;
+  balanceAdjustmentTransactionId: string | null;
+  balanceAdjustmentAmount: number;
+  closedAt: string | null;
+  closedByCatchup: boolean;
+  needsReview: boolean;
+  lastClosedTotal: number | null;
+}
+
+export interface CreditCardCycleWindow {
+  period: string;
+  startDateExclusive: string | null;
+  closingDate: string;
+  dueDate: string;
+  persisted: PersistedStatementSnapshot | null;
+}
+
+export function resolvePeriodForDate(dateIso: string, windows: CreditCardCycleWindow[]): string {
+  if (windows.length === 0) {
+    return String(dateIso).substring(0, 7);
+  }
+  for (let i = 0; i < windows.length; i++) {
+    const win = windows[i];
+    if (i === 0 && dateIso <= win.closingDate) {
+      return win.period;
+    }
+    if (
+      (!win.startDateExclusive || dateIso > win.startDateExclusive) &&
+      dateIso <= win.closingDate
+    ) {
+      return win.period;
+    }
+  }
+  return windows[windows.length - 1].period;
+}
+
+export function buildCreditCardCycleWindows(params: {
+  openingDate: string;
+  defaultClosingDay: number;
+  defaultDueDay: number;
+  todayIso: string;
+  persistedStatements: PersistedStatementSnapshot[];
+  earliestMovementDate?: string | null;
+  latestRequiredPeriod?: string | null;
+}): CreditCardCycleWindow[] {
+  const {
+    openingDate,
+    defaultClosingDay,
+    defaultDueDay,
+    todayIso,
+    persistedStatements,
+    earliestMovementDate,
+    latestRequiredPeriod,
+  } = params;
+
+  const persistedByPeriod = new Map<string, PersistedStatementSnapshot>();
+  for (const st of persistedStatements) {
+    persistedByPeriod.set(st.statementPeriod, st);
+  }
+
+  let minDate = openingDate;
+  if (earliestMovementDate && earliestMovementDate < minDate) {
+    minDate = earliestMovementDate;
+  }
+  let startPeriod = minDate.substring(0, 7);
+  for (const st of persistedStatements) {
+    if (st.statementPeriod < startPeriod) {
+      startPeriod = st.statementPeriod;
+    }
+  }
+
+  // If the earliest movement/opening date falls strictly after startPeriod's closingDate
+  // and startPeriod has no persisted statement, start directly at the next cycle
+  const startBaseDates = computeCycleDatesForPeriod(startPeriod, defaultClosingDay, defaultDueDay);
+  const startPersisted = persistedByPeriod.get(startPeriod);
+  const effectiveStartClosing = startPersisted?.closingDate || startBaseDates.closingDate;
+  if (!startPersisted && minDate > effectiveStartClosing) {
+    startPeriod = addMonthsToPeriod(startPeriod, 1);
+  }
+
+  let endPeriod = addMonthsToPeriod(todayIso.substring(0, 7), 2);
+  if (latestRequiredPeriod && latestRequiredPeriod > endPeriod) {
+    endPeriod = latestRequiredPeriod;
+  }
+  for (const st of persistedStatements) {
+    if (st.statementPeriod > endPeriod) {
+      endPeriod = st.statementPeriod;
+    }
+  }
+
+  const windows: CreditCardCycleWindow[] = [];
+  let cursor = startPeriod;
+  let prevClosingDate: string | null = null;
+  let guard = 0;
+
+  while (comparePeriods(cursor, endPeriod) <= 0 && guard < 240) {
+    guard += 1;
+    const persisted = persistedByPeriod.get(cursor) || null;
+    const prevPersisted = windows.length > 0 ? windows[windows.length - 1].persisted : null;
+    const fallbackDates = computeCycleDatesForPeriod(cursor, defaultClosingDay, defaultDueDay);
+
+    let closingDate =
+      persisted?.closingDate || prevPersisted?.nextClosingDate || fallbackDates.closingDate;
+    let dueDate = persisted?.dueDate || prevPersisted?.nextDueDate || fallbackDates.dueDate;
+
+    if (prevClosingDate && closingDate <= prevClosingDate) {
+      const [cy, cm] = cursor.split('-').map(Number);
+      const lastDayIso = clampDayToMonth(cy, cm, 31);
+      closingDate =
+        fallbackDates.closingDate > prevClosingDate ? fallbackDates.closingDate : lastDayIso;
+    }
+    if (dueDate < closingDate) {
+      dueDate = fallbackDates.dueDate >= closingDate ? fallbackDates.dueDate : closingDate;
+    }
+
+    windows.push({
+      period: cursor,
+      startDateExclusive: prevClosingDate,
+      closingDate,
+      dueDate,
+      persisted,
+    });
+
+    prevClosingDate = closingDate;
+    cursor = addMonthsToPeriod(cursor, 1);
+  }
+
+  return windows;
+}
+
+export function deriveCreditCardStatementStatus(params: {
+  todayIso: string;
+  closingDate: string;
+  closedAt: string | null;
+  closedByCatchup: boolean;
+  needsReview: boolean;
+  hasActivityOrBalance: boolean;
+}): CreditCardStatementDerivedStatus {
+  const { todayIso, closingDate, closedAt, closedByCatchup, needsReview, hasActivityOrBalance } =
+    params;
+
+  if (closedAt !== null) {
+    if (needsReview) return 'NEEDS_REVIEW';
+    if (closedByCatchup) return 'CLOSED_BY_CATCHUP';
+    return 'CLOSED';
+  }
+
+  if (todayIso <= closingDate) {
+    return 'OPEN';
+  }
+
+  return hasActivityOrBalance ? 'PENDING_CLOSE' : 'INACTIVE';
+}
+
+export interface RawCardLedgerMovement {
+  id: string;
+  transactionId: string;
+  kind: 'OPENING_BALANCE' | 'PURCHASE' | 'PAYMENT' | 'REFUND';
+  date: string;
+  description: string;
+  counterpartAccountId: string | null;
+  counterpartAccountName: string | null;
+  amount: number; // Signed native impact: > 0 for purchase/opening, < 0 for payment/refund
+  touchesCash: boolean;
+}
+
+export interface RawCardInstallmentPlan {
+  id: string;
+  purchaseTransactionId: string;
+  description: string;
+  categoryAccountId: string;
+  categoryAccountName: string;
+  interestExpenseAccountId: string | null;
+  interestExpenseAccountName: string | null;
+  purchaseDate: string;
+  totalCapital: number;
+  startInstallmentNumber: number;
+  installmentsCount: number;
+  withInterest: boolean;
+  isPreexisting: boolean;
+  status: CreditCardInstallmentPlanStatus;
+  terminatedAtDate: string | null;
+  terminatedStatementPeriod: string | null;
+  acceleratedCapitalAmount: number | null;
+  refundedBilledCapital: number | null;
+  decayFeeTransactionId: string | null;
+  decayFeeAmount?: number;
+  decayFeeAccountId?: string | null;
+  decayFeeAccountName?: string | null;
+  refundTransactionId: string | null;
+  canUndoTermination: boolean;
+  createdAt: string;
+  installments: Array<{
+    id: string;
+    installmentNumber: number;
+    targetStatementPeriod: string;
+    principalAmount: number;
+    interestAmount: number;
+    interestTransactionId: string | null;
+    absorbedByCatchup: boolean;
+    status: CreditCardInstallmentStatus;
+  }>;
+}
+
+export interface ComputedStatementChainResult {
+  cycles: CreditCardStatementDetailDto[];
+  cycleMap: Map<string, CreditCardStatementDetailDto>;
+}
+
+export function computeCreditCardStatementChain(params: {
+  windows: CreditCardCycleWindow[];
+  ledgerMovements: RawCardLedgerMovement[];
+  installmentPlans: RawCardInstallmentPlan[];
+  cycleOverrides?: Map<string, string>; // transactionId -> targetStatementPeriod
+  todayIso: string;
+  decimalPlaces: number;
+}): ComputedStatementChainResult {
+  const { windows, ledgerMovements, installmentPlans, cycleOverrides, todayIso, decimalPlaces } =
+    params;
+
+  const movementsByPeriod = new Map<string, CreditCardMovementDto[]>();
+  const deferredOutByPeriod = new Map<string, number>();
+
+  for (const w of windows) {
+    movementsByPeriod.set(w.period, []);
+    deferredOutByPeriod.set(w.period, 0);
+  }
+
+  const windowByPeriod = new Map<string, CreditCardCycleWindow>();
+  for (const w of windows) {
+    windowByPeriod.set(w.period, w);
+  }
+
+  // 1. Place manual/opening ledger movements respecting cycleOverrides
+  for (const mv of ledgerMovements) {
+    const naturalPeriod = resolvePeriodForDate(mv.date, windows);
+    const overridePeriod = cycleOverrides?.get(mv.transactionId) || null;
+    const effectivePeriod =
+      overridePeriod && windowByPeriod.has(overridePeriod) ? overridePeriod : naturalPeriod;
+    const isOverridden = effectivePeriod !== naturalPeriod;
+
+    if (isOverridden && comparePeriods(effectivePeriod, naturalPeriod) > 0) {
+      deferredOutByPeriod.set(
+        naturalPeriod,
+        roundCreditCardMoney(
+          (deferredOutByPeriod.get(naturalPeriod) || 0) + mv.amount,
+          decimalPlaces,
+        ),
+      );
+    }
+
+    const canDefer =
+      mv.kind !== 'OPENING_BALANCE' &&
+      !isOverridden &&
+      windowByPeriod.has(addMonthsToPeriod(naturalPeriod, 1));
+    const canRevert = mv.kind !== 'OPENING_BALANCE' && isOverridden;
+
+    const list = movementsByPeriod.get(effectivePeriod);
+    if (list) {
+      list.push({
+        id: mv.id,
+        kind: mv.kind,
+        transactionId: mv.transactionId,
+        date: mv.date,
+        description: mv.description,
+        counterpartAccountId: mv.counterpartAccountId,
+        counterpartAccountName: mv.counterpartAccountName,
+        amount: roundCreditCardMoney(mv.amount, decimalPlaces),
+        touchesCash: mv.touchesCash,
+        originModule: mv.kind === 'OPENING_BALANCE' ? 'CREDIT_CARD' : 'MANUAL',
+        naturalPeriod,
+        effectivePeriod,
+        isOverridden,
+        canEditInline: mv.kind !== 'OPENING_BALANCE',
+        canDeferToNext: canDefer,
+        canRevertDefer: canRevert,
+      });
+    }
+  }
+
+  // 2. Place installment principal & interest lines (A1) + DECAYED / REFUNDED plan impacts
+  const allScheduledInstallments: Array<{
+    targetStatementPeriod: string;
+    principalAmount: number;
+    interestAmount: number;
+    interestTransactionId: string | null;
+    absorbedByCatchup: boolean;
+  }> = [];
+
+  for (const plan of installmentPlans) {
+    for (const inst of plan.installments) {
+      if (inst.status === 'SCHEDULED') {
+        allScheduledInstallments.push({
+          targetStatementPeriod: inst.targetStatementPeriod,
+          principalAmount: Number(inst.principalAmount),
+          interestAmount: Number(inst.interestAmount || 0),
+          interestTransactionId: inst.interestTransactionId,
+          absorbedByCatchup: Boolean(inst.absorbedByCatchup),
+        });
+
+        const win = windowByPeriod.get(inst.targetStatementPeriod);
+        const list = movementsByPeriod.get(inst.targetStatementPeriod);
+        if (list && win) {
+          const lineDate =
+            plan.purchaseDate <= win.closingDate ? plan.purchaseDate : win.closingDate;
+
+          list.push({
+            id: `inst-cap-${inst.id}`,
+            kind: 'INSTALLMENT_PRINCIPAL',
+            transactionId: plan.purchaseTransactionId,
+            installmentId: inst.id,
+            planId: plan.id,
+            installmentNumber: inst.installmentNumber,
+            installmentsCount: plan.installmentsCount,
+            date: lineDate,
+            description: `${plan.description} — Cuota ${inst.installmentNumber}/${plan.installmentsCount} (Capital)`,
+            counterpartAccountId: plan.categoryAccountId,
+            counterpartAccountName: plan.categoryAccountName,
+            amount: roundCreditCardMoney(Number(inst.principalAmount), decimalPlaces),
+            touchesCash: false,
+            originModule: 'CREDIT_CARD',
+            naturalPeriod: inst.targetStatementPeriod,
+            effectivePeriod: inst.targetStatementPeriod,
+            isOverridden: false,
+            canEditInline: false,
+            canDeferToNext: false,
+            canRevertDefer: false,
+          });
+
+          if (
+            plan.withInterest ||
+            Number(inst.interestAmount || 0) > 0 ||
+            inst.interestTransactionId
+          ) {
+            list.push({
+              id: `inst-int-${inst.id}`,
+              kind: 'INSTALLMENT_INTEREST',
+              transactionId: inst.interestTransactionId,
+              installmentId: inst.id,
+              planId: plan.id,
+              installmentNumber: inst.installmentNumber,
+              installmentsCount: plan.installmentsCount,
+              date: win.closingDate,
+              description: `${plan.description} — Interés cuota ${inst.installmentNumber}/${plan.installmentsCount}`,
+              counterpartAccountId: plan.interestExpenseAccountId,
+              counterpartAccountName: plan.interestExpenseAccountName,
+              amount: roundCreditCardMoney(Number(inst.interestAmount || 0), decimalPlaces),
+              touchesCash: false,
+              originModule: 'CREDIT_CARD',
+              naturalPeriod: inst.targetStatementPeriod,
+              effectivePeriod: inst.targetStatementPeriod,
+              isOverridden: false,
+              canEditInline: true,
+              canDeferToNext: false,
+              canRevertDefer: false,
+              interestPosted: Boolean(inst.interestTransactionId),
+              absorbedByCatchup: Boolean(inst.absorbedByCatchup),
+            });
+          }
+        }
+      }
+    }
+
+    if (
+      plan.status === 'DECAYED' &&
+      plan.terminatedStatementPeriod &&
+      Number(plan.acceleratedCapitalAmount || 0) > 0
+    ) {
+      const list = movementsByPeriod.get(plan.terminatedStatementPeriod);
+      if (list) {
+        list.push({
+          id: `plan-decay-${plan.id}`,
+          kind: 'PLAN_DECAY',
+          transactionId: plan.purchaseTransactionId,
+          planId: plan.id,
+          date: plan.terminatedAtDate || plan.purchaseDate,
+          description: `Decaimiento de cuotas — ${plan.description}`,
+          counterpartAccountId: plan.categoryAccountId,
+          counterpartAccountName: plan.categoryAccountName,
+          amount: roundCreditCardMoney(Number(plan.acceleratedCapitalAmount), decimalPlaces),
+          touchesCash: false,
+          originModule: 'CREDIT_CARD',
+          naturalPeriod: plan.terminatedStatementPeriod,
+          effectivePeriod: plan.terminatedStatementPeriod,
+          isOverridden: false,
+          canEditInline: false,
+          canDeferToNext: false,
+          canRevertDefer: false,
+        });
+        if (plan.decayFeeTransactionId && Number(plan.decayFeeAmount || 0) > 0) {
+          list.push({
+            id: `plan-decay-fee-${plan.id}`,
+            kind: 'PLAN_DECAY_FEE',
+            transactionId: plan.decayFeeTransactionId,
+            planId: plan.id,
+            date: plan.terminatedAtDate || plan.purchaseDate,
+            description: `Comisión por decaimiento — ${plan.description}`,
+            counterpartAccountId: plan.decayFeeAccountId || null,
+            counterpartAccountName: plan.decayFeeAccountName || null,
+            amount: roundCreditCardMoney(Number(plan.decayFeeAmount), decimalPlaces),
+            touchesCash: false,
+            originModule: 'CREDIT_CARD',
+            naturalPeriod: plan.terminatedStatementPeriod,
+            effectivePeriod: plan.terminatedStatementPeriod,
+            isOverridden: false,
+            canEditInline: false,
+            canDeferToNext: false,
+            canRevertDefer: false,
+          });
+        }
+      }
+    }
+
+    if (
+      plan.status === 'REFUNDED' &&
+      plan.terminatedStatementPeriod &&
+      Number(plan.refundedBilledCapital || 0) > 0
+    ) {
+      const list = movementsByPeriod.get(plan.terminatedStatementPeriod);
+      if (list) {
+        list.push({
+          id: `plan-refund-${plan.id}`,
+          kind: 'PLAN_REFUND',
+          transactionId: plan.refundTransactionId,
+          planId: plan.id,
+          date: plan.terminatedAtDate || plan.purchaseDate,
+          description: `Devolución / Anulación — ${plan.description}`,
+          counterpartAccountId: plan.categoryAccountId,
+          counterpartAccountName: plan.categoryAccountName,
+          amount: roundCreditCardMoney(
+            -Math.abs(Number(plan.refundedBilledCapital)),
+            decimalPlaces,
+          ),
+          touchesCash: false,
+          originModule: 'CREDIT_CARD',
+          naturalPeriod: plan.terminatedStatementPeriod,
+          effectivePeriod: plan.terminatedStatementPeriod,
+          isOverridden: false,
+          canEditInline: false,
+          canDeferToNext: false,
+          canRevertDefer: false,
+        });
+      }
+    }
+  }
+
+  // 3. Inject persisted closing charges & balance adjustments per cycle and chain balances
+  const cycles: CreditCardStatementDetailDto[] = [];
+  const cycleMap = new Map<string, CreditCardStatementDetailDto>();
+  let runningClosingBalance = 0;
+
+  for (const win of windows) {
+    const persisted = win.persisted;
+    const movements = [...(movementsByPeriod.get(win.period) || [])];
+
+    if (persisted) {
+      for (const charge of persisted.closingCharges) {
+        if (Math.abs(Number(charge.amount || 0)) >= CREDIT_CARD_BALANCE_TOLERANCE) {
+          movements.push({
+            id: `charge-${win.period}-${charge.id}`,
+            kind: 'CLOSING_CHARGE',
+            transactionId: persisted.closingChargesTransactionId,
+            date: win.closingDate,
+            description: charge.concept,
+            counterpartAccountId: charge.expenseAccountId,
+            counterpartAccountName: charge.expenseAccountName || null,
+            amount: roundCreditCardMoney(Number(charge.amount), decimalPlaces),
+            touchesCash: false,
+            originModule: 'CREDIT_CARD',
+            naturalPeriod: win.period,
+            effectivePeriod: win.period,
+            isOverridden: false,
+            canEditInline: false,
+            canDeferToNext: false,
+            canRevertDefer: false,
+          });
+        }
+      }
+
+      if (
+        Math.abs(Number(persisted.balanceAdjustmentAmount || 0)) >= CREDIT_CARD_BALANCE_TOLERANCE
+      ) {
+        movements.push({
+          id: `bal-adj-${win.period}`,
+          kind: 'BALANCE_ADJUSTMENT',
+          transactionId: persisted.balanceAdjustmentTransactionId,
+          date: win.closingDate,
+          description: 'Ajuste de saldo al cierre',
+          counterpartAccountId: persisted.balanceAdjustmentMeta?.counterpartAccountId || null,
+          counterpartAccountName: persisted.balanceAdjustmentMeta?.counterpartAccountName || null,
+          amount: roundCreditCardMoney(Number(persisted.balanceAdjustmentAmount), decimalPlaces),
+          touchesCash: false,
+          originModule: 'CREDIT_CARD',
+          naturalPeriod: win.period,
+          effectivePeriod: win.period,
+          isOverridden: false,
+          canEditInline: false,
+          canDeferToNext: false,
+          canRevertDefer: false,
+        });
+      }
+    }
+
+    movements.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+
+    const previousClosingBalance = roundCreditCardMoney(runningClosingBalance, decimalPlaces);
+
+    let paymentsRealized = 0;
+    let purchasesAndInstallmentsGross = 0;
+    let refundsAndCredits = 0;
+    let financialCharges = 0;
+    let balanceAdjustment = 0;
+
+    for (const mv of movements) {
+      if (mv.kind === 'PAYMENT') {
+        paymentsRealized += mv.amount; // <= 0
+      } else if (
+        mv.kind === 'OPENING_BALANCE' ||
+        mv.kind === 'PURCHASE' ||
+        mv.kind === 'INSTALLMENT_PRINCIPAL' ||
+        mv.kind === 'PLAN_DECAY'
+      ) {
+        purchasesAndInstallmentsGross += mv.amount;
+      } else if (mv.kind === 'REFUND' || mv.kind === 'PLAN_REFUND') {
+        refundsAndCredits += mv.amount; // <= 0
+      } else if (mv.kind === 'INSTALLMENT_INTEREST') {
+        if (!mv.absorbedByCatchup) {
+          financialCharges += mv.amount;
+        }
+      } else if (mv.kind === 'CLOSING_CHARGE' || mv.kind === 'PLAN_DECAY_FEE') {
+        financialCharges += mv.amount;
+      } else if (mv.kind === 'BALANCE_ADJUSTMENT') {
+        balanceAdjustment += mv.amount;
+      }
+    }
+
+    paymentsRealized = roundCreditCardMoney(paymentsRealized, decimalPlaces);
+    const financedBalance = roundCreditCardMoney(
+      previousClosingBalance + paymentsRealized,
+      decimalPlaces,
+    );
+    purchasesAndInstallmentsGross = roundCreditCardMoney(
+      purchasesAndInstallmentsGross,
+      decimalPlaces,
+    );
+    refundsAndCredits = roundCreditCardMoney(refundsAndCredits, decimalPlaces);
+    const netPurchasesAndInstallments = roundCreditCardMoney(
+      purchasesAndInstallmentsGross + refundsAndCredits,
+      decimalPlaces,
+    );
+    financialCharges = roundCreditCardMoney(financialCharges, decimalPlaces);
+    balanceAdjustment = roundCreditCardMoney(balanceAdjustment, decimalPlaces);
+
+    const totalStatement = roundCreditCardMoney(
+      financedBalance + netPurchasesAndInstallments + financialCharges + balanceAdjustment,
+      decimalPlaces,
+    );
+
+    const futureInstallments = roundCreditCardMoney(
+      allScheduledInstallments
+        .filter((inst) => comparePeriods(inst.targetStatementPeriod, win.period) > 0)
+        .reduce((sum, inst) => sum + inst.principalAmount, 0),
+      decimalPlaces,
+    );
+
+    const totalDebt = roundCreditCardMoney(totalStatement + futureInstallments, decimalPlaces);
+    const forecastPayable = roundCreditCardMoney(Math.max(0, totalStatement), decimalPlaces);
+
+    const unpostedInstallmentInterest = roundCreditCardMoney(
+      allScheduledInstallments
+        .filter(
+          (inst) =>
+            comparePeriods(inst.targetStatementPeriod, win.period) <= 0 &&
+            !inst.interestTransactionId &&
+            !inst.absorbedByCatchup &&
+            inst.interestAmount > 0,
+        )
+        .reduce((sum, inst) => sum + inst.interestAmount, 0),
+      decimalPlaces,
+    );
+
+    const hasActivityOrBalance =
+      Math.abs(previousClosingBalance) >= CREDIT_CARD_BALANCE_TOLERANCE ||
+      Math.abs(paymentsRealized) >= CREDIT_CARD_BALANCE_TOLERANCE ||
+      Math.abs(purchasesAndInstallmentsGross) >= CREDIT_CARD_BALANCE_TOLERANCE ||
+      Math.abs(refundsAndCredits) >= CREDIT_CARD_BALANCE_TOLERANCE ||
+      Math.abs(financialCharges) >= CREDIT_CARD_BALANCE_TOLERANCE ||
+      Math.abs(balanceAdjustment) >= CREDIT_CARD_BALANCE_TOLERANCE ||
+      movements.length > 0;
+
+    const derivedStatus = deriveCreditCardStatementStatus({
+      todayIso,
+      closingDate: win.closingDate,
+      closedAt: persisted?.closedAt || null,
+      closedByCatchup: Boolean(persisted?.closedByCatchup),
+      needsReview: Boolean(persisted?.needsReview),
+      hasActivityOrBalance,
+    });
+
+    const cycleDetail: CreditCardStatementDetailDto = {
+      id: persisted?.id || null,
+      period: win.period,
+      label: formatStatementPeriodLabel(win.period),
+      closingDate: win.closingDate,
+      dueDate: win.dueDate,
+      nextClosingDate: persisted?.nextClosingDate || null,
+      nextDueDate: persisted?.nextDueDate || null,
+      minimumPayment: persisted?.minimumPayment ?? null,
+      closedAt: persisted?.closedAt || null,
+      closedByCatchup: Boolean(persisted?.closedByCatchup),
+      needsReview: Boolean(persisted?.needsReview),
+      lastClosedTotal: persisted?.lastClosedTotal ?? null,
+      derivedStatus,
+      previousClosingBalance,
+      paymentsRealized,
+      financedBalance,
+      purchasesAndInstallmentsGross,
+      refundsAndCredits,
+      netPurchasesAndInstallments,
+      financialCharges,
+      balanceAdjustment,
+      totalStatement,
+      futureInstallments,
+      totalDebt,
+      forecastPayable,
+      unpostedInstallmentInterest,
+      deferredMovedOutAmount: roundCreditCardMoney(
+        deferredOutByPeriod.get(win.period) || 0,
+        decimalPlaces,
+      ),
+      closingCharges: persisted?.closingCharges || [],
+      closingChargesTransactionId: persisted?.closingChargesTransactionId || null,
+      balanceAdjustmentTransactionId: persisted?.balanceAdjustmentTransactionId || null,
+      balanceAdjustmentMeta: persisted?.balanceAdjustmentMeta || null,
+      movementsCount: movements.length,
+      movements,
+    };
+
+    cycles.push(cycleDetail);
+    cycleMap.set(win.period, cycleDetail);
+    runningClosingBalance = totalStatement;
+  }
+
+  return { cycles, cycleMap };
+}
+
+export function computeCreditCardsPortfolioKpis(
+  cards: CreditCardListItemDto[],
+  archivedCardsCount: number,
+  todayIso: string,
+): CreditCardsPortfolioKpisDto {
+  const activeCards = cards.filter((c) => c.status === 'ACTIVE');
+
+  let totalDebtBase = 0;
+  let totalCreditLimitSum = 0;
+  let totalAvailableCreditSum = 0;
+  let hasAnyLimit = false;
+  let totalPendingCloseCount = 0;
+
+  let nextDue: CreditCardsPortfolioKpisDto['nextDue'] = null;
+
+  for (const card of activeCards) {
+    const rate = card.rateToBase > 0 ? card.rateToBase : 1;
+    totalDebtBase += card.totalDebtBase;
+    totalPendingCloseCount += card.pendingCloseCount;
+
+    if (card.creditLimit !== null && card.creditLimit > 0) {
+      hasAnyLimit = true;
+      const limitBase = roundCreditCardMoney(card.creditLimit * rate, 4);
+      const availBase = roundCreditCardMoney(
+        Math.max(0, card.creditLimit - Math.max(0, card.totalDebt)) * rate,
+        4,
+      );
+      totalCreditLimitSum += limitBase;
+      totalAvailableCreditSum += availBase;
+    }
+
+    const payableAmount = card.activeStatement.forecastPayable;
+    if (payableAmount > 0) {
+      const candidateDueDate = card.activeStatement.dueDate;
+      const candidateAmountBase = roundCreditCardMoney(payableAmount * rate, 4);
+      if (
+        !nextDue ||
+        candidateDueDate < nextDue.dueDate ||
+        (candidateDueDate === nextDue.dueDate && candidateAmountBase > nextDue.amountBase)
+      ) {
+        nextDue = {
+          creditCardId: card.id,
+          creditCardName: card.name,
+          period: card.activeStatement.period,
+          dueDate: candidateDueDate,
+          amount: payableAmount,
+          amountBase: candidateAmountBase,
+          currencyCode: card.currencyCode,
+          currencySymbol: card.currencySymbol,
+          decimalPlaces: card.decimalPlaces,
+          isOverdue: candidateDueDate < todayIso,
+        };
+      }
+    }
+  }
+
+  totalDebtBase = roundCreditCardMoney(totalDebtBase, 4);
+  const totalCreditLimitBase = hasAnyLimit ? roundCreditCardMoney(totalCreditLimitSum, 4) : null;
+  const totalAvailableCreditBase = hasAnyLimit
+    ? roundCreditCardMoney(totalAvailableCreditSum, 4)
+    : null;
+
+  const utilizationPct =
+    totalCreditLimitBase && totalCreditLimitBase > 0
+      ? Math.round((Math.max(0, totalDebtBase) / totalCreditLimitBase) * 1000) / 10
+      : null;
+
+  return {
+    totalDebtBase,
+    totalAvailableCreditBase,
+    totalCreditLimitBase,
+    utilizationPct,
+    activeCardsCount: activeCards.length,
+    archivedCardsCount,
+    totalPendingCloseCount,
+    nextDue,
+  };
+}
+
+export interface ComputeCreditCardPaymentPlanInput {
+  creditCardId: string;
+  creditCardName: string;
+  currencyCode: string;
+  currencySymbol: string;
+  decimalPlaces: number;
+  rateToBase: number;
+  creditLimit: number | null;
+  defaultClosingDay: number;
+  defaultDueDay: number;
+  todayIso: string;
+  monthsCount?: number;
+  cycles: CreditCardStatementSummaryDto[];
+  installmentPlans: RawCardInstallmentPlan[];
+  cashPayments: Array<{ date: string; amount: number }>;
+  calendarMonthNetPurchases: Record<string, number>;
+  persistedPlanItems: CreditCardPaymentPlanItemInput[];
+  q2BudgetOutflowBaseByPeriod?: Record<string, number>;
+}
+
+function getEndOfMonthIso(period: string): string {
+  const [y, m] = period.split('-').map(Number);
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `${period}-${String(lastDay).padStart(2, '0')}`;
+}
+
+export function computeCreditCardPaymentPlan(
+  input: ComputeCreditCardPaymentPlanInput,
+): CreditCardPaymentPlanResponse {
+  const decimals = input.decimalPlaces ?? 0;
+  const rateToBase = input.rateToBase > 0 ? input.rateToBase : 1;
+  const monthsCount = Math.max(1, Math.min(24, Math.floor(input.monthsCount ?? 12)));
+  const startMonth = input.todayIso.substring(0, 7);
+
+  const cycleByDueMonth = new Map<string, CreditCardStatementSummaryDto>();
+  const cycleByPeriod = new Map<string, CreditCardStatementSummaryDto>();
+  for (const c of input.cycles) {
+    cycleByPeriod.set(c.period, c);
+    const dueMonth = c.dueDate.substring(0, 7);
+    if (!cycleByDueMonth.has(dueMonth)) {
+      cycleByDueMonth.set(dueMonth, c);
+    }
+  }
+
+  const planByDuePeriod = new Map<string, CreditCardPaymentPlanItemInput>();
+  for (const item of input.persistedPlanItems) {
+    planByDuePeriod.set(item.duePeriod, item);
+  }
+
+  const activeScheduledInstallments: Array<{
+    targetStatementPeriod: string;
+    principalAmount: number;
+    interestAmount: number;
+  }> = [];
+  for (const plan of input.installmentPlans) {
+    for (const inst of plan.installments) {
+      if (inst.status === 'SCHEDULED') {
+        activeScheduledInstallments.push({
+          targetStatementPeriod: inst.targetStatementPeriod,
+          principalAmount: Number(inst.principalAmount),
+          interestAmount: Number(inst.interestAmount || 0),
+        });
+      }
+    }
+  }
+
+  const resolveStatementForDueMonth = (
+    dueMonth: string,
+  ): {
+    statementPeriod: string;
+    closingDate: string;
+    dueDate: string;
+    cycle: CreditCardStatementSummaryDto | null;
+  } => {
+    const existing = cycleByDueMonth.get(dueMonth);
+    if (existing) {
+      return {
+        statementPeriod: existing.period,
+        closingDate: existing.closingDate,
+        dueDate: existing.dueDate,
+        cycle: existing,
+      };
+    }
+
+    const candidates = [addMonthsToPeriod(dueMonth, -1), dueMonth, addMonthsToPeriod(dueMonth, 1)];
+    for (const candidate of candidates) {
+      const dates = computeCycleDatesForPeriod(
+        candidate,
+        input.defaultClosingDay,
+        input.defaultDueDay,
+      );
+      if (dates.dueDate.substring(0, 7) === dueMonth) {
+        return {
+          statementPeriod: candidate,
+          closingDate: dates.closingDate,
+          dueDate: dates.dueDate,
+          cycle: cycleByPeriod.get(candidate) || null,
+        };
+      }
+    }
+
+    const fallbackDates = computeCycleDatesForPeriod(
+      addMonthsToPeriod(dueMonth, -1),
+      input.defaultClosingDay,
+      input.defaultDueDay,
+    );
+    return {
+      statementPeriod: addMonthsToPeriod(dueMonth, -1),
+      closingDate: fallbackDates.closingDate,
+      dueDate: fallbackDates.dueDate,
+      cycle: null,
+    };
+  };
+
+  const monthDescriptors = Array.from({ length: monthsCount }, (_, i) => {
+    const duePeriod = addMonthsToPeriod(startMonth, i);
+    const resolved = resolveStatementForDueMonth(duePeriod);
+    return { index: i, duePeriod, ...resolved };
+  });
+
+  // Compute paidInWindow0 & early/late M_0 cash payments accurately
+  const desc0 = monthDescriptors[0];
+  const desc1 =
+    monthDescriptors[1] || resolveStatementForDueMonth(addMonthsToPeriod(startMonth, 1));
+  const endOfM0 = getEndOfMonthIso(startMonth);
+
+  let paidInWindow0 = 0;
+  let paidAfterClosing1InM0 = 0;
+  for (const pay of input.cashPayments) {
+    const amt = Math.max(0, Number(pay.amount || 0));
+    if (amt <= 0) continue;
+    if (pay.date > desc0.closingDate && pay.date <= desc1.closingDate) {
+      paidInWindow0 += amt;
+    } else if (endOfM0 > desc1.closingDate && pay.date > desc1.closingDate && pay.date <= endOfM0) {
+      paidAfterClosing1InM0 += amt;
+    }
+  }
+  paidInWindow0 = roundCreditCardMoney(paidInWindow0, decimals);
+  paidAfterClosing1InM0 = roundCreditCardMoney(paidAfterClosing1InM0, decimals);
+
+  const rows: CreditCardPaymentPlanRowDto[] = [];
+  const allWarnings: CreditCardPaymentPlanWarningDto[] = [];
+
+  let carryFinanced = 0;
+  let carryPlannedUsage = 0;
+  let carryCreditBalance = 0;
+  let earlyPaidForM1 = 0;
+
+  let totalPlannedUsageNative = 0;
+  let totalPlannedPaymentsNative = 0;
+  let monthsWithFinancingCount = 0;
+  let monthsExceedingLimitCount = 0;
+
+  for (const desc of monthDescriptors) {
+    const isActual = desc.index === 0;
+    const periodStatus: 'ACTUAL' | 'PROYECTADO' = isActual ? 'ACTUAL' : 'PROYECTADO';
+
+    let rawBaseDue = 0;
+    if (desc.index === 0) {
+      if (desc.cycle) {
+        if (desc.cycle.totalStatement < 0) {
+          rawBaseDue = 0;
+          carryCreditBalance = roundCreditCardMoney(
+            carryCreditBalance + Math.abs(desc.cycle.totalStatement),
+            decimals,
+          );
+        } else {
+          rawBaseDue = roundCreditCardMoney(desc.cycle.totalStatement, decimals);
+        }
+      }
+    } else if (desc.index === 1) {
+      // Only newly posted activity in P_1 (never double-count previousClosingBalance!)
+      if (desc.cycle) {
+        rawBaseDue = roundCreditCardMoney(
+          Math.max(
+            0,
+            desc.cycle.netPurchasesAndInstallments +
+              desc.cycle.financialCharges +
+              desc.cycle.balanceAdjustment,
+          ),
+          decimals,
+        );
+      } else {
+        rawBaseDue = roundCreditCardMoney(
+          activeScheduledInstallments
+            .filter((inst) => inst.targetStatementPeriod === desc.statementPeriod)
+            .reduce((s, inst) => s + inst.principalAmount + inst.interestAmount, 0),
+          decimals,
+        );
+      }
+    } else {
+      if (desc.cycle) {
+        rawBaseDue = roundCreditCardMoney(
+          Math.max(
+            0,
+            desc.cycle.netPurchasesAndInstallments +
+              desc.cycle.financialCharges +
+              desc.cycle.balanceAdjustment,
+          ),
+          decimals,
+        );
+      } else {
+        rawBaseDue = roundCreditCardMoney(
+          activeScheduledInstallments
+            .filter((inst) => inst.targetStatementPeriod === desc.statementPeriod)
+            .reduce((s, inst) => s + inst.principalAmount + inst.interestAmount, 0),
+          decimals,
+        );
+      }
+    }
+
+    const carryFinancedIn = roundCreditCardMoney(carryFinanced, decimals);
+    const carryPlannedUsageIn = roundCreditCardMoney(carryPlannedUsage, decimals);
+    const preCreditDebt = roundCreditCardMoney(
+      Math.max(0, carryFinancedIn + carryPlannedUsageIn + rawBaseDue),
+      decimals,
+    );
+    const creditApplied = roundCreditCardMoney(
+      Math.min(preCreditDebt, carryCreditBalance),
+      decimals,
+    );
+    carryCreditBalance = roundCreditCardMoney(
+      Math.max(0, carryCreditBalance - creditApplied),
+      decimals,
+    );
+
+    const debtOfMonth = roundCreditCardMoney(Math.max(0, preCreditDebt - creditApplied), decimals);
+    const savedItem = planByDuePeriod.get(desc.duePeriod);
+    const plannedUsage = roundCreditCardMoney(Math.max(0, savedItem?.plannedUsage ?? 0), decimals);
+    const plannedPayment =
+      savedItem && savedItem.plannedPayment !== null && savedItem.plannedPayment !== undefined
+        ? roundCreditCardMoney(Math.max(0, savedItem.plannedPayment), decimals)
+        : null;
+
+    const isTotalero = plannedPayment === null;
+    const effectivePayment =
+      plannedPayment !== null
+        ? roundCreditCardMoney(Math.min(debtOfMonth, plannedPayment), decimals)
+        : debtOfMonth;
+
+    let paidAfterClosing = 0;
+    let forecastOutflowNative = effectivePayment;
+    let endingFinanced = 0;
+
+    if (isActual) {
+      const remAfterWin0 = roundCreditCardMoney(
+        Math.max(0, effectivePayment - paidInWindow0),
+        decimals,
+      );
+      const overpaidWin0 = roundCreditCardMoney(Math.max(0, paidInWindow0 - debtOfMonth), decimals);
+      const appliedLateInM0 = roundCreditCardMoney(
+        Math.min(remAfterWin0, paidAfterClosing1InM0),
+        decimals,
+      );
+      earlyPaidForM1 = roundCreditCardMoney(
+        Math.max(0, paidAfterClosing1InM0 - appliedLateInM0),
+        decimals,
+      );
+      paidAfterClosing = roundCreditCardMoney(paidInWindow0 + appliedLateInM0, decimals);
+      forecastOutflowNative = roundCreditCardMoney(
+        Math.max(0, remAfterWin0 - appliedLateInM0),
+        decimals,
+      );
+
+      // Keep endingFinanced consistent with real payments made in the window
+      const settled0 = Math.max(effectivePayment, paidAfterClosing);
+      endingFinanced = roundCreditCardMoney(Math.max(0, debtOfMonth - settled0), decimals);
+      carryCreditBalance = roundCreditCardMoney(carryCreditBalance + overpaidWin0, decimals);
+    } else if (desc.index === 1) {
+      const appliedEarly1 = roundCreditCardMoney(
+        Math.min(effectivePayment, earlyPaidForM1),
+        decimals,
+      );
+      forecastOutflowNative = roundCreditCardMoney(
+        Math.max(0, effectivePayment - appliedEarly1),
+        decimals,
+      );
+      paidAfterClosing = appliedEarly1;
+      const settled1 = Math.max(effectivePayment, appliedEarly1);
+      endingFinanced = roundCreditCardMoney(Math.max(0, debtOfMonth - settled1), decimals);
+    } else {
+      forecastOutflowNative = effectivePayment;
+      endingFinanced = roundCreditCardMoney(Math.max(0, debtOfMonth - effectivePayment), decimals);
+    }
+
+    const realCardPurchasesInMonth = isActual
+      ? roundCreditCardMoney(
+          Math.max(0, input.calendarMonthNetPurchases[desc.duePeriod] || 0),
+          decimals,
+        )
+      : 0;
+    const effectivePlannedUsage = isActual
+      ? roundCreditCardMoney(Math.max(0, plannedUsage - realCardPurchasesInMonth), decimals)
+      : plannedUsage;
+
+    const futureInstallmentsCapital = roundCreditCardMoney(
+      activeScheduledInstallments
+        .filter((inst) => comparePeriods(inst.targetStatementPeriod, desc.statementPeriod) > 0)
+        .reduce((s, inst) => s + inst.principalAmount, 0),
+      decimals,
+    );
+
+    const projectedTotalBalance = roundCreditCardMoney(
+      endingFinanced + effectivePlannedUsage + futureInstallmentsCapital,
+      decimals,
+    );
+
+    const forecastOutflowBase = roundCreditCardMoney(forecastOutflowNative * rateToBase, 4);
+    const forecastInflowNative = effectivePlannedUsage;
+    const forecastInflowBase = roundCreditCardMoney(forecastInflowNative * rateToBase, 4);
+
+    const minimumPayment = desc.cycle?.minimumPayment ?? null;
+    const rowWarnings: CreditCardPaymentPlanWarningDto[] = [];
+
+    if (
+      input.creditLimit !== null &&
+      input.creditLimit > 0 &&
+      projectedTotalBalance > input.creditLimit + CREDIT_CARD_BALANCE_TOLERANCE
+    ) {
+      const w: CreditCardPaymentPlanWarningDto = {
+        code: 'EXCEEDS_CREDIT_LIMIT',
+        duePeriod: desc.duePeriod,
+        severity: 'warning',
+        message: `El saldo proyectado en ${formatStatementPeriodLabel(desc.duePeriod)} supera tu línea de crédito.`,
+      };
+      rowWarnings.push(w);
+      allWarnings.push(w);
+      monthsExceedingLimitCount += 1;
+    }
+
+    if (
+      minimumPayment !== null &&
+      minimumPayment > 0 &&
+      debtOfMonth > CREDIT_CARD_BALANCE_TOLERANCE &&
+      effectivePayment + CREDIT_CARD_BALANCE_TOLERANCE < Math.min(minimumPayment, debtOfMonth)
+    ) {
+      const w: CreditCardPaymentPlanWarningDto = {
+        code: 'BELOW_MINIMUM_PAYMENT',
+        duePeriod: desc.duePeriod,
+        severity: 'warning',
+        message: `El pago planeado en ${formatStatementPeriodLabel(desc.duePeriod)} es menor al pago mínimo del extracto.`,
+      };
+      rowWarnings.push(w);
+      allWarnings.push(w);
+    }
+
+    const q2BudgetBase = input.q2BudgetOutflowBaseByPeriod?.[desc.duePeriod];
+    if (
+      plannedUsage > 0 &&
+      q2BudgetBase !== undefined &&
+      plannedUsage * rateToBase > q2BudgetBase + CREDIT_CARD_BALANCE_TOLERANCE
+    ) {
+      const w: CreditCardPaymentPlanWarningDto = {
+        code: 'USAGE_EXCEEDS_Q2_BUDGET',
+        duePeriod: desc.duePeriod,
+        severity: 'info',
+        message: `Uso previsto en ${formatStatementPeriodLabel(desc.duePeriod)} supera los egresos presupuestados en Q2 para ese mes.`,
+      };
+      rowWarnings.push(w);
+      allWarnings.push(w);
+    }
+
+    const statusLabel: CreditCardPaymentPlanRowDto['statusLabel'] = rowWarnings.some(
+      (w) => w.code === 'EXCEEDS_CREDIT_LIMIT',
+    )
+      ? 'EXCEEDS_LIMIT'
+      : endingFinanced > CREDIT_CARD_BALANCE_TOLERANCE
+        ? 'FINANCED'
+        : 'TOTALERO';
+
+    if (endingFinanced > CREDIT_CARD_BALANCE_TOLERANCE) {
+      monthsWithFinancingCount += 1;
+    }
+
+    totalPlannedUsageNative = roundCreditCardMoney(
+      totalPlannedUsageNative + plannedUsage,
+      decimals,
+    );
+    totalPlannedPaymentsNative = roundCreditCardMoney(
+      totalPlannedPaymentsNative + effectivePayment,
+      decimals,
+    );
+
+    rows.push({
+      duePeriod: desc.duePeriod,
+      duePeriodLabel: formatStatementPeriodLabel(desc.duePeriod),
+      statementPeriod: desc.statementPeriod,
+      statementClosingDate: desc.closingDate,
+      statementDueDate: desc.dueDate,
+      periodStatus,
+      baseDue: rawBaseDue,
+      carryFinancedIn,
+      carryPlannedUsageIn,
+      debtOfMonth,
+      plannedUsage,
+      realCardPurchasesInMonth,
+      effectivePlannedUsage,
+      plannedPayment,
+      effectivePayment,
+      isTotalero,
+      paidAfterClosing,
+      forecastOutflowNative,
+      forecastOutflowBase,
+      forecastInflowNative,
+      forecastInflowBase,
+      endingFinanced,
+      futureInstallmentsCapital,
+      projectedTotalBalance,
+      minimumPayment,
+      statusLabel,
+      warnings: rowWarnings,
+    });
+
+    carryFinanced = endingFinanced;
+    carryPlannedUsage = effectivePlannedUsage;
+  }
+
+  return {
+    creditCardId: input.creditCardId,
+    currencyCode: input.currencyCode,
+    currencySymbol: input.currencySymbol,
+    decimalPlaces: decimals,
+    rateToBase,
+    creditLimit: input.creditLimit,
+    monthsCount,
+    rows,
+    warnings: allWarnings,
+    summary: {
+      totalPlannedUsageNative,
+      totalPlannedUsageBase: roundCreditCardMoney(totalPlannedUsageNative * rateToBase, 4),
+      totalPlannedPaymentsNative,
+      totalPlannedPaymentsBase: roundCreditCardMoney(totalPlannedPaymentsNative * rateToBase, 4),
+      monthsWithFinancingCount,
+      monthsExceedingLimitCount,
+    },
+  };
+}

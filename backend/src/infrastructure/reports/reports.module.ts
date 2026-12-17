@@ -21,6 +21,7 @@ import { ReportsController } from '../controllers/reports.controller';
 import { AuthModule } from '../auth/auth.module';
 import { CommitmentsModule } from '../commitments/commitments.module';
 import { LoansModule } from '../loans/loans.module';
+import { CreditCardsModule } from '../credit-cards/credit-cards.module';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { LoansModule } from '../loans/loans.module';
     AuthModule,
     CommitmentsModule,
     LoansModule,
+    CreditCardsModule,
   ],
   providers: [
     GetCategoryStatisticsUseCase,

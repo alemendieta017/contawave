@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import Link from 'next/link';
 import {
   BudgetMatrixResponse,
   BudgetMatrixRow,
@@ -519,7 +520,7 @@ export const BudgetMobileView: React.FC<BudgetMobileViewProps> = ({
 
                   {/* Add balance account button */}
                   {config.isBalance && onAddBalanceRow && (
-                    <div className="p-3 bg-slate-50/40 dark:bg-slate-800/20 text-center">
+                    <div className="p-3 bg-slate-50/40 dark:bg-slate-800/20 text-center space-y-2">
                       <button
                         type="button"
                         onClick={() =>
@@ -534,6 +535,17 @@ export const BudgetMobileView: React.FC<BudgetMobileViewProps> = ({
                         <Plus className="w-3.5 h-3.5" />
                         <span>{config.addBtnText}</span>
                       </button>
+                      {config.key === BudgetMatrixSectionKey.DEUDAS_FINANCIACION && (
+                        <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+                          <span>💳 ¿Planificar Tarjeta de Crédito?</span>
+                          <Link
+                            href="/credit-cards"
+                            className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                          >
+                            Ir a Tarjetas →
+                          </Link>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

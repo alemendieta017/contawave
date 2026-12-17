@@ -5,16 +5,25 @@ import { PeriodEntity } from '../../infrastructure/database/entities/period.enti
 import { AccountPeriodBalanceEntity } from '../../infrastructure/database/entities/account-period-balance.entity';
 import { BudgetEntity } from '../../infrastructure/database/entities/budget.entity';
 import { AccountEntity } from '../../infrastructure/database/entities/account.entity';
+import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
+import { CreditCardEntity } from '../../infrastructure/database/entities/credit-card.entity';
+import { CreditCardStatementEntity } from '../../infrastructure/database/entities/credit-card-statement.entity';
+import { CreditCardInstallmentPlanEntity } from '../../infrastructure/database/entities/credit-card-installment-plan.entity';
+import { CreditCardCashFlowAdapter } from '../credit-cards/credit-card-cash-flow.adapter';
 
 describe('CashFlowStatementForecastUseCase (US4)', () => {
   let useCase: CashFlowStatementForecastUseCase;
   let entityManagerMock: any;
+  let ccAdapterMock: { getScheduledCashFlowItems: jest.Mock };
 
   beforeEach(async () => {
     entityManagerMock = {
       findOne: jest.fn(),
       find: jest.fn(),
       getRepository: jest.fn(),
+    };
+    ccAdapterMock = {
+      getScheduledCashFlowItems: jest.fn().mockResolvedValue([]),
     };
 
     const periodRepoMock = {
@@ -41,6 +50,10 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
         {
           provide: getRepositoryToken(AccountEntity),
           useValue: {},
+        },
+        {
+          provide: CreditCardCashFlowAdapter,
+          useValue: ccAdapterMock,
         },
       ],
     }).compile();
@@ -238,5 +251,122 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
     expect(result.months).toHaveLength(12);
     expect(result.months[0].initialCash).toBe(10000);
     expect(result.months[0].salidasActivoPasivo).toBe(3000); // 2000 inv + 1000 debt
+  });
+
+  it('absorbs Q2 budget on credit card purchase (and reverts on refund) in ACTUAL without inflating netFlow, plus emits Q4 scheduled items', async () => {
+    const octPeriod = {
+      id: 'p-oct',
+      name: '2026-10',
+      startDate: '2026-10-01',
+      endDate: '2026-10-31',
+      status: 'OPEN',
+    };
+
+    const mockAccounts: Partial<AccountEntity>[] = [
+      { id: 'cash-1', name: 'Banco', type: 'ASSET', isCashOrBank: true, userId: 'user-1' },
+      {
+        id: 'exp-food',
+        name: 'Alimentación',
+        type: 'EXPENSE',
+        isCashOrBank: false,
+        userId: 'user-1',
+      },
+      {
+        id: 'cc-liab',
+        name: 'Visa Itaú',
+        type: 'LIABILITY',
+        isCashOrBank: false,
+        isControlAccount: true,
+        controlType: 'CREDIT_CARD',
+        userId: 'user-1',
+      },
+    ];
+
+    const octTxs = [
+      // Purchase 450,000 on card (touchesCash = false)
+      {
+        id: 'tx-purchase',
+        accountingDate: '2026-10-12',
+        entries: [
+          {
+            accountId: 'exp-food',
+            entryType: 'DEBIT',
+            amountBase: 450000,
+            account: mockAccounts[1],
+          },
+          {
+            accountId: 'cc-liab',
+            entryType: 'CREDIT',
+            amountBase: 450000,
+            account: mockAccounts[2],
+          },
+        ],
+      },
+      // Refund 90,000 on card (touchesCash = false)
+      {
+        id: 'tx-refund',
+        accountingDate: '2026-10-15',
+        entries: [
+          { accountId: 'cc-liab', entryType: 'DEBIT', amountBase: 90000, account: mockAccounts[2] },
+          {
+            accountId: 'exp-food',
+            entryType: 'CREDIT',
+            amountBase: 90000,
+            account: mockAccounts[1],
+          },
+        ],
+      },
+    ];
+
+    const octBudget = {
+      id: 'b-oct',
+      periodId: 'p-oct',
+      userId: 'user-1',
+      items: [{ accountId: 'exp-food', amount: 2000000, account: mockAccounts[1] }],
+    };
+
+    ccAdapterMock.getScheduledCashFlowItems.mockResolvedValue([
+      {
+        dueDate: '2026-11-10',
+        periodName: '2026-11',
+        amount: 360000,
+        direction: 'OUTFLOW',
+        categoryAccountId: 'cc-liab',
+        controlAccountId: 'cc-liab',
+        sourceType: 'CREDIT_CARD',
+        sourceId: 'card-1:2026-11:outflow',
+        label: 'Visa Itaú · Pago estimado (2026-11)',
+      },
+    ]);
+
+    entityManagerMock.findOne.mockImplementation((entity: any, opts: any) => {
+      if (entity === PeriodEntity) return Promise.resolve(octPeriod);
+      if (entity === BudgetEntity && opts?.where?.periodId === 'p-oct') {
+        return Promise.resolve(octBudget);
+      }
+      return Promise.resolve(null);
+    });
+
+    entityManagerMock.find.mockImplementation((entity: any) => {
+      if (entity === PeriodEntity) return Promise.resolve([octPeriod]);
+      if (entity === AccountEntity) return Promise.resolve(mockAccounts);
+      if (entity === TransactionEntity) return Promise.resolve(octTxs);
+      if (entity === CreditCardEntity)
+        return Promise.resolve([{ id: 'card-1', openingTransactionId: null }]);
+      if (entity === CreditCardStatementEntity) return Promise.resolve([]);
+      if (entity === CreditCardInstallmentPlanEntity) return Promise.resolve([]);
+      return Promise.resolve([]);
+    });
+
+    const result = await useCase.execute('user-1', undefined, true, new Date('2026-10-20'));
+    const octMonth = result.months[0];
+    const novMonth = result.months[1];
+    // Oct Q2 remaining budget = 2,000,000 - (450,000 - 90,000) = 1,640,000; cash netFlow untouched (0 real cash)!
+    expect(octMonth.egresosOperativos).toBe(1640000);
+    expect(octMonth.netFlow).toBe(-1640000);
+    // Nov PROYECTADO has exact OUTFLOW = 360,000 in Pasivo (Salidas de Activo/Pasivo)!
+    expect(novMonth.salidasActivoPasivo).toBe(360000);
+    // Combined cash outflow across Oct + Nov = 2,000,000 exact!
+    expect(octMonth.egresosOperativos + novMonth.salidasActivoPasivo).toBe(2000000);
   });
 });

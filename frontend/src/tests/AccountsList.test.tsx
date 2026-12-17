@@ -288,4 +288,33 @@ describe('AccountsList (US1 & US2)', () => {
     expect(screen.queryByRole('button', { name: /Ajustar saldo/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Subcuenta/i })).not.toBeInTheDocument();
   });
+
+  it('shows Tarjetas de Crédito badge, links to card detail, and locks mutations for CREDIT_CARD control accounts', () => {
+    const ccAccounts = [
+      {
+        id: 'acc-cc-1',
+        name: 'Visa Itaú',
+        type: AccountType.LIABILITY,
+        balance: -1500000,
+        currencyCode: 'PYG',
+        currencySymbol: '₲',
+        status: 'ACTIVE' as const,
+        isCashOrBank: false,
+        systemRole: null,
+        isControlAccount: true,
+        controlType: 'CREDIT_CARD',
+        linkedCreditCardId: 'cc-1',
+      },
+    ];
+
+    render(<AccountsList accounts={ccAccounts} />);
+
+    expect(screen.getByText('Tarjetas de Crédito')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('menu-btn-acc-cc-1'));
+    const link = screen.getByRole('link', { name: /Ver en Tarjetas de Crédito/i });
+    expect(link).toHaveAttribute('href', '/credit-cards/cc-1');
+    expect(screen.queryByRole('button', { name: /Editar/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Modificar saldo/i })).not.toBeInTheDocument();
+  });
 });
