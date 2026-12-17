@@ -1,18 +1,24 @@
 import {
+  AccountType,
   AuthErrorCode,
   CompleteOnboardingRequestSchema,
   CURRENCY_CATALOG_DEFAULTS,
+  CurrencySummarySchema,
   DELETE_ACCOUNT_PHRASE,
   DeleteAccountRequestSchema,
   FACTORY_RESET_PHRASE,
   FactoryResetRequestSchema,
   GoogleAuthRequestSchema,
+  ONBOARDING_ACCOUNT_ICON_KEYS,
   ONBOARDING_ACCOUNT_PRESETS_BY_CURRENCY,
   ONBOARDING_DEFAULT_CATEGORIES,
   OnboardingAccountInputSchema,
   OnboardingCreditCardInputSchema,
   SetPasswordRequestSchema,
   SUPPORTED_CURRENCY_CODES,
+  SupportedCurrencyCodeSchema,
+  UpdateCurrencyRateRequestSchema,
+  UserProfileSchema,
   UserSchema,
 } from '@sistema-contable/shared';
 
@@ -54,6 +60,31 @@ describe('SCO-47 Phase 1 Shared Contracts', () => {
       expect(parsed.isOnboarded).toBe(true);
       expect(parsed.hasPassword).toBe(false);
       expect(parsed.baseCurrency?.code).toBe('PYG');
+
+      const profile = UserProfileSchema.parse(parsed);
+      expect(profile.email).toBe('juan@example.com');
+
+      expect(
+        CurrencySummarySchema.safeParse({
+          id: validUuid2,
+          code: 'XYZ',
+          name: 'Unknown',
+          symbol: 'X',
+          decimalPlaces: 2,
+          isBase: false,
+          rateToBase: 1,
+        }).success,
+      ).toBe(false);
+      expect(SupportedCurrencyCodeSchema.safeParse('PYG').success).toBe(true);
+      expect(SupportedCurrencyCodeSchema.safeParse('XYZ').success).toBe(false);
+    });
+  });
+
+  describe('UpdateCurrencyRateRequestSchema', () => {
+    it('accepts positive rates and rejects zero or negative rates', () => {
+      expect(UpdateCurrencyRateRequestSchema.safeParse({ rateToBase: 1200.5 }).success).toBe(true);
+      expect(UpdateCurrencyRateRequestSchema.safeParse({ rateToBase: 0 }).success).toBe(false);
+      expect(UpdateCurrencyRateRequestSchema.safeParse({ rateToBase: -10 }).success).toBe(false);
     });
   });
 
@@ -265,14 +296,14 @@ describe('SCO-47 Phase 1 Shared Contracts', () => {
         expect(presets.length).toBeGreaterThan(0);
         for (const preset of presets) {
           expect(preset.name.trim().length).toBeGreaterThan(0);
-          expect(preset.iconKey.trim().length).toBeGreaterThan(0);
+          expect(ONBOARDING_ACCOUNT_ICON_KEYS).toContain(preset.iconKey);
         }
       }
     });
 
-    it('defines non-empty income and expense default categories', () => {
-      expect(ONBOARDING_DEFAULT_CATEGORIES.some((c) => c.type === 'INCOME')).toBe(true);
-      expect(ONBOARDING_DEFAULT_CATEGORIES.some((c) => c.type === 'EXPENSE')).toBe(true);
+    it('defines non-empty income and expense default categories using AccountType', () => {
+      expect(ONBOARDING_DEFAULT_CATEGORIES.some((c) => c.type === AccountType.INCOME)).toBe(true);
+      expect(ONBOARDING_DEFAULT_CATEGORIES.some((c) => c.type === AccountType.EXPENSE)).toBe(true);
     });
   });
 });

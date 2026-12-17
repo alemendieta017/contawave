@@ -2,8 +2,8 @@ import { Module, OnApplicationBootstrap, Logger } from '@nestjs/common';
 import { TypeOrmModule, InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { join } from 'path';
-import { CURRENCY_CATALOG_DEFAULTS } from '@sistema-contable/shared';
 import { CurrencyEntity } from './entities/currency.entity';
+import { syncCurrencyCatalog } from './currency-catalog.helper';
 import { UserCurrencyRateEntity } from './entities/user-currency-rate.entity';
 import { RefreshTokenEntity } from './entities/refresh-token.entity';
 import { PeriodEntity } from './entities/period.entity';
@@ -101,53 +101,6 @@ export class DatabaseModule implements OnApplicationBootstrap {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
   async onApplicationBootstrap() {
-    const currencyRepo = this.dataSource.getRepository(CurrencyEntity);
-    const usdDefault = CURRENCY_CATALOG_DEFAULTS.find((c) => c.code === 'USD');
-    const pygDefault = CURRENCY_CATALOG_DEFAULTS.find((c) => c.code === 'PYG');
-    const pygPerUsd = pygDefault?.defaultRateToUsd ?? 7500;
-
-    for (const def of CURRENCY_CATALOG_DEFAULTS) {
-      const legacyRateToBase = def.isGlobalDefault
-        ? 1.0
-        : def.code === usdDefault?.code
-          ? pygPerUsd
-          : Number((pygPerUsd / def.defaultRateToUsd).toFixed(4));
-
-      const existing = await currencyRepo.findOne({ where: { code: def.code } });
-      if (!existing) {
-        await currencyRepo.save(
-          currencyRepo.create({
-            code: def.code,
-            name: def.name,
-            symbol: def.symbol,
-            rateToBase: legacyRateToBase,
-            defaultRateToUsd: def.defaultRateToUsd,
-            isBase: def.isGlobalDefault,
-            decimalPlaces: def.decimalPlaces,
-          }),
-        );
-      } else {
-        let dirty = false;
-        if (Number(existing.defaultRateToUsd) !== def.defaultRateToUsd) {
-          existing.defaultRateToUsd = def.defaultRateToUsd;
-          dirty = true;
-        }
-        if (existing.decimalPlaces !== def.decimalPlaces) {
-          existing.decimalPlaces = def.decimalPlaces;
-          dirty = true;
-        }
-        if (existing.symbol !== def.symbol) {
-          existing.symbol = def.symbol;
-          dirty = true;
-        }
-        if (existing.name !== def.name) {
-          existing.name = def.name;
-          dirty = true;
-        }
-        if (dirty) {
-          await currencyRepo.save(existing);
-        }
-      }
-    }
+    await syncCurrencyCatalog(this.dataSource.manager);
   }
 }

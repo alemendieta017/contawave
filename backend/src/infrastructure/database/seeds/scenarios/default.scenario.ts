@@ -19,7 +19,7 @@ export async function defaultScenario(
   em: EntityManager,
   balanceUpdateService: BalanceUpdateService,
 ): Promise<{ userId: string }> {
-  // 1. Sembrar monedas base (PYG, USD) y usuario de prueba
+  // 1. Sembrar catálogo completo de 6 monedas (PYG, USD, ARS, BRL, EUR, MXN) y usuario de prueba
   const { user, baseCurrency } = await baseScenario(em);
 
   // 2. Plan de Cuentas Patrimonial & Operativo
