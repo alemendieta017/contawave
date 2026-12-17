@@ -30,6 +30,11 @@ services:
       DATABASE_PASSWORD: postgres_password
       DATABASE_NAME: sistema_contable
       JWT_SECRET: supersecretjwtkey1234!
+      JWT_ACCESS_EXPIRES_IN: '${JWT_ACCESS_EXPIRES_IN:-15m}'
+      REFRESH_TOKEN_TTL_DAYS: '${REFRESH_TOKEN_TTL_DAYS:-30}'
+      GOOGLE_CLIENT_ID: '${GOOGLE_CLIENT_ID:-}'
+      CORS_ORIGIN: '${CORS_ORIGIN:-http://localhost:3000}'
+      APP_URL: '${APP_URL:-http://localhost:3000}'
       PORT: 3001
       NODE_ENV: development
       CHOKIDAR_USEPOLLING: 'true'
@@ -53,6 +58,7 @@ services:
       - '${FRONTEND_PORT:-3000}:3000'
     environment:
       NEXT_PUBLIC_API_URL: 'http://localhost:${BACKEND_PORT:-3001}/api'
+      NEXT_PUBLIC_GOOGLE_CLIENT_ID: '${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}'
       PORT: 3000
       WATCHPACK_POLLING: 'true'
     volumes:

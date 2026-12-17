@@ -93,9 +93,10 @@ npm run frontend:dev   # En terminal 2 (puerto 3000)
    docker build \
      -f frontend/Dockerfile \
      --build-arg NEXT_PUBLIC_API_URL=https://api.tudominio.com/api \
+     --build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID=<google-client-id>.apps.googleusercontent.com \
      -t contawave-frontend .
    ```
-   - **Crítico:** `NEXT_PUBLIC_API_URL` se incrusta en tiempo de **build** (`next build`). Pasarla solo en runtime al contenedor no actualiza la URL del cliente.
+   - **Crítico:** `NEXT_PUBLIC_API_URL` y `NEXT_PUBLIC_GOOGLE_CLIENT_ID` se incrustan en tiempo de **build** (`next build`). Pasarlas solo en runtime al contenedor no actualiza el bundle del cliente.
 
 ### Opción B: Build y Ejecución Directa (Node.js)
 
@@ -113,9 +114,10 @@ Al desplegar con `NODE_ENV=production` (`backend/src/infrastructure/auth/auth.mo
 1. **`JWT_SECRET` es obligatorio:** Si falta en `NODE_ENV=production`, el backend falla al arrancar.
 2. **Conexión DB:** Definir `DATABASE_URL` (soporta `sslmode=require`) o las variables discretas `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_NAME` (+ `DATABASE_SSL=true` si aplica).
 3. **Migraciones automáticas:** En producción `DatabaseModule` fija `synchronize: false` y `migrationsRun: true`, ejecutando automáticamente las migraciones compiladas en `dist/infrastructure/database/migrations/*.js` al iniciar.
-4. **`APP_URL`:** Configurar con la URL pública del frontend para enlaces de recuperación de contraseña (default: `http://localhost:3000`).
-5. **Email Service:** `ConsoleEmailService` suprime enlaces sensibles en logs cuando `NODE_ENV=production`; si necesitas envío real de correos, implementa y registra un adaptador SMTP/transaccional en `AuthModule`.
-6. **Monedas iniciales:** `DatabaseModule.onApplicationBootstrap()` siembra automáticamente `PYG` y `USD` si la tabla `currencies` está vacía.
+4. **`APP_URL` y `CORS_ORIGIN`:** Configurar con la URL pública del frontend (ej. `https://app.contawave.com`, o lista separada por comas en `CORS_ORIGIN`) para CORS con `credentials: true` (cookies `HttpOnly`) y enlaces de recuperación de contraseña (default: `http://localhost:3000`).
+5. **`GOOGLE_CLIENT_ID` y `NEXT_PUBLIC_GOOGLE_CLIENT_ID`:** Configurar el Web Application Client ID de Google Cloud (sin Client Secret) tanto en runtime del backend como en `--build-arg` del frontend.
+6. **Email Service:** `ConsoleEmailService` suprime enlaces sensibles en logs cuando `NODE_ENV=production`; si necesitas envío real de correos, implementa y registra un adaptador SMTP/transaccional en `AuthModule`.
+7. **Monedas iniciales:** `DatabaseModule.onApplicationBootstrap()` siembra automáticamente `PYG`, `USD`, `ARS`, `BRL`, `EUR` y `MXN` si faltan.
 
 Consulta la tabla completa de variables y troubleshooting en [env-and-troubleshooting.md](./references/env-and-troubleshooting.md).
 
