@@ -48,6 +48,20 @@ export class AuthService {
     private readonly refreshTokenService: RefreshTokenService,
   ) {}
 
+  private buildAuthResult(user: UserEntity, rawRefreshToken: string) {
+    const payload = { sub: user.id, email: user.email };
+    return {
+      access_token: this.jwtService.sign(payload),
+      user: this.buildUserProfile(user),
+      rawRefreshToken,
+    };
+  }
+
+  private async issueAuthResult(user: UserEntity, meta: RefreshTokenMetadata = {}) {
+    const { rawToken } = await this.refreshTokenService.issueRefreshToken(user.id, meta);
+    return this.buildAuthResult(user, rawToken);
+  }
+
   buildUserProfile(user: UserEntity): UserProfile {
     return {
       id: user.id,
@@ -125,18 +139,7 @@ export class AuthService {
       return savedUser;
     });
 
-    const payload = { sub: saved.id, email: saved.email };
-    const access_token = this.jwtService.sign(payload);
-    const { rawToken: rawRefreshToken } = await this.refreshTokenService.issueRefreshToken(
-      saved.id,
-      meta,
-    );
-
-    return {
-      access_token,
-      user: this.buildUserProfile(saved),
-      rawRefreshToken,
-    };
+    return this.issueAuthResult(saved, meta);
   }
 
   async login(dto: LoginDto, meta: RefreshTokenMetadata = {}) {
@@ -167,18 +170,7 @@ export class AuthService {
       throw new UnauthorizedException('Account is deactivated');
     }
 
-    const payload = { sub: user.id, email: user.email };
-    const access_token = this.jwtService.sign(payload);
-    const { rawToken: rawRefreshToken } = await this.refreshTokenService.issueRefreshToken(
-      user.id,
-      meta,
-    );
-
-    return {
-      access_token,
-      user: this.buildUserProfile(user),
-      rawRefreshToken,
-    };
+    return this.issueAuthResult(user, meta);
   }
 
   async refreshSession(rawToken: string | undefined, meta: RefreshTokenMetadata = {}) {
@@ -202,14 +194,7 @@ export class AuthService {
       });
     }
 
-    const payload = { sub: user.id, email: user.email };
-    const access_token = this.jwtService.sign(payload);
-
-    return {
-      access_token,
-      user: this.buildUserProfile(user),
-      rawRefreshToken: rotated.rawToken,
-    };
+    return this.buildAuthResult(user, rotated.rawToken);
   }
 
   async logout(rawToken: string | undefined) {
@@ -251,9 +236,13 @@ export class AuthService {
     }
 
     const salt = await bcrypt.genSalt(10);
-    user.passwordHash = await bcrypt.hash(dto.newPassword, salt);
-    await this.userRepository.save(user);
-    await this.refreshTokenService.revokeAllForUser(user.id);
+    const passwordHash = await bcrypt.hash(dto.newPassword, salt);
+
+    await this.dataSource.transaction(async (manager) => {
+      user.passwordHash = passwordHash;
+      await manager.save(UserEntity, user);
+      await this.refreshTokenService.revokeAllForUser(user.id, manager);
+    });
 
     return {
       message: 'Password updated successfully',

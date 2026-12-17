@@ -12,10 +12,12 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthService } from '../auth/auth.service';
+import type { RefreshTokenMetadata } from '../../application/auth/refresh-token.service';
 import {
-  RefreshTokenMetadata,
-  RefreshTokenService,
-} from '../../application/auth/refresh-token.service';
+  REFRESH_COOKIE_NAME,
+  setRefreshCookie,
+  clearRefreshCookie,
+} from '../auth/auth-cookie.helper';
 import { RegisterDto } from '../auth/dto/register.dto';
 import { LoginDto } from '../auth/dto/login.dto';
 import { ChangePasswordDto } from '../auth/dto/change-password.dto';
@@ -27,10 +29,7 @@ import { UserEntity } from '../database/entities/user.entity';
 
 @Controller(['api/v1/auth', 'api/auth'])
 export class AuthController {
-  constructor(
-    private readonly authService: AuthService,
-    private readonly refreshTokenService: RefreshTokenService,
-  ) {}
+  constructor(private readonly authService: AuthService) {}
 
   private extractMeta(req: Request): RefreshTokenMetadata {
     const userAgentHeader = req.headers['user-agent'];
@@ -50,11 +49,7 @@ export class AuthController {
       body,
       this.extractMeta(req),
     );
-    res.cookie(
-      this.refreshTokenService.getCookieName(),
-      rawRefreshToken,
-      this.refreshTokenService.getCookieOptions(),
-    );
+    setRefreshCookie(res, rawRefreshToken);
     return { access_token, user };
   }
 
@@ -69,30 +64,25 @@ export class AuthController {
       body,
       this.extractMeta(req),
     );
-    res.cookie(
-      this.refreshTokenService.getCookieName(),
-      rawRefreshToken,
-      this.refreshTokenService.getCookieOptions(),
-    );
+    setRefreshCookie(res, rawRefreshToken);
     return { access_token, user };
   }
 
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const cookieName = this.refreshTokenService.getCookieName();
-    const rawToken = req.cookies?.[cookieName] as string | undefined;
+    const rawToken = req.cookies?.[REFRESH_COOKIE_NAME] as string | undefined;
 
     try {
       const { access_token, user, rawRefreshToken } = await this.authService.refreshSession(
         rawToken,
         this.extractMeta(req),
       );
-      res.cookie(cookieName, rawRefreshToken, this.refreshTokenService.getCookieOptions());
+      setRefreshCookie(res, rawRefreshToken);
       return { access_token, user };
     } catch (err) {
       if (err instanceof UnauthorizedException) {
-        res.clearCookie(cookieName, this.refreshTokenService.getClearCookieOptions());
+        clearRefreshCookie(res);
       }
       throw err;
     }
@@ -101,10 +91,9 @@ export class AuthController {
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const cookieName = this.refreshTokenService.getCookieName();
-    const rawToken = req.cookies?.[cookieName] as string | undefined;
+    const rawToken = req.cookies?.[REFRESH_COOKIE_NAME] as string | undefined;
     const result = await this.authService.logout(rawToken);
-    res.clearCookie(cookieName, this.refreshTokenService.getClearCookieOptions());
+    clearRefreshCookie(res);
     return result;
   }
 
@@ -113,10 +102,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async logoutAll(@CurrentUser() user: UserEntity, @Res({ passthrough: true }) res: Response) {
     const result = await this.authService.logoutAll(user.id);
-    res.clearCookie(
-      this.refreshTokenService.getCookieName(),
-      this.refreshTokenService.getClearCookieOptions(),
-    );
+    clearRefreshCookie(res);
     return result;
   }
 

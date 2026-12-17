@@ -93,15 +93,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
-    await authService.logout();
-    setUser(null);
-    setToken(null);
+    try {
+      await authService.logout();
+    } finally {
+      setUser(null);
+      setToken(null);
+    }
   };
 
   const logoutAll = async () => {
-    await authService.logoutAll();
-    setUser(null);
-    setToken(null);
+    try {
+      await authService.logoutAll();
+    } finally {
+      setUser(null);
+      setToken(null);
+    }
   };
 
   const setUserProfile = useCallback((nextUser: UserProfile | null) => {

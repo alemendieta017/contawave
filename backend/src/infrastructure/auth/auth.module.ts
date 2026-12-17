@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { JwtModule } from '@nestjs/jwt';
+import { JwtModule, JwtSignOptions } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { UserEntity } from '../database/entities/user.entity';
 import { PasswordResetTokenEntity } from '../database/entities/password-reset-token.entity';
@@ -31,9 +31,11 @@ import { CurrenciesModule } from '../currencies/currencies.module';
         if (!secret && process.env.NODE_ENV === 'production') {
           throw new Error('JWT_SECRET environment variable must be set in production mode');
         }
+        const expiresIn = (process.env.JWT_ACCESS_EXPIRES_IN ||
+          '15m') as JwtSignOptions['expiresIn'];
         return {
           secret: secret || 'supersecretjwtkey1234!',
-          signOptions: { expiresIn: (process.env.JWT_ACCESS_EXPIRES_IN || '15m') as any },
+          signOptions: { expiresIn },
         };
       },
     }),

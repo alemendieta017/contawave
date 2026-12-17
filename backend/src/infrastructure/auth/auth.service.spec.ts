@@ -303,7 +303,7 @@ describe('AuthService', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('revokes all refresh tokens after changePassword', async () => {
+    it('revokes all refresh tokens atomically inside transaction after changePassword', async () => {
       userRepository.findOne.mockResolvedValue({
         id: 'user-uuid',
         passwordHash: 'hashed',
@@ -317,7 +317,14 @@ describe('AuthService', () => {
         newPassword: 'newPassword123',
       });
 
-      expect(refreshTokenService.revokeAllForUser).toHaveBeenCalledWith('user-uuid');
+      expect(mockManager.save).toHaveBeenCalledWith(
+        UserEntity,
+        expect.objectContaining({
+          id: 'user-uuid',
+          passwordHash: 'new-hashed',
+        }),
+      );
+      expect(refreshTokenService.revokeAllForUser).toHaveBeenCalledWith('user-uuid', mockManager);
     });
 
     it('revokes all refresh tokens inside transaction on resetPassword', async () => {

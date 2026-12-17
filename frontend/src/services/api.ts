@@ -82,20 +82,17 @@ export function setSessionCallbacks(callbacks: SessionCallbacks): void {
   sessionCallbacks = callbacks;
 }
 
-function isPublicAuthEndpoint(input: string): boolean {
-  return /\/auth\/(refresh|login|register|google|forgot-password|reset-password|logout)(\?|$)/.test(
-    input,
-  );
+export interface ApiFetchOptions extends RequestInit {
+  skipAuthRefresh?: boolean;
 }
 
 async function executeSingleFlightRefresh(): Promise<AuthResponse | null> {
   if (!refreshPromise) {
     refreshPromise = (async () => {
       try {
-        const res = await fetch(`${API_BASE_URL}/v1/auth/refresh`, {
+        const res = await apiFetch(`${API_BASE_URL}/v1/auth/refresh`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
+          skipAuthRefresh: true,
         });
         if (!res.ok) {
           setAccessToken(null);
@@ -121,11 +118,12 @@ async function executeSingleFlightRefresh(): Promise<AuthResponse | null> {
 
 export async function apiFetch(
   input: string,
-  init: RequestInit = {},
+  init: ApiFetchOptions = {},
   _isRetry = false,
 ): Promise<Response> {
-  const headers = new Headers(init.headers);
-  if (!headers.has('Content-Type') && !(init.body instanceof FormData)) {
+  const { skipAuthRefresh = false, ...fetchInit } = init;
+  const headers = new Headers(fetchInit.headers);
+  if (!headers.has('Content-Type') && !(fetchInit.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
   if (memoryAccessToken) {
@@ -133,12 +131,12 @@ export async function apiFetch(
   }
 
   const response = await fetch(input, {
-    ...init,
+    ...fetchInit,
     headers,
     credentials: 'include',
   });
 
-  if (response.status === 401 && !_isRetry && !isPublicAuthEndpoint(input)) {
+  if (response.status === 401 && !_isRetry && !skipAuthRefresh) {
     const refreshed = await executeSingleFlightRefresh();
     if (refreshed?.access_token) {
       sessionCallbacks.onRefreshed?.(refreshed);
@@ -173,6 +171,19 @@ async function handleResponse(response: Response) {
   return response.json();
 }
 
+async function authenticate(path: string, body: unknown): Promise<AuthResponse> {
+  const res = await apiFetch(`${API_BASE_URL}${path}`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+    skipAuthRefresh: true,
+  });
+  const result = (await handleResponse(res)) as AuthResponse;
+  if (result?.access_token) {
+    setAccessToken(result.access_token);
+  }
+  return result;
+}
+
 export const api = {
   auth: {
     async register(data: {
@@ -180,27 +191,11 @@ export const api = {
       email: string;
       password: string;
     }): Promise<AuthResponse> {
-      const res = await apiFetch(`${API_BASE_URL}/v1/auth/register`, {
-        method: 'POST',
-        body: JSON.stringify(data),
-      });
-      const result = (await handleResponse(res)) as AuthResponse;
-      if (result?.access_token) {
-        setAccessToken(result.access_token);
-      }
-      return result;
+      return authenticate('/v1/auth/register', data);
     },
 
     async login(data: { email: string; password: string }): Promise<AuthResponse> {
-      const res = await apiFetch(`${API_BASE_URL}/v1/auth/login`, {
-        method: 'POST',
-        body: JSON.stringify(data),
-      });
-      const result = (await handleResponse(res)) as AuthResponse;
-      if (result?.access_token) {
-        setAccessToken(result.access_token);
-      }
-      return result;
+      return authenticate('/v1/auth/login', data);
     },
 
     async refresh(): Promise<AuthResponse | null> {
@@ -226,6 +221,7 @@ export const api = {
       const res = await apiFetch(`${API_BASE_URL}/v1/auth/forgot-password`, {
         method: 'POST',
         body: JSON.stringify(data),
+        skipAuthRefresh: true,
       });
       return handleResponse(res);
     },
@@ -234,16 +230,16 @@ export const api = {
       const res = await apiFetch(`${API_BASE_URL}/v1/auth/reset-password`, {
         method: 'POST',
         body: JSON.stringify(data),
+        skipAuthRefresh: true,
       });
       return handleResponse(res);
     },
 
     async logout(): Promise<void> {
       try {
-        await fetch(`${API_BASE_URL}/v1/auth/logout`, {
+        await apiFetch(`${API_BASE_URL}/v1/auth/logout`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
+          skipAuthRefresh: true,
         });
       } catch {
         // Ignore network errors on logout; always clear local memory token

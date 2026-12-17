@@ -15,8 +15,10 @@ describe('RefreshTokenService', () => {
 
   beforeEach(async () => {
     repo = {
-      create: jest.fn((dto) => ({ ...dto, id: 'rt-1' })),
-      save: jest.fn((entity) => Promise.resolve(entity)),
+      manager: {
+        create: jest.fn((_cls, dto) => ({ ...dto, id: 'rt-1' })),
+        save: jest.fn((_cls, entity) => Promise.resolve(entity)),
+      },
       findOne: jest.fn(),
       update: jest.fn().mockResolvedValue({ affected: 1 }),
     };
@@ -69,17 +71,17 @@ describe('RefreshTokenService', () => {
 
   describe('rotateRefreshToken', () => {
     it('throws REFRESH_TOKEN_INVALID when token is not found', async () => {
-      repo.findOne.mockResolvedValue(null);
+      mockManager.findOne.mockResolvedValue(null);
 
       await expect(service.rotateRefreshToken('non-existent-token')).rejects.toMatchObject({
         response: { code: AuthErrorCode.REFRESH_TOKEN_INVALID },
       });
     });
 
-    it('detects reuse of a revoked token and revokes the entire family', async () => {
+    it('detects reuse of a revoked token and revokes the entire family without rollback', async () => {
       const rawToken = 'reused-raw-token';
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
-      repo.findOne.mockResolvedValue({
+      mockManager.findOne.mockResolvedValue({
         id: 'rt-old',
         userId: 'user-1',
         familyId: 'fam-123',
@@ -98,7 +100,7 @@ describe('RefreshTokenService', () => {
       );
     });
 
-    it('marks expired token as revoked and throws REFRESH_TOKEN_INVALID', async () => {
+    it('throws REFRESH_TOKEN_INVALID on expired token without setting revokedAt', async () => {
       const rawToken = 'expired-raw-token';
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
       const expiredRecord = {
@@ -109,12 +111,11 @@ describe('RefreshTokenService', () => {
         revokedAt: null,
         expiresAt: new Date(Date.now() - 5000),
       };
-      repo.findOne.mockResolvedValue(expiredRecord);
+      mockManager.findOne.mockResolvedValue(expiredRecord);
 
       await expect(service.rotateRefreshToken(rawToken)).rejects.toThrow(UnauthorizedException);
-      expect(repo.save).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'rt-exp', revokedAt: expect.any(Date) }),
-      );
+      expect(mockManager.save).not.toHaveBeenCalled();
+      expect(repo.update).not.toHaveBeenCalled();
     });
 
     it('rotates valid token in transaction with sliding expiration in the same family', async () => {
@@ -129,7 +130,6 @@ describe('RefreshTokenService', () => {
         replacedByTokenId: null,
         expiresAt: new Date(Date.now() + 500000),
       };
-      repo.findOne.mockResolvedValue(validRecord);
       mockManager.findOne.mockResolvedValue({ ...validRecord });
 
       const result = await service.rotateRefreshToken(rawToken, {
@@ -141,7 +141,7 @@ describe('RefreshTokenService', () => {
       expect(result.rawToken).toBeTruthy();
       expect(result.rawToken).not.toBe(rawToken);
       expect(mockManager.findOne).toHaveBeenCalledWith(RefreshTokenEntity, {
-        where: { id: 'rt-1' },
+        where: { tokenHash },
         lock: { mode: 'pessimistic_write' },
       });
       expect(mockManager.create).toHaveBeenCalledWith(
@@ -160,33 +160,6 @@ describe('RefreshTokenService', () => {
           replacedByTokenId: 'rt-successor',
           revokedAt: expect.any(Date),
         }),
-      );
-    });
-
-    it('detects concurrent reuse after pessimistic lock and revokes family outside rollback', async () => {
-      const rawToken = 'race-raw-token';
-      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
-      const record = {
-        id: 'rt-race',
-        userId: 'user-1',
-        familyId: 'fam-race',
-        tokenHash,
-        revokedAt: null,
-        expiresAt: new Date(Date.now() + 500000),
-      };
-      repo.findOne.mockResolvedValue(record);
-      mockManager.findOne.mockResolvedValue({
-        ...record,
-        revokedAt: new Date(),
-      });
-
-      await expect(service.rotateRefreshToken(rawToken)).rejects.toMatchObject({
-        response: { code: AuthErrorCode.REFRESH_TOKEN_REUSED },
-      });
-
-      expect(repo.update).toHaveBeenCalledWith(
-        { familyId: 'fam-race', revokedAt: IsNull() },
-        { revokedAt: expect.any(Date) },
       );
     });
   });
@@ -218,22 +191,6 @@ describe('RefreshTokenService', () => {
         { userId: 'user-2', revokedAt: IsNull() },
         { revokedAt: expect.any(Date) },
       );
-    });
-  });
-
-  describe('cookie helpers', () => {
-    it('returns cw_refresh cookie name and HttpOnly SameSite=Lax options', () => {
-      expect(service.getCookieName()).toBe('cw_refresh');
-      expect(service.getCookieOptions()).toMatchObject({
-        httpOnly: true,
-        sameSite: 'lax',
-        path: '/api/v1/auth',
-      });
-      expect(service.getClearCookieOptions()).toMatchObject({
-        httpOnly: true,
-        sameSite: 'lax',
-        path: '/api/v1/auth',
-      });
     });
   });
 });

@@ -19,13 +19,10 @@ export class RefreshTokenService {
     private readonly dataSource: DataSource,
   ) {}
 
-  private getTtlDays(): number {
-    const parsed = Number(process.env.REFRESH_TOKEN_TTL_DAYS || 30);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 30;
-  }
-
   private getTtlMs(): number {
-    return this.getTtlDays() * 86400_000;
+    const parsed = Number(process.env.REFRESH_TOKEN_TTL_DAYS || 30);
+    const ttlDays = Number.isFinite(parsed) && parsed > 0 ? parsed : 30;
+    return ttlDays * 86400_000;
   }
 
   private hashToken(rawToken: string): string {
@@ -39,19 +36,20 @@ export class RefreshTokenService {
     );
   }
 
-  async issueRefreshToken(
+  private async createAndSaveToken(
+    em: EntityManager,
     userId: string,
+    familyId: string,
     meta: RefreshTokenMetadata = {},
-    familyId?: string,
+    now = new Date(),
   ): Promise<{ rawToken: string; entity: RefreshTokenEntity }> {
     const rawToken = crypto.randomBytes(48).toString('base64url');
     const tokenHash = this.hashToken(rawToken);
-    const resolvedFamilyId = familyId || crypto.randomUUID();
-    const expiresAt = new Date(Date.now() + this.getTtlMs());
+    const expiresAt = new Date(now.getTime() + this.getTtlMs());
 
-    const entity = this.refreshTokenRepository.create({
+    const entity = em.create(RefreshTokenEntity, {
       userId,
-      familyId: resolvedFamilyId,
+      familyId,
       tokenHash,
       expiresAt,
       revokedAt: null,
@@ -60,8 +58,20 @@ export class RefreshTokenService {
       ipAddress: meta.ipAddress ?? null,
     });
 
-    const saved = await this.refreshTokenRepository.save(entity);
+    const saved = await em.save(RefreshTokenEntity, entity);
     return { rawToken, entity: saved };
+  }
+
+  async issueRefreshToken(
+    userId: string,
+    meta: RefreshTokenMetadata = {},
+  ): Promise<{ rawToken: string; entity: RefreshTokenEntity }> {
+    return this.createAndSaveToken(
+      this.refreshTokenRepository.manager,
+      userId,
+      crypto.randomUUID(),
+      meta,
+    );
   }
 
   async rotateRefreshToken(
@@ -69,79 +79,42 @@ export class RefreshTokenService {
     meta: RefreshTokenMetadata = {},
   ): Promise<{ rawToken: string; userId: string }> {
     const tokenHash = this.hashToken(rawToken);
-    const existing = await this.refreshTokenRepository.findOne({ where: { tokenHash } });
-
-    if (!existing) {
-      throw new UnauthorizedException({
-        code: AuthErrorCode.REFRESH_TOKEN_INVALID,
-        message: 'Invalid refresh token',
-      });
-    }
-
-    if (existing.revokedAt !== null) {
-      await this.revokeFamily(existing.familyId);
-      throw new UnauthorizedException({
-        code: AuthErrorCode.REFRESH_TOKEN_REUSED,
-        message: 'Refresh token reuse detected',
-      });
-    }
-
-    const now = new Date();
-    if (existing.expiresAt <= now) {
-      existing.revokedAt = now;
-      await this.refreshTokenRepository.save(existing);
-      throw new UnauthorizedException({
-        code: AuthErrorCode.REFRESH_TOKEN_INVALID,
-        message: 'Refresh token expired',
-      });
-    }
 
     const outcome = await this.dataSource.transaction(async (manager) => {
-      const locked = await manager.findOne(RefreshTokenEntity, {
-        where: { id: existing.id },
+      const record = await manager.findOne(RefreshTokenEntity, {
+        where: { tokenHash },
         lock: { mode: 'pessimistic_write' },
       });
 
-      if (!locked) {
+      if (!record) {
         return { status: 'INVALID' as const };
       }
 
-      if (locked.revokedAt !== null) {
-        return { status: 'REUSED' as const, familyId: locked.familyId };
+      if (record.revokedAt !== null) {
+        return { status: 'REUSED' as const, familyId: record.familyId };
       }
 
-      const txNow = new Date();
-      if (locked.expiresAt <= txNow) {
-        locked.revokedAt = txNow;
-        await manager.save(RefreshTokenEntity, locked);
+      const now = new Date();
+      if (record.expiresAt <= now) {
         return { status: 'EXPIRED' as const };
       }
 
-      const nextRawToken = crypto.randomBytes(48).toString('base64url');
-      const nextTokenHash = this.hashToken(nextRawToken);
-      const nextExpiresAt = new Date(txNow.getTime() + this.getTtlMs());
+      const { rawToken: nextRawToken, entity: successor } = await this.createAndSaveToken(
+        manager,
+        record.userId,
+        record.familyId,
+        meta,
+        now,
+      );
 
-      const successor = manager.create(RefreshTokenEntity, {
-        userId: locked.userId,
-        familyId: locked.familyId,
-        tokenHash: nextTokenHash,
-        expiresAt: nextExpiresAt,
-        revokedAt: null,
-        replacedByTokenId: null,
-        userAgent: meta.userAgent ?? null,
-        ipAddress: meta.ipAddress ?? null,
-      });
-
-      const savedSuccessor = await manager.save(RefreshTokenEntity, successor);
-
-      locked.revokedAt = txNow;
-      locked.replacedByTokenId = savedSuccessor.id;
-      await manager.save(RefreshTokenEntity, locked);
+      record.revokedAt = now;
+      record.replacedByTokenId = successor.id;
+      await manager.save(RefreshTokenEntity, record);
 
       return {
         status: 'OK' as const,
         rawToken: nextRawToken,
-        userId: locked.userId,
+        userId: record.userId,
       };
     });
 
@@ -189,28 +162,5 @@ export class RefreshTokenService {
       return;
     }
     await this.refreshTokenRepository.update({ userId, revokedAt: IsNull() }, { revokedAt: now });
-  }
-
-  getCookieName(): string {
-    return 'cw_refresh';
-  }
-
-  getCookieOptions() {
-    return {
-      httpOnly: true,
-      sameSite: 'lax' as const,
-      secure: process.env.NODE_ENV === 'production',
-      path: '/api/v1/auth',
-      maxAge: this.getTtlMs(),
-    };
-  }
-
-  getClearCookieOptions() {
-    return {
-      httpOnly: true,
-      sameSite: 'lax' as const,
-      secure: process.env.NODE_ENV === 'production',
-      path: '/api/v1/auth',
-    };
   }
 }
