@@ -11,27 +11,49 @@ import FloatingActionButton from './FloatingActionButton';
 export default function MainLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
 
   const publicAuthRoutes = ['/', '/login', '/signup', '/forgot-password', '/reset-password'];
   const isAuthPage = publicAuthRoutes.includes(pathname);
+  const isOnboardingPage = pathname === '/onboarding';
+
+  const shouldRedirectToLogin = !isLoading && !isAuthenticated && !isAuthPage;
+  const shouldRedirectToOnboarding =
+    !isLoading && isAuthenticated && !!user && !user.isOnboarded && !isOnboardingPage;
+  const shouldRedirectToTransactions =
+    !isLoading && isAuthenticated && !!user && user.isOnboarded && (isAuthPage || isOnboardingPage);
 
   useEffect(() => {
     if (isLoading) return;
 
-    if (!isAuthenticated && !isAuthPage) {
+    if (shouldRedirectToLogin) {
       router.replace('/login');
-    } else if (isAuthenticated && isAuthPage) {
+    } else if (shouldRedirectToOnboarding) {
+      router.replace('/onboarding');
+    } else if (shouldRedirectToTransactions) {
       router.replace('/transactions');
     }
-  }, [isLoading, isAuthenticated, router, isAuthPage]);
+  }, [
+    isLoading,
+    shouldRedirectToLogin,
+    shouldRedirectToOnboarding,
+    shouldRedirectToTransactions,
+    router,
+  ]);
 
-  if (isLoading || (!isAuthenticated && !isAuthPage) || (isAuthenticated && isAuthPage)) {
+  if (
+    isLoading ||
+    shouldRedirectToLogin ||
+    shouldRedirectToOnboarding ||
+    shouldRedirectToTransactions
+  ) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-900 flex items-center justify-center">
+      <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="flex flex-col items-center space-y-4">
-          <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
-          <span className="text-xs text-slate-400 font-semibold">Cargando aplicación...</span>
+          <div className="w-10 h-10 border-4 border-ring border-t-transparent rounded-full animate-spin"></div>
+          <span className="text-xs text-muted-foreground font-semibold">
+            Cargando aplicación...
+          </span>
         </div>
       </div>
     );
@@ -45,7 +67,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     pathname === '/reports/income-statement/forecast' ||
     pathname === '/reports/forecast';
 
-  if (isAuthPage) {
+  if (isAuthPage || isOnboardingPage) {
     return <>{children}</>;
   }
 

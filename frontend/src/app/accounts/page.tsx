@@ -10,7 +10,6 @@ import {
   Plus,
   Wallet,
   ShieldAlert,
-  BadgeAlert,
   Eye,
   EyeOff,
   Briefcase,
@@ -38,7 +37,6 @@ export default function AccountsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [deactivateSuggestedId, setDeactivateSuggestedId] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [accountToEdit, setAccountToEdit] = useState<AccountSummary | null>(null);
   const [accountToAdjust, setAccountToAdjust] = useState<AccountSummary | null>(null);
@@ -100,7 +98,6 @@ export default function AccountsPage() {
     if (!confirm('¿Está seguro de que desea eliminar permanentemente esta cuenta?')) {
       return;
     }
-    setSaving(true);
     setDeletingId(id);
     setError('');
     setDeactivateSuggestedId(null);
@@ -123,57 +120,17 @@ export default function AccountsPage() {
         setError(err.message || 'Error al eliminar la cuenta.');
       }
     } finally {
-      setSaving(false);
       setDeletingId('');
     }
   };
 
-  const handleCreateDefaultAccounts = async () => {
-    setSaving(true);
-    setError('');
-    try {
-      const currencies = await api.currencies.list();
-      const defaultCurrencyId =
-        currencies?.find((c: any) => c.isBase)?.id || '00000000-0000-0000-0000-000000000000';
-
-      const defaults = [
-        { name: 'Efectivo', type: 'ASSET', isCashOrBank: true },
-        { name: 'Cuenta Bancaria', type: 'ASSET', isCashOrBank: true },
-        { name: 'Tarjeta de Crédito', type: 'LIABILITY', isCashOrBank: false },
-        { name: 'Sueldo', type: 'INCOME', isCashOrBank: false },
-        { name: 'Otros Ingresos', type: 'INCOME', isCashOrBank: false },
-        { name: 'Comida', type: 'EXPENSE', isCashOrBank: false },
-        { name: 'Transporte', type: 'EXPENSE', isCashOrBank: false },
-        { name: 'Servicios', type: 'EXPENSE', isCashOrBank: false },
-        { name: 'Ropa', type: 'EXPENSE', isCashOrBank: false },
-      ];
-
-      for (const item of defaults) {
-        await api.accounts.create({
-          name: item.name,
-          type: item.type as any,
-          currencyId: defaultCurrencyId,
-          isCashOrBank: item.isCashOrBank,
-        });
-      }
-      loadSummary();
-    } catch (err: any) {
-      setError(err.message || 'Error al generar cuentas por defecto.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const handleToggleCashOrBank = async (id: string, isCashOrBank: boolean) => {
-    setSaving(true);
     setError('');
     try {
       await api.accounts.update(id, { isCashOrBank });
       loadSummary();
     } catch (err: any) {
       setError(err.message || 'Error al actualizar tipo de cuenta líquida.');
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -369,24 +326,30 @@ export default function AccountsPage() {
 
       {/* If no accounts exist */}
       {summary?.accounts.length === 0 && (
-        <div className="bg-white dark:bg-slate-800 p-6 rounded-3xl border border-slate-100 dark:border-slate-700 shadow-sm text-center space-y-4 max-w-lg mx-auto">
-          <BadgeAlert className="w-10 h-10 text-amber-500 mx-auto" />
+        <div className="bg-card text-card-foreground p-6 rounded-xl border border-border shadow-xs text-center space-y-4 max-w-lg mx-auto">
+          <div className="w-12 h-12 rounded-full bg-secondary text-secondary-foreground flex items-center justify-center mx-auto">
+            <Wallet className="w-6 h-6" />
+          </div>
           <div>
-            <h3 className="font-bold text-slate-800 dark:text-slate-200 text-sm">
-              No hay cuentas configuradas
+            <h3 className="font-semibold text-foreground text-base">
+              Aún no tenés cuentas creadas
             </h3>
-            <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 max-w-sm mx-auto leading-relaxed">
-              Comienza generando un plan predeterminado de cuentas (Efectivo, Tarjetas, Sueldo,
-              Comida, Transporte, etc.) con un solo clic.
+            <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto leading-relaxed">
+              Agregá tu primera cuenta bancaria, billetera o efectivo para empezar a registrar tus
+              movimientos.
             </p>
           </div>
           <button
             type="button"
-            onClick={handleCreateDefaultAccounts}
-            disabled={saving}
-            className="w-full max-w-xs py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-md transition disabled:opacity-50"
+            onClick={() => {
+              setAccountToEdit(null);
+              setSubaccountParent(null);
+              setShowAddModal(true);
+            }}
+            className="inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm rounded-lg transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {saving ? 'Generando cuentas...' : 'Generar Cuentas Predeterminadas'}
+            <Plus className="w-4 h-4" />
+            <span>Crear primera cuenta</span>
           </button>
         </div>
       )}

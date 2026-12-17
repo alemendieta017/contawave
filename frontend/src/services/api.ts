@@ -56,6 +56,8 @@ import {
   CreditCardPaymentPlanResponse,
   AuthResponse,
   UserProfile,
+  CompleteOnboardingRequest,
+  CompleteOnboardingResponse,
 } from '@sistema-contable/shared';
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
@@ -1243,6 +1245,15 @@ export const api = {
           body: JSON.stringify(data),
         },
       );
+      return handleResponse(res);
+    },
+  },
+  onboarding: {
+    async complete(data: CompleteOnboardingRequest): Promise<CompleteOnboardingResponse> {
+      const res = await apiFetch(`${API_BASE_URL}/v1/onboarding/complete`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
       return handleResponse(res);
     },
   },

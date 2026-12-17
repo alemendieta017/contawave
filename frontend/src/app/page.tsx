@@ -8,7 +8,7 @@ import { GoogleAuthDividerSection } from '../components/auth/GoogleSignInButton'
 
 export default function HomePage() {
   const router = useRouter();
-  const { login, signup, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { login, signup, user, isAuthenticated, isLoading: authLoading } = useAuth();
   const [view, setView] = useState<'home' | 'login' | 'register'>('home');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -17,18 +17,18 @@ export default function HomePage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!authLoading && isAuthenticated) {
-      router.replace('/transactions');
+    if (!authLoading && isAuthenticated && user) {
+      router.replace(user.isOnboarded ? '/transactions' : '/onboarding');
     }
-  }, [authLoading, isAuthenticated, router]);
+  }, [authLoading, isAuthenticated, user, router]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
     try {
-      await login(email.trim(), password);
-      router.replace('/transactions');
+      const loggedUser = await login(email.trim(), password);
+      router.replace(loggedUser.isOnboarded ? '/transactions' : '/onboarding');
     } catch (err: any) {
       setError(err.message || 'Failed to log in');
     } finally {
@@ -38,7 +38,9 @@ export default function HomePage() {
 
   const googleSection = (
     <GoogleAuthDividerSection
-      onSuccess={() => router.replace('/transactions')}
+      onSuccess={(loggedUser) =>
+        router.replace(loggedUser.isOnboarded ? '/transactions' : '/onboarding')
+      }
       onError={(msg) => setError(msg)}
       onLoadingChange={(isLoading) => {
         if (isLoading) setError('');
@@ -54,8 +56,8 @@ export default function HomePage() {
     setLoading(true);
     setError('');
     try {
-      await signup(name.trim(), email.trim(), password);
-      router.replace('/transactions');
+      const createdUser = await signup(name.trim(), email.trim(), password);
+      router.replace(createdUser.isOnboarded ? '/transactions' : '/onboarding');
     } catch (err: any) {
       setError(err.message || 'Failed to register');
     } finally {

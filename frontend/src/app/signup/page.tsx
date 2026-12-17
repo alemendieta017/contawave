@@ -35,9 +35,9 @@ export default function SignupPage() {
     setIsLoading(true);
 
     try {
-      await signup(fullName.trim(), email.trim(), password);
+      const createdUser = await signup(fullName.trim(), email.trim(), password);
       // Redirect after successful registration and auto-login
-      router.push('/transactions');
+      router.replace(createdUser.isOnboarded ? '/transactions' : '/onboarding');
       router.refresh();
     } catch (err: any) {
       setError(err.message || 'An error occurred during registration.');
@@ -160,8 +160,8 @@ export default function SignupPage() {
         </form>
 
         <GoogleAuthDividerSection
-          onSuccess={() => {
-            router.push('/');
+          onSuccess={(loggedUser) => {
+            router.replace(loggedUser.isOnboarded ? '/transactions' : '/onboarding');
             router.refresh();
           }}
           onError={(msg) => setError(msg)}

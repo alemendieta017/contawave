@@ -44,55 +44,43 @@ jest.mock('lucide-react', () => ({
   Layers: () => <span data-testid="layers-icon">Layers</span>,
   ArrowUpRight: () => <span data-testid="arrow-up-icon">ArrowUp</span>,
   ArrowDownRight: () => <span data-testid="arrow-down-icon">ArrowDown</span>,
+  X: () => <span data-testid="x-icon">X</span>,
+  AlertCircle: () => <span data-testid="alert-icon">Alert</span>,
+  ChevronDown: () => <span data-testid="chevron-icon">Chevron</span>,
+  Check: () => <span data-testid="check-icon">Check</span>,
 }));
 
-describe('Default Accounts Creation (US1)', () => {
+describe('Accounts Empty State & Legacy Cleanup (SCO-34)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (api.currencies.list as jest.Mock).mockResolvedValue([
-      { id: 'cur-base', code: 'PYG', symbol: '₲', isBase: true },
+      { id: 'cur-base', code: 'PYG', symbol: '₲', decimalPlaces: 0, isBase: true, rateToBase: 1 },
     ]);
   });
 
-  test('should create default accounts with isCashOrBank: true for Efectivo and Cuenta Bancaria', async () => {
+  test('does not render legacy Generar Cuentas Predeterminadas button and opens manual modal via Crear primera cuenta CTA', async () => {
     (api.accounts.summary as jest.Mock).mockResolvedValue({
       netWorth: 0,
       totalAssets: 0,
       totalLiabilities: 0,
       accounts: [],
     });
-    (api.accounts.create as jest.Mock).mockResolvedValue({ id: 'new-acc' });
 
     render(<AccountsPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('Generar Cuentas Predeterminadas')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Crear primera cuenta/i })).toBeInTheDocument();
     });
 
-    const generateBtn = screen.getByRole('button', { name: /Generar Cuentas Predeterminadas/i });
-    fireEvent.click(generateBtn);
+    expect(screen.queryByText('Generar Cuentas Predeterminadas')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Generar Cuentas Predeterminadas/i }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Crear primera cuenta/i }));
 
     await waitFor(() => {
-      expect(api.accounts.create).toHaveBeenCalledWith({
-        name: 'Efectivo',
-        type: 'ASSET',
-        currencyId: 'cur-base',
-        isCashOrBank: true,
-      });
-
-      expect(api.accounts.create).toHaveBeenCalledWith({
-        name: 'Cuenta Bancaria',
-        type: 'ASSET',
-        currencyId: 'cur-base',
-        isCashOrBank: true,
-      });
-
-      expect(api.accounts.create).toHaveBeenCalledWith({
-        name: 'Comida',
-        type: 'EXPENSE',
-        currencyId: 'cur-base',
-        isCashOrBank: false,
-      });
+      expect(screen.getByText('Crear Cuenta o Categoría')).toBeInTheDocument();
     });
   });
 });

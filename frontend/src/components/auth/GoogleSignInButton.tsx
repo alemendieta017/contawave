@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { UserProfile } from '@sistema-contable/shared';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
 
@@ -202,7 +203,7 @@ export default function GoogleSignInButton({
 }
 
 export interface GoogleAuthDividerSectionProps {
-  onSuccess: () => void;
+  onSuccess: (user: UserProfile) => void;
   onError: (message: string) => void;
   onLoadingChange?: (loading: boolean) => void;
   text?: GoogleSignInButtonProps['text'];
@@ -221,8 +222,8 @@ export function GoogleAuthDividerSection({
   const handleCredential = async (idToken: string) => {
     onLoadingChange?.(true);
     try {
-      await loginWithGoogle(idToken);
-      onSuccess();
+      const loggedUser = await loginWithGoogle(idToken);
+      onSuccess(loggedUser);
     } catch (err: any) {
       onError(err?.message || 'No se pudo continuar con Google');
     } finally {

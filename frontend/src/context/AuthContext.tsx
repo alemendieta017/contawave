@@ -10,9 +10,9 @@ interface AuthContextType {
   token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  loginWithGoogle: (idToken: string) => Promise<void>;
-  signup: (fullName: string, email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<UserProfile>;
+  loginWithGoogle: (idToken: string) => Promise<UserProfile>;
+  signup: (fullName: string, email: string, password: string) => Promise<UserProfile>;
   setPassword: (newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
   logoutAll: () => Promise<void>;
@@ -72,34 +72,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshUser]);
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string): Promise<UserProfile> => {
     setIsLoading(true);
     try {
       const res = await authService.login({ email, password });
       setToken(res.access_token);
       setUser(res.user);
+      return res.user;
     } finally {
       setIsLoading(false);
     }
   };
 
-  const loginWithGoogle = async (idToken: string) => {
+  const loginWithGoogle = async (idToken: string): Promise<UserProfile> => {
     setIsLoading(true);
     try {
       const res = await authService.google(idToken);
       setToken(res.access_token);
       setUser(res.user);
+      return res.user;
     } finally {
       setIsLoading(false);
     }
   };
 
-  const signup = async (fullName: string, email: string, password: string) => {
+  const signup = async (
+    fullName: string,
+    email: string,
+    password: string,
+  ): Promise<UserProfile> => {
     setIsLoading(true);
     try {
       const res = await authService.register({ fullName, email, password });
       setToken(res.access_token);
       setUser(res.user);
+      return res.user;
     } finally {
       setIsLoading(false);
     }

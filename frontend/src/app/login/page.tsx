@@ -23,8 +23,8 @@ export default function LoginPage() {
     setIsLoading(true);
 
     try {
-      await login(email.trim(), password);
-      router.push('/');
+      const loggedUser = await login(email.trim(), password);
+      router.replace(loggedUser.isOnboarded ? '/transactions' : '/onboarding');
       router.refresh();
     } catch (err: any) {
       setError(err.message || 'Invalid email or password');
@@ -103,8 +103,8 @@ export default function LoginPage() {
         </form>
 
         <GoogleAuthDividerSection
-          onSuccess={() => {
-            router.push('/');
+          onSuccess={(loggedUser) => {
+            router.replace(loggedUser.isOnboarded ? '/transactions' : '/onboarding');
             router.refresh();
           }}
           onError={(msg) => setError(msg)}
