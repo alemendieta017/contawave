@@ -1,4 +1,17 @@
 import { SupportedCurrencyCode } from '@sistema-contable/shared';
+import { parseInputRaw } from '@/lib/utils';
+
+const BRAZIL_TIMEZONES = new Set([
+  'America/Sao_Paulo',
+  'America/Fortaleza',
+  'America/Recife',
+  'America/Bahia',
+  'America/Manaus',
+  'America/Belem',
+  'America/Cuiaba',
+]);
+
+const EUROPEAN_LANG_PREFIXES = ['es-es', 'fr', 'de', 'it', 'pt-pt', 'nl'] as const;
 
 export function detectRecommendedCurrencyCode(): SupportedCurrencyCode {
   let timeZone = '';
@@ -26,13 +39,18 @@ export function detectRecommendedCurrencyCode(): SupportedCurrencyCode {
   if (timeZone.startsWith('America/Argentina') || normalizedLang.startsWith('es-ar')) {
     return 'ARS';
   }
-  if (timeZone.startsWith('America/Sao_Paulo') || normalizedLang.startsWith('pt-br')) {
+  if (BRAZIL_TIMEZONES.has(timeZone) || normalizedLang.startsWith('pt-br')) {
     return 'BRL';
   }
   if (timeZone.startsWith('America/Mexico') || normalizedLang.startsWith('es-mx')) {
     return 'MXN';
   }
-  if (timeZone.startsWith('Europe/')) {
+  if (
+    timeZone.startsWith('Europe/') ||
+    EUROPEAN_LANG_PREFIXES.some(
+      (prefix) => normalizedLang === prefix || normalizedLang.startsWith(`${prefix}-`),
+    )
+  ) {
     return 'EUR';
   }
 
@@ -44,7 +62,18 @@ export function parseAmountInput(value: string): number {
   if (!trimmed) {
     return 0;
   }
-  const normalized = trimmed.replace(/\s+/g, '').replace(',', '.');
-  const parsed = Number(normalized);
+  const raw = parseInputRaw(trimmed);
+  if (!raw || raw === '-') {
+    return Number.NaN;
+  }
+  const parsed = Number(raw);
   return Number.isFinite(parsed) ? parsed : Number.NaN;
+}
+
+export function createLocalId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function getCurrencyInputMode(decimalPlaces: number): 'numeric' | 'decimal' {
+  return decimalPlaces === 0 ? 'numeric' : 'decimal';
 }

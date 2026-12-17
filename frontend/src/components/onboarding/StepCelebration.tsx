@@ -4,12 +4,13 @@ import React from 'react';
 import { ArrowRight, CheckCircle2, CreditCard, PlusCircle, Wallet } from 'lucide-react';
 import { CompleteOnboardingResponse, CurrencySummary } from '@sistema-contable/shared';
 import { KpiCard } from '@/components/ui/KpiCard';
+import { APP_ROUTES } from '@/lib/routes';
 import { formatCurrency } from '@/lib/utils';
 
 export interface StepCelebrationProps {
   result: CompleteOnboardingResponse;
   selectedCurrency: CurrencySummary;
-  onNavigate: (path: '/transactions/new' | '/transactions') => void;
+  onNavigate: (path: typeof APP_ROUTES.NEW_TRANSACTION | typeof APP_ROUTES.TRANSACTIONS) => void;
 }
 
 export default function StepCelebration({
@@ -23,8 +24,8 @@ export default function StepCelebration({
       className="bg-card text-card-foreground rounded-xl border border-border p-4 sm:p-6 shadow-xs space-y-6"
     >
       <div className="text-center space-y-3">
-        <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-secondary text-accent-foreground mx-auto">
-          <CheckCircle2 className="w-8 h-8 text-emerald-600 dark:text-emerald-400" />
+        <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-brand-teal/15 text-brand-teal mx-auto">
+          <CheckCircle2 className="w-8 h-8" />
         </div>
         <div className="space-y-1">
           <h1
@@ -90,7 +91,7 @@ export default function StepCelebration({
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-2">
         <button
           type="button"
-          onClick={() => onNavigate('/transactions/new')}
+          onClick={() => onNavigate(APP_ROUTES.NEW_TRANSACTION)}
           className="inline-flex items-center justify-center gap-2 min-h-11 px-6 py-2.5 rounded-lg bg-brand-gradient text-white font-semibold text-sm shadow-brand-glow-sm hover:opacity-95 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <PlusCircle className="w-4 h-4" />
@@ -99,7 +100,7 @@ export default function StepCelebration({
 
         <button
           type="button"
-          onClick={() => onNavigate('/transactions')}
+          onClick={() => onNavigate(APP_ROUTES.TRANSACTIONS)}
           className="inline-flex items-center justify-center gap-2 min-h-11 px-6 py-2.5 rounded-lg bg-secondary text-secondary-foreground hover:bg-secondary/80 font-semibold text-sm transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span>Ir a mis Movimientos</span>

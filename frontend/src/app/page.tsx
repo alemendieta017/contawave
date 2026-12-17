@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { getPostAuthRoute } from '@/lib/routes';
 import BrandLogo from '../components/brand/BrandLogo';
 import { GoogleAuthDividerSection } from '../components/auth/GoogleSignInButton';
 
@@ -18,7 +19,7 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!authLoading && isAuthenticated && user) {
-      router.replace(user.isOnboarded ? '/transactions' : '/onboarding');
+      router.replace(getPostAuthRoute(user));
     }
   }, [authLoading, isAuthenticated, user, router]);
 
@@ -28,7 +29,7 @@ export default function HomePage() {
     setError('');
     try {
       const loggedUser = await login(email.trim(), password);
-      router.replace(loggedUser.isOnboarded ? '/transactions' : '/onboarding');
+      router.replace(getPostAuthRoute(loggedUser));
     } catch (err: any) {
       setError(err.message || 'Failed to log in');
     } finally {
@@ -38,9 +39,7 @@ export default function HomePage() {
 
   const googleSection = (
     <GoogleAuthDividerSection
-      onSuccess={(loggedUser) =>
-        router.replace(loggedUser.isOnboarded ? '/transactions' : '/onboarding')
-      }
+      onSuccess={(loggedUser) => router.replace(getPostAuthRoute(loggedUser))}
       onError={(msg) => setError(msg)}
       onLoadingChange={(isLoading) => {
         if (isLoading) setError('');
@@ -57,7 +56,7 @@ export default function HomePage() {
     setError('');
     try {
       const createdUser = await signup(name.trim(), email.trim(), password);
-      router.replace(createdUser.isOnboarded ? '/transactions' : '/onboarding');
+      router.replace(getPostAuthRoute(createdUser));
     } catch (err: any) {
       setError(err.message || 'Failed to register');
     } finally {

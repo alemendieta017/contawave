@@ -19,7 +19,8 @@ import {
   OnboardingAccountIconKey,
 } from '@sistema-contable/shared';
 import { cn, formatCurrency } from '@/lib/utils';
-import { parseAmountInput } from './currency-detection';
+import { createLocalId, parseAmountInput } from './currency-detection';
+import { CurrencyAmountInput, OnboardingErrorBanner } from './onboarding-ui';
 
 export interface OnboardingAccountDraft {
   localId: string;
@@ -52,10 +53,6 @@ function PresetIcon({ iconKey }: { iconKey: OnboardingAccountIconKey }) {
   }
 }
 
-function createLocalId(prefix: string): string {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
 export default function StepMoneyAccounts({
   selectedCurrency,
   accounts,
@@ -68,14 +65,13 @@ export default function StepMoneyAccounts({
   const [error, setError] = useState('');
 
   const presets = ONBOARDING_ACCOUNT_PRESETS_BY_CURRENCY[selectedCurrency.code] || [];
-  const inputMode = selectedCurrency.decimalPlaces === 0 ? 'numeric' : 'decimal';
 
-  const isPresetSelected = (presetName: string) =>
-    accounts.some((acc) => acc.name.trim().toLowerCase() === presetName.trim().toLowerCase());
+  const hasAccountNamed = (name: string) =>
+    accounts.some((acc) => acc.name.trim().toLowerCase() === name.trim().toLowerCase());
 
   const handleTogglePreset = (presetName: string) => {
     setError('');
-    if (isPresetSelected(presetName)) {
+    if (hasAccountNamed(presetName)) {
       onChangeAccounts(
         accounts.filter((acc) => acc.name.trim().toLowerCase() !== presetName.trim().toLowerCase()),
       );
@@ -98,7 +94,7 @@ export default function StepMoneyAccounts({
       setError('Ingresá un nombre para la cuenta.');
       return;
     }
-    if (isPresetSelected(trimmed)) {
+    if (hasAccountNamed(trimmed)) {
       setError(`Ya agregaste una cuenta llamada "${trimmed}".`);
       return;
     }
@@ -170,7 +166,7 @@ export default function StepMoneyAccounts({
         </p>
         <div className="flex flex-wrap gap-2">
           {presets.map((preset) => {
-            const active = isPresetSelected(preset.name);
+            const active = hasAccountNamed(preset.name);
             return (
               <button
                 key={preset.name}
@@ -256,20 +252,15 @@ export default function StepMoneyAccounts({
                 </div>
 
                 <div className="flex items-center gap-2 sm:w-64">
-                  <div className="relative flex-1 flex items-center">
-                    <span className="absolute left-3 text-xs font-semibold text-muted-foreground pointer-events-none">
-                      {selectedCurrency.symbol}
-                    </span>
-                    <input
-                      type="text"
-                      inputMode={inputMode}
-                      aria-label={`Saldo inicial de ${acc.name}`}
-                      value={acc.balanceInput}
-                      onChange={(e) => handleUpdateBalance(acc.localId, e.target.value)}
-                      placeholder="0"
-                      className="w-full min-h-11 rounded-lg border border-input bg-background pl-10 pr-3 py-2 text-right text-sm font-medium tabular-nums text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    />
-                  </div>
+                  <CurrencyAmountInput
+                    symbol={selectedCurrency.symbol}
+                    decimalPlaces={selectedCurrency.decimalPlaces}
+                    ariaLabel={`Saldo inicial de ${acc.name}`}
+                    value={acc.balanceInput}
+                    onChange={(val) => handleUpdateBalance(acc.localId, val)}
+                    placeholder="0"
+                    className="flex-1"
+                  />
                   <button
                     type="button"
                     aria-label={`Eliminar ${acc.name}`}
@@ -298,14 +289,7 @@ export default function StepMoneyAccounts({
         </span>
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
-        >
-          {error}
-        </div>
-      )}
+      <OnboardingErrorBanner message={error} />
 
       {/* Actions */}
       <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-2">

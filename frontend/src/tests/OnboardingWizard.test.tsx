@@ -7,9 +7,12 @@ import {
   CurrencySummary,
   UserProfile,
 } from '@sistema-contable/shared';
-import OnboardingWizard, {
+import OnboardingWizard from '../components/onboarding/OnboardingWizard';
+import {
   detectRecommendedCurrencyCode,
-} from '../components/onboarding/OnboardingWizard';
+  parseAmountInput,
+} from '../components/onboarding/currency-detection';
+import { APP_ROUTES } from '../lib/routes';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
@@ -125,7 +128,7 @@ function mockLocale(timeZone: string, language: string) {
 
 describe('OnboardingWizard', () => {
   const mockRefreshUser = jest.fn();
-  const mockSetUserProfile = jest.fn();
+  const mockCompleteOnboarding = jest.fn();
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -134,7 +137,7 @@ describe('OnboardingWizard', () => {
     (useAuth as jest.Mock).mockReturnValue({
       user: INCOMPLETE_USER,
       refreshUser: mockRefreshUser,
-      setUserProfile: mockSetUserProfile,
+      completeOnboarding: mockCompleteOnboarding,
     });
     (api.currencies.list as jest.Mock).mockResolvedValue(MOCK_CURRENCIES);
   });
@@ -148,12 +151,28 @@ describe('OnboardingWizard', () => {
       ['America/Asuncion', 'es-PY', 'PYG'],
       ['America/Argentina/Buenos_Aires', 'es-AR', 'ARS'],
       ['America/Sao_Paulo', 'pt-BR', 'BRL'],
+      ['America/Fortaleza', 'en-US', 'BRL'],
+      ['America/Manaus', 'en-US', 'BRL'],
       ['America/Mexico_City', 'es-MX', 'MXN'],
       ['Europe/Madrid', 'es-ES', 'EUR'],
+      ['America/New_York', 'fr-FR', 'EUR'],
+      ['America/New_York', 'de-DE', 'EUR'],
+      ['America/New_York', 'es-ES', 'EUR'],
       ['America/New_York', 'en-US', 'USD'],
     ] as const)('maps %s / %s -> %s', (tz, lang, expected) => {
       mockLocale(tz, lang);
       expect(detectRecommendedCurrencyCode()).toBe(expected);
+    });
+  });
+
+  describe('parseAmountInput', () => {
+    test('parses es-PY/es-AR thousands separators and comma decimals accurately', () => {
+      expect(parseAmountInput('')).toBe(0);
+      expect(parseAmountInput('150.000')).toBe(150000);
+      expect(parseAmountInput('1.500,50')).toBe(1500.5);
+      expect(parseAmountInput('1.250.000')).toBe(1250000);
+      expect(parseAmountInput('-100')).toBe(-100);
+      expect(Number.isNaN(parseAmountInput('abc'))).toBe(true);
     });
   });
 
@@ -344,12 +363,15 @@ describe('OnboardingWizard', () => {
     expect(screen.getByText('₲ 400.000')).toBeInTheDocument();
 
     // CRITICAL REDIRECT-RACE GUARD: AuthContext MUST NOT be updated until CTA click!
-    expect(mockSetUserProfile).not.toHaveBeenCalled();
+    expect(mockCompleteOnboarding).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: /Registrar mi primer gasto/i }));
 
-    expect(mockSetUserProfile).toHaveBeenCalledWith(completionResponse.user);
-    expect(mockPush).toHaveBeenCalledWith('/transactions/new');
+    expect(mockCompleteOnboarding).toHaveBeenCalledWith(
+      completionResponse.user,
+      APP_ROUTES.NEW_TRANSACTION,
+    );
+    expect(mockReplace).not.toHaveBeenCalledWith(APP_ROUTES.TRANSACTIONS);
   });
 
   test('handles 409 ONBOARDING_ALREADY_COMPLETED by refreshing user and redirecting to /transactions', async () => {

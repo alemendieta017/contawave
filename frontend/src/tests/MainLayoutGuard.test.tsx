@@ -122,7 +122,7 @@ describe('MainLayout Route Guard', () => {
     expect(screen.queryByTestId('mock-fab')).not.toBeInTheDocument();
   });
 
-  test('redirects authenticated user with isOnboarded: true from /onboarding to /transactions', async () => {
+  test('redirects authenticated user with isOnboarded: true from /onboarding to /transactions when no postOnboardingTarget is set', async () => {
     (usePathname as jest.Mock).mockReturnValue('/onboarding');
     (useAuth as jest.Mock).mockReturnValue({
       user: {
@@ -134,6 +134,8 @@ describe('MainLayout Route Guard', () => {
       },
       isAuthenticated: true,
       isLoading: false,
+      postOnboardingTarget: null,
+      clearPostOnboardingTarget: jest.fn(),
     });
 
     render(
@@ -146,6 +148,34 @@ describe('MainLayout Route Guard', () => {
       expect(mockReplace).toHaveBeenCalledWith('/transactions');
     });
     expect(screen.queryByText('Onboarding Wizard Content')).not.toBeInTheDocument();
+  });
+
+  test('redirects to /transactions/new without overriding with /transactions when postOnboardingTarget is /transactions/new', async () => {
+    (usePathname as jest.Mock).mockReturnValue('/onboarding');
+    (useAuth as jest.Mock).mockReturnValue({
+      user: {
+        id: 'u-1',
+        fullName: 'Ana',
+        email: 'ana@example.com',
+        isOnboarded: true,
+        hasPassword: true,
+      },
+      isAuthenticated: true,
+      isLoading: false,
+      postOnboardingTarget: '/transactions/new',
+      clearPostOnboardingTarget: jest.fn(),
+    });
+
+    render(
+      <MainLayout>
+        <div>Step 4 Celebration</div>
+      </MainLayout>,
+    );
+
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith('/transactions/new');
+    });
+    expect(mockReplace).not.toHaveBeenCalledWith('/transactions');
   });
 
   test('renders full app shell for onboarded user on protected route', () => {

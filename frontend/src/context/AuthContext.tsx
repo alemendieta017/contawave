@@ -18,6 +18,9 @@ interface AuthContextType {
   logoutAll: () => Promise<void>;
   refreshUser: () => Promise<void>;
   setUserProfile: (user: UserProfile | null) => void;
+  postOnboardingTarget: string | null;
+  completeOnboarding: (user: UserProfile, targetRoute: string) => void;
+  clearPostOnboardingTarget: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -26,6 +29,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [postOnboardingTarget, setPostOnboardingTarget] = useState<string | null>(null);
 
   const refreshUser = useCallback(async () => {
     try {
@@ -139,6 +143,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(nextUser);
   }, []);
 
+  const completeOnboarding = useCallback((nextUser: UserProfile, targetRoute: string) => {
+    setPostOnboardingTarget(targetRoute);
+    setUser(nextUser);
+  }, []);
+
+  const clearPostOnboardingTarget = useCallback(() => {
+    setPostOnboardingTarget(null);
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -154,6 +167,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         logoutAll,
         refreshUser,
         setUserProfile,
+        postOnboardingTarget,
+        completeOnboarding,
+        clearPostOnboardingTarget,
       }}
     >
       {children}

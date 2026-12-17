@@ -324,39 +324,8 @@ export default function AccountsPage() {
         </div>
       )}
 
-      {/* If no accounts exist */}
-      {summary?.accounts.length === 0 && (
-        <div className="bg-card text-card-foreground p-6 rounded-xl border border-border shadow-xs text-center space-y-4 max-w-lg mx-auto">
-          <div className="w-12 h-12 rounded-full bg-secondary text-secondary-foreground flex items-center justify-center mx-auto">
-            <Wallet className="w-6 h-6" />
-          </div>
-          <div>
-            <h3 className="font-semibold text-foreground text-base">
-              Aún no tenés cuentas creadas
-            </h3>
-            <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto leading-relaxed">
-              Agregá tu primera cuenta bancaria, billetera o efectivo para empezar a registrar tus
-              movimientos.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setAccountToEdit(null);
-              setSubaccountParent(null);
-              setShowAddModal(true);
-            }}
-            className="inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm rounded-lg transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Crear primera cuenta</span>
-          </button>
-        </div>
-      )}
-
-      {/* Grouped Account Tables */}
+      {/* Empty State or Grouped Account Tables */}
       {summary &&
-        summary.accounts.length > 0 &&
         (filteredAccounts.length > 0 ? (
           <AccountsList
             accounts={filteredAccounts}
@@ -383,14 +352,41 @@ export default function AccountsPage() {
               setShowAddModal(true);
             }}
           />
-        ) : (
-          <div className="text-center py-12 bg-white dark:bg-slate-800 rounded-3xl border border-slate-100 dark:border-slate-700 shadow-sm">
-            <p className="text-sm font-bold text-slate-600 dark:text-slate-300">
+        ) : searchQuery.trim().length > 0 ? (
+          <div className="text-center py-12 bg-card text-card-foreground rounded-xl border border-border shadow-xs">
+            <p className="text-sm font-bold text-foreground">
               No se encontraron cuentas que coincidan con &quot;{searchQuery}&quot;
             </p>
-            <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               Prueba buscando con otros términos o cambia de pestaña
             </p>
+          </div>
+        ) : (
+          <div className="bg-card text-card-foreground p-6 rounded-xl border border-border shadow-xs text-center space-y-4 max-w-lg mx-auto">
+            <div className="w-12 h-12 rounded-full bg-secondary text-secondary-foreground flex items-center justify-center mx-auto">
+              <Wallet className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="font-semibold text-foreground text-base">
+                Aún no tenés cuentas creadas
+              </h3>
+              <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto leading-relaxed">
+                Agregá tu primera cuenta bancaria, billetera o efectivo para empezar a registrar tus
+                movimientos.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setAccountToEdit(null);
+                setSubaccountParent(null);
+                setShowAddModal(true);
+              }}
+              className="inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm rounded-lg transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Crear primera cuenta</span>
+            </button>
           </div>
         ))}
 

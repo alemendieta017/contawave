@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { getPostAuthRoute } from '@/lib/routes';
 import BrandLogo from '@/components/brand/BrandLogo';
 import { GoogleAuthDividerSection } from '@/components/auth/GoogleSignInButton';
 
@@ -24,7 +25,7 @@ export default function LoginPage() {
 
     try {
       const loggedUser = await login(email.trim(), password);
-      router.replace(loggedUser.isOnboarded ? '/transactions' : '/onboarding');
+      router.replace(getPostAuthRoute(loggedUser));
       router.refresh();
     } catch (err: any) {
       setError(err.message || 'Invalid email or password');
@@ -104,7 +105,7 @@ export default function LoginPage() {
 
         <GoogleAuthDividerSection
           onSuccess={(loggedUser) => {
-            router.replace(loggedUser.isOnboarded ? '/transactions' : '/onboarding');
+            router.replace(getPostAuthRoute(loggedUser));
             router.refresh();
           }}
           onError={(msg) => setError(msg)}

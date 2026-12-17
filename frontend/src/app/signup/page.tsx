@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { getPostAuthRoute } from '@/lib/routes';
 import BrandLogo from '@/components/brand/BrandLogo';
 import { GoogleAuthDividerSection } from '@/components/auth/GoogleSignInButton';
 
@@ -37,7 +38,7 @@ export default function SignupPage() {
     try {
       const createdUser = await signup(fullName.trim(), email.trim(), password);
       // Redirect after successful registration and auto-login
-      router.replace(createdUser.isOnboarded ? '/transactions' : '/onboarding');
+      router.replace(getPostAuthRoute(createdUser));
       router.refresh();
     } catch (err: any) {
       setError(err.message || 'An error occurred during registration.');
@@ -161,7 +162,7 @@ export default function SignupPage() {
 
         <GoogleAuthDividerSection
           onSuccess={(loggedUser) => {
-            router.replace(loggedUser.isOnboarded ? '/transactions' : '/onboarding');
+            router.replace(getPostAuthRoute(loggedUser));
             router.refresh();
           }}
           onError={(msg) => setError(msg)}

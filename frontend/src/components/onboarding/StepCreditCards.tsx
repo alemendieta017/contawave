@@ -4,7 +4,8 @@ import React, { useState } from 'react';
 import { ArrowLeft, Check, CreditCard, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { CurrencySummary, OnboardingCreditCardInput } from '@sistema-contable/shared';
 import { cn } from '@/lib/utils';
-import { parseAmountInput } from './currency-detection';
+import { createLocalId, parseAmountInput } from './currency-detection';
+import { CurrencyAmountInput, OnboardingErrorBanner } from './onboarding-ui';
 
 export interface OnboardingCreditCardDraft {
   localId: string;
@@ -29,7 +30,7 @@ export interface StepCreditCardsProps {
 
 function createEmptyCardDraft(): OnboardingCreditCardDraft {
   return {
-    localId: `cc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    localId: createLocalId('cc'),
     name: '',
     defaultClosingDay: '',
     defaultDueDay: '',
@@ -50,7 +51,6 @@ export default function StepCreditCards({
   onSubmit,
 }: StepCreditCardsProps) {
   const [validationError, setValidationError] = useState<string | null>(null);
-  const inputMode = selectedCurrency.decimalPlaces === 0 ? 'numeric' : 'decimal';
 
   const handleSelectMode = (wants: boolean) => {
     setValidationError(null);
@@ -344,22 +344,14 @@ export default function StepCreditCards({
                   >
                     Límite de crédito (opcional)
                   </label>
-                  <div className="relative flex items-center">
-                    <span className="absolute left-3 text-xs font-semibold text-muted-foreground pointer-events-none">
-                      {selectedCurrency.symbol}
-                    </span>
-                    <input
-                      id={`card-limit-${card.localId}`}
-                      type="text"
-                      inputMode={inputMode}
-                      value={card.creditLimit}
-                      onChange={(e) =>
-                        handleUpdateCard(card.localId, 'creditLimit', e.target.value)
-                      }
-                      placeholder="Sin límite"
-                      className="w-full min-h-11 rounded-lg border border-input bg-background pl-10 pr-3 py-2 text-right text-sm font-medium tabular-nums text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    />
-                  </div>
+                  <CurrencyAmountInput
+                    id={`card-limit-${card.localId}`}
+                    symbol={selectedCurrency.symbol}
+                    decimalPlaces={selectedCurrency.decimalPlaces}
+                    value={card.creditLimit}
+                    onChange={(val) => handleUpdateCard(card.localId, 'creditLimit', val)}
+                    placeholder="Sin límite"
+                  />
                 </div>
 
                 <div className="space-y-1.5">
@@ -369,22 +361,14 @@ export default function StepCreditCards({
                   >
                     Saldo actual (opcional)
                   </label>
-                  <div className="relative flex items-center">
-                    <span className="absolute left-3 text-xs font-semibold text-muted-foreground pointer-events-none">
-                      {selectedCurrency.symbol}
-                    </span>
-                    <input
-                      id={`card-balance-${card.localId}`}
-                      type="text"
-                      inputMode={inputMode}
-                      value={card.openingBalance}
-                      onChange={(e) =>
-                        handleUpdateCard(card.localId, 'openingBalance', e.target.value)
-                      }
-                      placeholder="0"
-                      className="w-full min-h-11 rounded-lg border border-input bg-background pl-10 pr-3 py-2 text-right text-sm font-medium tabular-nums text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    />
-                  </div>
+                  <CurrencyAmountInput
+                    id={`card-balance-${card.localId}`}
+                    symbol={selectedCurrency.symbol}
+                    decimalPlaces={selectedCurrency.decimalPlaces}
+                    value={card.openingBalance}
+                    onChange={(val) => handleUpdateCard(card.localId, 'openingBalance', val)}
+                    placeholder="0"
+                  />
                 </div>
               </div>
             </div>
@@ -401,14 +385,7 @@ export default function StepCreditCards({
         </div>
       )}
 
-      {displayError && (
-        <div
-          role="alert"
-          className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
-        >
-          {displayError}
-        </div>
-      )}
+      <OnboardingErrorBanner message={displayError} />
 
       {/* Actions */}
       <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-2">

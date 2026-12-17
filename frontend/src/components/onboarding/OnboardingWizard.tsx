@@ -1,30 +1,16 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React from 'react';
 import { AlertCircle, RefreshCw } from 'lucide-react';
-import {
-  AuthErrorCode,
-  CompleteOnboardingResponse,
-  CurrencySummary,
-  OnboardingCreditCardInput,
-  SupportedCurrencyCode,
-} from '@sistema-contable/shared';
 import BrandLogo from '@/components/brand/BrandLogo';
-import { useAuth } from '@/context/AuthContext';
-import { api } from '@/services/api';
 import { cn } from '@/lib/utils';
-import { detectRecommendedCurrencyCode, parseAmountInput } from './currency-detection';
+import { OnboardingWizardStep, useOnboardingWizard } from '@/hooks/useOnboardingWizard';
 import StepBaseCurrency from './StepBaseCurrency';
-import StepMoneyAccounts, { OnboardingAccountDraft } from './StepMoneyAccounts';
-import StepCreditCards, { OnboardingCreditCardDraft } from './StepCreditCards';
+import StepMoneyAccounts from './StepMoneyAccounts';
+import StepCreditCards from './StepCreditCards';
 import StepCelebration from './StepCelebration';
 
-export { detectRecommendedCurrencyCode } from './currency-detection';
-
-type WizardStep = 1 | 2 | 3 | 4;
-
-const STEP_LABELS: Record<WizardStep, string> = {
+const STEP_LABELS: Record<OnboardingWizardStep, string> = {
   1: 'Moneda',
   2: 'Cuentas',
   3: 'Tarjetas',
@@ -32,104 +18,30 @@ const STEP_LABELS: Record<WizardStep, string> = {
 };
 
 export default function OnboardingWizard() {
-  const router = useRouter();
-  const { refreshUser, setUserProfile } = useAuth();
-
-  const [step, setStep] = useState<WizardStep>(1);
-  const [currencies, setCurrencies] = useState<CurrencySummary[]>([]);
-  const [recommendedCode, setRecommendedCode] = useState<SupportedCurrencyCode>('USD');
-  const [selectedCurrencyId, setSelectedCurrencyId] = useState<string>('');
-  const [loadingCurrencies, setLoadingCurrencies] = useState<boolean>(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-
-  const [accounts, setAccounts] = useState<OnboardingAccountDraft[]>([]);
-  const [wantsCreditCards, setWantsCreditCards] = useState<boolean>(false);
-  const [creditCards, setCreditCards] = useState<OnboardingCreditCardDraft[]>([]);
-
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [completedResult, setCompletedResult] = useState<CompleteOnboardingResponse | null>(null);
-
-  const loadCurrencies = useCallback(async () => {
-    try {
-      setLoadingCurrencies(true);
-      setLoadError(null);
-      const detected = detectRecommendedCurrencyCode();
-      setRecommendedCode(detected);
-
-      const list = (await api.currencies.list()) as CurrencySummary[];
-      const safeList = Array.isArray(list) ? list : [];
-      setCurrencies(safeList);
-
-      const match = safeList.find((c) => c.code === detected) || safeList[0];
-      if (match) {
-        setSelectedCurrencyId((prev) => prev || match.id);
-      }
-    } catch (err: any) {
-      setLoadError(err?.message || 'No pudimos cargar las monedas disponibles.');
-    } finally {
-      setLoadingCurrencies(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadCurrencies();
-  }, [loadCurrencies]);
-
-  const selectedCurrency =
-    currencies.find((c) => c.id === selectedCurrencyId) || currencies[0] || null;
-
-  const handleSelectCurrency = (currencyId: string) => {
-    if (currencyId !== selectedCurrencyId) {
-      setSelectedCurrencyId(currencyId);
-      setAccounts([]);
-      setCreditCards([]);
-    }
-  };
-
-  const handleSkipZero = () => {
-    setAccounts((prev) => prev.map((acc) => ({ ...acc, balanceInput: '0' })));
-    setStep(3);
-  };
-
-  const handleCompleteOnboarding = async (validatedCards: OnboardingCreditCardInput[]) => {
-    if (!selectedCurrency) return;
-
-    setIsSubmitting(true);
-    setSubmitError(null);
-
-    try {
-      const response = await api.onboarding.complete({
-        baseCurrencyId: selectedCurrency.id,
-        accounts: accounts.map((acc) => ({
-          name: acc.name.trim(),
-          currencyId: selectedCurrency.id,
-          initialBalance: parseAmountInput(acc.balanceInput) || 0,
-        })),
-        creditCards: validatedCards,
-      });
-
-      // Keep completedResult in local state so Step 4 renders before AuthContext triggers route guard.
-      setCompletedResult(response);
-      setStep(4);
-    } catch (err: any) {
-      if (err?.status === 409 || err?.code === AuthErrorCode.ONBOARDING_ALREADY_COMPLETED) {
-        await refreshUser();
-        router.replace('/transactions');
-        return;
-      }
-      setSubmitError(err?.message || 'No pudimos completar tu configuración inicial.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleStep4Navigate = (targetPath: '/transactions/new' | '/transactions') => {
-    if (completedResult) {
-      setUserProfile(completedResult.user);
-    }
-    router.push(targetPath);
-  };
+  const {
+    step,
+    setStep,
+    currencies,
+    recommendedCode,
+    selectedCurrency,
+    loadingCurrencies,
+    loadError,
+    loadCurrencies,
+    accounts,
+    setAccounts,
+    wantsCreditCards,
+    setWantsCreditCards,
+    creditCards,
+    setCreditCards,
+    isSubmitting,
+    submitError,
+    setSubmitError,
+    completedResult,
+    handleSelectCurrency,
+    handleSkipZero,
+    handleCompleteOnboarding,
+    handleStep4Navigate,
+  } = useOnboardingWizard();
 
   return (
     <div className="min-h-screen bg-background text-foreground px-4 py-6 sm:py-10 flex flex-col items-center justify-center">
@@ -139,7 +51,7 @@ export default function OnboardingWizard() {
           <BrandLogo variant="horizontal" className="h-8 w-auto" priority />
 
           <nav aria-label="Progreso de configuración inicial" className="flex items-center gap-2">
-            {([1, 2, 3, 4] as WizardStep[]).map((num) => {
+            {([1, 2, 3, 4] as OnboardingWizardStep[]).map((num) => {
               const isActive = step === num;
               const isCompleted = step > num;
               return (
