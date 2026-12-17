@@ -4,10 +4,11 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import BrandLogo from '../components/brand/BrandLogo';
+import GoogleSignInButton from '../components/auth/GoogleSignInButton';
 
 export default function HomePage() {
   const router = useRouter();
-  const { login, signup, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { login, loginWithGoogle, signup, isAuthenticated, isLoading: authLoading } = useAuth();
   const [view, setView] = useState<'home' | 'login' | 'register'>('home');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -34,6 +35,35 @@ export default function HomePage() {
       setLoading(false);
     }
   };
+
+  const handleGoogleCredential = async (idToken: string) => {
+    setLoading(true);
+    setError('');
+    try {
+      await loginWithGoogle(idToken);
+      router.replace('/transactions');
+    } catch (err: any) {
+      setError(err.message || 'No se pudo continuar con Google');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const googleDividerAndButton = (
+    <>
+      <div className="relative flex items-center py-2">
+        <div className="flex-grow border-t border-slate-200 dark:border-slate-700" />
+        <span className="mx-3 shrink-0 text-xs font-medium text-slate-400">o continúa con</span>
+        <div className="flex-grow border-t border-slate-200 dark:border-slate-700" />
+      </div>
+      <GoogleSignInButton
+        onCredential={handleGoogleCredential}
+        onError={(msg) => setError(msg)}
+        text="continue_with"
+        disabled={loading}
+      />
+    </>
+  );
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -84,6 +114,7 @@ export default function HomePage() {
               >
                 Crear cuenta
               </button>
+              {googleDividerAndButton}
             </div>
           </>
         )}
@@ -124,6 +155,7 @@ export default function HomePage() {
             >
               {loading ? 'Iniciando...' : 'Ingresar'}
             </button>
+            {googleDividerAndButton}
             <button
               type="button"
               onClick={() => setView('home')}
@@ -183,6 +215,7 @@ export default function HomePage() {
             >
               {loading ? 'Creando...' : 'Registrar Cuenta'}
             </button>
+            {googleDividerAndButton}
             <button
               type="button"
               onClick={() => setView('home')}

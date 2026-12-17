@@ -23,6 +23,8 @@ import { LoginDto } from '../auth/dto/login.dto';
 import { ChangePasswordDto } from '../auth/dto/change-password.dto';
 import { ForgotPasswordDto } from '../auth/dto/forgot-password.dto';
 import { ResetPasswordDto } from '../auth/dto/reset-password.dto';
+import { GoogleAuthDto } from '../auth/dto/google-auth.dto';
+import { SetPasswordDto } from '../auth/dto/set-password.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { UserEntity } from '../database/entities/user.entity';
@@ -62,6 +64,21 @@ export class AuthController {
   ) {
     const { access_token, user, rawRefreshToken } = await this.authService.login(
       body,
+      this.extractMeta(req),
+    );
+    setRefreshCookie(res, rawRefreshToken);
+    return { access_token, user };
+  }
+
+  @Post('google')
+  @HttpCode(HttpStatus.OK)
+  async googleLogin(
+    @Body() body: GoogleAuthDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { access_token, user, rawRefreshToken } = await this.authService.loginWithGoogle(
+      body.idToken,
       this.extractMeta(req),
     );
     setRefreshCookie(res, rawRefreshToken);
@@ -117,6 +134,13 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async changePassword(@CurrentUser() user: UserEntity, @Body() body: ChangePasswordDto) {
     return this.authService.changePassword(user.id, body);
+  }
+
+  @Post('set-password')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async setPassword(@CurrentUser() user: UserEntity, @Body() body: SetPasswordDto) {
+    return this.authService.setPassword(user.id, body.newPassword);
   }
 
   @Post('forgot-password')

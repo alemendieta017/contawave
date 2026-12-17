@@ -1,9 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
-import { DangerZoneAction, FACTORY_RESET_PHRASE } from '@sistema-contable/shared';
+import { AuthErrorCode, DangerZoneAction, FACTORY_RESET_PHRASE } from '@sistema-contable/shared';
 import { InvalidCurrentPasswordException } from '../../domain/exceptions/auth.exception';
 import { FactoryResetUseCase } from './factory-reset.use-case';
 import { UserEntity } from '../../infrastructure/database/entities/user.entity';
@@ -22,12 +22,14 @@ import { CreditCardTransactionCycleOverrideEntity } from '../../infrastructure/d
 import { CreditCardPaymentPlanEntity } from '../../infrastructure/database/entities/credit-card-payment-plan.entity';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
 import { UserCurrencyService } from '../currencies/user-currency.service';
+import { GoogleTokenVerifierService } from '../auth/google-token-verifier.service';
 
 describe('FactoryResetUseCase (US2)', () => {
   let useCase: FactoryResetUseCase;
   let userRepositoryMock: any;
   let entityManagerMock: any;
   let queryBuilderMock: any;
+  let googleTokenVerifierMock: any;
 
   beforeEach(async () => {
     queryBuilderMock = {
@@ -41,6 +43,7 @@ describe('FactoryResetUseCase (US2)', () => {
 
     entityManagerMock = {
       delete: jest.fn().mockResolvedValue({ affected: 1 }),
+      update: jest.fn().mockResolvedValue({ affected: 1 }),
       find: jest.fn(),
       findOne: jest.fn(),
       create: jest.fn().mockImplementation((entityClass, data) => data),
@@ -64,6 +67,10 @@ describe('FactoryResetUseCase (US2)', () => {
       findOne: jest.fn(),
     };
 
+    googleTokenVerifierMock = {
+      verifyIdToken: jest.fn(),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         FactoryResetUseCase,
@@ -84,6 +91,10 @@ describe('FactoryResetUseCase (US2)', () => {
               code: 'USD',
             }),
           },
+        },
+        {
+          provide: GoogleTokenVerifierService,
+          useValue: googleTokenVerifierMock,
         },
       ],
     }).compile();
@@ -217,5 +228,75 @@ describe('FactoryResetUseCase (US2)', () => {
     expect(firstOrderOf(AccountEntity)).toBeGreaterThan(firstOrderOf(TransactionEntity));
 
     expect(entityManagerMock.save).toHaveBeenCalledTimes(3);
+    expect(entityManagerMock.update).toHaveBeenCalledWith(
+      UserEntity,
+      { id: 'user-1' },
+      { isOnboarded: false },
+    );
+  });
+
+  it('allows Google-only passwordless user to factory reset with valid googleIdToken and resets isOnboarded', async () => {
+    const googleUser: Partial<UserEntity> = {
+      id: 'google-user-1',
+      email: 'google@example.com',
+      passwordHash: null,
+      googleId: 'g-123',
+      isOnboarded: true,
+      baseCurrencyId: 'curr-base-usd',
+    };
+
+    googleTokenVerifierMock.verifyIdToken.mockResolvedValue({
+      googleId: 'g-123',
+      email: 'google@example.com',
+      emailVerified: true,
+      fullName: 'Google User',
+      avatarUrl: null,
+    });
+    entityManagerMock.find.mockResolvedValue([]);
+
+    const response = await useCase.execute(googleUser as UserEntity, {
+      confirmationPhrase: FACTORY_RESET_PHRASE,
+      googleIdToken: 'fresh-google-token',
+    });
+
+    expect(response.success).toBe(true);
+    expect(googleTokenVerifierMock.verifyIdToken).toHaveBeenCalledWith('fresh-google-token');
+    expect(entityManagerMock.update).toHaveBeenCalledWith(
+      UserEntity,
+      { id: 'google-user-1' },
+      { isOnboarded: false },
+    );
+  });
+
+  it('rejects Google-only user factory reset when googleIdToken is missing or mismatched', async () => {
+    const googleUser: Partial<UserEntity> = {
+      id: 'google-user-1',
+      email: 'google@example.com',
+      passwordHash: null,
+      googleId: 'g-123',
+    };
+
+    await expect(
+      useCase.execute(googleUser as UserEntity, {
+        confirmationPhrase: FACTORY_RESET_PHRASE,
+      }),
+    ).rejects.toThrow(UnauthorizedException);
+
+    googleTokenVerifierMock.verifyIdToken.mockResolvedValue({
+      googleId: 'g-different',
+      email: 'other@example.com',
+      emailVerified: true,
+      fullName: 'Other User',
+      avatarUrl: null,
+    });
+
+    await expect(
+      useCase.execute(googleUser as UserEntity, {
+        confirmationPhrase: FACTORY_RESET_PHRASE,
+        googleIdToken: 'other-google-token',
+      }),
+    ).rejects.toMatchObject({
+      response: { code: AuthErrorCode.GOOGLE_TOKEN_INVALID },
+    });
   });
 });

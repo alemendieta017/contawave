@@ -9,6 +9,7 @@ import { AccountEntity } from '../database/entities/account.entity';
 import { CurrencyEntity } from '../database/entities/currency.entity';
 import { AuthService } from './auth.service';
 import { RefreshTokenService } from '../../application/auth/refresh-token.service';
+import { GoogleTokenVerifierService } from '../../application/auth/google-token-verifier.service';
 import { JwtStrategy } from './jwt.strategy';
 import { AuthController } from '../controllers/auth.controller';
 import { EmailService, ConsoleEmailService } from '../mail/email.service';
@@ -43,6 +44,7 @@ import { CurrenciesModule } from '../currencies/currencies.module';
   providers: [
     AuthService,
     RefreshTokenService,
+    GoogleTokenVerifierService,
     JwtStrategy,
     {
       provide: EmailService,
@@ -50,6 +52,13 @@ import { CurrenciesModule } from '../currencies/currencies.module';
     },
   ],
   controllers: [AuthController],
-  exports: [AuthService, RefreshTokenService, JwtStrategy, PassportModule, EmailService],
+  exports: [
+    AuthService,
+    RefreshTokenService,
+    GoogleTokenVerifierService,
+    JwtStrategy,
+    PassportModule,
+    EmailService,
+  ],
 })
 export class AuthModule {}

@@ -5,10 +5,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import BrandLogo from '@/components/brand/BrandLogo';
+import GoogleSignInButton from '@/components/auth/GoogleSignInButton';
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -27,6 +28,20 @@ export default function LoginPage() {
       router.refresh();
     } catch (err: any) {
       setError(err.message || 'Invalid email or password');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleGoogleCredential = async (idToken: string) => {
+    setError(null);
+    setIsLoading(true);
+    try {
+      await loginWithGoogle(idToken);
+      router.push('/');
+      router.refresh();
+    } catch (err: any) {
+      setError(err.message || 'No se pudo iniciar sesión con Google');
     } finally {
       setIsLoading(false);
     }
@@ -100,6 +115,19 @@ export default function LoginPage() {
             </button>
           </div>
         </form>
+
+        <div className="relative flex items-center py-1">
+          <div className="flex-grow border-t border-slate-700" />
+          <span className="mx-3 shrink-0 text-xs font-medium text-slate-400">o continúa con</span>
+          <div className="flex-grow border-t border-slate-700" />
+        </div>
+
+        <GoogleSignInButton
+          onCredential={handleGoogleCredential}
+          onError={(msg) => setError(msg)}
+          text="signin_with"
+          disabled={isLoading}
+        />
 
         <div className="text-center text-sm">
           <span className="text-slate-400">Don't have an account? </span>

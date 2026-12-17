@@ -2,7 +2,6 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { JwtService } from '@nestjs/jwt';
 import {
-  BadRequestException,
   ConflictException,
   UnauthorizedException,
   InternalServerErrorException,
@@ -19,6 +18,7 @@ import { CurrencyEntity } from '../database/entities/currency.entity';
 import { EmailService } from '../mail/email.service';
 import { UserCurrencyService } from '../../application/currencies/user-currency.service';
 import { RefreshTokenService } from '../../application/auth/refresh-token.service';
+import { GoogleTokenVerifierService } from '../../application/auth/google-token-verifier.service';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -30,6 +30,7 @@ describe('AuthService', () => {
   let emailService: any;
   let userCurrencyService: any;
   let refreshTokenService: any;
+  let googleTokenVerifierService: any;
 
   beforeEach(async () => {
     userRepository = {
@@ -101,6 +102,10 @@ describe('AuthService', () => {
       revokeAllForUser: jest.fn().mockResolvedValue(undefined),
     };
 
+    googleTokenVerifierService = {
+      verifyIdToken: jest.fn(),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
@@ -111,6 +116,7 @@ describe('AuthService', () => {
         { provide: EmailService, useValue: emailService },
         { provide: UserCurrencyService, useValue: userCurrencyService },
         { provide: RefreshTokenService, useValue: refreshTokenService },
+        { provide: GoogleTokenVerifierService, useValue: googleTokenVerifierService },
       ],
     }).compile();
 
@@ -289,18 +295,22 @@ describe('AuthService', () => {
   });
 
   describe('changePassword & resetPassword session revocation', () => {
-    it('throws BadRequestException if passwordless user calls changePassword', async () => {
+    it('throws BadRequestException with INVALID_CURRENT_PASSWORD if passwordless user calls changePassword', async () => {
       userRepository.findOne.mockResolvedValue({
         id: 'user-uuid',
         passwordHash: null,
       });
+      const compareSpy = jest.spyOn(bcrypt, 'compare');
 
       await expect(
         service.changePassword('user-uuid', {
           currentPassword: 'old',
           newPassword: 'newPassword123',
         }),
-      ).rejects.toThrow(BadRequestException);
+      ).rejects.toMatchObject({
+        response: { code: AuthErrorCode.INVALID_CURRENT_PASSWORD },
+      });
+      expect(compareSpy).not.toHaveBeenCalled();
     });
 
     it('revokes all refresh tokens atomically inside transaction after changePassword', async () => {
@@ -350,6 +360,153 @@ describe('AuthService', () => {
         'user-uuid',
         expect.any(Object),
       );
+    });
+  });
+
+  describe('loginWithGoogle & setPassword (SCO-49)', () => {
+    it('creates a new passwordless Google user, provisions starter accounts, and issues tokens', async () => {
+      googleTokenVerifierService.verifyIdToken.mockResolvedValue({
+        googleId: 'g-100',
+        email: 'nuevo@gmail.com',
+        emailVerified: true,
+        fullName: 'Usuario Google',
+        avatarUrl: 'https://lh3.googleusercontent.com/pic.png',
+      });
+      userRepository.findOne.mockResolvedValue(null);
+
+      const result = await service.loginWithGoogle('google-id-token', {
+        userAgent: 'Chrome',
+        ipAddress: '127.0.0.1',
+      });
+
+      expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+      expect(mockManager.create).toHaveBeenCalledWith(
+        UserEntity,
+        expect.objectContaining({
+          email: 'nuevo@gmail.com',
+          googleId: 'g-100',
+          passwordHash: null,
+          isOnboarded: false,
+          baseCurrencyId: null,
+        }),
+      );
+      expect(mockManager.save).toHaveBeenCalledWith(
+        AccountEntity,
+        expect.arrayContaining([
+          expect.objectContaining({
+            userId: 'user-uuid',
+            systemRole: 'CAPITAL',
+          }),
+        ]),
+      );
+      expect(result.access_token).toBe('mock-jwt-token');
+      expect(result.rawRefreshToken).toBe('mock-refresh-token');
+      expect(result.user).toMatchObject({
+        email: 'nuevo@gmail.com',
+        hasPassword: false,
+        isOnboarded: false,
+        avatarUrl: 'https://lh3.googleusercontent.com/pic.png',
+      });
+    });
+
+    it('auto-links Google ID to existing email/password user preserving passwordHash and isOnboarded', async () => {
+      googleTokenVerifierService.verifyIdToken.mockResolvedValue({
+        googleId: 'g-200',
+        email: 'existing@example.com',
+        emailVerified: true,
+        fullName: 'Existing User',
+        avatarUrl: 'https://lh3.googleusercontent.com/new-avatar.png',
+      });
+
+      const existingUser = {
+        id: 'existing-uuid',
+        fullName: 'Existing User',
+        email: 'existing@example.com',
+        passwordHash: 'existing-bcrypt-hash',
+        googleId: null,
+        avatarUrl: null,
+        isOnboarded: true,
+        baseCurrencyId: 'cur-1',
+        baseCurrency: {
+          id: 'cur-1',
+          code: 'USD',
+          name: 'Dólar',
+          symbol: '$',
+          decimalPlaces: 2,
+        },
+        isActive: true,
+        createdAt: new Date(),
+      };
+
+      userRepository.findOne
+        .mockResolvedValueOnce(null) // by googleId
+        .mockResolvedValueOnce(existingUser); // by email
+
+      const result = await service.loginWithGoogle('google-id-token');
+
+      expect(userRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'existing-uuid',
+          googleId: 'g-200',
+          passwordHash: 'existing-bcrypt-hash',
+          isOnboarded: true,
+          baseCurrencyId: 'cur-1',
+          avatarUrl: 'https://lh3.googleusercontent.com/new-avatar.png',
+        }),
+      );
+      expect(result.user.hasPassword).toBe(true);
+      expect(result.user.isOnboarded).toBe(true);
+    });
+
+    it('rejects inactive user signing in with Google', async () => {
+      googleTokenVerifierService.verifyIdToken.mockResolvedValue({
+        googleId: 'g-inactive',
+        email: 'inactive@example.com',
+        emailVerified: true,
+        fullName: 'Inactive',
+        avatarUrl: null,
+      });
+
+      userRepository.findOne.mockResolvedValueOnce({
+        id: 'inactive-uuid',
+        email: 'inactive@example.com',
+        googleId: 'g-inactive',
+        isActive: false,
+      });
+
+      await expect(service.loginWithGoogle('google-id-token')).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+
+    it('sets local password for passwordless user', async () => {
+      userRepository.findOne.mockResolvedValue({
+        id: 'user-uuid',
+        passwordHash: null,
+      });
+      jest.spyOn(bcrypt, 'genSalt').mockImplementation(async () => 'salt' as never);
+      jest.spyOn(bcrypt, 'hash').mockImplementation(async () => 'hashed-new-pass' as never);
+
+      const res = await service.setPassword('user-uuid', 'SecurePass123');
+
+      expect(res).toEqual({ message: 'Password set successfully' });
+      expect(userRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'user-uuid',
+          passwordHash: 'hashed-new-pass',
+        }),
+      );
+    });
+
+    it('throws PASSWORD_ALREADY_SET when user already has a local password', async () => {
+      userRepository.findOne.mockResolvedValue({
+        id: 'user-uuid',
+        passwordHash: 'already-hashed',
+      });
+
+      await expect(service.setPassword('user-uuid', 'AnotherPass123')).rejects.toMatchObject({
+        response: { code: AuthErrorCode.PASSWORD_ALREADY_SET },
+      });
     });
   });
 });

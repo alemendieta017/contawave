@@ -11,7 +11,9 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  loginWithGoogle: (idToken: string) => Promise<void>;
   signup: (fullName: string, email: string, password: string) => Promise<void>;
+  setPassword: (newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
   logoutAll: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -81,6 +83,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const loginWithGoogle = async (idToken: string) => {
+    setIsLoading(true);
+    try {
+      const res = await authService.google(idToken);
+      setToken(res.access_token);
+      setUser(res.user);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const signup = async (fullName: string, email: string, password: string) => {
     setIsLoading(true);
     try {
@@ -90,6 +103,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const setPassword = async (newPassword: string) => {
+    await authService.setPassword({ newPassword });
+    await refreshUser();
   };
 
   const logout = async () => {
@@ -122,7 +140,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated: !!user,
         isLoading,
         login,
+        loginWithGoogle,
         signup,
+        setPassword,
         logout,
         logoutAll,
         refreshUser,

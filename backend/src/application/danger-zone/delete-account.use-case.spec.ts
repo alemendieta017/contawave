@@ -1,9 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
-import { DangerZoneAction, DELETE_ACCOUNT_PHRASE } from '@sistema-contable/shared';
+import { AuthErrorCode, DangerZoneAction, DELETE_ACCOUNT_PHRASE } from '@sistema-contable/shared';
 import { InvalidCurrentPasswordException } from '../../domain/exceptions/auth.exception';
 import { DeleteUserAccountUseCase } from './delete-account.use-case';
 import { UserEntity } from '../../infrastructure/database/entities/user.entity';
@@ -22,12 +22,14 @@ import { CreditCardPaymentPlanEntity } from '../../infrastructure/database/entit
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
 import { PasswordResetTokenEntity } from '../../infrastructure/database/entities/password-reset-token.entity';
 import { RefreshTokenEntity } from '../../infrastructure/database/entities/refresh-token.entity';
+import { GoogleTokenVerifierService } from '../auth/google-token-verifier.service';
 
 describe('DeleteUserAccountUseCase (US3)', () => {
   let useCase: DeleteUserAccountUseCase;
   let userRepositoryMock: any;
   let entityManagerMock: any;
   let queryBuilderMock: any;
+  let googleTokenVerifierMock: any;
 
   beforeEach(async () => {
     queryBuilderMock = {
@@ -57,6 +59,10 @@ describe('DeleteUserAccountUseCase (US3)', () => {
       findOne: jest.fn(),
     };
 
+    googleTokenVerifierMock = {
+      verifyIdToken: jest.fn(),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         DeleteUserAccountUseCase,
@@ -67,6 +73,10 @@ describe('DeleteUserAccountUseCase (US3)', () => {
         {
           provide: DataSource,
           useValue: dataSourceMock,
+        },
+        {
+          provide: GoogleTokenVerifierService,
+          useValue: googleTokenVerifierMock,
         },
       ],
     }).compile();
@@ -191,5 +201,64 @@ describe('DeleteUserAccountUseCase (US3)', () => {
       userId: 'user-1',
     });
     expect(entityManagerMock.delete).toHaveBeenCalledWith(UserEntity, { id: 'user-1' });
+  });
+
+  it('allows Google-only passwordless user to delete account with valid googleIdToken', async () => {
+    const googleUser: Partial<UserEntity> = {
+      id: 'google-user-1',
+      email: 'google@example.com',
+      passwordHash: null,
+      googleId: 'g-123',
+    };
+
+    googleTokenVerifierMock.verifyIdToken.mockResolvedValue({
+      googleId: 'g-123',
+      email: 'google@example.com',
+      emailVerified: true,
+      fullName: 'Google User',
+      avatarUrl: null,
+    });
+    entityManagerMock.find.mockResolvedValue([]);
+
+    const response = await useCase.execute(googleUser as UserEntity, {
+      confirmationPhrase: DELETE_ACCOUNT_PHRASE,
+      googleIdToken: 'fresh-google-token',
+    });
+
+    expect(response.success).toBe(true);
+    expect(googleTokenVerifierMock.verifyIdToken).toHaveBeenCalledWith('fresh-google-token');
+    expect(entityManagerMock.delete).toHaveBeenCalledWith(UserEntity, { id: 'google-user-1' });
+  });
+
+  it('rejects Google-only account deletion when googleIdToken is missing or mismatched', async () => {
+    const googleUser: Partial<UserEntity> = {
+      id: 'google-user-1',
+      email: 'google@example.com',
+      passwordHash: null,
+      googleId: 'g-123',
+    };
+
+    await expect(
+      useCase.execute(googleUser as UserEntity, {
+        confirmationPhrase: DELETE_ACCOUNT_PHRASE,
+      }),
+    ).rejects.toThrow(UnauthorizedException);
+
+    googleTokenVerifierMock.verifyIdToken.mockResolvedValue({
+      googleId: 'g-wrong',
+      email: 'wrong@example.com',
+      emailVerified: true,
+      fullName: 'Wrong User',
+      avatarUrl: null,
+    });
+
+    await expect(
+      useCase.execute(googleUser as UserEntity, {
+        confirmationPhrase: DELETE_ACCOUNT_PHRASE,
+        googleIdToken: 'wrong-token',
+      }),
+    ).rejects.toMatchObject({
+      response: { code: AuthErrorCode.GOOGLE_TOKEN_INVALID },
+    });
   });
 });

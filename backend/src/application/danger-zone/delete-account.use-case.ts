@@ -1,9 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import * as bcrypt from 'bcrypt';
 import { DangerZoneAction, DangerZoneResponse } from '@sistema-contable/shared';
-import { InvalidCurrentPasswordException } from '../../domain/exceptions/auth.exception';
 import { UserEntity } from '../../infrastructure/database/entities/user.entity';
 import { AccountEntity } from '../../infrastructure/database/entities/account.entity';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
@@ -30,6 +28,8 @@ import { CreditCardInstallmentEntity } from '../../infrastructure/database/entit
 import { CreditCardTransactionCycleOverrideEntity } from '../../infrastructure/database/entities/credit-card-transaction-cycle-override.entity';
 import { CreditCardPaymentPlanEntity } from '../../infrastructure/database/entities/credit-card-payment-plan.entity';
 import { DeleteAccountDto } from '../../infrastructure/controllers/dto/danger-zone.dto';
+import { GoogleTokenVerifierService } from '../auth/google-token-verifier.service';
+import { verifyDangerZoneIdentity } from './danger-zone-reauth.helper';
 
 @Injectable()
 export class DeleteUserAccountUseCase {
@@ -37,29 +37,21 @@ export class DeleteUserAccountUseCase {
     @InjectRepository(UserEntity)
     private readonly userRepository: Repository<UserEntity>,
     private readonly dataSource: DataSource,
+    private readonly googleTokenVerifier: GoogleTokenVerifierService,
   ) {}
 
   async execute(userOrId: UserEntity | string, dto: DeleteAccountDto): Promise<DangerZoneResponse> {
-    const userId = typeof userOrId === 'string' ? userOrId : userOrId.id;
-    let passwordHash =
-      typeof userOrId === 'object' && userOrId.passwordHash ? userOrId.passwordHash : null;
+    const user =
+      typeof userOrId === 'string'
+        ? await this.userRepository.findOne({ where: { id: userOrId } })
+        : userOrId;
 
-    if (!passwordHash) {
-      const user = await this.userRepository.findOne({ where: { id: userId } });
-      if (!user) {
-        throw new NotFoundException('Usuario no encontrado');
-      }
-      passwordHash = user.passwordHash;
+    if (!user) {
+      throw new NotFoundException('Usuario no encontrado');
     }
 
-    if (!passwordHash || !dto.currentPassword) {
-      throw new InvalidCurrentPasswordException();
-    }
-
-    const isMatch = await bcrypt.compare(dto.currentPassword, passwordHash);
-    if (!isMatch) {
-      throw new InvalidCurrentPasswordException();
-    }
+    const userId = user.id;
+    await verifyDangerZoneIdentity(user, dto, this.googleTokenVerifier);
 
     await this.dataSource.transaction('SERIALIZABLE', async (manager) => {
       // 1. Delete user's budget reassignments

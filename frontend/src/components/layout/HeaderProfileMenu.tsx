@@ -10,7 +10,12 @@ export default function HeaderProfileMenu() {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
+  const [avatarLoadError, setAvatarLoadError] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setAvatarLoadError(false);
+  }, [user?.avatarUrl]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -63,10 +68,20 @@ export default function HeaderProfileMenu() {
       <div className="relative" ref={menuRef}>
         <button
           onClick={() => setIsOpen(!isOpen)}
-          className="flex items-center justify-center w-9 h-9 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 focus:ring-offset-slate-900 transition-all"
+          className="flex items-center justify-center w-9 h-9 rounded-full overflow-hidden bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-all"
           title={user.fullName}
         >
-          {getInitials(user.fullName)}
+          {user.avatarUrl && !avatarLoadError ? (
+            <img
+              src={user.avatarUrl}
+              alt={user.fullName}
+              referrerPolicy="no-referrer"
+              onError={() => setAvatarLoadError(true)}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            getInitials(user.fullName)
+          )}
         </button>
 
         {isOpen && (
@@ -85,7 +100,11 @@ export default function HeaderProfileMenu() {
                 className="w-full text-left px-4 py-2 text-sm text-slate-300 hover:bg-slate-700/60 hover:text-white flex items-center space-x-2 transition-colors"
               >
                 <span>🔑</span>
-                <span>Security / Change Password</span>
+                <span>
+                  {user.hasPassword === false
+                    ? 'Security / Set Local Password'
+                    : 'Security / Change Password'}
+                </span>
               </button>
             </div>
 

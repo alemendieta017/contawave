@@ -1,13 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import * as bcrypt from 'bcrypt';
 import {
   DangerZoneAction,
   DangerZoneResponse,
   DEFAULT_STARTER_ACCOUNTS,
 } from '@sistema-contable/shared';
-import { InvalidCurrentPasswordException } from '../../domain/exceptions/auth.exception';
 import { UserEntity } from '../../infrastructure/database/entities/user.entity';
 import { AccountEntity } from '../../infrastructure/database/entities/account.entity';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
@@ -33,6 +31,8 @@ import { CreditCardTransactionCycleOverrideEntity } from '../../infrastructure/d
 import { CreditCardPaymentPlanEntity } from '../../infrastructure/database/entities/credit-card-payment-plan.entity';
 import { FactoryResetDto } from '../../infrastructure/controllers/dto/danger-zone.dto';
 import { UserCurrencyService } from '../currencies/user-currency.service';
+import { GoogleTokenVerifierService } from '../auth/google-token-verifier.service';
+import { verifyDangerZoneIdentity } from './danger-zone-reauth.helper';
 
 @Injectable()
 export class FactoryResetUseCase {
@@ -41,25 +41,21 @@ export class FactoryResetUseCase {
     private readonly userRepository: Repository<UserEntity>,
     private readonly dataSource: DataSource,
     private readonly userCurrencyService: UserCurrencyService,
+    private readonly googleTokenVerifier: GoogleTokenVerifierService,
   ) {}
 
   async execute(userOrId: UserEntity | string, dto: FactoryResetDto): Promise<DangerZoneResponse> {
-    const userId = typeof userOrId === 'string' ? userOrId : userOrId.id;
-    let passwordHash =
-      typeof userOrId === 'object' && userOrId.passwordHash ? userOrId.passwordHash : null;
+    const user =
+      typeof userOrId === 'string'
+        ? await this.userRepository.findOne({ where: { id: userOrId } })
+        : userOrId;
 
-    if (!passwordHash) {
-      const user = await this.userRepository.findOne({ where: { id: userId } });
-      if (!user) {
-        throw new NotFoundException('Usuario no encontrado');
-      }
-      passwordHash = user.passwordHash;
+    if (!user) {
+      throw new NotFoundException('Usuario no encontrado');
     }
 
-    const isMatch = await bcrypt.compare(dto.currentPassword, passwordHash);
-    if (!isMatch) {
-      throw new InvalidCurrentPasswordException();
-    }
+    const userId = user.id;
+    await verifyDangerZoneIdentity(user, dto, this.googleTokenVerifier);
 
     await this.dataSource.transaction('SERIALIZABLE', async (manager) => {
       // 1. Delete user's budget reassignments
@@ -287,6 +283,9 @@ export class FactoryResetUseCase {
         },
       );
       await manager.save(BudgetEntity, budgetsToCreate);
+
+      // 9. Reset onboarding status while preserving baseCurrencyId
+      await manager.update(UserEntity, { id: userId }, { isOnboarded: false });
     });
 
     return {

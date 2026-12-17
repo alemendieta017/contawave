@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
-import { Repository, DataSource } from 'typeorm';
+import { Repository, DataSource, EntityManager } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { UserEntity } from '../database/entities/user.entity';
@@ -19,6 +19,7 @@ import {
   RefreshTokenMetadata,
   RefreshTokenService,
 } from '../../application/auth/refresh-token.service';
+import { GoogleTokenVerifierService } from '../../application/auth/google-token-verifier.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
@@ -27,6 +28,7 @@ import { ResetPasswordDto } from './dto/reset-password.dto';
 import {
   AuthErrorCode,
   DEFAULT_STARTER_ACCOUNTS,
+  SetPasswordRequestSchema,
   SupportedCurrencyCode,
   UserProfile,
 } from '@sistema-contable/shared';
@@ -46,6 +48,7 @@ export class AuthService {
     private readonly emailService: EmailService,
     private readonly userCurrencyService: UserCurrencyService,
     private readonly refreshTokenService: RefreshTokenService,
+    private readonly googleTokenVerifierService: GoogleTokenVerifierService,
   ) {}
 
   private buildAuthResult(user: UserEntity, rawRefreshToken: string) {
@@ -86,6 +89,29 @@ export class AuthService {
     };
   }
 
+  private async provisionStarterAccounts(userId: string, manager: EntityManager): Promise<void> {
+    const baseCurrency = await this.userCurrencyService.getUserBaseCurrency(userId, manager);
+    const currencyId = baseCurrency.id;
+
+    const systemAccounts = DEFAULT_STARTER_ACCOUNTS.map((item) =>
+      manager.create(AccountEntity, {
+        userId,
+        name: item.name,
+        type: item.type,
+        currencyId,
+        status: 'ACTIVE',
+        isCashOrBank: !!item.isCashOrBank,
+        systemRole: item.systemRole || null,
+        isControlAccount: !!item.isControlAccount,
+        controlType: item.controlType || null,
+        metadata: null,
+        parentId: null,
+      }),
+    );
+
+    await manager.save(AccountEntity, systemAccounts);
+  }
+
   async register(dto: RegisterDto, meta: RefreshTokenMetadata = {}) {
     const normalizedEmail = dto.email.trim().toLowerCase();
     const existing = await this.userRepository.findOne({ where: { email: normalizedEmail } });
@@ -110,36 +136,72 @@ export class AuthService {
       });
 
       const savedUser = await manager.save(UserEntity, user);
-
-      const baseCurrency = await this.userCurrencyService.getUserBaseCurrency(
-        savedUser.id,
-        manager,
-      );
-
-      const currencyId = baseCurrency.id;
-
-      const systemAccounts = DEFAULT_STARTER_ACCOUNTS.map((item) =>
-        manager.create(AccountEntity, {
-          userId: savedUser.id,
-          name: item.name,
-          type: item.type,
-          currencyId,
-          status: 'ACTIVE',
-          isCashOrBank: !!item.isCashOrBank,
-          systemRole: item.systemRole || null,
-          isControlAccount: !!item.isControlAccount,
-          controlType: item.controlType || null,
-          metadata: null,
-          parentId: null,
-        }),
-      );
-
-      await manager.save(AccountEntity, systemAccounts);
+      await this.provisionStarterAccounts(savedUser.id, manager);
 
       return savedUser;
     });
 
     return this.issueAuthResult(saved, meta);
+  }
+
+  async loginWithGoogle(idToken: string, meta: RefreshTokenMetadata = {}) {
+    const verified = await this.googleTokenVerifierService.verifyIdToken(idToken);
+
+    let user = await this.userRepository.findOne({
+      where: { googleId: verified.googleId },
+      relations: ['baseCurrency'],
+    });
+
+    if (!user) {
+      user = await this.userRepository.findOne({
+        where: { email: verified.email },
+        relations: ['baseCurrency'],
+      });
+    }
+
+    if (user) {
+      if (!user.isActive) {
+        throw new UnauthorizedException('Account is deactivated');
+      }
+
+      let modified = false;
+      if (!user.googleId) {
+        user.googleId = verified.googleId;
+        modified = true;
+      }
+
+      const nextAvatarUrl = verified.avatarUrl ?? user.avatarUrl;
+      if (nextAvatarUrl !== user.avatarUrl) {
+        user.avatarUrl = nextAvatarUrl;
+        modified = true;
+      }
+
+      if (modified) {
+        await this.userRepository.save(user);
+      }
+
+      return this.issueAuthResult(user, meta);
+    }
+
+    const createdUser = await this.dataSource.transaction(async (manager) => {
+      const newUser = manager.create(UserEntity, {
+        fullName: verified.fullName,
+        email: verified.email,
+        passwordHash: null,
+        googleId: verified.googleId,
+        avatarUrl: verified.avatarUrl,
+        isOnboarded: false,
+        baseCurrencyId: null,
+        isActive: true,
+      });
+
+      const savedUser = await manager.save(UserEntity, newUser);
+      await this.provisionStarterAccounts(savedUser.id, manager);
+
+      return savedUser;
+    });
+
+    return this.issueAuthResult(createdUser, meta);
   }
 
   async login(dto: LoginDto, meta: RefreshTokenMetadata = {}) {
@@ -220,7 +282,10 @@ export class AuthService {
     }
 
     if (!user.passwordHash) {
-      throw new BadRequestException('Account does not have a local password configured');
+      throw new BadRequestException({
+        code: AuthErrorCode.INVALID_CURRENT_PASSWORD,
+        message: 'Account does not have a local password. Use set-password instead.',
+      });
     }
 
     const isMatch = await bcrypt.compare(dto.currentPassword, user.passwordHash);
@@ -246,6 +311,35 @@ export class AuthService {
 
     return {
       message: 'Password updated successfully',
+    };
+  }
+
+  async setPassword(userId: string, newPassword: string) {
+    const user = await this.userRepository.findOne({ where: { id: userId } });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (user.passwordHash) {
+      throw new BadRequestException({
+        code: AuthErrorCode.PASSWORD_ALREADY_SET,
+        message: 'Password is already set for this account',
+      });
+    }
+
+    const parsed = SetPasswordRequestSchema.safeParse({ newPassword });
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues[0]?.message || 'Password does not meet complexity requirements',
+      );
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    user.passwordHash = await bcrypt.hash(parsed.data.newPassword, salt);
+    await this.userRepository.save(user);
+
+    return {
+      message: 'Password set successfully',
     };
   }
 

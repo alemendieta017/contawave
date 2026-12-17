@@ -198,6 +198,10 @@ export const api = {
       return authenticate('/v1/auth/login', data);
     },
 
+    async google(idToken: string): Promise<AuthResponse> {
+      return authenticate('/v1/auth/google', { idToken });
+    },
+
     async refresh(): Promise<AuthResponse | null> {
       return executeSingleFlightRefresh();
     },
@@ -211,6 +215,14 @@ export const api = {
 
     async changePassword(data: { currentPassword: string; newPassword: string }) {
       const res = await apiFetch(`${API_BASE_URL}/v1/auth/change-password`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+      return handleResponse(res);
+    },
+
+    async setPassword(data: { newPassword: string }): Promise<{ message: string }> {
+      const res = await apiFetch(`${API_BASE_URL}/v1/auth/set-password`, {
         method: 'POST',
         body: JSON.stringify(data),
       });

@@ -1,17 +1,27 @@
 'use client';
 
 import React, { useState } from 'react';
-import { CheckCircle } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { CheckCircle, ShieldAlert, LogOut } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { api } from '@/services/api';
+import { cn } from '@/lib/utils';
 
 export default function SecuritySettings() {
+  const router = useRouter();
+  const { user, logoutAll, refreshUser } = useAuth();
+  const isPasswordless = user?.hasPassword === false;
+
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isLoggingOutAll, setIsLoggingOutAll] = useState(false);
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
 
-  const handleUpdatePassword = (e: React.FormEvent) => {
+  const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setSuccess('');
@@ -25,99 +35,177 @@ export default function SecuritySettings() {
       return;
     }
 
-    setSuccess('Contraseña actualizada con éxito (simulado).');
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
+    setIsSubmitting(true);
+    try {
+      if (isPasswordless) {
+        const res = await api.auth.setPassword({ newPassword });
+        await refreshUser();
+        setSuccess(res.message || 'Contraseña local establecida con éxito.');
+      } else {
+        const res = await api.auth.changePassword({ currentPassword, newPassword });
+        setSuccess(res.message || 'Contraseña actualizada con éxito.');
+      }
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err: any) {
+      setError(err.message || 'No se pudo actualizar la contraseña.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
+  const handleLogoutAll = async () => {
+    setError('');
+    setSuccess('');
+    setIsLoggingOutAll(true);
+    try {
+      await logoutAll();
+      router.push('/login');
+    } catch (err: any) {
+      setError(err.message || 'No se pudieron cerrar las sesiones activas.');
+    } finally {
+      setIsLoggingOutAll(false);
+    }
+  };
+
+  const canSubmit = isPasswordless
+    ? Boolean(newPassword) && Boolean(confirmPassword) && !isSubmitting
+    : Boolean(currentPassword) && Boolean(newPassword) && Boolean(confirmPassword) && !isSubmitting;
+
   return (
-    <div className="bg-white dark:bg-slate-800 p-5 rounded-3xl border border-slate-100 dark:border-slate-700 shadow-sm space-y-4">
+    <div className="bg-card text-card-foreground p-5 rounded-xl border border-border shadow-sm space-y-6">
       <div>
-        <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200">
-          Seguridad de la Cuenta
+        <h3 className="text-sm font-semibold text-foreground">
+          {isPasswordless ? 'Establecer contraseña local' : 'Seguridad de la Cuenta'}
         </h3>
-        <p className="text-4xs text-slate-400 dark:text-slate-500 uppercase tracking-widest mt-0.5">
-          Modificar credenciales de acceso
+        <p className="text-xs text-muted-foreground mt-0.5">
+          {isPasswordless
+            ? 'Tu cuenta usa acceso con Google. Agrega una contraseña local opcional para iniciar sesión también con correo.'
+            : 'Modificar credenciales de acceso'}
         </p>
       </div>
 
       {success && (
-        <div className="p-3 text-xs text-green-700 bg-green-50 dark:bg-green-950/20 dark:text-green-400 rounded-xl flex items-center gap-2 border border-green-200">
-          <CheckCircle className="w-4 h-4 text-green-500" />
+        <div className="p-3 text-xs text-emerald-700 bg-emerald-50 dark:bg-emerald-950/20 dark:text-emerald-400 rounded-lg flex items-center gap-2 border border-emerald-200 dark:border-emerald-900/50">
+          <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0" />
           <span>{success}</span>
         </div>
       )}
       {error && (
-        <div className="p-3 text-xs text-red-700 bg-red-50 dark:bg-red-950/20 dark:text-red-400 rounded-xl border border-red-200">
-          {error}
+        <div className="p-3 text-xs text-destructive bg-destructive/10 rounded-lg border border-destructive/30 flex items-center gap-2">
+          <ShieldAlert className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
-      <form onSubmit={handleUpdatePassword} className="space-y-3">
-        <div>
-          <label className="block text-3xs font-bold uppercase text-slate-400 dark:text-slate-500 mb-1">
-            Contraseña Actual
-          </label>
-          <div className="relative">
+      <form onSubmit={handleUpdatePassword} className="space-y-4">
+        {!isPasswordless && (
+          <div>
+            <label
+              htmlFor="security-current-password"
+              className="block text-xs font-medium text-muted-foreground mb-1.5"
+            >
+              Contraseña Actual
+            </label>
             <input
+              id="security-current-password"
               type={showPass ? 'text' : 'password'}
               value={currentPassword}
               required
+              disabled={isSubmitting}
               placeholder="••••••••"
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs outline-none focus:border-indigo-500 text-slate-800 dark:text-slate-100"
+              className="w-full min-h-11 bg-background border border-input rounded-lg px-3 py-2 text-sm text-foreground placeholder-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
             />
           </div>
-        </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-3xs font-bold uppercase text-slate-400 dark:text-slate-500 mb-1">
+            <label
+              htmlFor="security-new-password"
+              className="block text-xs font-medium text-muted-foreground mb-1.5"
+            >
               Nueva Contraseña
             </label>
             <input
+              id="security-new-password"
               type={showPass ? 'text' : 'password'}
               value={newPassword}
               required
+              disabled={isSubmitting}
               placeholder="Mínimo 6 caracteres"
               onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs outline-none focus:border-indigo-500 text-slate-800 dark:text-slate-100"
+              className="w-full min-h-11 bg-background border border-input rounded-lg px-3 py-2 text-sm text-foreground placeholder-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
             />
           </div>
           <div>
-            <label className="block text-3xs font-bold uppercase text-slate-400 dark:text-slate-500 mb-1">
+            <label
+              htmlFor="security-confirm-password"
+              className="block text-xs font-medium text-muted-foreground mb-1.5"
+            >
               Confirmar Contraseña
             </label>
             <input
+              id="security-confirm-password"
               type={showPass ? 'text' : 'password'}
               value={confirmPassword}
               required
+              disabled={isSubmitting}
               placeholder="Confirmar"
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs outline-none focus:border-indigo-500 text-slate-800 dark:text-slate-100"
+              className="w-full min-h-11 bg-background border border-input rounded-lg px-3 py-2 text-sm text-foreground placeholder-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
             />
           </div>
         </div>
 
-        <div className="flex items-center justify-between pt-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <button
             type="button"
             onClick={() => setShowPass(!showPass)}
-            className="text-4xs font-bold uppercase text-slate-400 dark:text-slate-400 hover:text-slate-700 hover:underline"
+            className="min-h-11 px-2 text-xs font-medium text-muted-foreground hover:text-foreground rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
           >
             {showPass ? 'Ocultar contraseña' : 'Ver contraseña'}
           </button>
 
           <button
             type="submit"
-            disabled={!currentPassword || !newPassword}
-            className="py-2 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition disabled:opacity-40 shadow-md shadow-indigo-500/5"
+            disabled={!canSubmit}
+            className={cn(
+              'min-h-11 px-4 py-2 bg-primary text-primary-foreground font-semibold rounded-lg text-sm transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              !canSubmit ? 'opacity-50 cursor-not-allowed' : 'hover:opacity-95 cursor-pointer',
+            )}
           >
-            Actualizar
+            {isSubmitting
+              ? 'Guardando...'
+              : isPasswordless
+                ? 'Establecer contraseña'
+                : 'Actualizar'}
           </button>
         </div>
       </form>
+
+      <div className="pt-4 border-t border-border space-y-3">
+        <div>
+          <h4 className="text-sm font-semibold text-foreground">Sesiones Activas</h4>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Revoca inmediatamente todas las sesiones abiertas en otros navegadores o dispositivos.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleLogoutAll}
+          disabled={isLoggingOutAll}
+          className="w-full min-h-11 px-4 py-2.5 bg-secondary hover:bg-secondary/80 text-secondary-foreground font-semibold rounded-lg text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+        >
+          <LogOut className="w-4 h-4" />
+          <span>
+            {isLoggingOutAll ? 'Cerrando sesiones...' : 'Cerrar sesión en todos los dispositivos'}
+          </span>
+        </button>
+      </div>
     </div>
   );
 }

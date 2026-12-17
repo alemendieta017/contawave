@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, Equals } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, Equals } from 'class-validator';
 import {
   FACTORY_RESET_PHRASE,
   DELETE_ACCOUNT_PHRASE,
@@ -14,9 +14,13 @@ export class FactoryResetDto implements FactoryResetRequest {
   })
   confirmationPhrase: typeof FACTORY_RESET_PHRASE;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty({ message: 'La contraseña actual es requerida' })
-  currentPassword: string;
+  currentPassword?: string;
+
+  @IsOptional()
+  @IsString()
+  googleIdToken?: string;
 }
 
 export class DeleteAccountDto implements DeleteAccountRequest {
@@ -27,7 +31,11 @@ export class DeleteAccountDto implements DeleteAccountRequest {
   })
   confirmationPhrase: typeof DELETE_ACCOUNT_PHRASE;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty({ message: 'La contraseña actual es requerida' })
-  currentPassword: string;
+  currentPassword?: string;
+
+  @IsOptional()
+  @IsString()
+  googleIdToken?: string;
 }
