@@ -12,30 +12,36 @@ export interface CurrencyInfo {
   decimalPlaces?: number;
 }
 
+export function resolveCurrencyInfo(currency?: CurrencyInfo | string | null): {
+  symbol: string;
+  decimalPlaces: number;
+} {
+  if (!currency) {
+    return { symbol: '₲', decimalPlaces: 0 };
+  }
+
+  if (typeof currency === 'string') {
+    const catalogMatch = CURRENCY_CATALOG_DEFAULTS.find((c) => c.code === currency);
+    return catalogMatch
+      ? { symbol: catalogMatch.symbol, decimalPlaces: catalogMatch.decimalPlaces }
+      : { symbol: currency, decimalPlaces: 2 };
+  }
+
+  const catalogMatch = currency.code
+    ? CURRENCY_CATALOG_DEFAULTS.find((c) => c.code === currency.code)
+    : undefined;
+
+  return {
+    symbol: currency.symbol || catalogMatch?.symbol || '₲',
+    decimalPlaces: currency.decimalPlaces ?? catalogMatch?.decimalPlaces ?? 2,
+  };
+}
+
 export function formatCurrency(
   amount: number | string | null | undefined,
   currency?: CurrencyInfo | string | null,
 ) {
-  let symbol = '₲';
-  let decimals = 0;
-
-  if (typeof currency === 'string') {
-    const found = CURRENCY_CATALOG_DEFAULTS.find((c) => c.code === currency);
-    if (found) {
-      symbol = found.symbol;
-      decimals = found.decimalPlaces;
-    } else {
-      symbol = currency;
-      decimals = 2;
-    }
-  } else if (currency) {
-    const found = currency.code
-      ? CURRENCY_CATALOG_DEFAULTS.find((c) => c.code === currency.code)
-      : undefined;
-    symbol = found ? found.symbol : currency.symbol || '$';
-    decimals =
-      currency.decimalPlaces !== undefined ? currency.decimalPlaces : (found?.decimalPlaces ?? 2);
-  }
+  const { symbol, decimalPlaces: decimals } = resolveCurrencyInfo(currency);
 
   const rawNum = amount !== null && amount !== undefined ? Number(amount) : 0;
   const numAmount = isNaN(rawNum) ? 0 : rawNum;

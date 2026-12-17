@@ -5,6 +5,7 @@ import { TransactionEntity } from '../../src/infrastructure/database/entities/tr
 import { CreateTransactionUseCase } from '../../src/application/ledger/create-transaction.use-case';
 import { UpdateTransactionUseCase } from '../../src/application/ledger/update-transaction.use-case';
 import { DeleteTransactionUseCase } from '../../src/application/ledger/delete-transaction.use-case';
+import { UserCurrencyService } from '../../src/application/currencies/user-currency.service';
 import { DataSource } from 'typeorm';
 
 describe('LedgerController List Timezone Handling (pure date strings)', () => {
@@ -53,6 +54,12 @@ describe('LedgerController List Timezone Handling (pure date strings)', () => {
         {
           provide: DataSource,
           useValue: mockDataSource,
+        },
+        {
+          provide: UserCurrencyService,
+          useValue: {
+            getCurrenciesForUser: jest.fn().mockResolvedValue([]),
+          },
         },
       ],
     }).compile();

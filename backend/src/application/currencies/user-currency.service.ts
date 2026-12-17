@@ -5,7 +5,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import {
+  EntityManager,
+  EntityTarget,
+  FindManyOptions,
+  FindOneOptions,
+  ObjectLiteral,
+  Repository,
+} from 'typeorm';
 import { CurrencySummary, SupportedCurrencyCode } from '@sistema-contable/shared';
 import { CurrencyEntity } from '../../infrastructure/database/entities/currency.entity';
 import { UserCurrencyRateEntity } from '../../infrastructure/database/entities/user-currency-rate.entity';
@@ -22,20 +29,38 @@ export class UserCurrencyService {
     private readonly userRepository: Repository<UserEntity>,
   ) {}
 
+  private findOne<T extends ObjectLiteral>(
+    entity: EntityTarget<T>,
+    fallbackRepo: Repository<T>,
+    options: FindOneOptions<T>,
+    em?: EntityManager,
+  ): Promise<T | null> {
+    return em ? em.findOne(entity, options) : fallbackRepo.findOne(options);
+  }
+
+  private findAll<T extends ObjectLiteral>(
+    entity: EntityTarget<T>,
+    fallbackRepo: Repository<T>,
+    options: FindManyOptions<T>,
+    em?: EntityManager,
+  ): Promise<T[]> {
+    return em ? em.find(entity, options) : fallbackRepo.find(options);
+  }
+
+  private parsePositiveRate(value: unknown): number | null {
+    const num = Number(value);
+    return Number.isFinite(num) && num > 0 ? num : null;
+  }
+
   private computeDefaultRateToBase(currency: CurrencyEntity, baseCurrency: CurrencyEntity): number {
     if (currency.id === baseCurrency.id) {
       return 1;
     }
 
-    const baseRateToUsd = Number(baseCurrency.defaultRateToUsd);
-    const targetRateToUsd = Number(currency.defaultRateToUsd);
+    const baseRateToUsd = this.parsePositiveRate(baseCurrency.defaultRateToUsd);
+    const targetRateToUsd = this.parsePositiveRate(currency.defaultRateToUsd);
 
-    if (
-      Number.isFinite(baseRateToUsd) &&
-      baseRateToUsd > 0 &&
-      Number.isFinite(targetRateToUsd) &&
-      targetRateToUsd > 0
-    ) {
+    if (baseRateToUsd !== null && targetRateToUsd !== null) {
       return Number((baseRateToUsd / targetRateToUsd).toFixed(6));
     }
 
@@ -59,29 +84,36 @@ export class UserCurrencyService {
   }
 
   async getUserBaseCurrency(userId: string, em?: EntityManager): Promise<CurrencyEntity> {
-    const user = em
-      ? await em.findOne(UserEntity, { where: { id: userId } })
-      : await this.userRepository.findOne({ where: { id: userId } });
+    const user = await this.findOne(UserEntity, this.userRepository, { where: { id: userId } }, em);
 
     if (user?.baseCurrencyId) {
-      const userBase = em
-        ? await em.findOne(CurrencyEntity, { where: { id: user.baseCurrencyId } })
-        : await this.currencyRepository.findOne({ where: { id: user.baseCurrencyId } });
+      const userBase = await this.findOne(
+        CurrencyEntity,
+        this.currencyRepository,
+        { where: { id: user.baseCurrencyId } },
+        em,
+      );
       if (userBase) {
         return userBase;
       }
     }
 
-    const globalDefault = em
-      ? await em.findOne(CurrencyEntity, { where: { isBase: true } })
-      : await this.currencyRepository.findOne({ where: { isBase: true } });
+    const globalDefault = await this.findOne(
+      CurrencyEntity,
+      this.currencyRepository,
+      { where: { isBase: true } },
+      em,
+    );
     if (globalDefault) {
       return globalDefault;
     }
 
-    const firstCurrency = em
-      ? await em.findOne(CurrencyEntity, { where: {} })
-      : await this.currencyRepository.findOne({ where: {} });
+    const firstCurrency = await this.findOne(
+      CurrencyEntity,
+      this.currencyRepository,
+      { where: {} },
+      em,
+    );
     if (firstCurrency) {
       return firstCurrency;
     }
@@ -94,13 +126,19 @@ export class UserCurrencyService {
   async getCurrenciesForUser(userId: string, em?: EntityManager): Promise<CurrencySummary[]> {
     const baseCurrency = await this.getUserBaseCurrency(userId, em);
 
-    const currencies = em
-      ? await em.find(CurrencyEntity, { order: { code: 'ASC' } })
-      : await this.currencyRepository.find({ order: { code: 'ASC' } });
+    const currencies = await this.findAll(
+      CurrencyEntity,
+      this.currencyRepository,
+      { order: { code: 'ASC' } },
+      em,
+    );
 
-    const overrides = em
-      ? await em.find(UserCurrencyRateEntity, { where: { userId } })
-      : await this.userCurrencyRateRepository.find({ where: { userId } });
+    const overrides = await this.findAll(
+      UserCurrencyRateEntity,
+      this.userCurrencyRateRepository,
+      { where: { userId } },
+      em,
+    );
 
     const overrideByCurrencyId = new Map<string, UserCurrencyRateEntity>();
     for (const override of overrides) {
@@ -112,13 +150,10 @@ export class UserCurrencyService {
       let rateToBase = 1;
 
       if (!isBase) {
-        const override = overrideByCurrencyId.get(currency.id);
-        const overrideRate = override ? Number(override.rateToBase) : NaN;
-        if (Number.isFinite(overrideRate) && overrideRate > 0) {
-          rateToBase = overrideRate;
-        } else {
-          rateToBase = this.computeDefaultRateToBase(currency, baseCurrency);
-        }
+        const overrideRate = this.parsePositiveRate(
+          overrideByCurrencyId.get(currency.id)?.rateToBase,
+        );
+        rateToBase = overrideRate ?? this.computeDefaultRateToBase(currency, baseCurrency);
       }
 
       return this.toSummary(currency, baseCurrency.id, rateToBase);
@@ -131,20 +166,24 @@ export class UserCurrencyService {
       return 1;
     }
 
-    const override = em
-      ? await em.findOne(UserCurrencyRateEntity, { where: { userId, currencyId } })
-      : await this.userCurrencyRateRepository.findOne({ where: { userId, currencyId } });
+    const override = await this.findOne(
+      UserCurrencyRateEntity,
+      this.userCurrencyRateRepository,
+      { where: { userId, currencyId } },
+      em,
+    );
 
-    if (override) {
-      const overrideRate = Number(override.rateToBase);
-      if (Number.isFinite(overrideRate) && overrideRate > 0) {
-        return overrideRate;
-      }
+    const overrideRate = this.parsePositiveRate(override?.rateToBase);
+    if (overrideRate !== null) {
+      return overrideRate;
     }
 
-    const currency = em
-      ? await em.findOne(CurrencyEntity, { where: { id: currencyId } })
-      : await this.currencyRepository.findOne({ where: { id: currencyId } });
+    const currency = await this.findOne(
+      CurrencyEntity,
+      this.currencyRepository,
+      { where: { id: currencyId } },
+      em,
+    );
 
     if (!currency) {
       return 1;
@@ -167,7 +206,8 @@ export class UserCurrencyService {
     currencyId: string,
     rateToBase: number,
   ): Promise<CurrencySummary> {
-    if (typeof rateToBase !== 'number' || !Number.isFinite(rateToBase) || rateToBase <= 0) {
+    const validRate = typeof rateToBase === 'number' ? this.parsePositiveRate(rateToBase) : null;
+    if (validRate === null) {
       throw new BadRequestException('La tasa de cambio debe ser mayor a 0');
     }
 
@@ -177,7 +217,7 @@ export class UserCurrencyService {
     }
 
     const baseCurrency = await this.getUserBaseCurrency(userId);
-    if (currency.id === baseCurrency.id && rateToBase !== 1) {
+    if (currency.id === baseCurrency.id && validRate !== 1) {
       throw new BadRequestException(
         'No se puede modificar la tasa de cambio de la moneda principal (debe ser 1)',
       );
@@ -187,7 +227,7 @@ export class UserCurrencyService {
       where: { userId, currencyId },
     });
 
-    const normalizedRate = currency.id === baseCurrency.id ? 1 : rateToBase;
+    const normalizedRate = currency.id === baseCurrency.id ? 1 : validRate;
 
     if (existing) {
       existing.rateToBase = normalizedRate;

@@ -22,6 +22,7 @@ import {
   buildRawPlans,
   loadCardTransactions,
   loadCycleOverridesForCard,
+  resolveCardRateToBase,
 } from './credit-card-mapper';
 import type { UserCurrencyService } from '../currencies/user-currency.service';
 
@@ -112,14 +113,7 @@ export async function buildCreditCardPaymentPlanForCard(
   const monthsCount = Math.max(1, Math.min(24, Math.floor(options.monthsCount ?? 12)));
   const startMonth = todayIso.substring(0, 7);
   const decimalPlaces = card.currency?.decimalPlaces ?? 0;
-  const rateToBase =
-    options.rateToBase !== undefined && options.rateToBase > 0
-      ? options.rateToBase
-      : options.userCurrencyService
-        ? await options.userCurrencyService.getRateToBase(userId, card.currencyId, em)
-        : Number(card.currency?.rateToBase || 1) > 0
-          ? Number(card.currency.rateToBase)
-          : 1;
+  const rateToBase = await resolveCardRateToBase(card, userId, em, options);
 
   const transactions = await loadCardTransactions(em, userId, card.liabilityAccountId);
   const transactionsById = new Map<string, (typeof transactions)[number]>();

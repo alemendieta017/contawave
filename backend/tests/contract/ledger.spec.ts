@@ -128,6 +128,7 @@ describe('Ledger Endpoints Contract Tests', () => {
           useValue: {
             getUserBaseCurrency: jest.fn().mockResolvedValue({ id: 'cur-1', code: 'PYG' }),
             getRateToBase: jest.fn().mockResolvedValue(1),
+            getCurrenciesForUser: jest.fn().mockResolvedValue([]),
           },
         },
         {

@@ -13,7 +13,7 @@ describe('MonthlyView Local Timezone Grouping', () => {
     jest.useRealTimers();
   });
 
-  const baseCurrency = { code: 'USD', symbol: '$', decimalPlaces: 2 };
+  const baseCurrency = { code: 'USD', symbol: 'u$s', decimalPlaces: 2 };
 
   test('should group transactions under correct local months according to system timezone', () => {
     const transactions = [

@@ -80,11 +80,25 @@ export class AccountController {
       }
     }
 
-    return accounts.map((acc) => ({
-      ...acc,
-      capabilities: getAccountCapabilities(acc),
-      linkedCreditCardId: creditCardIdByLiabilityAccountId.get(acc.id) || null,
-    }));
+    const hasCurrencies = accounts.some((acc) => Boolean(acc.currency));
+    const currencyById = hasCurrencies
+      ? new Map(
+          (await this.userCurrencyService.getCurrenciesForUser(user.id)).map((c) => [c.id, c]),
+        )
+      : null;
+
+    return accounts.map((acc) => {
+      const enrichedCurrency =
+        acc.currency && currencyById
+          ? (currencyById.get(acc.currencyId) ?? acc.currency)
+          : acc.currency;
+      return {
+        ...acc,
+        ...(acc.currency ? { currency: enrichedCurrency } : {}),
+        capabilities: getAccountCapabilities(acc),
+        linkedCreditCardId: creditCardIdByLiabilityAccountId.get(acc.id) || null,
+      };
+    });
   }
 
   @Get('summary')

@@ -1,14 +1,4 @@
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  Get,
-  Param,
-  ParseUUIDPipe,
-  Put,
-  UseGuards,
-} from '@nestjs/common';
-import { UpdateCurrencyRateRequestSchema } from '@sistema-contable/shared';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Put, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { UserEntity } from '../database/entities/user.entity';
@@ -31,13 +21,6 @@ export class CurrencyController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() body: UpdateRateDto,
   ) {
-    const parsed = UpdateCurrencyRateRequestSchema.safeParse({
-      rateToBase: Number(body?.rateToBase),
-    });
-    if (!parsed.success) {
-      throw new BadRequestException(parsed.error.issues[0]?.message || 'Tasa de cambio inválida');
-    }
-
-    return this.userCurrencyService.upsertUserRate(user.id, id, parsed.data.rateToBase);
+    return this.userCurrencyService.upsertUserRate(user.id, id, body.rateToBase);
   }
 }

@@ -14,7 +14,7 @@ describe('CalendarView Timezone and Boundary Rendering', () => {
     jest.useRealTimers();
   });
 
-  const baseCurrency = { code: 'USD', symbol: '$', decimalPlaces: 2 };
+  const baseCurrency = { code: 'USD', symbol: 'u$s', decimalPlaces: 2 };
 
   test('should render transaction flow in the correct day cell based on local timezone', () => {
     const transactions = [

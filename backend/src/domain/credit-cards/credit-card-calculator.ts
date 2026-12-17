@@ -6,9 +6,7 @@ import {
   roundCreditCardMoney,
 } from '@sistema-contable/shared';
 import { AccountEntity } from '../../infrastructure/database/entities/account.entity';
-import { CurrencyEntity } from '../../infrastructure/database/entities/currency.entity';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
-import { UserEntity } from '../../infrastructure/database/entities/user.entity';
 
 export function resolveTodayIso(timezoneOffsetMinutes?: number): string {
   const now = new Date();
@@ -41,7 +39,7 @@ export function distributeInstallmentPrincipals(
 export async function getOrCreateDefaultInterestExpenseAccount(
   em: EntityManager,
   userId: string,
-  baseCurrencyId?: string,
+  baseCurrencyId: string,
 ): Promise<AccountEntity> {
   const userAccounts = (await em.find(AccountEntity, { where: { userId } })) || [];
   const activeExpenses = userAccounts.filter(
@@ -58,33 +56,17 @@ export async function getOrCreateDefaultInterestExpenseAccount(
     return preferred;
   }
 
-  let resolvedCurrencyId = baseCurrencyId;
-  if (!resolvedCurrencyId) {
-    const user =
-      typeof em.findOne === 'function'
-        ? await em.findOne(UserEntity, { where: { id: userId } })
-        : null;
-    if (user?.baseCurrencyId) {
-      resolvedCurrencyId = user.baseCurrencyId;
-    } else {
-      const baseCurrency =
-        (await em.findOne(CurrencyEntity, { where: { isBase: true } })) ||
-        (await em.findOne(CurrencyEntity, { where: {} }));
-
-      if (!baseCurrency) {
-        throw new BadRequestException(
-          'No existe una moneda base configurada para crear la categoría de intereses.',
-        );
-      }
-      resolvedCurrencyId = baseCurrency.id;
-    }
+  if (!baseCurrencyId) {
+    throw new BadRequestException(
+      'No existe una moneda base configurada para crear la categoría de intereses.',
+    );
   }
 
   const created = em.create(AccountEntity, {
     userId,
     name: 'Intereses y Cargos Financieros',
     type: 'EXPENSE',
-    currencyId: resolvedCurrencyId,
+    currencyId: baseCurrencyId,
     status: 'ACTIVE',
     isCashOrBank: false,
     systemRole: null,

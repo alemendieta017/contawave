@@ -34,6 +34,22 @@ export interface CreditCardLoadOptions {
   userCurrencyService?: UserCurrencyService;
 }
 
+export async function resolveCardRateToBase(
+  card: { currencyId: string; currency?: { rateToBase?: number | string | null } | null },
+  userId: string,
+  em: EntityManager,
+  options?: { rateToBase?: number; userCurrencyService?: UserCurrencyService },
+): Promise<number> {
+  if (options?.rateToBase !== undefined && options.rateToBase > 0) {
+    return options.rateToBase;
+  }
+  if (options?.userCurrencyService) {
+    return options.userCurrencyService.getRateToBase(userId, card.currencyId, em);
+  }
+  const fallback = Number(card.currency?.rateToBase || 1);
+  return fallback > 0 ? fallback : 1;
+}
+
 export async function loadCardTransactions(
   em: EntityManager,
   userId: string,
@@ -236,14 +252,7 @@ export async function buildCreditCardDetail(
 
   const todayIso = resolveTodayIso(options.timezoneOffset);
   const decimalPlaces = card.currency?.decimalPlaces ?? 0;
-  const rateToBase =
-    options.rateToBase !== undefined && options.rateToBase > 0
-      ? options.rateToBase
-      : options.userCurrencyService
-        ? await options.userCurrencyService.getRateToBase(userId, card.currencyId, em)
-        : Number(card.currency?.rateToBase || 1) > 0
-          ? Number(card.currency?.rateToBase || 1)
-          : 1;
+  const rateToBase = await resolveCardRateToBase(card, userId, em, options);
 
   const transactions = await loadCardTransactions(em, userId, card.liabilityAccountId);
   const transactionsById = new Map<string, TransactionEntity>();

@@ -98,6 +98,7 @@ describe('AccountController (US3)', () => {
           useValue: {
             getUserBaseCurrency: jest.fn().mockResolvedValue({ id: 'curr-pyg', code: 'PYG' }),
             getRateToBase: jest.fn().mockResolvedValue(1),
+            getCurrenciesForUser: jest.fn().mockResolvedValue([]),
           },
         },
       ],
@@ -212,6 +213,42 @@ describe('AccountController (US3)', () => {
         allowDirectManagement: false,
       });
       expect(result[0].linkedCreditCardId).toBe('cc-1');
+    });
+
+    it('enriches account currency with user-specific rateToBase and isBase', async () => {
+      const usdId = 'cur-usd-1';
+      const userCurrencyMock = {
+        id: usdId,
+        code: 'USD',
+        name: 'Dólar Estadounidense',
+        symbol: 'u$s',
+        decimalPlaces: 2,
+        isBase: true,
+        rateToBase: 1,
+      };
+      const userCurrencySvc = controller['userCurrencyService'] as any;
+      userCurrencySvc.getCurrenciesForUser.mockResolvedValueOnce([userCurrencyMock]);
+
+      accountRepoMock.find.mockResolvedValue([
+        {
+          id: 'acc-usd',
+          name: 'Caja USD',
+          type: 'ASSET',
+          status: 'ACTIVE',
+          currencyId: usdId,
+          currency: {
+            id: usdId,
+            code: 'USD',
+            symbol: 'u$s',
+            decimalPlaces: 2,
+            isBase: false,
+            rateToBase: 7500,
+          },
+        },
+      ]);
+
+      const result = await controller.list(mockUser);
+      expect(result[0].currency).toEqual(userCurrencyMock);
     });
   });
 
