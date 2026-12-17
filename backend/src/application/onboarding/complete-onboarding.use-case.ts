@@ -13,30 +13,46 @@ import {
   CompleteOnboardingRequest,
   CompleteOnboardingRequestSchema,
   CompleteOnboardingResponse,
+  CREDIT_CARD_BALANCE_TOLERANCE,
+  CreditCardCounterpartTypeSchema,
+  CreditCardOpeningModeSchema,
   DEFAULT_STARTER_ACCOUNTS,
+  JournalEntryRequestSchema,
   ONBOARDING_DEFAULT_CATEGORIES,
   roundCreditCardMoney,
-  SupportedCurrencyCode,
-  UserProfile,
+  SystemRoleSchema,
+  TransactionOriginModuleSchema,
 } from '@sistema-contable/shared';
 import { UserEntity } from '../../infrastructure/database/entities/user.entity';
 import { CurrencyEntity } from '../../infrastructure/database/entities/currency.entity';
 import { AccountEntity } from '../../infrastructure/database/entities/account.entity';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
 import { JournalEntryEntity } from '../../infrastructure/database/entities/journal-entry.entity';
-import { PeriodEntity } from '../../infrastructure/database/entities/period.entity';
-import { BudgetEntity } from '../../infrastructure/database/entities/budget.entity';
-import { FRIENDLY_MONTH_NAMES } from '../../domain/common/date.utils';
+import { mapUserEntityToProfile } from '../../infrastructure/auth/user-profile.mapper';
 import { UserCurrencyService } from '../currencies/user-currency.service';
 import { EnsurePeriodService } from '../periods/ensure-period.service';
 import { BalanceUpdateService } from '../periods/balance-update.service';
+import { seedYearPeriodsAndBudgets } from '../periods/period-seeding.helper';
 import { CreateCreditCardUseCase } from '../credit-cards/create-credit-card.use-case';
+
+const BASE_CURRENCY_DECIMALS = 4;
 
 interface OpeningDebitLine {
   account: AccountEntity;
   amount: number;
   amountBase: number;
   rateAtDate: number;
+}
+
+function assertNoDuplicateNames(items: ReadonlyArray<{ name: string }>, label: string): void {
+  const seen = new Set<string>();
+  for (const item of items) {
+    const normalized = item.name.trim().toLowerCase();
+    if (seen.has(normalized)) {
+      throw new BadRequestException(`Los nombres de las ${label} no pueden repetirse.`);
+    }
+    seen.add(normalized);
+  }
 }
 
 @Injectable()
@@ -54,6 +70,8 @@ export class CompleteOnboardingUseCase {
     dto: CompleteOnboardingRequest,
   ): Promise<CompleteOnboardingResponse> {
     const parsed = CompleteOnboardingRequestSchema.parse(dto);
+    const today = new Date().toISOString().substring(0, 10);
+    const currentYear = Number(today.substring(0, 4));
 
     return this.dataSource.transaction('SERIALIZABLE', async (em) => {
       // 1. Lock UserEntity row
@@ -73,7 +91,7 @@ export class CompleteOnboardingUseCase {
         });
       }
 
-      // 3 & 4. Validate currencies and unique liquid account names
+      // 3 & 4. Validate currencies and unique liquid account & card names
       const { baseCurrency, currencyMap } = await this.validateAndLoadCurrencies(em, parsed);
 
       // 5. Persist user.baseCurrencyId immediately inside em so UserCurrencyService resolves it
@@ -86,16 +104,18 @@ export class CompleteOnboardingUseCase {
       // 7. Silently create ONBOARDING_DEFAULT_CATEGORIES
       await this.seedDefaultCategories(em, userId, baseCurrency.id);
 
-      // 8. Idempotently ensure 12 monthly periods + 12 empty 1:1 budgets for the current year
-      await this.ensureYearPeriodsAndBudgets(em, userId, new Date().getFullYear());
+      // 8. Idempotently ensure 12 monthly periods + 12 empty 1:1 budgets for today's UTC year
+      await seedYearPeriodsAndBudgets(em, userId, currentYear);
 
       // 9 & 10. Create liquid accounts and post ONE balanced compound opening entry if any balance > 0
       const { accountsCreated, openingTransactionId, totalInitialAssetsBase } =
         await this.createLiquidAccountsAndOpeningEntry(
           em,
           userId,
+          today,
           parsed.accounts,
           capitalAccount.id,
+          currencyMap,
         );
 
       // 11. Optionally create credit cards inside the same transaction
@@ -120,14 +140,20 @@ export class CompleteOnboardingUseCase {
           defaultClosingDay: card.defaultClosingDay,
           defaultDueDay: card.defaultDueDay,
           creditLimit: card.creditLimit ?? null,
-          openingMode: normalizedOpeningBalance > 0 ? 'EXISTING' : 'NEW',
+          openingMode:
+            normalizedOpeningBalance > 0
+              ? CreditCardOpeningModeSchema.enum.EXISTING
+              : CreditCardOpeningModeSchema.enum.NEW,
           openingBalance: normalizedOpeningBalance,
-          counterpartType: 'CAPITAL_ADJUSTMENT',
+          counterpartType: CreditCardCounterpartTypeSchema.enum.CAPITAL_ADJUSTMENT,
           counterpartAccountId: null,
           preexistingInstallments: [],
         });
 
-        initialLiabilitiesBase += Number((normalizedOpeningBalance * rateToBase).toFixed(4));
+        initialLiabilitiesBase += roundCreditCardMoney(
+          normalizedOpeningBalance * rateToBase,
+          BASE_CURRENCY_DECIMALS,
+        );
       }
 
       // 12. Mark user as onboarded
@@ -135,9 +161,15 @@ export class CompleteOnboardingUseCase {
       await em.save(UserEntity, user);
 
       // 13 & 14. Compute Net Worth summary and return CompleteOnboardingResponse
-      const initialAssets = Number(totalInitialAssetsBase.toFixed(4));
-      const initialLiabilities = Number(initialLiabilitiesBase.toFixed(4));
-      const initialNetWorth = Number((initialAssets - initialLiabilities).toFixed(4));
+      const initialAssets = roundCreditCardMoney(totalInitialAssetsBase, BASE_CURRENCY_DECIMALS);
+      const initialLiabilities = roundCreditCardMoney(
+        initialLiabilitiesBase,
+        BASE_CURRENCY_DECIMALS,
+      );
+      const initialNetWorth = roundCreditCardMoney(
+        initialAssets - initialLiabilities,
+        BASE_CURRENCY_DECIMALS,
+      );
 
       return {
         success: true,
@@ -147,7 +179,7 @@ export class CompleteOnboardingUseCase {
         openingTransactionId,
         accountsCreated,
         creditCardsCreated: creditCards.length,
-        user: this.buildUserProfile(user, baseCurrency),
+        user: mapUserEntityToProfile(user, baseCurrency),
       };
     });
   }
@@ -163,16 +195,10 @@ export class CompleteOnboardingUseCase {
       throw new BadRequestException('Moneda principal inválida.');
     }
 
-    const currencyMap = new Map<string, CurrencyEntity>([[baseCurrency.id, baseCurrency]]);
+    assertNoDuplicateNames(dto.accounts, 'cuentas');
+    assertNoDuplicateNames(dto.creditCards || [], 'tarjetas');
 
-    const seenAccountNames = new Set<string>();
-    for (const acc of dto.accounts) {
-      const normalizedName = acc.name.trim().toLowerCase();
-      if (seenAccountNames.has(normalizedName)) {
-        throw new BadRequestException('Los nombres de las cuentas no pueden repetirse.');
-      }
-      seenAccountNames.add(normalizedName);
-    }
+    const currencyMap = new Map<string, CurrencyEntity>([[baseCurrency.id, baseCurrency]]);
 
     const extraCurrencyIds = Array.from(
       new Set([
@@ -234,7 +260,7 @@ export class CompleteOnboardingUseCase {
         }
 
         const saved = await em.save(AccountEntity, existing);
-        if (def.systemRole === 'CAPITAL') {
+        if (def.systemRole === SystemRoleSchema.enum.CAPITAL) {
           capitalAccount = saved;
         }
       } else {
@@ -252,7 +278,7 @@ export class CompleteOnboardingUseCase {
           parentId: null,
         });
         const saved = await em.save(AccountEntity, created);
-        if (def.systemRole === 'CAPITAL') {
+        if (def.systemRole === SystemRoleSchema.enum.CAPITAL) {
           capitalAccount = saved;
         }
       }
@@ -306,73 +332,13 @@ export class CompleteOnboardingUseCase {
     }
   }
 
-  private async ensureYearPeriodsAndBudgets(
-    em: EntityManager,
-    userId: string,
-    year: number,
-  ): Promise<void> {
-    const monthNames = Array.from(
-      { length: 12 },
-      (_, m) => `${year}-${String(m + 1).padStart(2, '0')}`,
-    );
-
-    const existingPeriods = (await em.find(PeriodEntity, { where: { userId } })) || [];
-    const periodByName = new Map(existingPeriods.map((p) => [p.name, p]));
-
-    const periodsToCreate: PeriodEntity[] = [];
-    for (let m = 0; m < 12; m++) {
-      const periodName = monthNames[m];
-      if (!periodByName.has(periodName)) {
-        const startDate = `${periodName}-01`;
-        const endDate = new Date(Date.UTC(year, m + 1, 0)).toISOString().split('T')[0];
-        periodsToCreate.push(
-          em.create(PeriodEntity, {
-            userId,
-            name: periodName,
-            startDate,
-            endDate,
-            status: 'OPEN',
-          }),
-        );
-      }
-    }
-
-    if (periodsToCreate.length > 0) {
-      const savedPeriods = await em.save(PeriodEntity, periodsToCreate);
-      const list = Array.isArray(savedPeriods) ? savedPeriods : [savedPeriods];
-      for (const savedPeriod of list) {
-        periodByName.set(savedPeriod.name, savedPeriod);
-      }
-    }
-
-    const existingBudgets = (await em.find(BudgetEntity, { where: { userId } })) || [];
-    const budgetPeriodIds = new Set(existingBudgets.map((b) => b.periodId));
-
-    const budgetsToCreate: BudgetEntity[] = [];
-    for (let m = 0; m < 12; m++) {
-      const period = periodByName.get(monthNames[m]);
-      if (period && !budgetPeriodIds.has(period.id)) {
-        budgetsToCreate.push(
-          em.create(BudgetEntity, {
-            userId,
-            periodId: period.id,
-            name: `${FRIENDLY_MONTH_NAMES[m]} ${year}`,
-          }),
-        );
-        budgetPeriodIds.add(period.id);
-      }
-    }
-
-    if (budgetsToCreate.length > 0) {
-      await em.save(BudgetEntity, budgetsToCreate);
-    }
-  }
-
   private async createLiquidAccountsAndOpeningEntry(
     em: EntityManager,
     userId: string,
+    today: string,
     accountsInput: CompleteOnboardingRequest['accounts'],
     capitalAccountId: string,
+    currencyMap: Map<string, CurrencyEntity>,
   ): Promise<{
     accountsCreated: number;
     openingTransactionId: string | null;
@@ -409,13 +375,20 @@ export class CompleteOnboardingUseCase {
       const savedAccount = await em.save(AccountEntity, createdAccount);
       accountsCreated += 1;
 
-      if (acc.initialBalance > 0) {
+      const accCurrency = currencyMap.get(acc.currencyId);
+      const nativeDecimals = accCurrency?.decimalPlaces ?? 2;
+      const normalizedBalance = roundCreditCardMoney(acc.initialBalance, nativeDecimals);
+
+      if (normalizedBalance > 0) {
         const rateAtDate = await this.userCurrencyService.getRateToBase(userId, acc.currencyId, em);
-        const amountBase = Number((acc.initialBalance * rateAtDate).toFixed(4));
+        const amountBase = roundCreditCardMoney(
+          normalizedBalance * rateAtDate,
+          BASE_CURRENCY_DECIMALS,
+        );
         if (amountBase > 0) {
           debitLines.push({
             account: savedAccount,
-            amount: acc.initialBalance,
+            amount: normalizedBalance,
             amountBase,
             rateAtDate,
           });
@@ -431,15 +404,11 @@ export class CompleteOnboardingUseCase {
       };
     }
 
-    const totalDebitsBase = debitLines.reduce((sum, item) => sum + item.amountBase, 0);
-    const totalInitialAssetsBase = Number(totalDebitsBase.toFixed(4));
-    const totalCreditsBase = totalInitialAssetsBase;
+    const totalInitialAssetsBase = roundCreditCardMoney(
+      debitLines.reduce((sum, item) => sum + item.amountBase, 0),
+      BASE_CURRENCY_DECIMALS,
+    );
 
-    if (Math.abs(totalDebitsBase - totalCreditsBase) >= 0.0001) {
-      throw new BadRequestException('El asiento de apertura no balancea entre Debe y Haber.');
-    }
-
-    const today = new Date().toISOString().substring(0, 10);
     await this.ensurePeriodService.ensurePeriod(em, userId, today.substring(0, 7));
 
     const openingTx = await em.save(
@@ -448,17 +417,20 @@ export class CompleteOnboardingUseCase {
         userId,
         accountingDate: today,
         description: 'Saldos iniciales de onboarding',
-        originModule: 'MANUAL',
+        originModule: TransactionOriginModuleSchema.enum.MANUAL,
         originEntityId: null,
       }),
     );
+
+    const debitEntryType = JournalEntryRequestSchema.shape.entryType.enum.DEBIT;
+    const creditEntryType = JournalEntryRequestSchema.shape.entryType.enum.CREDIT;
 
     const journalEntries: JournalEntryEntity[] = [
       ...debitLines.map((line) =>
         em.create(JournalEntryEntity, {
           transactionId: openingTx.id,
           accountId: line.account.id,
-          entryType: 'DEBIT' as const,
+          entryType: debitEntryType,
           amount: line.amount,
           amountBase: line.amountBase,
           rateAtDate: line.rateAtDate,
@@ -467,12 +439,23 @@ export class CompleteOnboardingUseCase {
       em.create(JournalEntryEntity, {
         transactionId: openingTx.id,
         accountId: capitalAccountId,
-        entryType: 'CREDIT' as const,
+        entryType: creditEntryType,
         amount: totalInitialAssetsBase,
         amountBase: totalInitialAssetsBase,
         rateAtDate: 1,
       }),
     ];
+
+    const debitsBase = journalEntries
+      .filter((entry) => entry.entryType === debitEntryType)
+      .reduce((sum, entry) => sum + Number(entry.amountBase), 0);
+    const creditsBase = journalEntries
+      .filter((entry) => entry.entryType === creditEntryType)
+      .reduce((sum, entry) => sum + Number(entry.amountBase), 0);
+
+    if (Math.abs(debitsBase - creditsBase) >= CREDIT_CARD_BALANCE_TOLERANCE) {
+      throw new BadRequestException('El asiento de apertura no balancea entre Debe y Haber.');
+    }
 
     await em.save(JournalEntryEntity, journalEntries);
 
@@ -495,31 +478,6 @@ export class CompleteOnboardingUseCase {
       accountsCreated,
       openingTransactionId: openingTx.id,
       totalInitialAssetsBase,
-    };
-  }
-
-  private buildUserProfile(user: UserEntity, baseCurrency: CurrencyEntity): UserProfile {
-    return {
-      id: user.id,
-      fullName: user.fullName,
-      email: user.email,
-      avatarUrl: user.avatarUrl ?? null,
-      isOnboarded: true,
-      hasPassword: Boolean(user.passwordHash),
-      baseCurrencyId: baseCurrency.id,
-      baseCurrency: {
-        id: baseCurrency.id,
-        code: baseCurrency.code as SupportedCurrencyCode,
-        name: baseCurrency.name,
-        symbol: baseCurrency.symbol,
-        decimalPlaces: baseCurrency.decimalPlaces,
-        isBase: true,
-        rateToBase: 1,
-      },
-      createdAt:
-        user.createdAt instanceof Date
-          ? user.createdAt.toISOString()
-          : (user.createdAt as string | undefined),
     };
   }
 }

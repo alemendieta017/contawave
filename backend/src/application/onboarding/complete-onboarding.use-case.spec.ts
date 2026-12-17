@@ -554,7 +554,7 @@ describe('CompleteOnboardingUseCase', () => {
 
   it('is 100% idempotent when 12 periods, budgets, starter accounts, and categories already exist after FactoryReset', async () => {
     const h = createOnboardingHarness();
-    const currentYear = new Date().getFullYear();
+    const currentYear = Number(new Date().toISOString().substring(0, 4));
 
     h.setState((s) => {
       for (let m = 0; m < 12; m++) {
@@ -598,5 +598,72 @@ describe('CompleteOnboardingUseCase', () => {
     expect(h.getState().budgets).toHaveLength(12);
     const salaryAccounts = h.getState().accounts.filter((a) => a.name === 'Salario');
     expect(salaryAccounts).toHaveLength(1);
+  });
+
+  it('rounds liquid account initial balances and card opening balances to native currency decimalPlaces (PYG 0 decimals)', async () => {
+    const h = createOnboardingHarness();
+
+    const result = await h.useCase.execute(h.userId, {
+      baseCurrencyId: h.pygId,
+      accounts: [{ name: 'Efectivo PYG', currencyId: h.pygId, initialBalance: 100000.7 }],
+      creditCards: [
+        {
+          name: 'Visa PYG',
+          currencyId: h.pygId,
+          defaultClosingDay: 20,
+          defaultDueDay: 5,
+          openingBalance: 50000.4,
+        },
+      ],
+    });
+
+    expect(result.initialAssets).toBe(100001);
+    expect(result.initialLiabilities).toBe(50000);
+    expect(result.initialNetWorth).toBe(50001);
+
+    const debitEntry = h.getState().journalEntries.find((e) => e.entryType === 'DEBIT');
+    expect(debitEntry).toBeDefined();
+    expect(Number(debitEntry!.amount)).toBe(100001);
+    expect(Number(debitEntry!.amountBase)).toBe(100001);
+
+    expect(h.createCreditCardUseCase.executeInTransaction).toHaveBeenCalledWith(
+      expect.any(Object),
+      h.userId,
+      expect.objectContaining({
+        name: 'Visa PYG',
+        openingBalance: 50000,
+      }),
+    );
+  });
+
+  it('rejects duplicate credit card names (case-insensitive trimmed check) and rolls back', async () => {
+    const h = createOnboardingHarness();
+
+    await expect(
+      h.useCase.execute(h.userId, {
+        baseCurrencyId: h.pygId,
+        accounts: [{ name: 'Efectivo', currencyId: h.pygId, initialBalance: 10000 }],
+        creditCards: [
+          {
+            name: 'Visa',
+            currencyId: h.pygId,
+            defaultClosingDay: 15,
+            defaultDueDay: 25,
+            openingBalance: 0,
+          },
+          {
+            name: ' visa ',
+            currencyId: h.pygId,
+            defaultClosingDay: 20,
+            defaultDueDay: 5,
+            openingBalance: 0,
+          },
+        ],
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    expect(h.getState().accounts).toHaveLength(0);
+    expect(h.getState().transactions).toHaveLength(0);
+    expect(h.getState().users.get(h.userId)!.isOnboarded).toBe(false);
   });
 });

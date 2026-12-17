@@ -31,9 +31,9 @@ import {
   DEFAULT_STARTER_ACCOUNTS,
   PASSWORD_COMPLEXITY_MESSAGE,
   PASSWORD_REGEX,
-  SupportedCurrencyCode,
   UserProfile,
 } from '@sistema-contable/shared';
+import { mapUserEntityToProfile } from './user-profile.mapper';
 
 const DUMMY_HASH = '$2b$10$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeg6Lruj3vjPGga31lW';
 
@@ -68,27 +68,7 @@ export class AuthService {
   }
 
   buildUserProfile(user: UserEntity): UserProfile {
-    return {
-      id: user.id,
-      fullName: user.fullName,
-      email: user.email,
-      avatarUrl: user.avatarUrl ?? null,
-      isOnboarded: Boolean(user.isOnboarded),
-      hasPassword: Boolean(user.passwordHash),
-      baseCurrencyId: user.baseCurrencyId ?? null,
-      baseCurrency: user.baseCurrency
-        ? {
-            id: user.baseCurrency.id,
-            code: user.baseCurrency.code as SupportedCurrencyCode,
-            name: user.baseCurrency.name,
-            symbol: user.baseCurrency.symbol,
-            decimalPlaces: user.baseCurrency.decimalPlaces,
-            isBase: true,
-            rateToBase: 1,
-          }
-        : null,
-      createdAt: user.createdAt?.toISOString(),
-    };
+    return mapUserEntityToProfile(user);
   }
 
   private async provisionStarterAccounts(userId: string, manager: EntityManager): Promise<void> {

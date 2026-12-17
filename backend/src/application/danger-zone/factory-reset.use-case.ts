@@ -32,6 +32,7 @@ import { CreditCardPaymentPlanEntity } from '../../infrastructure/database/entit
 import { FactoryResetDto } from '../../infrastructure/controllers/dto/danger-zone.dto';
 import { UserCurrencyService } from '../currencies/user-currency.service';
 import { GoogleTokenVerifierPort } from '../auth/google-token-verifier.port';
+import { seedYearPeriodsAndBudgets } from '../periods/period-seeding.helper';
 import { resolveAndVerifyDangerZoneUser } from './danger-zone-reauth.helper';
 
 @Injectable()
@@ -232,52 +233,9 @@ export class FactoryResetUseCase {
       );
       await manager.save(AccountEntity, starterAccounts);
 
-      // 8. Re-seed current Fiscal Year, 12 monthly periods, and 12 empty budgets in batch
+      // 8. Re-seed current Fiscal Year, 12 monthly periods, and 12 empty budgets idempotently
       const currentYear = new Date().getFullYear();
-      const friendlyMonthNames = [
-        'Enero',
-        'Febrero',
-        'Marzo',
-        'Abril',
-        'Mayo',
-        'Junio',
-        'Julio',
-        'Agosto',
-        'Septiembre',
-        'Octubre',
-        'Noviembre',
-        'Diciembre',
-      ];
-
-      const periodsToCreate = [];
-      for (let m = 0; m < 12; m++) {
-        const pStart = `${currentYear}-${String(m + 1).padStart(2, '0')}-01`;
-        const pEnd = new Date(Date.UTC(currentYear, m + 1, 0)).toISOString().split('T')[0];
-        const periodName = `${currentYear}-${String(m + 1).padStart(2, '0')}`;
-
-        periodsToCreate.push(
-          manager.create(PeriodEntity, {
-            userId,
-            name: periodName,
-            startDate: pStart,
-            endDate: pEnd,
-            status: 'OPEN',
-          }),
-        );
-      }
-      const savedPeriods = await manager.save(PeriodEntity, periodsToCreate);
-
-      const budgetsToCreate = (Array.isArray(savedPeriods) ? savedPeriods : []).map(
-        (savedPeriod, m) => {
-          const budgetFriendlyName = `${friendlyMonthNames[m]} ${currentYear}`;
-          return manager.create(BudgetEntity, {
-            userId,
-            periodId: savedPeriod.id,
-            name: budgetFriendlyName,
-          });
-        },
-      );
-      await manager.save(BudgetEntity, budgetsToCreate);
+      await seedYearPeriodsAndBudgets(manager, userId, currentYear);
 
       // 9. Reset onboarding status while preserving baseCurrencyId
       await manager.update(UserEntity, { id: userId }, { isOnboarded: false });
