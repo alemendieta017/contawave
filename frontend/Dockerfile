@@ -3,12 +3,13 @@ FROM node:24-alpine AS builder
 WORKDIR /app
 
 # Copy root monorepo manifests
-COPY package.json tsconfig.json package-lock.json* ./
+COPY package.json tsconfig.json package-lock.json ./
 COPY shared/package.json ./shared/
+COPY backend/package.json ./backend/
 COPY frontend/package.json ./frontend/
 
 # Install dependencies for build
-RUN npm install --legacy-peer-deps
+RUN --mount=type=cache,target=/root/.npm npm ci --legacy-peer-deps
 
 # Copy shared workspace and build it
 COPY shared/ ./shared/
@@ -35,12 +36,13 @@ ENV NODE_ENV=production
 ENV PORT=3000
 
 # Copy manifests
-COPY package.json tsconfig.json package-lock.json* ./
+COPY package.json tsconfig.json package-lock.json ./
 COPY shared/package.json ./shared/
+COPY backend/package.json ./backend/
 COPY frontend/package.json ./frontend/
 
 # Install production dependencies
-RUN npm install --legacy-peer-deps --only=production
+RUN --mount=type=cache,target=/root/.npm npm ci --legacy-peer-deps --omit=dev
 
 # Copy built code from builder stage
 COPY --from=builder /app/shared ./shared

@@ -7,6 +7,10 @@ Este es un monorepo para la aplicación de Contabilidad de partida doble con Nes
 - Node.js v18 o superior
 - Docker y Docker Compose (para base de datos PostgreSQL)
 
+## Ambientes en la Nube (Dokploy + Cloudflare)
+
+La configuración de los ambientes de **Producción** (`https://contawave.com`, rama `master`) y **Desarrollo** (`https://dev.contawave.com`, rama `develop`), junto con los registros DNS/SSL en Cloudflare y los servicios en Dokploy, está documentada en [docs/environments.md](./docs/environments.md).
+
 ---
 
 ## Despliegue con Docker y Configuración de Puertos
