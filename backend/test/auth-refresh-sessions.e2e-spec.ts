@@ -200,11 +200,21 @@ describe('Auth Refresh Sessions (E2E)', () => {
       });
 
     expect(changeRes.status).toBe(200);
+    expect(changeRes.body).toEqual({ message: 'Password updated successfully' });
+    const rotatedCookie = extractCookieValue(changeRes.headers['set-cookie'], 'cw_refresh');
+    expect(rotatedCookie).toBeTruthy();
+    expect(rotatedCookie).not.toBe(refreshCookie);
 
     const refreshAfterChange = await request(app.getHttpServer())
       .post('/api/v1/auth/refresh')
       .set('Cookie', [`cw_refresh=${refreshCookie}`]);
 
     expect(refreshAfterChange.status).toBe(401);
+
+    const refreshWithRotatedCookie = await request(app.getHttpServer())
+      .post('/api/v1/auth/refresh')
+      .set('Cookie', [`cw_refresh=${rotatedCookie}`]);
+
+    expect(refreshWithRotatedCookie.status).toBe(200);
   });
 });

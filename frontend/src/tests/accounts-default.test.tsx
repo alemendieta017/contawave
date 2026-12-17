@@ -30,27 +30,18 @@ jest.mock('../lib/search-context', () => ({
   useSearch: jest.fn(),
 }));
 
-jest.mock('lucide-react', () => ({
-  Plus: () => <span data-testid="plus-icon">+</span>,
-  Wallet: () => <span data-testid="wallet-icon">Wallet</span>,
-  ShieldAlert: () => <span data-testid="shield-icon">Shield</span>,
-  BadgeAlert: () => <span data-testid="badge-icon">Badge</span>,
-  Building2: () => <span data-testid="building-icon">Building</span>,
-  Trash2: () => <span data-testid="trash-icon">Trash</span>,
-  Edit2: () => <span data-testid="edit-icon">Edit</span>,
-  Banknote: () => <span data-testid="banknote-icon">Banknote</span>,
-  Eye: () => <span data-testid="eye-icon">Eye</span>,
-  EyeOff: () => <span data-testid="eyeoff-icon">EyeOff</span>,
-  Briefcase: () => <span data-testid="briefcase-icon">Briefcase</span>,
-  Tags: () => <span data-testid="tags-icon">Tags</span>,
-  Layers: () => <span data-testid="layers-icon">Layers</span>,
-  ArrowUpRight: () => <span data-testid="arrow-up-icon">ArrowUp</span>,
-  ArrowDownRight: () => <span data-testid="arrow-down-icon">ArrowDown</span>,
-  X: () => <span data-testid="x-icon">X</span>,
-  AlertCircle: () => <span data-testid="alert-icon">Alert</span>,
-  ChevronDown: () => <span data-testid="chevron-icon">Chevron</span>,
-  Check: () => <span data-testid="check-icon">Check</span>,
-}));
+jest.mock('lucide-react', () => {
+  return new Proxy(
+    {},
+    {
+      get: (_target, prop) => {
+        if (prop === '__esModule') return true;
+        const Icon = () => <span data-testid={`${String(prop).toLowerCase()}-icon`} />;
+        return Icon;
+      },
+    },
+  );
+});
 
 describe('Accounts Empty State & Legacy Cleanup (SCO-34)', () => {
   beforeEach(() => {
@@ -124,6 +115,48 @@ describe('Accounts Empty State & Legacy Cleanup (SCO-34)', () => {
 
     expect(screen.queryByText('Generar Cuentas Predeterminadas')).not.toBeInTheDocument();
     expect(screen.queryByText(/No se encontraron cuentas que coincidan/i)).not.toBeInTheDocument();
+  });
+
+  test('renders Crear primera cuenta CTA banner on Cuentas de Dinero tab when only system control accounts exist (post-$0 onboarding)', async () => {
+    (api.accounts.summary as jest.Mock).mockResolvedValue({
+      netWorth: 0,
+      totalAssets: 0,
+      totalLiabilities: 0,
+      accounts: [
+        {
+          id: 'sys-ar',
+          name: 'Cuentas por Cobrar',
+          type: 'ASSET',
+          status: 'ACTIVE',
+          systemRole: 'ACCOUNTS_RECEIVABLE',
+          isControlAccount: true,
+          balance: 0,
+          currencyCode: 'USD',
+          currencySymbol: 'u$s',
+          decimalPlaces: 2,
+        },
+        {
+          id: 'sys-ap',
+          name: 'Cuentas por Pagar',
+          type: 'LIABILITY',
+          status: 'ACTIVE',
+          systemRole: 'ACCOUNTS_PAYABLE',
+          isControlAccount: true,
+          balance: 0,
+          currencyCode: 'USD',
+          currencySymbol: 'u$s',
+          decimalPlaces: 2,
+        },
+      ],
+    });
+
+    render(<AccountsPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Aún no tenés cuentas creadas')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: /Crear primera cuenta/i })).toBeInTheDocument();
+    expect(screen.queryByText('Generar Cuentas Predeterminadas')).not.toBeInTheDocument();
   });
 
   test('renders search-empty message only when searchQuery is non-empty', async () => {

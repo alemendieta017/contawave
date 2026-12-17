@@ -264,7 +264,7 @@ export class AuthService {
     return this.buildUserProfile(user);
   }
 
-  async changePassword(userId: string, dto: ChangePasswordDto) {
+  async changePassword(userId: string, dto: ChangePasswordDto, meta: RefreshTokenMetadata = {}) {
     const user = await this.userRepository.findOne({ where: { id: userId } });
     if (!user) {
       throw new NotFoundException('User not found');
@@ -292,14 +292,16 @@ export class AuthService {
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(dto.newPassword, salt);
 
-    await this.dataSource.transaction(async (manager) => {
+    const { rawToken } = await this.dataSource.transaction(async (manager) => {
       user.passwordHash = passwordHash;
       await manager.save(UserEntity, user);
       await this.refreshTokenService.revokeAllForUser(user.id, manager);
+      return this.refreshTokenService.issueRefreshToken(user.id, meta, manager);
     });
 
     return {
       message: 'Password updated successfully',
+      rawRefreshToken: rawToken,
     };
   }
 

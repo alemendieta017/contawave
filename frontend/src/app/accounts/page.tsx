@@ -162,6 +162,12 @@ export default function AccountsPage() {
       return a.type === 'ASSET' || a.type === 'LIABILITY';
     }) || [];
 
+  const hasNoUserFinancialAccounts =
+    activeTab === 'FINANCIAL' &&
+    !searchQuery.trim() &&
+    filteredAccounts.length > 0 &&
+    filteredAccounts.every((a) => Boolean(a.systemRole));
+
   return (
     <div className="space-y-4 sm:space-y-6">
       {/* Top Header */}
@@ -326,69 +332,112 @@ export default function AccountsPage() {
 
       {/* Empty State or Grouped Account Tables */}
       {summary &&
-        (filteredAccounts.length > 0 ? (
-          <AccountsList
-            accounts={filteredAccounts}
-            activeTab={activeTab}
-            onDelete={handleDeleteAccount}
-            deletingId={deletingId}
-            onToggleCashOrBank={handleToggleCashOrBank}
-            onReactivate={handleReactivateAccount}
-            onDeactivate={handleDeactivateAccount}
-            reactivatingId={reactivatingId}
-            deactivatingId={deactivatingId}
-            onAccountClick={(acc) => {
-              router.push(`/transactions?accountId=${acc.id}`);
-            }}
-            onEdit={(acc) => {
-              setAccountToEdit(acc);
-              setShowAddModal(true);
-            }}
-            onAdjustBalance={(acc) => {
-              setAccountToAdjust(acc);
-            }}
-            onAddSubaccount={(parent) => {
-              setSubaccountParent(parent);
-              setShowAddModal(true);
-            }}
-          />
-        ) : searchQuery.trim().length > 0 ? (
-          <div className="text-center py-12 bg-card text-card-foreground rounded-xl border border-border shadow-xs">
-            <p className="text-sm font-bold text-foreground">
-              No se encontraron cuentas que coincidan con &quot;{searchQuery}&quot;
-            </p>
-            <p className="text-xs text-muted-foreground mt-1">
-              Prueba buscando con otros términos o cambia de pestaña
-            </p>
-          </div>
-        ) : (
-          <div className="bg-card text-card-foreground p-6 rounded-xl border border-border shadow-xs text-center space-y-4 max-w-lg mx-auto">
-            <div className="w-12 h-12 rounded-full bg-secondary text-secondary-foreground flex items-center justify-center mx-auto">
-              <Wallet className="w-6 h-6" />
-            </div>
-            <div>
-              <h3 className="font-semibold text-foreground text-base">
-                Aún no tenés cuentas creadas
-              </h3>
-              <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto leading-relaxed">
-                Agregá tu primera cuenta bancaria, billetera o efectivo para empezar a registrar tus
-                movimientos.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setAccountToEdit(null);
-                setSubaccountParent(null);
-                setShowAddModal(true);
-              }}
-              className="inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm rounded-lg transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        (() => {
+          const openNewAccountModal = () => {
+            setAccountToEdit(null);
+            setSubaccountParent(null);
+            setShowAddModal(true);
+          };
+
+          const renderEmptyAccountsPrompt = (compact: boolean) => (
+            <div
+              className={
+                compact
+                  ? 'bg-card text-card-foreground p-5 rounded-xl border border-border shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4'
+                  : 'bg-card text-card-foreground p-6 rounded-xl border border-border shadow-xs text-center space-y-4 max-w-lg mx-auto'
+              }
             >
-              <Plus className="w-4 h-4" />
-              <span>Crear primera cuenta</span>
-            </button>
-          </div>
-        ))}
+              <div className={compact ? 'flex items-start gap-3' : 'space-y-4'}>
+                <div
+                  className={
+                    compact
+                      ? 'w-10 h-10 rounded-full bg-secondary text-secondary-foreground flex items-center justify-center shrink-0'
+                      : 'w-12 h-12 rounded-full bg-secondary text-secondary-foreground flex items-center justify-center mx-auto'
+                  }
+                >
+                  <Wallet className={compact ? 'w-5 h-5' : 'w-6 h-6'} />
+                </div>
+                <div>
+                  <h3
+                    className={
+                      compact
+                        ? 'font-semibold text-foreground text-sm'
+                        : 'font-semibold text-foreground text-base'
+                    }
+                  >
+                    Aún no tenés cuentas creadas
+                  </h3>
+                  <p
+                    className={
+                      compact
+                        ? 'text-xs text-muted-foreground mt-0.5 leading-relaxed'
+                        : 'text-xs text-muted-foreground mt-1 max-w-sm mx-auto leading-relaxed'
+                    }
+                  >
+                    Agregá tu primera cuenta bancaria, billetera o efectivo para empezar a registrar
+                    tus movimientos.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={openNewAccountModal}
+                className="inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm rounded-lg transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Crear primera cuenta</span>
+              </button>
+            </div>
+          );
+
+          if (filteredAccounts.length > 0) {
+            return (
+              <div className="space-y-4">
+                {hasNoUserFinancialAccounts && renderEmptyAccountsPrompt(true)}
+                <AccountsList
+                  accounts={filteredAccounts}
+                  activeTab={activeTab}
+                  onDelete={handleDeleteAccount}
+                  deletingId={deletingId}
+                  onToggleCashOrBank={handleToggleCashOrBank}
+                  onReactivate={handleReactivateAccount}
+                  onDeactivate={handleDeactivateAccount}
+                  reactivatingId={reactivatingId}
+                  deactivatingId={deactivatingId}
+                  onAccountClick={(acc) => {
+                    router.push(`/transactions?accountId=${acc.id}`);
+                  }}
+                  onEdit={(acc) => {
+                    setAccountToEdit(acc);
+                    setShowAddModal(true);
+                  }}
+                  onAdjustBalance={(acc) => {
+                    setAccountToAdjust(acc);
+                  }}
+                  onAddSubaccount={(parent) => {
+                    setSubaccountParent(parent);
+                    setShowAddModal(true);
+                  }}
+                />
+              </div>
+            );
+          }
+
+          if (searchQuery.trim().length > 0) {
+            return (
+              <div className="text-center py-12 bg-card text-card-foreground rounded-xl border border-border shadow-xs">
+                <p className="text-sm font-bold text-foreground">
+                  No se encontraron cuentas que coincidan con &quot;{searchQuery}&quot;
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Prueba buscando con otros términos o cambia de pestaña
+                </p>
+              </div>
+            );
+          }
+
+          return renderEmptyAccountsPrompt(false);
+        })()}
 
       {/* Account Add / Edit Modal */}
       {showAddModal && (

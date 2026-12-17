@@ -132,8 +132,19 @@ export class AuthController {
   @Post('change-password')
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
-  async changePassword(@CurrentUser() user: UserEntity, @Body() body: ChangePasswordDto) {
-    return this.authService.changePassword(user.id, body);
+  async changePassword(
+    @CurrentUser() user: UserEntity,
+    @Body() body: ChangePasswordDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { message, rawRefreshToken } = await this.authService.changePassword(
+      user.id,
+      body,
+      this.extractMeta(req),
+    );
+    setRefreshCookie(res, rawRefreshToken);
+    return { message };
   }
 
   @Post('set-password')

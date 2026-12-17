@@ -65,9 +65,10 @@ export class RefreshTokenService {
   async issueRefreshToken(
     userId: string,
     meta: RefreshTokenMetadata = {},
+    em?: EntityManager,
   ): Promise<{ rawToken: string; entity: RefreshTokenEntity }> {
     return this.createAndSaveToken(
-      this.refreshTokenRepository.manager,
+      em ?? this.refreshTokenRepository.manager,
       userId,
       crypto.randomUUID(),
       meta,

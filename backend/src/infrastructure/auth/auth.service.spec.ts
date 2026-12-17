@@ -313,7 +313,7 @@ describe('AuthService', () => {
       expect(compareSpy).not.toHaveBeenCalled();
     });
 
-    it('revokes all refresh tokens atomically inside transaction after changePassword', async () => {
+    it('revokes all prior refresh tokens and issues a fresh session inside transaction after changePassword', async () => {
       userRepository.findOne.mockResolvedValue({
         id: 'user-uuid',
         passwordHash: 'hashed',
@@ -322,10 +322,14 @@ describe('AuthService', () => {
       jest.spyOn(bcrypt, 'genSalt').mockImplementation(async () => 'salt' as never);
       jest.spyOn(bcrypt, 'hash').mockImplementation(async () => 'new-hashed' as never);
 
-      await service.changePassword('user-uuid', {
-        currentPassword: 'oldPassword',
-        newPassword: 'newPassword123',
-      });
+      const res = await service.changePassword(
+        'user-uuid',
+        {
+          currentPassword: 'oldPassword',
+          newPassword: 'newPassword123',
+        },
+        { userAgent: 'Chrome' },
+      );
 
       expect(mockManager.save).toHaveBeenCalledWith(
         UserEntity,
@@ -335,6 +339,15 @@ describe('AuthService', () => {
         }),
       );
       expect(refreshTokenService.revokeAllForUser).toHaveBeenCalledWith('user-uuid', mockManager);
+      expect(refreshTokenService.issueRefreshToken).toHaveBeenCalledWith(
+        'user-uuid',
+        { userAgent: 'Chrome' },
+        mockManager,
+      );
+      expect(res).toEqual({
+        message: 'Password updated successfully',
+        rawRefreshToken: 'mock-refresh-token',
+      });
     });
 
     it('revokes all refresh tokens inside transaction on resetPassword', async () => {
