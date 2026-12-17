@@ -4,12 +4,12 @@ import { In, Repository, DataSource } from 'typeorm';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
 import { JournalEntryEntity } from '../../infrastructure/database/entities/journal-entry.entity';
 import { AccountEntity } from '../../infrastructure/database/entities/account.entity';
-import { CurrencyEntity } from '../../infrastructure/database/entities/currency.entity';
 import { CreditCardTransactionCycleOverrideEntity } from '../../infrastructure/database/entities/credit-card-transaction-cycle-override.entity';
 import { Transaction, JournalEntry } from '../../domain/ledger/ledger.model';
 import { CreateTransactionDto } from './create-transaction.use-case';
 import { BalanceUpdateService } from '../periods/balance-update.service';
 import { EnsurePeriodService } from '../periods/ensure-period.service';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import {
   assertAccountOperableForManualEntry,
   assertTransactionMutationAllowed,
@@ -31,6 +31,7 @@ export class UpdateTransactionUseCase {
     private readonly dataSource: DataSource,
     private readonly balanceUpdateService: BalanceUpdateService,
     private readonly ensurePeriodService: EnsurePeriodService,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   async execute(userId: string, transactionId: string, dto: CreateTransactionDto) {
@@ -94,6 +95,7 @@ export class UpdateTransactionUseCase {
       // Delete the existing journal entries of this transaction
       await entityManager.delete(JournalEntryEntity, { transactionId });
 
+      const rateMap = await this.userCurrencyService.getRateMapForUser(userId, entityManager);
       const journalEntries: JournalEntry[] = [];
       const dbEntriesToSave: JournalEntryEntity[] = [];
       const newAccountsById = new Map<string, AccountEntity>();
@@ -111,13 +113,9 @@ export class UpdateTransactionUseCase {
 
         newAccountsById.set(account.id, account);
 
-        const currency = await entityManager.findOne(CurrencyEntity, {
-          where: { id: account.currencyId },
-        });
-
         assertAccountOperableForManualEntry(account);
 
-        const rateAtDate = Number(currency?.rateToBase ?? 1.0);
+        const rateAtDate = rateMap.get(account.currencyId) ?? 1.0;
         const amountBase = Number((entry.amount * rateAtDate).toFixed(4));
 
         journalEntries.push(

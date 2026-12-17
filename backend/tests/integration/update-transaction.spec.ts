@@ -9,6 +9,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { BalanceUpdateService } from '../../src/application/periods/balance-update.service';
 import { EnsurePeriodService } from '../../src/application/periods/ensure-period.service';
+import { UserCurrencyService } from '../../src/application/currencies/user-currency.service';
 
 describe('Update Transaction Integration Tests', () => {
   let useCase: UpdateTransactionUseCase;
@@ -74,6 +75,12 @@ describe('Update Transaction Integration Tests', () => {
               endDate: '2026-06-30',
               status: 'OPEN',
             }),
+          },
+        },
+        {
+          provide: UserCurrencyService,
+          useValue: {
+            getRateMapForUser: jest.fn().mockResolvedValue(new Map()),
           },
         },
       ],

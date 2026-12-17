@@ -8,6 +8,7 @@ import { BadRequestException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { BalanceUpdateService } from '../../src/application/periods/balance-update.service';
 import { EnsurePeriodService } from '../../src/application/periods/ensure-period.service';
+import { UserCurrencyService } from '../../src/application/currencies/user-currency.service';
 
 describe('Multi-Item Split Ledger Validation Tests', () => {
   let useCase: CreateTransactionUseCase;
@@ -70,6 +71,12 @@ describe('Multi-Item Split Ledger Validation Tests', () => {
           provide: BalanceUpdateService,
           useValue: {
             updateBalances: jest.fn().mockResolvedValue(undefined),
+          },
+        },
+        {
+          provide: UserCurrencyService,
+          useValue: {
+            getRateMapForUser: jest.fn().mockResolvedValue(new Map()),
           },
         },
       ],

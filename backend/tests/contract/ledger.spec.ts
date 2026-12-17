@@ -13,6 +13,7 @@ import { UpdateAccountUseCase } from '../../src/application/accounts/update-acco
 import { AdjustAccountBalanceUseCase } from '../../src/application/accounts/adjust-account-balance.use-case';
 import { BalanceUpdateService } from '../../src/application/periods/balance-update.service';
 import { EnsurePeriodService } from '../../src/application/periods/ensure-period.service';
+import { UserCurrencyService } from '../../src/application/currencies/user-currency.service';
 import { LedgerController } from '../../src/infrastructure/controllers/ledger.controller';
 import { AccountController } from '../../src/infrastructure/controllers/account.controller';
 import { JwtAuthGuard } from '../../src/infrastructure/auth/jwt-auth.guard';
@@ -121,6 +122,13 @@ describe('Ledger Endpoints Contract Tests', () => {
         {
           provide: EnsurePeriodService,
           useValue: { ensurePeriod: jest.fn() },
+        },
+        {
+          provide: UserCurrencyService,
+          useValue: {
+            getUserBaseCurrency: jest.fn().mockResolvedValue({ id: 'cur-1', code: 'PYG' }),
+            getRateToBase: jest.fn().mockResolvedValue(1),
+          },
         },
         {
           provide: getRepositoryToken(TransactionEntity),

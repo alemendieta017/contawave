@@ -24,11 +24,14 @@ import {
   extractLedgerMovementsForCard,
   resolveTodayIso,
 } from '../../domain/credit-cards/credit-card-calculator';
+import type { UserCurrencyService } from '../currencies/user-currency.service';
 
 export interface CreditCardLoadOptions {
   requestedPeriod?: string;
   timezoneOffset?: number;
   cycleOverridesMap?: Map<string, string>;
+  rateToBase?: number;
+  userCurrencyService?: UserCurrencyService;
 }
 
 export async function loadCardTransactions(
@@ -234,7 +237,13 @@ export async function buildCreditCardDetail(
   const todayIso = resolveTodayIso(options.timezoneOffset);
   const decimalPlaces = card.currency?.decimalPlaces ?? 0;
   const rateToBase =
-    Number(card.currency?.rateToBase || 1) > 0 ? Number(card.currency?.rateToBase || 1) : 1;
+    options.rateToBase !== undefined && options.rateToBase > 0
+      ? options.rateToBase
+      : options.userCurrencyService
+        ? await options.userCurrencyService.getRateToBase(userId, card.currencyId, em)
+        : Number(card.currency?.rateToBase || 1) > 0
+          ? Number(card.currency?.rateToBase || 1)
+          : 1;
 
   const transactions = await loadCardTransactions(em, userId, card.liabilityAccountId);
   const transactionsById = new Map<string, TransactionEntity>();
@@ -500,8 +509,19 @@ export async function buildCreditCardDetail(
 export async function buildCreditCardsList(
   em: EntityManager,
   userId: string,
-  timezoneOffset?: number,
+  timezoneOffsetOrOptions?:
+    | number
+    | { timezoneOffset?: number; userCurrencyService?: UserCurrencyService },
 ): Promise<CreditCardsListResponse> {
+  const timezoneOffset =
+    typeof timezoneOffsetOrOptions === 'number'
+      ? timezoneOffsetOrOptions
+      : timezoneOffsetOrOptions?.timezoneOffset;
+  const userCurrencyService =
+    typeof timezoneOffsetOrOptions === 'object'
+      ? timezoneOffsetOrOptions?.userCurrencyService
+      : undefined;
+
   const todayIso = resolveTodayIso(timezoneOffset);
   const allCards =
     (await em.find(CreditCardEntity, {
@@ -509,11 +529,20 @@ export async function buildCreditCardsList(
       order: { createdAt: 'ASC' },
     })) || [];
 
+  const rateMap =
+    userCurrencyService && allCards.length > 0
+      ? await userCurrencyService.getRateMapForUser(userId, em)
+      : undefined;
+
   const activeItems: CreditCardListItemDto[] = [];
   const archivedItems: CreditCardListItemDto[] = [];
 
   for (const card of allCards) {
-    const detail = await buildCreditCardDetail(em, userId, card.id, { timezoneOffset });
+    const detail = await buildCreditCardDetail(em, userId, card.id, {
+      timezoneOffset,
+      rateToBase: rateMap?.get(card.currencyId),
+      userCurrencyService,
+    });
     if (detail.card.status === 'ACTIVE') {
       activeItems.push(detail.card);
     } else {

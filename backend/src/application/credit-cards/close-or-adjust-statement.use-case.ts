@@ -18,6 +18,7 @@ import { CreditCardInstallmentEntity } from '../../infrastructure/database/entit
 import { CreditCardStatementEntity } from '../../infrastructure/database/entities/credit-card-statement.entity';
 import { getOrCreateDefaultInterestExpenseAccount } from '../../domain/credit-cards/credit-card-calculator';
 import { SystemAccountService } from '../commitments/system-account.service';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import { isControlAccount } from '../ledger/transaction-guards';
 import { buildCreditCardDetail } from './credit-card-mapper';
 
@@ -28,6 +29,7 @@ export class CloseOrAdjustStatementUseCase {
   constructor(
     private readonly dataSource: DataSource,
     private readonly systemAccountService: SystemAccountService,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   private async resolveAdjustmentCounterpart(
@@ -94,8 +96,7 @@ export class CloseOrAdjustStatementUseCase {
       }
 
       const decimals = card.currency?.decimalPlaces ?? 0;
-      const rateToBase =
-        Number(card.currency?.rateToBase || 1) > 0 ? Number(card.currency.rateToBase) : 1;
+      const rateToBase = await this.userCurrencyService.getRateToBase(userId, card.currencyId, em);
 
       const existingStatements = card.statements || [];
       for (const st of existingStatements) {
@@ -179,7 +180,12 @@ export class CloseOrAdjustStatementUseCase {
       let defaultInterestAcc: AccountEntity | null = null;
       const getDefaultInterestAcc = async (): Promise<AccountEntity> => {
         if (!defaultInterestAcc) {
-          defaultInterestAcc = await getOrCreateDefaultInterestExpenseAccount(em, userId);
+          const userBaseCurrency = await this.userCurrencyService.getUserBaseCurrency(userId, em);
+          defaultInterestAcc = await getOrCreateDefaultInterestExpenseAccount(
+            em,
+            userId,
+            userBaseCurrency.id,
+          );
         }
         return defaultInterestAcc;
       };
@@ -329,6 +335,7 @@ export class CloseOrAdjustStatementUseCase {
         const preCatchupDetail = await buildCreditCardDetail(em, userId, card.id, {
           requestedPeriod: period,
           timezoneOffset,
+          rateToBase,
         });
         const skippedPending = preCatchupDetail.cycles.filter(
           (c) => comparePeriods(c.period, period) < 0 && c.derivedStatus === 'PENDING_CLOSE',
@@ -430,6 +437,7 @@ export class CloseOrAdjustStatementUseCase {
         const preAdjDetail = await buildCreditCardDetail(em, userId, card.id, {
           requestedPeriod: period,
           timezoneOffset,
+          rateToBase,
         });
         const calculatedTotal = preAdjDetail.selectedCycle.totalStatement;
         const bankTotal = roundCreditCardMoney(parsed.balanceAdjustment.bankTotal, decimals);
@@ -471,6 +479,7 @@ export class CloseOrAdjustStatementUseCase {
       const preFinalDetail = await buildCreditCardDetail(em, userId, card.id, {
         requestedPeriod: period,
         timezoneOffset,
+        rateToBase,
       });
       const finalTotal = preFinalDetail.selectedCycle.totalStatement;
 
@@ -513,6 +522,7 @@ export class CloseOrAdjustStatementUseCase {
       return buildCreditCardDetail(em, userId, card.id, {
         requestedPeriod: period,
         timezoneOffset,
+        rateToBase,
       });
     });
   }

@@ -4,7 +4,7 @@ import React from 'react';
 import { Trash2 } from 'lucide-react';
 import { cn, formatInputDisplay, parseInputRaw, type CurrencyInfo } from '../../lib/utils';
 import type { AccountOption } from '../../types/account';
-import { AccountType } from '@sistema-contable/shared';
+import { AccountType, CURRENCY_CATALOG_DEFAULTS } from '@sistema-contable/shared';
 import AccountPickerSheet from './AccountPickerSheet';
 import type { FreeJournalLineState } from './index';
 
@@ -43,9 +43,10 @@ export function FreeJournalEntryRow({
   className,
 }: FreeJournalEntryRowProps) {
   // Currency symbol resolution
-  const currencySymbol =
-    baseCurrency?.symbol ||
-    (baseCurrency?.code === 'PYG' ? '₲' : baseCurrency?.code === 'USD' ? 'u$s' : '$');
+  const currencyDefault = baseCurrency?.code
+    ? CURRENCY_CATALOG_DEFAULTS.find((c) => c.code === baseCurrency.code)
+    : undefined;
+  const currencySymbol = baseCurrency?.symbol || currencyDefault?.symbol || '$';
 
   const handleDebitChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
@@ -76,7 +77,9 @@ export function FreeJournalEntryRow({
     }
   };
 
-  const isZeroDecimal = baseCurrency?.decimalPlaces === 0 || baseCurrency?.code === 'PYG';
+  const isZeroDecimal =
+    baseCurrency?.decimalPlaces === 0 ||
+    (baseCurrency?.decimalPlaces === undefined && currencyDefault?.decimalPlaces === 0);
 
   return (
     <div

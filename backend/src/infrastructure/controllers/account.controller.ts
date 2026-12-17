@@ -15,7 +15,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { getAccountCapabilities } from '@sistema-contable/shared';
 import { AccountEntity } from '../database/entities/account.entity';
-import { CurrencyEntity } from '../database/entities/currency.entity';
 import { TransactionEntity } from '../database/entities/transaction.entity';
 import { JournalEntryEntity } from '../database/entities/journal-entry.entity';
 import { CreditCardEntity } from '../database/entities/credit-card.entity';
@@ -31,6 +30,7 @@ import { UpdateAccountUseCase } from '../../application/accounts/update-account.
 import { AdjustAccountBalanceUseCase } from '../../application/accounts/adjust-account-balance.use-case';
 import { BalanceUpdateService } from '../../application/periods/balance-update.service';
 import { EnsurePeriodService } from '../../application/periods/ensure-period.service';
+import { UserCurrencyService } from '../../application/currencies/user-currency.service';
 
 @Controller('api/accounts')
 @UseGuards(JwtAuthGuard)
@@ -44,6 +44,7 @@ export class AccountController {
     private readonly adjustAccountBalanceUseCase: AdjustAccountBalanceUseCase,
     private readonly balanceUpdateService: BalanceUpdateService,
     private readonly ensurePeriodService: EnsurePeriodService,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   @Get()
@@ -96,12 +97,8 @@ export class AccountController {
     return this.accountRepository.manager.transaction('SERIALIZABLE', async (entityManager) => {
       let currencyId = body.currencyId;
       if (!currencyId || currencyId === '00000000-0000-0000-0000-000000000000') {
-        const currency =
-          (await entityManager.findOne(CurrencyEntity, { where: { isBase: true } })) ||
-          (await entityManager.findOne(CurrencyEntity, { where: {} }));
-        if (currency) {
-          currencyId = currency.id;
-        }
+        const currency = await this.userCurrencyService.getUserBaseCurrency(user.id, entityManager);
+        currencyId = currency.id;
       }
 
       if (body.parentId) {
@@ -134,8 +131,11 @@ export class AccountController {
       if (body.initialBalance && body.initialBalance !== 0) {
         const initialAmt = Number(body.initialBalance);
         const absAmt = Math.abs(initialAmt);
-        const currency = await entityManager.findOne(CurrencyEntity, { where: { id: currencyId } });
-        const rateAtDate = Number(currency?.rateToBase ?? 1.0);
+        const rateAtDate = await this.userCurrencyService.getRateToBase(
+          user.id,
+          currencyId,
+          entityManager,
+        );
         const amountBase = Number((absAmt * rateAtDate).toFixed(4));
         const today = new Date().toISOString().substring(0, 10);
 

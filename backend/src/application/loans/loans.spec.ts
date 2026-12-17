@@ -481,8 +481,18 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
         transaction: jest.fn((_iso: any, cb: any) => cb(em)),
       } as unknown as DataSource;
 
+      const userCurrencyService = {
+        getUserBaseCurrency: jest.fn().mockResolvedValue(currency),
+        getRateToBase: jest.fn().mockResolvedValue(Number(currency.rateToBase ?? 1)),
+      } as any;
+
       return {
-        useCase: new CreateLoanUseCase(dataSource, systemAccountService, getLoansUseCase),
+        useCase: new CreateLoanUseCase(
+          dataSource,
+          systemAccountService,
+          getLoansUseCase,
+          userCurrencyService,
+        ),
         em,
         systemAccountService,
       };
@@ -704,8 +714,17 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
         transaction: jest.fn((_iso: any, cb: any) => cb(em)),
       } as unknown as DataSource;
 
+      const userCurrencyService = {
+        getRateToBase: jest.fn().mockResolvedValue(1),
+      } as any;
+
       return {
-        useCase: new PayLoanInstallmentUseCase(dataSource, systemAccountService, getLoansUseCase),
+        useCase: new PayLoanInstallmentUseCase(
+          dataSource,
+          systemAccountService,
+          getLoansUseCase,
+          userCurrencyService,
+        ),
         em,
         loan,
         installment,
@@ -1602,8 +1621,17 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
         transaction: jest.fn((_iso: any, cb: any) => cb(em)),
       } as unknown as DataSource;
 
+      const userCurrencyService = {
+        getRateToBase: jest.fn().mockResolvedValue(1),
+      } as any;
+
       return {
-        useCase: new UpdateLoanPlanUseCase(dataSource, systemAccountService, getLoansUseCase),
+        useCase: new UpdateLoanPlanUseCase(
+          dataSource,
+          systemAccountService,
+          getLoansUseCase,
+          userCurrencyService,
+        ),
         em,
         systemAccountService,
       };
@@ -1940,6 +1968,7 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
               name: 'Préstamo Auto Itaú',
               status: 'ACTIVE',
               liabilityAccountId: ACC_LIABILITY_ID,
+              currencyId: CUR_USD_ID,
               currency: { code: 'USD', rateToBase: 7000, decimalPlaces: 2 },
               initialTransaction: { id: TX_INIT_ID },
               chargeColumns: [
@@ -1960,9 +1989,14 @@ describe('Loans Bounded Context (Spec 02 & Spec 00)', () => {
           },
         ]),
       };
-      return new LoanCashFlowAdapter({
-        createQueryBuilder: jest.fn(() => qbMock),
-      } as any);
+      return new LoanCashFlowAdapter(
+        {
+          createQueryBuilder: jest.fn(() => qbMock),
+        } as any,
+        {
+          getRateMapForUser: jest.fn().mockResolvedValue(new Map([[CUR_USD_ID, 7000]])),
+        } as any,
+      );
     };
 
     it('projects pending principal to liabilityAccountId (Q4) and pending charges grouped by expenseAccountId', async () => {

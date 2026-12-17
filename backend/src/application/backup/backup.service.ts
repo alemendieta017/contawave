@@ -6,6 +6,7 @@ import { TransactionEntity } from '../../infrastructure/database/entities/transa
 import { JournalEntryEntity } from '../../infrastructure/database/entities/journal-entry.entity';
 import { BudgetEntity } from '../../infrastructure/database/entities/budget.entity';
 import { CurrencyEntity } from '../../infrastructure/database/entities/currency.entity';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 
 export interface BackupData {
   accounts: any[];
@@ -28,6 +29,7 @@ export class BackupService {
     @InjectRepository(CurrencyEntity)
     private readonly currencyRepository: Repository<CurrencyEntity>,
     private readonly dataSource: DataSource,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   async exportBackup(userId: string): Promise<BackupData> {
@@ -82,11 +84,12 @@ export class BackupService {
           where: { id: acc.currencyId },
         });
         if (!currencyExists) {
-          // Fallback to default base currency if not found
-          const baseCurrency = await entityManager.findOne(CurrencyEntity, {
-            where: { isBase: true },
-          });
-          acc.currencyId = baseCurrency ? baseCurrency.id : acc.currencyId;
+          // Fallback to user's base currency if not found
+          const baseCurrency = await this.userCurrencyService.getUserBaseCurrency(
+            userId,
+            entityManager,
+          );
+          acc.currencyId = baseCurrency.id;
         }
 
         const accountEntity = entityManager.create(AccountEntity, {

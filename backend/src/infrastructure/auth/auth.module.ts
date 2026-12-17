@@ -10,10 +10,12 @@ import { AuthService } from './auth.service';
 import { JwtStrategy } from './jwt.strategy';
 import { AuthController } from '../controllers/auth.controller';
 import { EmailService, ConsoleEmailService } from '../mail/email.service';
+import { CurrenciesModule } from '../currencies/currencies.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([UserEntity, PasswordResetTokenEntity, AccountEntity, CurrencyEntity]),
+    CurrenciesModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
       useFactory: () => {

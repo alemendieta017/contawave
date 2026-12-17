@@ -21,6 +21,7 @@ import { CreditCardInstallmentEntity } from '../../infrastructure/database/entit
 import { CreditCardTransactionCycleOverrideEntity } from '../../infrastructure/database/entities/credit-card-transaction-cycle-override.entity';
 import { CreditCardPaymentPlanEntity } from '../../infrastructure/database/entities/credit-card-payment-plan.entity';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 
 describe('FactoryResetUseCase (US2)', () => {
   let useCase: FactoryResetUseCase;
@@ -73,6 +74,16 @@ describe('FactoryResetUseCase (US2)', () => {
         {
           provide: DataSource,
           useValue: dataSourceMock,
+        },
+        {
+          provide: UserCurrencyService,
+          useValue: {
+            getUserBaseCurrency: jest.fn().mockResolvedValue({
+              id: 'curr-base-usd',
+              isBase: true,
+              code: 'USD',
+            }),
+          },
         },
       ],
     }).compile();

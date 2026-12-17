@@ -5,6 +5,7 @@ import { LoanDto, LoansListResponse } from '@sistema-contable/shared';
 import { LoanEntity } from '../../infrastructure/database/entities/loan.entity';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
 import { computeLoansKpis, getTodayIsoDate } from '../../domain/loans/loan-calculator';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import { mapLoanToDto } from './loan-mapper';
 
 const LOAN_RELATIONS = [
@@ -30,6 +31,7 @@ export class GetLoansUseCase {
     private readonly loanRepository: Repository<LoanEntity>,
     @InjectRepository(TransactionEntity)
     private readonly transactionRepository: Repository<TransactionEntity>,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   private buildLoanTransactionMeta(
@@ -70,8 +72,16 @@ export class GetLoansUseCase {
           })) || []
         : [];
 
+    const rateMap =
+      entities.length > 0
+        ? await this.userCurrencyService.getRateMapForUser(userId)
+        : new Map<string, number>();
+
     const loans = entities.map((entity) =>
-      mapLoanToDto(entity, todayIso, this.buildLoanTransactionMeta(entity, loanTransactions)),
+      mapLoanToDto(entity, todayIso, {
+        ...this.buildLoanTransactionMeta(entity, loanTransactions),
+        rateToBase: rateMap.get(entity.currencyId) ?? 1,
+      }),
     );
     const kpis = computeLoansKpis(loans);
 
@@ -93,10 +103,11 @@ export class GetLoansUseCase {
         where: { userId, originModule: 'LOAN', originEntityId: loanId },
       })) || [];
 
-    return mapLoanToDto(
-      entity,
-      getTodayIsoDate(timezoneOffset),
-      this.buildLoanTransactionMeta(entity, loanTransactions),
-    );
+    const rateToBase = await this.userCurrencyService.getRateToBase(userId, entity.currencyId);
+
+    return mapLoanToDto(entity, getTodayIsoDate(timezoneOffset), {
+      ...this.buildLoanTransactionMeta(entity, loanTransactions),
+      rateToBase,
+    });
   }
 }

@@ -16,6 +16,7 @@ import { TransactionEntity } from '../../infrastructure/database/entities/transa
 import { JournalEntryEntity } from '../../infrastructure/database/entities/journal-entry.entity';
 import { EnsurePeriodService } from '../periods/ensure-period.service';
 import { BalanceUpdateService } from '../periods/balance-update.service';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 
 export interface DoubleEntryPostParams {
   accountingDate: string;
@@ -57,6 +58,7 @@ export class SystemAccountService {
   constructor(
     private readonly ensurePeriodService: EnsurePeriodService,
     private readonly balanceUpdateService: BalanceUpdateService,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   async getOrCreateSystemAccount(
@@ -99,15 +101,7 @@ export class SystemAccountService {
       return em.save(AccountEntity, existingByName);
     }
 
-    const baseCurrency =
-      (await em.findOne(CurrencyEntity, { where: { isBase: true } })) ||
-      (await em.findOne(CurrencyEntity, { where: {} }));
-
-    if (!baseCurrency) {
-      throw new InternalServerErrorException(
-        'Base currency is not configured. Cannot provision system account.',
-      );
-    }
+    const baseCurrency = await this.userCurrencyService.getUserBaseCurrency(userId, em);
 
     const created = em.create(AccountEntity, {
       userId,
@@ -150,7 +144,7 @@ export class SystemAccountService {
     }
 
     const currency = await em.findOne(CurrencyEntity, { where: { id: account.currencyId } });
-    const rateAtDate = Number(currency?.rateToBase ?? 1.0);
+    const rateAtDate = await this.userCurrencyService.getRateToBase(userId, account.currencyId, em);
     const normalizedBase = Number(Number(amountBase).toFixed(4));
     const entryAmount =
       rateAtDate === 1 || rateAtDate <= 0

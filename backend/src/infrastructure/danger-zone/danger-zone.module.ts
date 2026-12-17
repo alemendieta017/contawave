@@ -20,6 +20,7 @@ import { LoanChargeColumnEntity } from '../database/entities/loan-charge-column.
 import { LoanInstallmentEntity } from '../database/entities/loan-installment.entity';
 import { LoanPaymentAllocationEntity } from '../database/entities/loan-payment-allocation.entity';
 import { AuthModule } from '../auth/auth.module';
+import { CurrenciesModule } from '../currencies/currencies.module';
 import { DangerZoneController } from '../controllers/danger-zone.controller';
 import { FactoryResetUseCase } from '../../application/danger-zone/factory-reset.use-case';
 import { DeleteUserAccountUseCase } from '../../application/danger-zone/delete-account.use-case';
@@ -48,6 +49,7 @@ import { DeleteUserAccountUseCase } from '../../application/danger-zone/delete-a
       LoanPaymentAllocationEntity,
     ]),
     AuthModule,
+    CurrenciesModule,
   ],
   controllers: [DangerZoneController],
   providers: [FactoryResetUseCase, DeleteUserAccountUseCase],

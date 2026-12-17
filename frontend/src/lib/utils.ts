@@ -1,5 +1,6 @@
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { CURRENCY_CATALOG_DEFAULTS } from '@sistema-contable/shared';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -19,27 +20,21 @@ export function formatCurrency(
   let decimals = 0;
 
   if (typeof currency === 'string') {
-    if (currency === 'PYG') {
-      symbol = '₲';
-      decimals = 0;
-    } else if (currency === 'USD') {
-      symbol = 'u$s';
-      decimals = 2;
+    const found = CURRENCY_CATALOG_DEFAULTS.find((c) => c.code === currency);
+    if (found) {
+      symbol = found.symbol;
+      decimals = found.decimalPlaces;
     } else {
       symbol = currency;
       decimals = 2;
     }
   } else if (currency) {
-    if (currency.code === 'PYG') {
-      symbol = '₲';
-      decimals = currency.decimalPlaces !== undefined ? currency.decimalPlaces : 0;
-    } else if (currency.code === 'USD') {
-      symbol = 'u$s';
-      decimals = currency.decimalPlaces !== undefined ? currency.decimalPlaces : 2;
-    } else {
-      symbol = currency.symbol || '$';
-      decimals = currency.decimalPlaces !== undefined ? currency.decimalPlaces : 2;
-    }
+    const found = currency.code
+      ? CURRENCY_CATALOG_DEFAULTS.find((c) => c.code === currency.code)
+      : undefined;
+    symbol = found ? found.symbol : currency.symbol || '$';
+    decimals =
+      currency.decimalPlaces !== undefined ? currency.decimalPlaces : (found?.decimalPlaces ?? 2);
   }
 
   const rawNum = amount !== null && amount !== undefined ? Number(amount) : 0;

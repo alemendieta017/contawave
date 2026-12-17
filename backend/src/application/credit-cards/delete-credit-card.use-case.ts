@@ -10,6 +10,7 @@ import { CreditCardStatementEntity } from '../../infrastructure/database/entitie
 import { CreditCardTransactionCycleOverrideEntity } from '../../infrastructure/database/entities/credit-card-transaction-cycle-override.entity';
 import { CreditCardPaymentPlanEntity } from '../../infrastructure/database/entities/credit-card-payment-plan.entity';
 import { SystemAccountService } from '../commitments/system-account.service';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import { buildCreditCardDetail } from './credit-card-mapper';
 
 @Injectable()
@@ -17,6 +18,7 @@ export class DeleteCreditCardUseCase {
   constructor(
     private readonly dataSource: DataSource,
     private readonly systemAccountService: SystemAccountService,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   async execute(
@@ -25,7 +27,10 @@ export class DeleteCreditCardUseCase {
     timezoneOffset?: number,
   ): Promise<{ success: true; action: 'DELETED' }> {
     await this.dataSource.transaction('SERIALIZABLE', async (em) => {
-      const detail = await buildCreditCardDetail(em, userId, cardId, { timezoneOffset });
+      const detail = await buildCreditCardDetail(em, userId, cardId, {
+        timezoneOffset,
+        userCurrencyService: this.userCurrencyService,
+      });
       if (!detail.card.canDelete) {
         throw new BadRequestException(
           detail.card.deleteBlockReason ||

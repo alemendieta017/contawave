@@ -8,11 +8,15 @@ import {
 } from '@sistema-contable/shared';
 import { CreditCardEntity } from '../../infrastructure/database/entities/credit-card.entity';
 import { CreditCardPaymentPlanEntity } from '../../infrastructure/database/entities/credit-card-payment-plan.entity';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import { buildCreditCardPaymentPlanForCard } from './credit-card-payment-plan-builder';
 
 @Injectable()
 export class UpsertCreditCardPaymentPlanUseCase {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly userCurrencyService: UserCurrencyService,
+  ) {}
 
   async execute(
     userId: string,
@@ -75,7 +79,10 @@ export class UpsertCreditCardPaymentPlanUseCase {
         }
       }
 
-      return buildCreditCardPaymentPlanForCard(em, userId, cardId, options);
+      return buildCreditCardPaymentPlanForCard(em, userId, cardId, {
+        ...options,
+        userCurrencyService: this.userCurrencyService,
+      });
     });
   }
 }

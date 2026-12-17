@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from './infrastructure/database/database.module';
+import { CurrenciesModule } from './infrastructure/currencies/currencies.module';
 import { AuthModule } from './infrastructure/auth/auth.module';
 import { LedgerModule } from './infrastructure/ledger/ledger.module';
 import { BudgetModule } from './infrastructure/budgets/budget.module';
@@ -14,6 +15,7 @@ import { DangerZoneModule } from './infrastructure/danger-zone/danger-zone.modul
 @Module({
   imports: [
     DatabaseModule,
+    CurrenciesModule,
     AuthModule,
     LedgerModule,
     BudgetModule,

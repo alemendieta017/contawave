@@ -4,12 +4,14 @@ import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { AdjustAccountBalanceUseCase } from './adjust-account-balance.use-case';
 import { BalanceUpdateService } from '../periods/balance-update.service';
 import { EnsurePeriodService } from '../periods/ensure-period.service';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 
 describe('AdjustAccountBalanceUseCase', () => {
   let useCase: AdjustAccountBalanceUseCase;
   let entityManagerMock: any;
   let balanceUpdateServiceMock: any;
   let ensurePeriodServiceMock: any;
+  let userCurrencyServiceMock: any;
 
   beforeEach(async () => {
     const qbMock: any = {
@@ -46,12 +48,17 @@ describe('AdjustAccountBalanceUseCase', () => {
       ensurePeriod: jest.fn().mockResolvedValue({ id: 'p-1' }),
     };
 
+    userCurrencyServiceMock = {
+      getRateToBase: jest.fn().mockResolvedValue(1.0),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AdjustAccountBalanceUseCase,
         { provide: DataSource, useValue: dataSourceMock },
         { provide: BalanceUpdateService, useValue: balanceUpdateServiceMock },
         { provide: EnsurePeriodService, useValue: ensurePeriodServiceMock },
+        { provide: UserCurrencyService, useValue: userCurrencyServiceMock },
       ],
     }).compile();
 

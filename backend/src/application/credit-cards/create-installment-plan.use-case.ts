@@ -13,6 +13,7 @@ import { CreditCardInstallmentEntity } from '../../infrastructure/database/entit
 import { CreditCardInstallmentPlanEntity } from '../../infrastructure/database/entities/credit-card-installment-plan.entity';
 import { CreditCardStatementEntity } from '../../infrastructure/database/entities/credit-card-statement.entity';
 import { SystemAccountService } from '../commitments/system-account.service';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import { isControlAccount } from '../ledger/transaction-guards';
 import {
   distributeInstallmentPrincipals,
@@ -25,6 +26,7 @@ export class CreateInstallmentPlanUseCase {
   constructor(
     private readonly dataSource: DataSource,
     private readonly systemAccountService: SystemAccountService,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   async execute(
@@ -34,6 +36,7 @@ export class CreateInstallmentPlanUseCase {
     timezoneOffset?: number,
   ): Promise<CreditCardDetailResponse> {
     const parsed = CreateCreditCardInstallmentPlanRequestSchema.parse(dto);
+    let resolvedRateToBase = 1;
 
     await this.dataSource.transaction('SERIALIZABLE', async (em) => {
       const card = await em.findOne(CreditCardEntity, {
@@ -48,8 +51,8 @@ export class CreateInstallmentPlanUseCase {
       }
 
       const decimals = card.currency?.decimalPlaces ?? 0;
-      const rateToBase =
-        Number(card.currency?.rateToBase || 1) > 0 ? Number(card.currency.rateToBase) : 1;
+      const rateToBase = await this.userCurrencyService.getRateToBase(userId, card.currencyId, em);
+      resolvedRateToBase = rateToBase;
 
       const totalCapital = roundCreditCardMoney(parsed.totalCapital, decimals);
       const remainingCount = parsed.installmentsCount - parsed.startInstallmentNumber + 1;
@@ -106,7 +109,12 @@ export class CreateInstallmentPlanUseCase {
           }
           interestExpenseAccountId = intAcc.id;
         } else {
-          const defaultInt = await getOrCreateDefaultInterestExpenseAccount(em, userId);
+          const userBaseCurrency = await this.userCurrencyService.getUserBaseCurrency(userId, em);
+          const defaultInt = await getOrCreateDefaultInterestExpenseAccount(
+            em,
+            userId,
+            userBaseCurrency.id,
+          );
           interestExpenseAccountId = defaultInt.id;
         }
       }
@@ -220,7 +228,11 @@ export class CreateInstallmentPlanUseCase {
     });
 
     return this.dataSource.transaction('READ COMMITTED', async (em) =>
-      buildCreditCardDetail(em, userId, cardId, { timezoneOffset }),
+      buildCreditCardDetail(em, userId, cardId, {
+        timezoneOffset,
+        rateToBase: resolvedRateToBase,
+        userCurrencyService: this.userCurrencyService,
+      }),
     );
   }
 }

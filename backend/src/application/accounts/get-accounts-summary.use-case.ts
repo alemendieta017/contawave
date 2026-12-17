@@ -7,10 +7,14 @@ import { PeriodEntity } from '../../infrastructure/database/entities/period.enti
 import { AccountPeriodBalanceEntity } from '../../infrastructure/database/entities/account-period-balance.entity';
 import { LoanEntity } from '../../infrastructure/database/entities/loan.entity';
 import { CreditCardEntity } from '../../infrastructure/database/entities/credit-card.entity';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 
 @Injectable()
 export class GetAccountsSummaryUseCase {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly userCurrencyService: UserCurrencyService,
+  ) {}
 
   async execute(userId: string) {
     return this.dataSource.transaction('READ UNCOMMITTED', async (entityManager) => {
@@ -94,6 +98,7 @@ export class GetAccountsSummaryUseCase {
       }
 
       // 5. Compute consolidated balance for each account (Base Snapshot + Incremental Delta)
+      const rateMap = await this.userCurrencyService.getRateMapForUser(userId, entityManager);
       let totalAssets = 0;
       let totalLiabilities = 0;
 
@@ -127,7 +132,7 @@ export class GetAccountsSummaryUseCase {
           currencyCode: acc.currency?.code || '',
           currencySymbol: acc.currency?.symbol || '',
           decimalPlaces: acc.currency?.decimalPlaces ?? 2,
-          rateToBase: Number(acc.currency?.rateToBase ?? 1),
+          rateToBase: rateMap.get(acc.currencyId) ?? 1,
           parentId: acc.parentId,
           status: acc.status,
           isCashOrBank: acc.isCashOrBank,

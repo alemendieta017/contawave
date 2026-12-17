@@ -9,6 +9,7 @@ import { LoanInstallmentEntity } from '../../infrastructure/database/entities/lo
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
 import { roundMoney } from '../../domain/loans/loan-calculator';
 import { SystemAccountService } from '../commitments/system-account.service';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import { isControlAccount } from '../ledger/transaction-guards';
 import { GetLoansUseCase } from './get-loans.use-case';
 
@@ -18,6 +19,7 @@ export class CreateLoanUseCase {
     private readonly dataSource: DataSource,
     private readonly systemAccountService: SystemAccountService,
     private readonly getLoansUseCase: GetLoansUseCase,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   private async validateLiquidAccount(
@@ -67,14 +69,13 @@ export class CreateLoanUseCase {
     const createdLoanId = await this.dataSource.transaction('SERIALIZABLE', async (em) => {
       const currency = parsed.currencyId
         ? await em.findOne(CurrencyEntity, { where: { id: parsed.currencyId } })
-        : (await em.findOne(CurrencyEntity, { where: { isBase: true } })) ||
-          (await em.findOne(CurrencyEntity, { where: {} }));
+        : await this.userCurrencyService.getUserBaseCurrency(userId, em);
 
       if (!currency) {
         throw new NotFoundException('Moneda del préstamo no encontrada');
       }
 
-      const rateToBase = Number(currency.rateToBase || 1) > 0 ? Number(currency.rateToBase) : 1;
+      const rateToBase = await this.userCurrencyService.getRateToBase(userId, currency.id, em);
       const decimals = currency.decimalPlaces ?? 0;
 
       // Validar cuentas líquidas

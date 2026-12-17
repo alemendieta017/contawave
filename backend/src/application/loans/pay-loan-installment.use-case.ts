@@ -13,6 +13,7 @@ import { LoanInstallmentEntity } from '../../infrastructure/database/entities/lo
 import { LoanPaymentAllocationEntity } from '../../infrastructure/database/entities/loan-payment-allocation.entity';
 import { calculateLoanInstallmentDerived, roundMoney } from '../../domain/loans/loan-calculator';
 import { MultiEntryItem, SystemAccountService } from '../commitments/system-account.service';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import { isControlAccount } from '../ledger/transaction-guards';
 import { GetLoansUseCase } from './get-loans.use-case';
 
@@ -22,6 +23,7 @@ export class PayLoanInstallmentUseCase {
     private readonly dataSource: DataSource,
     private readonly systemAccountService: SystemAccountService,
     private readonly getLoansUseCase: GetLoansUseCase,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   async execute(
@@ -114,8 +116,7 @@ export class PayLoanInstallmentUseCase {
       }
 
       const colById = new Map(chargeColumns.map((c) => [c.id, c]));
-      const rateToBase =
-        Number(loan.currency?.rateToBase || 1) > 0 ? Number(loan.currency.rateToBase) : 1;
+      const rateToBase = await this.userCurrencyService.getRateToBase(userId, loan.currencyId, em);
 
       const entries: MultiEntryItem[] = [];
       const allocatedChargesJson: Record<string, number> = {};

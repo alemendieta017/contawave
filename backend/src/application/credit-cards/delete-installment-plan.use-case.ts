@@ -6,6 +6,7 @@ import { CreditCardInstallmentEntity } from '../../infrastructure/database/entit
 import { CreditCardInstallmentPlanEntity } from '../../infrastructure/database/entities/credit-card-installment-plan.entity';
 import { CreditCardStatementEntity } from '../../infrastructure/database/entities/credit-card-statement.entity';
 import { SystemAccountService } from '../commitments/system-account.service';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import { buildCreditCardDetail } from './credit-card-mapper';
 
 @Injectable()
@@ -13,6 +14,7 @@ export class DeleteInstallmentPlanUseCase {
   constructor(
     private readonly dataSource: DataSource,
     private readonly systemAccountService: SystemAccountService,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   async execute(
@@ -74,7 +76,10 @@ export class DeleteInstallmentPlanUseCase {
     });
 
     return this.dataSource.transaction('READ COMMITTED', async (em) =>
-      buildCreditCardDetail(em, userId, cardId, { timezoneOffset }),
+      buildCreditCardDetail(em, userId, cardId, {
+        timezoneOffset,
+        userCurrencyService: this.userCurrencyService,
+      }),
     );
   }
 }

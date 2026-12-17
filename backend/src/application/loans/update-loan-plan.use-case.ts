@@ -11,6 +11,7 @@ import { LoanChargeColumnEntity } from '../../infrastructure/database/entities/l
 import { LoanInstallmentEntity } from '../../infrastructure/database/entities/loan-installment.entity';
 import { calculateLoanInstallmentDerived, roundMoney } from '../../domain/loans/loan-calculator';
 import { SystemAccountService } from '../commitments/system-account.service';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import { isControlAccount } from '../ledger/transaction-guards';
 import { GetLoansUseCase } from './get-loans.use-case';
 
@@ -20,6 +21,7 @@ export class UpdateLoanPlanUseCase {
     private readonly dataSource: DataSource,
     private readonly systemAccountService: SystemAccountService,
     private readonly getLoansUseCase: GetLoansUseCase,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   private async validateLiquidAccount(
@@ -93,8 +95,7 @@ export class UpdateLoanPlanUseCase {
       }
 
       const decimals = loan.currency?.decimalPlaces ?? 0;
-      const rateToBase =
-        Number(loan.currency?.rateToBase || 1) > 0 ? Number(loan.currency.rateToBase) : 1;
+      const rateToBase = await this.userCurrencyService.getRateToBase(userId, loan.currencyId, em);
 
       const existingColumns = loan.chargeColumns || [];
       const existingInstallments = loan.installments || [];

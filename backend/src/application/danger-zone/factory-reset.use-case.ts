@@ -17,7 +17,6 @@ import { AccountPeriodBalanceEntity } from '../../infrastructure/database/entiti
 import { BudgetEntity } from '../../infrastructure/database/entities/budget.entity';
 import { BudgetItemEntity } from '../../infrastructure/database/entities/budget-item.entity';
 import { BudgetReassignmentEntity } from '../../infrastructure/database/entities/budget-reassignment.entity';
-import { CurrencyEntity } from '../../infrastructure/database/entities/currency.entity';
 import { ContactEntity } from '../../infrastructure/database/entities/contact.entity';
 import { CommitmentEntity } from '../../infrastructure/database/entities/commitment.entity';
 import { CommitmentInstallmentEntity } from '../../infrastructure/database/entities/commitment-installment.entity';
@@ -33,6 +32,7 @@ import { CreditCardInstallmentEntity } from '../../infrastructure/database/entit
 import { CreditCardTransactionCycleOverrideEntity } from '../../infrastructure/database/entities/credit-card-transaction-cycle-override.entity';
 import { CreditCardPaymentPlanEntity } from '../../infrastructure/database/entities/credit-card-payment-plan.entity';
 import { FactoryResetDto } from '../../infrastructure/controllers/dto/danger-zone.dto';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 
 @Injectable()
 export class FactoryResetUseCase {
@@ -40,6 +40,7 @@ export class FactoryResetUseCase {
     @InjectRepository(UserEntity)
     private readonly userRepository: Repository<UserEntity>,
     private readonly dataSource: DataSource,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   async execute(userOrId: UserEntity | string, dto: FactoryResetDto): Promise<DangerZoneResponse> {
@@ -220,11 +221,8 @@ export class FactoryResetUseCase {
       }
 
       // 7. Re-seed default starter accounts in batch
-      const baseCurrency =
-        (await manager.findOne(CurrencyEntity, { where: { isBase: true } })) ||
-        (await manager.findOne(CurrencyEntity, { where: {} }));
-
-      const currencyId = baseCurrency ? baseCurrency.id : undefined;
+      const baseCurrency = await this.userCurrencyService.getUserBaseCurrency(userId, manager);
+      const currencyId = baseCurrency.id;
 
       const starterAccounts = DEFAULT_STARTER_ACCOUNTS.map((item) =>
         manager.create(AccountEntity, {

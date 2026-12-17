@@ -4,10 +4,10 @@ import { Repository, DataSource } from 'typeorm';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
 import { JournalEntryEntity } from '../../infrastructure/database/entities/journal-entry.entity';
 import { AccountEntity } from '../../infrastructure/database/entities/account.entity';
-import { CurrencyEntity } from '../../infrastructure/database/entities/currency.entity';
 import { Transaction, JournalEntry } from '../../domain/ledger/ledger.model';
 import { BalanceUpdateService } from '../periods/balance-update.service';
 import { EnsurePeriodService } from '../periods/ensure-period.service';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import { assertAccountOperableForManualEntry } from './transaction-guards';
 import {
   CreditCardStatementTouch,
@@ -36,6 +36,7 @@ export class CreateTransactionUseCase {
     private readonly dataSource: DataSource,
     private readonly balanceUpdateService: BalanceUpdateService,
     private readonly ensurePeriodService: EnsurePeriodService,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   async execute(userId: string, dto: CreateTransactionDto) {
@@ -49,6 +50,7 @@ export class CreateTransactionUseCase {
       const txDate = dto.accountingDate;
       await this.ensurePeriodService.ensurePeriod(entityManager, userId, txDate.substring(0, 7));
 
+      const rateMap = await this.userCurrencyService.getRateMapForUser(userId, entityManager);
       const journalEntries: JournalEntry[] = [];
       const dbEntriesToSave: JournalEntryEntity[] = [];
       const loadedAccountsById = new Map<string, AccountEntity>();
@@ -66,13 +68,9 @@ export class CreateTransactionUseCase {
 
         loadedAccountsById.set(account.id, account);
 
-        const currency = await entityManager.findOne(CurrencyEntity, {
-          where: { id: account.currencyId },
-        });
-
         assertAccountOperableForManualEntry(account);
 
-        const rateAtDate = Number(currency?.rateToBase ?? 1.0);
+        const rateAtDate = rateMap.get(account.currencyId) ?? 1.0;
         const amountBase = Number((entry.amount * rateAtDate).toFixed(4));
 
         journalEntries.push(

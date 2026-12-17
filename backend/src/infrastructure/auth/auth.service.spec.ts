@@ -13,6 +13,7 @@ import { PasswordResetTokenEntity } from '../database/entities/password-reset-to
 import { AccountEntity } from '../database/entities/account.entity';
 import { CurrencyEntity } from '../database/entities/currency.entity';
 import { EmailService } from '../mail/email.service';
+import { UserCurrencyService } from '../../application/currencies/user-currency.service';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -22,6 +23,7 @@ describe('AuthService', () => {
   let mockManager: any;
   let jwtService: any;
   let emailService: any;
+  let userCurrencyService: any;
 
   beforeEach(async () => {
     userRepository = {
@@ -64,6 +66,14 @@ describe('AuthService', () => {
       sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined),
     };
 
+    userCurrencyService = {
+      getUserBaseCurrency: jest.fn().mockResolvedValue({
+        id: 'currency-uuid',
+        code: 'PYG',
+        isBase: true,
+      }),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
@@ -72,6 +82,7 @@ describe('AuthService', () => {
         { provide: DataSource, useValue: dataSource },
         { provide: JwtService, useValue: jwtService },
         { provide: EmailService, useValue: emailService },
+        { provide: UserCurrencyService, useValue: userCurrencyService },
       ],
     }).compile();
 
@@ -125,6 +136,9 @@ describe('AuthService', () => {
     it('should throw InternalServerErrorException if no currency is configured', async () => {
       userRepository.findOne.mockResolvedValue(null);
       mockManager.findOne.mockResolvedValue(null);
+      userCurrencyService.getUserBaseCurrency.mockRejectedValueOnce(
+        new InternalServerErrorException('Base currency is not configured.'),
+      );
 
       await expect(
         service.register({

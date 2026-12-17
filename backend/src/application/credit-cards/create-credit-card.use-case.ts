@@ -16,6 +16,7 @@ import { CreditCardInstallmentPlanEntity } from '../../infrastructure/database/e
 import { CreditCardInstallmentEntity } from '../../infrastructure/database/entities/credit-card-installment.entity';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
 import { SystemAccountService } from '../commitments/system-account.service';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import { isControlAccount } from '../ledger/transaction-guards';
 import {
   getOrCreateDefaultInterestExpenseAccount,
@@ -28,6 +29,7 @@ export class CreateCreditCardUseCase {
   constructor(
     private readonly dataSource: DataSource,
     private readonly systemAccountService: SystemAccountService,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   private async resolveCounterpartAccount(
@@ -85,18 +87,19 @@ export class CreateCreditCardUseCase {
     const parsed = CreateCreditCardRequestSchema.parse(dto);
     const todayIso = resolveTodayIso(timezoneOffset);
 
+    let resolvedRateToBase = 1;
     const cardId = await this.dataSource.transaction('SERIALIZABLE', async (em) => {
       const currency = parsed.currencyId
         ? await em.findOne(CurrencyEntity, { where: { id: parsed.currencyId } })
-        : (await em.findOne(CurrencyEntity, { where: { isBase: true } })) ||
-          (await em.findOne(CurrencyEntity, { where: {} }));
+        : await this.userCurrencyService.getUserBaseCurrency(userId, em);
 
       if (!currency) {
         throw new NotFoundException('Moneda de la tarjeta no encontrada');
       }
 
       const decimals = currency.decimalPlaces ?? 0;
-      const rateToBase = Number(currency.rateToBase || 1) > 0 ? Number(currency.rateToBase) : 1;
+      const rateToBase = await this.userCurrencyService.getRateToBase(userId, currency.id, em);
+      resolvedRateToBase = rateToBase;
 
       const uniqueAccountName = await this.systemAccountService.resolveUniqueAccountName(
         em,
@@ -224,7 +227,15 @@ export class CreateCreditCardUseCase {
               );
               interestExpenseAccountId = expAcc.id;
             } else {
-              const defExp = await getOrCreateDefaultInterestExpenseAccount(em, userId);
+              const userBaseCurrency = await this.userCurrencyService.getUserBaseCurrency(
+                userId,
+                em,
+              );
+              const defExp = await getOrCreateDefaultInterestExpenseAccount(
+                em,
+                userId,
+                userBaseCurrency.id,
+              );
               interestExpenseAccountId = defExp.id;
             }
           }
@@ -301,7 +312,11 @@ export class CreateCreditCardUseCase {
     });
 
     return this.dataSource.transaction('READ COMMITTED', async (em) =>
-      buildCreditCardDetail(em, userId, cardId, { timezoneOffset }),
+      buildCreditCardDetail(em, userId, cardId, {
+        timezoneOffset,
+        rateToBase: resolvedRateToBase,
+        userCurrencyService: this.userCurrencyService,
+      }),
     );
   }
 }

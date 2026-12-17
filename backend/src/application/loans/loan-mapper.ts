@@ -15,6 +15,7 @@ import { LoanEntity } from '../../infrastructure/database/entities/loan.entity';
 
 export interface LoanMappingMeta {
   capitalAdjustmentsCount?: number;
+  rateToBase?: number;
 }
 
 export function mapLoanToDto(
@@ -156,7 +157,7 @@ export function mapLoanToDto(
     currencyCode: entity.currency?.code || 'PYG',
     currencySymbol: entity.currency?.symbol || '₲',
     decimalPlaces: entity.currency?.decimalPlaces ?? 0,
-    rateToBase: Number(entity.currency?.rateToBase ?? 1),
+    rateToBase: meta.rateToBase ?? Number(entity.currency?.rateToBase ?? 1),
     initialPrincipal: roundMoney(Number(entity.initialPrincipal || 0)),
     annualRate: Number(entity.annualRate || 0),
     openingDate: String(entity.openingDate),

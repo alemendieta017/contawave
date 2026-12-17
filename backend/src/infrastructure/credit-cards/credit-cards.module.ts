@@ -13,6 +13,7 @@ import { CurrencyEntity } from '../database/entities/currency.entity';
 import { JournalEntryEntity } from '../database/entities/journal-entry.entity';
 import { TransactionEntity } from '../database/entities/transaction.entity';
 import { AuthModule } from '../auth/auth.module';
+import { CurrenciesModule } from '../currencies/currencies.module';
 import { CommitmentsModule } from '../commitments/commitments.module';
 import { CreditCardController } from '../controllers/credit-card.controller';
 import { GetCreditCardsUseCase } from '../../application/credit-cards/get-credit-cards.use-case';
@@ -50,6 +51,7 @@ import { CreditCardCashFlowAdapter } from '../../application/credit-cards/credit
       BudgetItemEntity,
     ]),
     AuthModule,
+    CurrenciesModule,
     CommitmentsModule,
   ],
   controllers: [CreditCardController],

@@ -215,9 +215,17 @@ describe('Commitments Bounded Context (Spec 00 & Spec 01)', () => {
       const ensurePeriodMock = { ensurePeriod: jest.fn().mockResolvedValue({ id: 'p-1' }) };
       const balanceUpdateMock = { updateBalances: jest.fn().mockResolvedValue(undefined) };
 
+      const userCurrencyServiceMock = {
+        getUserBaseCurrency: jest
+          .fn()
+          .mockResolvedValue({ id: 'cur-pyg', code: 'PYG', decimalPlaces: 0 }),
+        getRateToBase: jest.fn().mockResolvedValue(1),
+      };
+
       const service = new SystemAccountService(
         ensurePeriodMock as unknown as EnsurePeriodService,
         balanceUpdateMock as unknown as BalanceUpdateService,
+        userCurrencyServiceMock as any,
       );
 
       const savedRecords: any[] = [];
@@ -772,6 +780,10 @@ describe('Commitments Bounded Context (Spec 00 & Spec 01)', () => {
       const sysAccountService = new SystemAccountService(
         { ensurePeriod: jest.fn() } as unknown as EnsurePeriodService,
         { updateBalances: jest.fn() } as unknown as BalanceUpdateService,
+        {
+          getUserBaseCurrency: jest.fn().mockResolvedValue({ id: 'cur-pyg' }),
+          getRateToBase: jest.fn().mockResolvedValue(1),
+        } as any,
       );
 
       await expect(

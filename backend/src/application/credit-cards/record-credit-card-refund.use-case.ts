@@ -13,6 +13,7 @@ import { AccountEntity } from '../../infrastructure/database/entities/account.en
 import { CreditCardEntity } from '../../infrastructure/database/entities/credit-card.entity';
 import { CreditCardStatementEntity } from '../../infrastructure/database/entities/credit-card-statement.entity';
 import { SystemAccountService } from '../commitments/system-account.service';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import { isControlAccount } from '../ledger/transaction-guards';
 import { resolveTodayIso } from '../../domain/credit-cards/credit-card-calculator';
 import { buildCreditCardDetail } from './credit-card-mapper';
@@ -22,6 +23,7 @@ export class RecordCreditCardRefundUseCase {
   constructor(
     private readonly dataSource: DataSource,
     private readonly systemAccountService: SystemAccountService,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   async execute(
@@ -32,6 +34,7 @@ export class RecordCreditCardRefundUseCase {
   ): Promise<CreditCardDetailResponse> {
     const parsed = RecordCreditCardRefundRequestSchema.parse(dto);
     const todayIso = resolveTodayIso(timezoneOffset);
+    let resolvedRateToBase = 1;
 
     await this.dataSource.transaction('SERIALIZABLE', async (em) => {
       const card = await em.findOne(CreditCardEntity, {
@@ -67,8 +70,8 @@ export class RecordCreditCardRefundUseCase {
       }
 
       const decimals = card.currency?.decimalPlaces ?? 0;
-      const rateToBase =
-        Number(card.currency?.rateToBase || 1) > 0 ? Number(card.currency.rateToBase) : 1;
+      const rateToBase = await this.userCurrencyService.getRateToBase(userId, card.currencyId, em);
+      resolvedRateToBase = rateToBase;
       const nativeAmount = roundCreditCardMoney(parsed.amount, decimals);
       const amountBase = roundCreditCardMoney(nativeAmount * rateToBase, 4);
 
@@ -119,7 +122,11 @@ export class RecordCreditCardRefundUseCase {
     });
 
     return this.dataSource.transaction('READ COMMITTED', async (em) =>
-      buildCreditCardDetail(em, userId, cardId, { timezoneOffset }),
+      buildCreditCardDetail(em, userId, cardId, {
+        timezoneOffset,
+        rateToBase: resolvedRateToBase,
+        userCurrencyService: this.userCurrencyService,
+      }),
     );
   }
 }

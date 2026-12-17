@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { GetAccountsSummaryUseCase } from '../../src/application/accounts/get-accounts-summary.use-case';
+import { UserCurrencyService } from '../../src/application/currencies/user-currency.service';
 import { AccountEntity } from '../../src/infrastructure/database/entities/account.entity';
 import { PeriodEntity } from '../../src/infrastructure/database/entities/period.entity';
 import { AccountPeriodBalanceEntity } from '../../src/infrastructure/database/entities/account-period-balance.entity';
@@ -28,6 +29,12 @@ describe('Balance Calculation and Net Worth Integration Tests', () => {
         {
           provide: DataSource,
           useValue: mockDataSource,
+        },
+        {
+          provide: UserCurrencyService,
+          useValue: {
+            getRateMapForUser: jest.fn().mockResolvedValue(new Map()),
+          },
         },
       ],
     }).compile();

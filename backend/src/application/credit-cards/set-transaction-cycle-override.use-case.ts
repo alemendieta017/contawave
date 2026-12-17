@@ -14,11 +14,15 @@ import { CreditCardStatementEntity } from '../../infrastructure/database/entitie
 import { CreditCardTransactionCycleOverrideEntity } from '../../infrastructure/database/entities/credit-card-transaction-cycle-override.entity';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
 import { resolveTodayIso } from '../../domain/credit-cards/credit-card-calculator';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import { buildCreditCardDetail } from './credit-card-mapper';
 
 @Injectable()
 export class SetTransactionCycleOverrideUseCase {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly userCurrencyService: UserCurrencyService,
+  ) {}
 
   async execute(
     userId: string,
@@ -168,6 +172,7 @@ export class SetTransactionCycleOverrideUseCase {
       buildCreditCardDetail(em, userId, cardId, {
         requestedPeriod: options.requestedPeriod,
         timezoneOffset: options.timezoneOffset,
+        userCurrencyService: this.userCurrencyService,
       }),
     );
   }

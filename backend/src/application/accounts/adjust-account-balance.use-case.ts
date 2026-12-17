@@ -2,11 +2,11 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { DataSource } from 'typeorm';
 import { getAccountCapabilities } from '@sistema-contable/shared';
 import { AccountEntity } from '../../infrastructure/database/entities/account.entity';
-import { CurrencyEntity } from '../../infrastructure/database/entities/currency.entity';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
 import { JournalEntryEntity } from '../../infrastructure/database/entities/journal-entry.entity';
 import { BalanceUpdateService } from '../periods/balance-update.service';
 import { EnsurePeriodService } from '../periods/ensure-period.service';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import { AdjustAccountBalanceDto } from '../../infrastructure/controllers/dto/adjust-account-balance.dto';
 
 @Injectable()
@@ -15,6 +15,7 @@ export class AdjustAccountBalanceUseCase {
     private readonly dataSource: DataSource,
     private readonly balanceUpdateService: BalanceUpdateService,
     private readonly ensurePeriodService: EnsurePeriodService,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   async execute(userId: string, accountId: string, dto: AdjustAccountBalanceDto) {
@@ -89,10 +90,11 @@ export class AdjustAccountBalanceUseCase {
       }
 
       const absDelta = Math.abs(delta);
-      const currency =
-        account.currency ||
-        (await entityManager.findOne(CurrencyEntity, { where: { id: account.currencyId } }));
-      const rateAtDate = Number(currency?.rateToBase ?? 1.0);
+      const rateAtDate = await this.userCurrencyService.getRateToBase(
+        userId,
+        account.currencyId,
+        entityManager,
+      );
       const amountBase = Number((absDelta * rateAtDate).toFixed(4));
 
       const today = new Date().toISOString().substring(0, 10);

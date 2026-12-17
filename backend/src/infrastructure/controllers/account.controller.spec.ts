@@ -9,6 +9,7 @@ import { UpdateAccountUseCase } from '../../application/accounts/update-account.
 import { AdjustAccountBalanceUseCase } from '../../application/accounts/adjust-account-balance.use-case';
 import { BalanceUpdateService } from '../../application/periods/balance-update.service';
 import { EnsurePeriodService } from '../../application/periods/ensure-period.service';
+import { UserCurrencyService } from '../../application/currencies/user-currency.service';
 import { UserEntity } from '../database/entities/user.entity';
 
 describe('AccountController (US3)', () => {
@@ -91,6 +92,13 @@ describe('AccountController (US3)', () => {
         {
           provide: EnsurePeriodService,
           useValue: { ensurePeriod: jest.fn() },
+        },
+        {
+          provide: UserCurrencyService,
+          useValue: {
+            getUserBaseCurrency: jest.fn().mockResolvedValue({ id: 'curr-pyg', code: 'PYG' }),
+            getRateToBase: jest.fn().mockResolvedValue(1),
+          },
         },
       ],
     }).compile();

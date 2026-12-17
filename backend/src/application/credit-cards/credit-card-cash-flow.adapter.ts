@@ -8,6 +8,7 @@ import {
 } from '@sistema-contable/shared';
 import { CreditCardEntity } from '../../infrastructure/database/entities/credit-card.entity';
 import { resolveTodayIso } from '../../domain/credit-cards/credit-card-calculator';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import { buildCreditCardPaymentPlanForCard } from './credit-card-payment-plan-builder';
 
 function monthDiff(fromPeriod: string, toPeriod: string): number {
@@ -21,6 +22,7 @@ export class CreditCardCashFlowAdapter implements CashFlowCommitmentSource {
   constructor(
     @InjectRepository(CreditCardEntity)
     private readonly creditCardRepository: Repository<CreditCardEntity>,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   async getScheduledCashFlowItems(
@@ -54,11 +56,14 @@ export class CreditCardCashFlowAdapter implements CashFlowCommitmentSource {
 
     const items: ScheduledCashFlowItem[] = [];
     const em = this.creditCardRepository.manager;
+    const rateMap = await this.userCurrencyService.getRateMapForUser(userId, em);
 
     for (const card of cards) {
       const plan = await buildCreditCardPaymentPlanForCard(em, userId, card, {
         monthsCount: monthsNeeded,
         referenceDate: todayIso,
+        rateToBase: rateMap.get(card.currencyId),
+        userCurrencyService: this.userCurrencyService,
       });
 
       for (const row of plan.rows) {

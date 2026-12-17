@@ -11,6 +11,7 @@ import { CurrencyEntity } from '../../src/infrastructure/database/entities/curre
 import { PeriodEntity } from '../../src/infrastructure/database/entities/period.entity';
 import { AccountPeriodBalanceEntity } from '../../src/infrastructure/database/entities/account-period-balance.entity';
 import { EnsurePeriodService } from '../../src/application/periods/ensure-period.service';
+import { UserCurrencyService } from '../../src/application/currencies/user-currency.service';
 import { DataSource } from 'typeorm';
 
 describe('Continuous Periods Non-Blocking Integration Tests (SCO-42)', () => {
@@ -58,6 +59,12 @@ describe('Continuous Periods Non-Blocking Integration Tests (SCO-42)', () => {
           provide: BalanceUpdateService,
           useValue: {
             updateBalances: jest.fn().mockResolvedValue(undefined),
+          },
+        },
+        {
+          provide: UserCurrencyService,
+          useValue: {
+            getRateMapForUser: jest.fn().mockResolvedValue(new Map()),
           },
         },
         {

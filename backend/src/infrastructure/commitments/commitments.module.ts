@@ -9,6 +9,7 @@ import { CurrencyEntity } from '../database/entities/currency.entity';
 import { TransactionEntity } from '../database/entities/transaction.entity';
 import { JournalEntryEntity } from '../database/entities/journal-entry.entity';
 import { AuthModule } from '../auth/auth.module';
+import { CurrenciesModule } from '../currencies/currencies.module';
 import { LedgerModule } from '../ledger/ledger.module';
 import { ContactController } from '../controllers/contact.controller';
 import { CommitmentController } from '../controllers/commitment.controller';
@@ -38,6 +39,7 @@ import { CommitmentCashFlowAdapter } from '../../application/commitments/commitm
       JournalEntryEntity,
     ]),
     AuthModule,
+    CurrenciesModule,
     LedgerModule,
   ],
   controllers: [ContactController, CommitmentController],

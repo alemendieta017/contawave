@@ -36,6 +36,7 @@ import { UndoInstallmentPlanTerminationUseCase } from './undo-installment-plan-t
 import { GetCreditCardPaymentPlanUseCase } from './get-credit-card-payment-plan.use-case';
 import { UpsertCreditCardPaymentPlanUseCase } from './upsert-credit-card-payment-plan.use-case';
 import { CreditCardCashFlowAdapter } from './credit-card-cash-flow.adapter';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import { markClosedCreditCardStatementsForReview } from '../ledger/credit-card-review-trigger';
 
 function createInMemoryCardHarness() {
@@ -422,6 +423,19 @@ function createInMemoryCardHarness() {
     }),
   } as unknown as SystemAccountService;
 
+  const userCurrencyService = {
+    getUserBaseCurrency: jest.fn(
+      async () => Array.from(currencies.values()).find((c) => c.isBase) || currencies.get(pygId)!,
+    ),
+    getRateToBase: jest.fn(async (_u: string, currencyId: string) =>
+      Number(currencies.get(currencyId)?.rateToBase ?? 1),
+    ),
+    getRateMapForUser: jest.fn(
+      async () =>
+        new Map(Array.from(currencies.values()).map((c) => [c.id, Number(c.rateToBase ?? 1)])),
+    ),
+  } as unknown as UserCurrencyService;
+
   return {
     userId,
     pygId,
@@ -440,13 +454,18 @@ function createInMemoryCardHarness() {
     em,
     dataSource,
     systemAccountService,
+    userCurrencyService,
   };
 }
 
 describe('Credit Cards Use Cases (Sub-Spec 01)', () => {
   it('creates EXISTING card with opening balance + 2 preexisting installment plans and auto-closes passed opening period', async () => {
     const h = createInMemoryCardHarness();
-    const createUc = new CreateCreditCardUseCase(h.dataSource, h.systemAccountService);
+    const createUc = new CreateCreditCardUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
 
     const detail = await createUc.execute(h.userId, {
       name: 'Mastercard Ueno',
@@ -492,9 +511,21 @@ describe('Credit Cards Use Cases (Sub-Spec 01)', () => {
 
   it('creates N-installment plan with grace & A1 interest (does NOT post interest on purchase day) and cleanly deletes plan', async () => {
     const h = createInMemoryCardHarness();
-    const createUc = new CreateCreditCardUseCase(h.dataSource, h.systemAccountService);
-    const planUc = new CreateInstallmentPlanUseCase(h.dataSource, h.systemAccountService);
-    const deletePlanUc = new DeleteInstallmentPlanUseCase(h.dataSource, h.systemAccountService);
+    const createUc = new CreateCreditCardUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+    const planUc = new CreateInstallmentPlanUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+    const deletePlanUc = new DeleteInstallmentPlanUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
 
     const cardRes = await createUc.execute(
       h.userId,
@@ -541,12 +572,32 @@ describe('Credit Cards Use Cases (Sub-Spec 01)', () => {
 
   it('records Payment (touchesCash = true) and Refund (touchesCash = false) separately, and enforces archive & delete guards', async () => {
     const h = createInMemoryCardHarness();
-    const createUc = new CreateCreditCardUseCase(h.dataSource, h.systemAccountService);
-    const payUc = new RecordCreditCardPaymentUseCase(h.dataSource, h.systemAccountService);
-    const refUc = new RecordCreditCardRefundUseCase(h.dataSource, h.systemAccountService);
-    const archiveUc = new ToggleArchiveCreditCardUseCase(h.dataSource);
-    const deleteCardUc = new DeleteCreditCardUseCase(h.dataSource, h.systemAccountService);
-    const updateCardUc = new UpdateCreditCardUseCase(h.dataSource, h.systemAccountService);
+    const createUc = new CreateCreditCardUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+    const payUc = new RecordCreditCardPaymentUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+    const refUc = new RecordCreditCardRefundUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+    const archiveUc = new ToggleArchiveCreditCardUseCase(h.dataSource, h.userCurrencyService);
+    const deleteCardUc = new DeleteCreditCardUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+    const updateCardUc = new UpdateCreditCardUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
 
     const created = await createUc.execute(
       h.userId,
@@ -624,9 +675,21 @@ describe('Credit Cards Use Cases (Sub-Spec 01)', () => {
 describe('Credit Cards Use Cases (Sub-Spec 02)', () => {
   it('closes statement with A1 interest override, compound closing charges & balance adjustment, then cascades needsReview on re-edit', async () => {
     const h = createInMemoryCardHarness();
-    const createUc = new CreateCreditCardUseCase(h.dataSource, h.systemAccountService);
-    const planUc = new CreateInstallmentPlanUseCase(h.dataSource, h.systemAccountService);
-    const closeUc = new CloseOrAdjustStatementUseCase(h.dataSource, h.systemAccountService);
+    const createUc = new CreateCreditCardUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+    const planUc = new CreateInstallmentPlanUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+    const closeUc = new CloseOrAdjustStatementUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
 
     const cardRes = await createUc.execute(
       h.userId,
@@ -720,9 +783,17 @@ describe('Credit Cards Use Cases (Sub-Spec 02)', () => {
 
   it('handles cycle overrides (without changing accountingDate) and retroactive needsReview trigger only on closed statements', async () => {
     const h = createInMemoryCardHarness();
-    const createUc = new CreateCreditCardUseCase(h.dataSource, h.systemAccountService);
-    const closeUc = new CloseOrAdjustStatementUseCase(h.dataSource, h.systemAccountService);
-    const overrideUc = new SetTransactionCycleOverrideUseCase(h.dataSource);
+    const createUc = new CreateCreditCardUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+    const closeUc = new CloseOrAdjustStatementUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+    const overrideUc = new SetTransactionCycleOverrideUseCase(h.dataSource, h.userCurrencyService);
 
     const cardRes = await createUc.execute(
       h.userId,
@@ -798,9 +869,21 @@ describe('Credit Cards Use Cases (Sub-Spec 02)', () => {
   it('catches up multiple pending statements in Case A (bankTotal absorbs A1) and Case B (posts skipped A1 interests)', async () => {
     // Case A: bankTotal absorbs skipped A1
     const hA = createInMemoryCardHarness();
-    const createA = new CreateCreditCardUseCase(hA.dataSource, hA.systemAccountService);
-    const planA = new CreateInstallmentPlanUseCase(hA.dataSource, hA.systemAccountService);
-    const closeA = new CloseOrAdjustStatementUseCase(hA.dataSource, hA.systemAccountService);
+    const createA = new CreateCreditCardUseCase(
+      hA.dataSource,
+      hA.systemAccountService,
+      hA.userCurrencyService,
+    );
+    const planA = new CreateInstallmentPlanUseCase(
+      hA.dataSource,
+      hA.systemAccountService,
+      hA.userCurrencyService,
+    );
+    const closeA = new CloseOrAdjustStatementUseCase(
+      hA.dataSource,
+      hA.systemAccountService,
+      hA.userCurrencyService,
+    );
 
     const cardA = await createA.execute(
       hA.userId,
@@ -861,9 +944,21 @@ describe('Credit Cards Use Cases (Sub-Spec 02)', () => {
 
     // Case B: NO bankTotal posts skipped A1 interests automatically on skipped closing dates
     const hB = createInMemoryCardHarness();
-    const createB = new CreateCreditCardUseCase(hB.dataSource, hB.systemAccountService);
-    const planB = new CreateInstallmentPlanUseCase(hB.dataSource, hB.systemAccountService);
-    const closeB = new CloseOrAdjustStatementUseCase(hB.dataSource, hB.systemAccountService);
+    const createB = new CreateCreditCardUseCase(
+      hB.dataSource,
+      hB.systemAccountService,
+      hB.userCurrencyService,
+    );
+    const planB = new CreateInstallmentPlanUseCase(
+      hB.dataSource,
+      hB.systemAccountService,
+      hB.userCurrencyService,
+    );
+    const closeB = new CloseOrAdjustStatementUseCase(
+      hB.dataSource,
+      hB.systemAccountService,
+      hB.userCurrencyService,
+    );
 
     const cardB = await createB.execute(
       hB.userId,
@@ -916,11 +1011,31 @@ describe('Credit Cards Use Cases (Sub-Spec 02)', () => {
 
   it('decays, refunds (partial & 0-billed grace) and cleanly undoes installment plan terminations', async () => {
     const h = createInMemoryCardHarness();
-    const createUc = new CreateCreditCardUseCase(h.dataSource, h.systemAccountService);
-    const planUc = new CreateInstallmentPlanUseCase(h.dataSource, h.systemAccountService);
-    const decayUc = new DecayInstallmentPlanUseCase(h.dataSource, h.systemAccountService);
-    const refundUc = new RefundInstallmentPlanUseCase(h.dataSource, h.systemAccountService);
-    const undoUc = new UndoInstallmentPlanTerminationUseCase(h.dataSource, h.systemAccountService);
+    const createUc = new CreateCreditCardUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+    const planUc = new CreateInstallmentPlanUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+    const decayUc = new DecayInstallmentPlanUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+    const refundUc = new RefundInstallmentPlanUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+    const undoUc = new UndoInstallmentPlanTerminationUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
 
     const cardRes = await createUc.execute(
       h.userId,
@@ -1005,7 +1120,11 @@ describe('Credit Cards Use Cases (Sub-Spec 02)', () => {
     );
 
     // Close 2026-12 statement first, then refund the 0-billed 2027-01 grace plan
-    const closeUc = new CloseOrAdjustStatementUseCase(h.dataSource, h.systemAccountService);
+    const closeUc = new CloseOrAdjustStatementUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
     await closeUc.execute(
       h.userId,
       cardRes.card.id,
@@ -1042,9 +1161,16 @@ describe('Credit Cards Use Cases (Sub-Spec 02)', () => {
 describe('Credit Cards Use Cases & Adapter (Sub-Spec 03)', () => {
   it('upserts 12m payment plan, resets to Totalero and emits base-converted INFLOW/OUTFLOW in CreditCardCashFlowAdapter', async () => {
     const h = createInMemoryCardHarness();
-    const createUc = new CreateCreditCardUseCase(h.dataSource, h.systemAccountService);
-    const getPlanUc = new GetCreditCardPaymentPlanUseCase(h.dataSource);
-    const upsertPlanUc = new UpsertCreditCardPaymentPlanUseCase(h.dataSource);
+    const createUc = new CreateCreditCardUseCase(
+      h.dataSource,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+    const getPlanUc = new GetCreditCardPaymentPlanUseCase(h.dataSource, h.userCurrencyService);
+    const upsertPlanUc = new UpsertCreditCardPaymentPlanUseCase(
+      h.dataSource,
+      h.userCurrencyService,
+    );
 
     // Add USD currency at 7,500 rateToBase
     const usdId = '99999999-9999-4999-8999-999999999999';
@@ -1110,7 +1236,7 @@ describe('Credit Cards Use Cases & Adapter (Sub-Spec 03)', () => {
       manager: h.em,
     } as any;
 
-    const adapter = new CreditCardCashFlowAdapter(adapterRepo);
+    const adapter = new CreditCardCashFlowAdapter(adapterRepo, h.userCurrencyService);
     const items = await adapter.getScheduledCashFlowItems(
       h.userId,
       '2026-12-01',

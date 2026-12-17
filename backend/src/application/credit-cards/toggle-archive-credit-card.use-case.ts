@@ -3,11 +3,15 @@ import { DataSource } from 'typeorm';
 import { CreditCardDetailResponse } from '@sistema-contable/shared';
 import { AccountEntity } from '../../infrastructure/database/entities/account.entity';
 import { CreditCardEntity } from '../../infrastructure/database/entities/credit-card.entity';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import { buildCreditCardDetail } from './credit-card-mapper';
 
 @Injectable()
 export class ToggleArchiveCreditCardUseCase {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly userCurrencyService: UserCurrencyService,
+  ) {}
 
   async archive(
     userId: string,
@@ -15,7 +19,10 @@ export class ToggleArchiveCreditCardUseCase {
     timezoneOffset?: number,
   ): Promise<CreditCardDetailResponse> {
     await this.dataSource.transaction('SERIALIZABLE', async (em) => {
-      const detail = await buildCreditCardDetail(em, userId, cardId, { timezoneOffset });
+      const detail = await buildCreditCardDetail(em, userId, cardId, {
+        timezoneOffset,
+        userCurrencyService: this.userCurrencyService,
+      });
       if (!detail.card.canArchive) {
         throw new BadRequestException(
           detail.card.archiveBlockReason ||
@@ -38,7 +45,10 @@ export class ToggleArchiveCreditCardUseCase {
     });
 
     return this.dataSource.transaction('READ COMMITTED', async (em) =>
-      buildCreditCardDetail(em, userId, cardId, { timezoneOffset }),
+      buildCreditCardDetail(em, userId, cardId, {
+        timezoneOffset,
+        userCurrencyService: this.userCurrencyService,
+      }),
     );
   }
 
@@ -59,7 +69,10 @@ export class ToggleArchiveCreditCardUseCase {
     });
 
     return this.dataSource.transaction('READ COMMITTED', async (em) =>
-      buildCreditCardDetail(em, userId, cardId, { timezoneOffset }),
+      buildCreditCardDetail(em, userId, cardId, {
+        timezoneOffset,
+        userCurrencyService: this.userCurrencyService,
+      }),
     );
   }
 }

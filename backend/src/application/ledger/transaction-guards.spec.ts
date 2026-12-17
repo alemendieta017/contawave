@@ -190,6 +190,7 @@ describe('Ledger Transaction & Control Account Guards', () => {
         { transaction: (_iso: any, cb: any) => cb(emMock) } as unknown as DataSource,
         { updateBalances: jest.fn() } as unknown as BalanceUpdateService,
         { ensurePeriod: jest.fn() } as unknown as EnsurePeriodService,
+        { getRateMapForUser: jest.fn().mockResolvedValue(new Map([['cur-1', 1]])) } as any,
       );
 
       await expect(
@@ -235,6 +236,7 @@ describe('Ledger Transaction & Control Account Guards', () => {
         dsMock,
         { updateBalances: jest.fn() } as unknown as BalanceUpdateService,
         { ensurePeriod: jest.fn() } as unknown as EnsurePeriodService,
+        { getRateMapForUser: jest.fn().mockResolvedValue(new Map()) } as any,
       );
       await expect(
         updateUc.execute(userId, 'tx-com', {

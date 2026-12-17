@@ -9,6 +9,7 @@ import { BudgetItemEntity } from '../database/entities/budget-item.entity';
 import { BackupService } from '../../application/backup/backup.service';
 import { BackupController } from '../controllers/backup.controller';
 import { AuthModule } from '../auth/auth.module';
+import { CurrenciesModule } from '../currencies/currencies.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { AuthModule } from '../auth/auth.module';
       BudgetItemEntity,
     ]),
     AuthModule,
+    CurrenciesModule,
   ],
   providers: [BackupService],
   controllers: [BackupController],

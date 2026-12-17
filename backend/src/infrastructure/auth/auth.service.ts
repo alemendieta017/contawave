@@ -4,7 +4,6 @@ import {
   UnauthorizedException,
   BadRequestException,
   NotFoundException,
-  InternalServerErrorException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
@@ -14,8 +13,8 @@ import * as crypto from 'crypto';
 import { UserEntity } from '../database/entities/user.entity';
 import { PasswordResetTokenEntity } from '../database/entities/password-reset-token.entity';
 import { AccountEntity } from '../database/entities/account.entity';
-import { CurrencyEntity } from '../database/entities/currency.entity';
 import { EmailService } from '../mail/email.service';
+import { UserCurrencyService } from '../../application/currencies/user-currency.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
@@ -36,6 +35,7 @@ export class AuthService {
     private readonly dataSource: DataSource,
     private readonly jwtService: JwtService,
     private readonly emailService: EmailService,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   async register(dto: RegisterDto) {
@@ -61,15 +61,10 @@ export class AuthService {
 
       const savedUser = await manager.save(UserEntity, user);
 
-      const baseCurrency =
-        (await manager.findOne(CurrencyEntity, { where: { isBase: true } })) ||
-        (await manager.findOne(CurrencyEntity, { where: {} }));
-
-      if (!baseCurrency) {
-        throw new InternalServerErrorException(
-          'Base currency is not configured. Please initialize currencies before registering users.',
-        );
-      }
+      const baseCurrency = await this.userCurrencyService.getUserBaseCurrency(
+        savedUser.id,
+        manager,
+      );
 
       const currencyId = baseCurrency.id;
 

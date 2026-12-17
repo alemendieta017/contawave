@@ -10,6 +10,7 @@ import { CreditCardInstallmentEntity } from '../../infrastructure/database/entit
 import { CreditCardInstallmentPlanEntity } from '../../infrastructure/database/entities/credit-card-installment-plan.entity';
 import { CreditCardStatementEntity } from '../../infrastructure/database/entities/credit-card-statement.entity';
 import { SystemAccountService } from '../commitments/system-account.service';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import { buildCreditCardDetail } from './credit-card-mapper';
 
 @Injectable()
@@ -17,6 +18,7 @@ export class UndoInstallmentPlanTerminationUseCase {
   constructor(
     private readonly dataSource: DataSource,
     private readonly systemAccountService: SystemAccountService,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   async execute(
@@ -89,6 +91,7 @@ export class UndoInstallmentPlanTerminationUseCase {
         const recomputed = await buildCreditCardDetail(em, userId, cardId, {
           requestedPeriod: terminatedPeriod,
           timezoneOffset,
+          userCurrencyService: this.userCurrencyService,
         });
         const cycleByPeriod = new Map(recomputed.cycles.map((c) => [c.period, c]));
         const statementsToSave: CreditCardStatementEntity[] = [];
@@ -127,6 +130,7 @@ export class UndoInstallmentPlanTerminationUseCase {
       buildCreditCardDetail(em, userId, cardId, {
         requestedPeriod: terminatedPeriod,
         timezoneOffset,
+        userCurrencyService: this.userCurrencyService,
       }),
     );
   }

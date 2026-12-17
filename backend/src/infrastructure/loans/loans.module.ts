@@ -11,6 +11,7 @@ import { LoanInstallmentEntity } from '../database/entities/loan-installment.ent
 import { LoanPaymentAllocationEntity } from '../database/entities/loan-payment-allocation.entity';
 import { TransactionEntity } from '../database/entities/transaction.entity';
 import { AuthModule } from '../auth/auth.module';
+import { CurrenciesModule } from '../currencies/currencies.module';
 import { CommitmentsModule } from '../commitments/commitments.module';
 import { LoanController } from '../controllers/loan.controller';
 import { GetLoansUseCase } from '../../application/loans/get-loans.use-case';
@@ -36,6 +37,7 @@ import { LoanCashFlowAdapter } from '../../application/loans/loan-cash-flow.adap
       BudgetItemEntity,
     ]),
     AuthModule,
+    CurrenciesModule,
     CommitmentsModule,
   ],
   controllers: [LoanController],

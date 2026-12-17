@@ -1,37 +1,59 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import {
+  INestApplication,
+  ValidationPipe,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import * as request from 'supertest';
-import { getRepositoryToken } from '@nestjs/typeorm';
-import { CurrencyEntity } from '../../src/infrastructure/database/entities/currency.entity';
 import { CurrencyController } from '../../src/infrastructure/controllers/currency.controller';
 import { JwtAuthGuard } from '../../src/infrastructure/auth/jwt-auth.guard';
+import { UserCurrencyService } from '../../src/application/currencies/user-currency.service';
 
 describe('Currency Endpoints Contract Tests', () => {
   let app: INestApplication;
 
-  const mockCurrencyRepo = {
-    find: jest.fn().mockResolvedValue([
-      { id: 'cur-pyg', code: 'PYG', name: 'Guaraní', symbol: '₲', rateToBase: 1.0, isBase: true },
+  const pygId = '00000000-0000-4000-8000-000000000001';
+  const usdId = '00000000-0000-4000-8000-000000000002';
+
+  const mockUserCurrencyService = {
+    getCurrenciesForUser: jest.fn().mockResolvedValue([
       {
-        id: 'cur-usd',
+        id: pygId,
+        code: 'PYG',
+        name: 'Guaraní',
+        symbol: '₲',
+        decimalPlaces: 0,
+        rateToBase: 1.0,
+        isBase: true,
+      },
+      {
+        id: usdId,
         code: 'USD',
         name: 'Dólar',
         symbol: 'u$s',
+        decimalPlaces: 2,
         rateToBase: 7500.0,
         isBase: false,
       },
     ]),
-    findOneBy: jest.fn().mockImplementation(({ id }) =>
-      Promise.resolve({
+    upsertUserRate: jest.fn().mockImplementation(async (_userId, id, rateToBase) => {
+      if (id !== usdId && id !== pygId) {
+        throw new NotFoundException(`Currency with ID ${id} not found`);
+      }
+      if (rateToBase <= 0) {
+        throw new BadRequestException('Invalid rate');
+      }
+      return {
         id,
         code: 'USD',
         name: 'Dólar',
         symbol: 'u$s',
-        rateToBase: 7500.0,
+        decimalPlaces: 2,
+        rateToBase,
         isBase: false,
-      }),
-    ),
-    save: jest.fn().mockImplementation((obj) => Promise.resolve({ ...obj })),
+      };
+    }),
   };
 
   beforeAll(async () => {
@@ -39,13 +61,19 @@ describe('Currency Endpoints Contract Tests', () => {
       controllers: [CurrencyController],
       providers: [
         {
-          provide: getRepositoryToken(CurrencyEntity),
-          useValue: mockCurrencyRepo,
+          provide: UserCurrencyService,
+          useValue: mockUserCurrencyService,
         },
       ],
     })
       .overrideGuard(JwtAuthGuard)
-      .useValue({ canActivate: () => true }) // Auto-authorize
+      .useValue({
+        canActivate: (context: any) => {
+          const req = context.switchToHttp().getRequest();
+          req.user = { id: 'user-1' };
+          return true;
+        },
+      })
       .compile();
 
     app = moduleFixture.createNestApplication();
@@ -62,21 +90,22 @@ describe('Currency Endpoints Contract Tests', () => {
       const res = await request(app.getHttpServer()).get('/api/currencies').expect(200);
       expect(res.body).toHaveLength(2);
       expect(res.body[0].code).toBe('PYG');
+      expect(mockUserCurrencyService.getCurrenciesForUser).toHaveBeenCalledWith('user-1');
     });
   });
 
   describe('PUT /api/currencies/:id/rate', () => {
     it('should update currency rate', async () => {
       await request(app.getHttpServer())
-        .put('/api/currencies/cur-usd/rate')
+        .put(`/api/currencies/${usdId}/rate`)
         .send({ rateToBase: 8000.0 })
         .expect(200);
-      expect(mockCurrencyRepo.save).toHaveBeenCalled();
+      expect(mockUserCurrencyService.upsertUserRate).toHaveBeenCalledWith('user-1', usdId, 8000.0);
     });
 
     it('should throw 400 if rateToBase is invalid', async () => {
       await request(app.getHttpServer())
-        .put('/api/currencies/cur-usd/rate')
+        .put(`/api/currencies/${usdId}/rate`)
         .send({ rateToBase: -50 })
         .expect(400);
     });

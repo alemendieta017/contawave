@@ -22,6 +22,7 @@ import { AccountController } from '../controllers/account.controller';
 import { CurrencyController } from '../controllers/currency.controller';
 import { PeriodController } from '../controllers/period.controller';
 import { AuthModule } from '../auth/auth.module';
+import { CurrenciesModule } from '../currencies/currencies.module';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { AuthModule } from '../auth/auth.module';
       BudgetEntity,
     ]),
     AuthModule,
+    CurrenciesModule,
   ],
   providers: [
     CreateTransactionUseCase,

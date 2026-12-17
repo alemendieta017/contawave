@@ -17,6 +17,7 @@ import { CreditCardInstallmentPlanEntity } from '../../infrastructure/database/e
 import { CreditCardStatementEntity } from '../../infrastructure/database/entities/credit-card-statement.entity';
 import { resolveTodayIso } from '../../domain/credit-cards/credit-card-calculator';
 import { SystemAccountService } from '../commitments/system-account.service';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 import { isControlAccount } from '../ledger/transaction-guards';
 import { buildCreditCardDetail } from './credit-card-mapper';
 
@@ -25,6 +26,7 @@ export class RefundInstallmentPlanUseCase {
   constructor(
     private readonly dataSource: DataSource,
     private readonly systemAccountService: SystemAccountService,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   async execute(
@@ -38,6 +40,7 @@ export class RefundInstallmentPlanUseCase {
     const todayIso = resolveTodayIso(timezoneOffset);
 
     let targetPeriod = parsed.refundDate.substring(0, 7);
+    let resolvedRateToBase = 1;
 
     await this.dataSource.transaction('SERIALIZABLE', async (em) => {
       const card = await em.findOne(CreditCardEntity, {
@@ -60,8 +63,8 @@ export class RefundInstallmentPlanUseCase {
       }
 
       const decimals = card.currency?.decimalPlaces ?? 0;
-      const rateToBase =
-        Number(card.currency?.rateToBase || 1) > 0 ? Number(card.currency.rateToBase) : 1;
+      const rateToBase = await this.userCurrencyService.getRateToBase(userId, card.currencyId, em);
+      resolvedRateToBase = rateToBase;
 
       const statements = card.statements || [];
       const windows = buildCreditCardCycleWindows({
@@ -181,6 +184,8 @@ export class RefundInstallmentPlanUseCase {
       buildCreditCardDetail(em, userId, cardId, {
         requestedPeriod: targetPeriod,
         timezoneOffset,
+        rateToBase: resolvedRateToBase,
+        userCurrencyService: this.userCurrencyService,
       }),
     );
   }

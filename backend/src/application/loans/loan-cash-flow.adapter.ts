@@ -4,12 +4,14 @@ import { Repository } from 'typeorm';
 import { CashFlowCommitmentSource, ScheduledCashFlowItem } from '@sistema-contable/shared';
 import { LoanInstallmentEntity } from '../../infrastructure/database/entities/loan-installment.entity';
 import { calculateLoanInstallmentDerived, roundMoney } from '../../domain/loans/loan-calculator';
+import { UserCurrencyService } from '../currencies/user-currency.service';
 
 @Injectable()
 export class LoanCashFlowAdapter implements CashFlowCommitmentSource {
   constructor(
     @InjectRepository(LoanInstallmentEntity)
     private readonly installmentRepository: Repository<LoanInstallmentEntity>,
+    private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
   async getScheduledCashFlowItems(
@@ -34,6 +36,8 @@ export class LoanCashFlowAdapter implements CashFlowCommitmentSource {
       .getMany();
 
     const items: ScheduledCashFlowItem[] = [];
+    const rateMap =
+      installments.length > 0 ? await this.userCurrencyService.getRateMapForUser(userId) : null;
 
     for (const inst of installments) {
       const loan = inst.loan;
@@ -47,8 +51,7 @@ export class LoanCashFlowAdapter implements CashFlowCommitmentSource {
         continue;
       }
 
-      const rateToBase =
-        Number(loan.currency?.rateToBase || 1) > 0 ? Number(loan.currency.rateToBase) : 1;
+      const rateToBase = rateMap?.get(loan.currencyId) ?? 1;
       const dueDateStr = String(inst.dueDate);
       const periodName = dueDateStr.substring(0, 7);
 
