@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import {
@@ -31,8 +31,8 @@ import { CreditCardTransactionCycleOverrideEntity } from '../../infrastructure/d
 import { CreditCardPaymentPlanEntity } from '../../infrastructure/database/entities/credit-card-payment-plan.entity';
 import { FactoryResetDto } from '../../infrastructure/controllers/dto/danger-zone.dto';
 import { UserCurrencyService } from '../currencies/user-currency.service';
-import { GoogleTokenVerifierService } from '../auth/google-token-verifier.service';
-import { verifyDangerZoneIdentity } from './danger-zone-reauth.helper';
+import { GoogleTokenVerifierPort } from '../auth/google-token-verifier.port';
+import { resolveAndVerifyDangerZoneUser } from './danger-zone-reauth.helper';
 
 @Injectable()
 export class FactoryResetUseCase {
@@ -41,21 +41,16 @@ export class FactoryResetUseCase {
     private readonly userRepository: Repository<UserEntity>,
     private readonly dataSource: DataSource,
     private readonly userCurrencyService: UserCurrencyService,
-    private readonly googleTokenVerifier: GoogleTokenVerifierService,
+    private readonly googleTokenVerifier: GoogleTokenVerifierPort,
   ) {}
 
   async execute(userOrId: UserEntity | string, dto: FactoryResetDto): Promise<DangerZoneResponse> {
-    const user =
-      typeof userOrId === 'string'
-        ? await this.userRepository.findOne({ where: { id: userOrId } })
-        : userOrId;
-
-    if (!user) {
-      throw new NotFoundException('Usuario no encontrado');
-    }
-
-    const userId = user.id;
-    await verifyDangerZoneIdentity(user, dto, this.googleTokenVerifier);
+    const { userId } = await resolveAndVerifyDangerZoneUser(
+      userOrId,
+      this.userRepository,
+      dto,
+      this.googleTokenVerifier,
+    );
 
     await this.dataSource.transaction('SERIALIZABLE', async (manager) => {
       // 1. Delete user's budget reassignments

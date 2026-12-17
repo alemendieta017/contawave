@@ -18,7 +18,7 @@ import { CurrencyEntity } from '../database/entities/currency.entity';
 import { EmailService } from '../mail/email.service';
 import { UserCurrencyService } from '../../application/currencies/user-currency.service';
 import { RefreshTokenService } from '../../application/auth/refresh-token.service';
-import { GoogleTokenVerifierService } from '../../application/auth/google-token-verifier.service';
+import { GoogleTokenVerifierPort } from '../../application/auth/google-token-verifier.port';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -116,7 +116,7 @@ describe('AuthService', () => {
         { provide: EmailService, useValue: emailService },
         { provide: UserCurrencyService, useValue: userCurrencyService },
         { provide: RefreshTokenService, useValue: refreshTokenService },
-        { provide: GoogleTokenVerifierService, useValue: googleTokenVerifierService },
+        { provide: GoogleTokenVerifierPort, useValue: googleTokenVerifierService },
       ],
     }).compile();
 
@@ -456,6 +456,31 @@ describe('AuthService', () => {
       );
       expect(result.user.hasPassword).toBe(true);
       expect(result.user.isOnboarded).toBe(true);
+    });
+
+    it('rejects Google sign-in when email matches an account linked to a different googleId', async () => {
+      googleTokenVerifierService.verifyIdToken.mockResolvedValue({
+        googleId: 'g-attacker',
+        email: 'existing@example.com',
+        emailVerified: true,
+        fullName: 'Attacker',
+        avatarUrl: null,
+      });
+
+      userRepository.findOne
+        .mockResolvedValueOnce(null) // by googleId
+        .mockResolvedValueOnce({
+          id: 'existing-uuid',
+          email: 'existing@example.com',
+          googleId: 'g-original-owner',
+          isActive: true,
+        });
+
+      await expect(service.loginWithGoogle('google-id-token')).rejects.toMatchObject({
+        status: 401,
+        response: { code: AuthErrorCode.GOOGLE_TOKEN_INVALID },
+      });
+      expect(userRepository.save).not.toHaveBeenCalled();
     });
 
     it('rejects inactive user signing in with Google', async () => {

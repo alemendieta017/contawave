@@ -9,7 +9,11 @@ import { AccountEntity } from '../database/entities/account.entity';
 import { CurrencyEntity } from '../database/entities/currency.entity';
 import { AuthService } from './auth.service';
 import { RefreshTokenService } from '../../application/auth/refresh-token.service';
-import { GoogleTokenVerifierService } from '../../application/auth/google-token-verifier.service';
+import {
+  GOOGLE_TOKEN_VERIFIER_PORT,
+  GoogleTokenVerifierPort,
+} from '../../application/auth/google-token-verifier.port';
+import { GoogleTokenVerifierService } from './google-token-verifier.service';
 import { JwtStrategy } from './jwt.strategy';
 import { AuthController } from '../controllers/auth.controller';
 import { EmailService, ConsoleEmailService } from '../mail/email.service';
@@ -45,6 +49,14 @@ import { CurrenciesModule } from '../currencies/currencies.module';
     AuthService,
     RefreshTokenService,
     GoogleTokenVerifierService,
+    {
+      provide: GoogleTokenVerifierPort,
+      useExisting: GoogleTokenVerifierService,
+    },
+    {
+      provide: GOOGLE_TOKEN_VERIFIER_PORT,
+      useExisting: GoogleTokenVerifierService,
+    },
     JwtStrategy,
     {
       provide: EmailService,
@@ -56,6 +68,8 @@ import { CurrenciesModule } from '../currencies/currencies.module';
     AuthService,
     RefreshTokenService,
     GoogleTokenVerifierService,
+    GoogleTokenVerifierPort,
+    GOOGLE_TOKEN_VERIFIER_PORT,
     JwtStrategy,
     PassportModule,
     EmailService,

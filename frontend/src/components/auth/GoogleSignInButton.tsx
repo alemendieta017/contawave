@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
 
 interface GoogleCredentialResponse {
@@ -163,7 +164,7 @@ export default function GoogleSignInButton({
         disabled
         title="NEXT_PUBLIC_GOOGLE_CLIENT_ID no configurado"
         className={cn(
-          'w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-muted text-muted-foreground text-sm font-medium flex items-center justify-center gap-2 cursor-not-allowed opacity-70',
+          'w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-muted text-muted-foreground text-sm font-medium flex items-center justify-center gap-2 cursor-not-allowed opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           className,
         )}
       >
@@ -178,7 +179,7 @@ export default function GoogleSignInButton({
         type="button"
         disabled
         className={cn(
-          'w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-muted text-muted-foreground text-sm font-medium flex items-center justify-center cursor-not-allowed',
+          'w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-muted text-muted-foreground text-sm font-medium flex items-center justify-center cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           className,
         )}
       >
@@ -197,5 +198,53 @@ export default function GoogleSignInButton({
     >
       <div ref={containerRef} className="w-full flex justify-center" />
     </div>
+  );
+}
+
+export interface GoogleAuthDividerSectionProps {
+  onSuccess: () => void;
+  onError: (message: string) => void;
+  onLoadingChange?: (loading: boolean) => void;
+  text?: GoogleSignInButtonProps['text'];
+  disabled?: boolean;
+}
+
+export function GoogleAuthDividerSection({
+  onSuccess,
+  onError,
+  onLoadingChange,
+  text = 'continue_with',
+  disabled = false,
+}: GoogleAuthDividerSectionProps) {
+  const { loginWithGoogle } = useAuth();
+
+  const handleCredential = async (idToken: string) => {
+    onLoadingChange?.(true);
+    try {
+      await loginWithGoogle(idToken);
+      onSuccess();
+    } catch (err: any) {
+      onError(err?.message || 'No se pudo continuar con Google');
+    } finally {
+      onLoadingChange?.(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="relative flex items-center py-2">
+        <div className="flex-grow border-t border-border" />
+        <span className="mx-3 shrink-0 text-xs font-medium text-muted-foreground">
+          o continúa con
+        </span>
+        <div className="flex-grow border-t border-border" />
+      </div>
+      <GoogleSignInButton
+        onCredential={handleCredential}
+        onError={onError}
+        text={text}
+        disabled={disabled}
+      />
+    </>
   );
 }

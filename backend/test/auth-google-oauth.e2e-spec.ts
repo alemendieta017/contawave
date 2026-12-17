@@ -11,9 +11,10 @@ import {
 } from '@sistema-contable/shared';
 import { AppModule } from '../src/app.module';
 import {
-  GoogleTokenVerifierService,
-  VerifiedGoogleUser,
-} from '../src/application/auth/google-token-verifier.service';
+  GoogleTokenPayload,
+  GoogleTokenVerifierPort,
+} from '../src/application/auth/google-token-verifier.port';
+import { GoogleTokenVerifierService } from '../src/infrastructure/auth/google-token-verifier.service';
 import { UserEntity } from '../src/infrastructure/database/entities/user.entity';
 import { AccountEntity } from '../src/infrastructure/database/entities/account.entity';
 
@@ -34,9 +35,9 @@ describe('Auth Google OAuth & Passwordless Security (E2E)', () => {
   let userRepo: Repository<UserEntity>;
   let accountRepo: Repository<AccountEntity>;
 
-  const tokenPayloads = new Map<string, VerifiedGoogleUser | Error>();
+  const tokenPayloads = new Map<string, GoogleTokenPayload | Error>();
 
-  const mockVerifier: Pick<GoogleTokenVerifierService, 'verifyIdToken'> = {
+  const mockVerifier: Pick<GoogleTokenVerifierPort, 'verifyIdToken'> = {
     verifyIdToken: jest.fn(async (idToken: string) => {
       const entry = tokenPayloads.get(idToken);
       if (!entry) {
@@ -77,12 +78,15 @@ describe('Auth Google OAuth & Passwordless Security (E2E)', () => {
     userRepo = moduleFixture.get<Repository<UserEntity>>(getRepositoryToken(UserEntity));
     accountRepo = moduleFixture.get<Repository<AccountEntity>>(getRepositoryToken(AccountEntity));
 
+    const nowSeconds = Math.floor(Date.now() / 1000);
+
     tokenPayloads.set('token-new-user', {
       googleId: googleNewId,
       email: googleNewEmail,
       emailVerified: true,
       fullName: 'Google New User',
       avatarUrl: 'https://lh3.googleusercontent.com/new-user.png',
+      iat: nowSeconds,
     });
 
     tokenPayloads.set('token-link-user', {
@@ -91,6 +95,7 @@ describe('Auth Google OAuth & Passwordless Security (E2E)', () => {
       emailVerified: true,
       fullName: 'Linked User',
       avatarUrl: 'https://lh3.googleusercontent.com/linked-user.png',
+      iat: nowSeconds,
     });
 
     tokenPayloads.set('token-danger-user', {
@@ -99,6 +104,7 @@ describe('Auth Google OAuth & Passwordless Security (E2E)', () => {
       emailVerified: true,
       fullName: 'Danger Google User',
       avatarUrl: 'https://lh3.googleusercontent.com/danger-user.png',
+      iat: nowSeconds,
     });
 
     tokenPayloads.set(

@@ -22,7 +22,7 @@ import { CreditCardPaymentPlanEntity } from '../../infrastructure/database/entit
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
 import { PasswordResetTokenEntity } from '../../infrastructure/database/entities/password-reset-token.entity';
 import { RefreshTokenEntity } from '../../infrastructure/database/entities/refresh-token.entity';
-import { GoogleTokenVerifierService } from '../auth/google-token-verifier.service';
+import { GoogleTokenVerifierPort } from '../auth/google-token-verifier.port';
 
 describe('DeleteUserAccountUseCase (US3)', () => {
   let useCase: DeleteUserAccountUseCase;
@@ -75,7 +75,7 @@ describe('DeleteUserAccountUseCase (US3)', () => {
           useValue: dataSourceMock,
         },
         {
-          provide: GoogleTokenVerifierService,
+          provide: GoogleTokenVerifierPort,
           useValue: googleTokenVerifierMock,
         },
       ],
@@ -217,6 +217,7 @@ describe('DeleteUserAccountUseCase (US3)', () => {
       emailVerified: true,
       fullName: 'Google User',
       avatarUrl: null,
+      iat: Math.floor(Date.now() / 1000),
     });
     entityManagerMock.find.mockResolvedValue([]);
 
@@ -258,6 +259,34 @@ describe('DeleteUserAccountUseCase (US3)', () => {
         googleIdToken: 'wrong-token',
       }),
     ).rejects.toMatchObject({
+      response: { code: AuthErrorCode.GOOGLE_TOKEN_INVALID },
+    });
+  });
+
+  it('rejects Google-only account deletion when googleIdToken iat is stale (>300s)', async () => {
+    const googleUser: Partial<UserEntity> = {
+      id: 'google-user-1',
+      email: 'google@example.com',
+      passwordHash: null,
+      googleId: 'g-123',
+    };
+
+    googleTokenVerifierMock.verifyIdToken.mockResolvedValue({
+      googleId: 'g-123',
+      email: 'google@example.com',
+      emailVerified: true,
+      fullName: 'Google User',
+      avatarUrl: null,
+      iat: Math.floor(Date.now() / 1000) - 301,
+    });
+
+    await expect(
+      useCase.execute(googleUser as UserEntity, {
+        confirmationPhrase: DELETE_ACCOUNT_PHRASE,
+        googleIdToken: 'stale-google-token',
+      }),
+    ).rejects.toMatchObject({
+      status: 401,
       response: { code: AuthErrorCode.GOOGLE_TOKEN_INVALID },
     });
   });

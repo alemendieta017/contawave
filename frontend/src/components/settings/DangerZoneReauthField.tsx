@@ -5,11 +5,30 @@ import { CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { AuthErrorCode } from '@sistema-contable/shared';
 import GoogleSignInButton from '../auth/GoogleSignInButton';
 
+export function isDangerZoneReauthReady(
+  isPasswordless: boolean,
+  currentPassword: string,
+  googleIdToken: string,
+): boolean {
+  return isPasswordless ? googleIdToken.trim().length > 0 : currentPassword.trim().length > 0;
+}
+
+export function buildDangerZoneReauthPayload<T extends string>(
+  confirmationPhrase: T,
+  isPasswordless: boolean,
+  currentPassword: string,
+  googleIdToken: string,
+): { confirmationPhrase: T; currentPassword?: string; googleIdToken?: string } {
+  return isPasswordless
+    ? { confirmationPhrase, googleIdToken }
+    : { confirmationPhrase, currentPassword };
+}
+
 export function resolveDangerZoneErrorMessage(err: any, fallbackMessage: string): string {
   if (
     err?.code === AuthErrorCode.INVALID_CURRENT_PASSWORD ||
     (typeof err?.message === 'string' &&
-      (err.message.includes('AUTH_INVALID_CURRENT_PASSWORD') ||
+      (err.message.includes(AuthErrorCode.INVALID_CURRENT_PASSWORD) ||
         err.message.toLowerCase().includes('contraseña actual incorrecta') ||
         err.message.toLowerCase().includes('invalid current password')))
   ) {
@@ -50,20 +69,20 @@ export default function DangerZoneReauthField({
   if (isPasswordless) {
     return (
       <div className="space-y-2">
-        <label className="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400">
+        <label className="block text-xs font-bold uppercase text-muted-foreground">
           Reautenticación con Google
         </label>
         {googleIdToken ? (
-          <div className="p-3 rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/20 flex items-center justify-between gap-2 text-xs text-emerald-700 dark:text-emerald-300">
+          <div className="p-3 rounded-lg border border-brand-teal/30 bg-brand-teal/10 flex items-center justify-between gap-2 text-xs text-brand-teal">
             <span className="flex items-center gap-2 font-semibold">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-brand-teal shrink-0" />
               Reautenticación con Google lista
             </span>
             <button
               type="button"
               onClick={() => onGoogleCredential('')}
               disabled={loading}
-              className="text-xs underline hover:opacity-80 disabled:opacity-40"
+              className="min-h-11 px-2 text-xs underline rounded-lg hover:opacity-80 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               Cambiar
             </button>
@@ -82,7 +101,7 @@ export default function DangerZoneReauthField({
 
   return (
     <div className="space-y-1.5">
-      <label className="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400">
+      <label className="block text-xs font-bold uppercase text-muted-foreground">
         Contraseña actual
       </label>
       <div className="relative">
@@ -92,12 +111,13 @@ export default function DangerZoneReauthField({
           onChange={(e) => onPasswordChange(e.target.value)}
           disabled={loading}
           placeholder="••••••••"
-          className="w-full min-h-11 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring text-slate-800 dark:text-slate-100 pr-10 transition"
+          className="w-full min-h-11 bg-background border border-input rounded-lg px-3 py-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring text-foreground placeholder-muted-foreground pr-11 transition"
         />
         <button
           type="button"
           onClick={onToggleShowPassword}
-          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1"
+          aria-label={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+          className="absolute right-1 top-1/2 -translate-y-1/2 min-h-11 min-w-11 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
         </button>

@@ -21,7 +21,7 @@ describe('GoogleTokenVerifierService', () => {
     }
   });
 
-  it('verifies a valid Google ID token and returns normalized user fields', async () => {
+  it('verifies a valid Google ID token and returns normalized user fields including iat', async () => {
     const verifySpy = jest.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
       getPayload: () => ({
         sub: 'google-sub-123',
@@ -29,6 +29,7 @@ describe('GoogleTokenVerifierService', () => {
         email_verified: true,
         name: '  Juan Pérez  ',
         picture: 'https://lh3.googleusercontent.com/avatar.png',
+        iat: 1700000000,
       }),
     } as never);
 
@@ -44,6 +45,7 @@ describe('GoogleTokenVerifierService', () => {
       emailVerified: true,
       fullName: 'Juan Pérez',
       avatarUrl: 'https://lh3.googleusercontent.com/avatar.png',
+      iat: 1700000000,
     });
   });
 
@@ -64,6 +66,7 @@ describe('GoogleTokenVerifierService', () => {
       emailVerified: true,
       fullName: 'maria',
       avatarUrl: null,
+      iat: undefined,
     });
   });
 

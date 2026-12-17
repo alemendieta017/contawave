@@ -1,20 +1,16 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { OAuth2Client } from 'google-auth-library';
 import { AuthErrorCode } from '@sistema-contable/shared';
-
-export interface VerifiedGoogleUser {
-  googleId: string;
-  email: string;
-  emailVerified: boolean;
-  fullName: string;
-  avatarUrl: string | null;
-}
+import {
+  GoogleTokenPayload,
+  GoogleTokenVerifierPort,
+} from '../../application/auth/google-token-verifier.port';
 
 @Injectable()
-export class GoogleTokenVerifierService {
+export class GoogleTokenVerifierService extends GoogleTokenVerifierPort {
   private readonly client = new OAuth2Client();
 
-  async verifyIdToken(idToken: string): Promise<VerifiedGoogleUser> {
+  async verifyIdToken(idToken: string): Promise<GoogleTokenPayload> {
     const audience = process.env.GOOGLE_CLIENT_ID?.trim();
     if (!audience || !idToken?.trim()) {
       throw new UnauthorizedException({
@@ -58,6 +54,7 @@ export class GoogleTokenVerifierService {
       emailVerified: true,
       fullName: payload.name?.trim() || normalizedEmail.split('@')[0],
       avatarUrl: payload.picture || null,
+      iat: payload.iat,
     };
   }
 }

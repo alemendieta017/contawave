@@ -22,7 +22,7 @@ import { CreditCardTransactionCycleOverrideEntity } from '../../infrastructure/d
 import { CreditCardPaymentPlanEntity } from '../../infrastructure/database/entities/credit-card-payment-plan.entity';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
 import { UserCurrencyService } from '../currencies/user-currency.service';
-import { GoogleTokenVerifierService } from '../auth/google-token-verifier.service';
+import { GoogleTokenVerifierPort } from '../auth/google-token-verifier.port';
 
 describe('FactoryResetUseCase (US2)', () => {
   let useCase: FactoryResetUseCase;
@@ -93,7 +93,7 @@ describe('FactoryResetUseCase (US2)', () => {
           },
         },
         {
-          provide: GoogleTokenVerifierService,
+          provide: GoogleTokenVerifierPort,
           useValue: googleTokenVerifierMock,
         },
       ],
@@ -251,6 +251,7 @@ describe('FactoryResetUseCase (US2)', () => {
       emailVerified: true,
       fullName: 'Google User',
       avatarUrl: null,
+      iat: Math.floor(Date.now() / 1000),
     });
     entityManagerMock.find.mockResolvedValue([]);
 
@@ -296,6 +297,34 @@ describe('FactoryResetUseCase (US2)', () => {
         googleIdToken: 'other-google-token',
       }),
     ).rejects.toMatchObject({
+      response: { code: AuthErrorCode.GOOGLE_TOKEN_INVALID },
+    });
+  });
+
+  it('rejects Google-only user factory reset when googleIdToken iat is stale (>300s)', async () => {
+    const googleUser: Partial<UserEntity> = {
+      id: 'google-user-1',
+      email: 'google@example.com',
+      passwordHash: null,
+      googleId: 'g-123',
+    };
+
+    googleTokenVerifierMock.verifyIdToken.mockResolvedValue({
+      googleId: 'g-123',
+      email: 'google@example.com',
+      emailVerified: true,
+      fullName: 'Google User',
+      avatarUrl: null,
+      iat: Math.floor(Date.now() / 1000) - 301,
+    });
+
+    await expect(
+      useCase.execute(googleUser as UserEntity, {
+        confirmationPhrase: FACTORY_RESET_PHRASE,
+        googleIdToken: 'stale-google-token',
+      }),
+    ).rejects.toMatchObject({
+      status: 401,
       response: { code: AuthErrorCode.GOOGLE_TOKEN_INVALID },
     });
   });

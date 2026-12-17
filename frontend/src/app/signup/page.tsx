@@ -5,11 +5,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import BrandLogo from '@/components/brand/BrandLogo';
-import GoogleSignInButton from '@/components/auth/GoogleSignInButton';
+import { GoogleAuthDividerSection } from '@/components/auth/GoogleSignInButton';
 
 export default function SignupPage() {
   const router = useRouter();
-  const { signup, loginWithGoogle } = useAuth();
+  const { signup } = useAuth();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -41,20 +41,6 @@ export default function SignupPage() {
       router.refresh();
     } catch (err: any) {
       setError(err.message || 'An error occurred during registration.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleGoogleCredential = async (idToken: string) => {
-    setError(null);
-    setIsLoading(true);
-    try {
-      await loginWithGoogle(idToken);
-      router.push('/');
-      router.refresh();
-    } catch (err: any) {
-      setError(err.message || 'No se pudo continuar con Google');
     } finally {
       setIsLoading(false);
     }
@@ -173,15 +159,16 @@ export default function SignupPage() {
           </div>
         </form>
 
-        <div className="relative flex items-center py-1">
-          <div className="flex-grow border-t border-slate-700" />
-          <span className="mx-3 shrink-0 text-xs font-medium text-slate-400">o continúa con</span>
-          <div className="flex-grow border-t border-slate-700" />
-        </div>
-
-        <GoogleSignInButton
-          onCredential={handleGoogleCredential}
+        <GoogleAuthDividerSection
+          onSuccess={() => {
+            router.push('/');
+            router.refresh();
+          }}
           onError={(msg) => setError(msg)}
+          onLoadingChange={(loading) => {
+            if (loading) setError(null);
+            setIsLoading(loading);
+          }}
           text="signup_with"
           disabled={isLoading}
         />

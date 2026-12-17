@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CheckCircle, ShieldAlert, LogOut } from 'lucide-react';
+import { PASSWORD_COMPLEXITY_MESSAGE, PASSWORD_REGEX } from '@sistema-contable/shared';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/services/api';
 import { cn } from '@/lib/utils';
@@ -26,8 +27,8 @@ export default function SecuritySettings() {
     setError('');
     setSuccess('');
 
-    if (newPassword.length < 6) {
-      setError('La nueva contraseña debe tener al menos 6 caracteres.');
+    if (!PASSWORD_REGEX.test(newPassword)) {
+      setError(PASSWORD_COMPLEXITY_MESSAGE);
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -87,8 +88,8 @@ export default function SecuritySettings() {
       </div>
 
       {success && (
-        <div className="p-3 text-xs text-emerald-700 bg-emerald-50 dark:bg-emerald-950/20 dark:text-emerald-400 rounded-lg flex items-center gap-2 border border-emerald-200 dark:border-emerald-900/50">
-          <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0" />
+        <div className="p-3 text-xs text-brand-teal bg-brand-teal/10 rounded-lg flex items-center gap-2 border border-brand-teal/30">
+          <CheckCircle className="w-4 h-4 text-brand-teal shrink-0" />
           <span>{success}</span>
         </div>
       )}

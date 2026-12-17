@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { PASSWORD_COMPLEXITY_MESSAGE, PASSWORD_REGEX } from '@sistema-contable/shared';
 import { authService } from '@/services/auth.service';
 import { useAuth } from '@/context/AuthContext';
 
@@ -19,7 +20,7 @@ export default function ChangePasswordModal({ onClose }: ChangePasswordModalProp
   const [success, setSuccess] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  const rules = [{ label: 'At least 6 characters long', valid: newPassword.length >= 6 }];
+  const rules = [{ label: PASSWORD_COMPLEXITY_MESSAGE, valid: PASSWORD_REGEX.test(newPassword) }];
 
   const isNewPasswordValid = rules.every((r) => r.valid);
   const isFormValid = isPasswordless
@@ -78,7 +79,7 @@ export default function ChangePasswordModal({ onClose }: ChangePasswordModalProp
         )}
 
         {success && (
-          <div className="bg-emerald-500/10 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 px-4 py-3 rounded-lg text-sm">
+          <div className="bg-brand-teal/10 border border-brand-teal/30 text-brand-teal px-4 py-3 rounded-lg text-sm">
             {success}
           </div>
         )}
@@ -115,16 +116,10 @@ export default function ChangePasswordModal({ onClose }: ChangePasswordModalProp
               <p className="text-xs font-semibold text-muted-foreground mb-1">Requirements:</p>
               {rules.map((rule, idx) => (
                 <div key={idx} className="flex items-center text-xs space-x-2">
-                  <span className={rule.valid ? 'text-emerald-500' : 'text-muted-foreground'}>
+                  <span className={rule.valid ? 'text-brand-teal' : 'text-muted-foreground'}>
                     {rule.valid ? '✓' : '○'}
                   </span>
-                  <span
-                    className={
-                      rule.valid
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-muted-foreground'
-                    }
-                  >
+                  <span className={rule.valid ? 'text-brand-teal' : 'text-muted-foreground'}>
                     {rule.label}
                   </span>
                 </div>

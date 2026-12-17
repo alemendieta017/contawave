@@ -19,16 +19,18 @@ import {
   RefreshTokenMetadata,
   RefreshTokenService,
 } from '../../application/auth/refresh-token.service';
-import { GoogleTokenVerifierService } from '../../application/auth/google-token-verifier.service';
+import { GoogleTokenVerifierPort } from '../../application/auth/google-token-verifier.port';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import {
+  AccountStatus,
   AuthErrorCode,
   DEFAULT_STARTER_ACCOUNTS,
-  SetPasswordRequestSchema,
+  PASSWORD_COMPLEXITY_MESSAGE,
+  PASSWORD_REGEX,
   SupportedCurrencyCode,
   UserProfile,
 } from '@sistema-contable/shared';
@@ -48,7 +50,7 @@ export class AuthService {
     private readonly emailService: EmailService,
     private readonly userCurrencyService: UserCurrencyService,
     private readonly refreshTokenService: RefreshTokenService,
-    private readonly googleTokenVerifierService: GoogleTokenVerifierService,
+    private readonly googleTokenVerifierService: GoogleTokenVerifierPort,
   ) {}
 
   private buildAuthResult(user: UserEntity, rawRefreshToken: string) {
@@ -99,7 +101,7 @@ export class AuthService {
         name: item.name,
         type: item.type,
         currencyId,
-        status: 'ACTIVE',
+        status: AccountStatus.ACTIVE,
         isCashOrBank: !!item.isCashOrBank,
         systemRole: item.systemRole || null,
         isControlAccount: !!item.isControlAccount,
@@ -162,6 +164,13 @@ export class AuthService {
     if (user) {
       if (!user.isActive) {
         throw new UnauthorizedException('Account is deactivated');
+      }
+
+      if (user.googleId && user.googleId !== verified.googleId) {
+        throw new UnauthorizedException({
+          code: AuthErrorCode.GOOGLE_TOKEN_INVALID,
+          message: 'Google identity does not match the linked account',
+        });
       }
 
       let modified = false;
@@ -327,15 +336,12 @@ export class AuthService {
       });
     }
 
-    const parsed = SetPasswordRequestSchema.safeParse({ newPassword });
-    if (!parsed.success) {
-      throw new BadRequestException(
-        parsed.error.issues[0]?.message || 'Password does not meet complexity requirements',
-      );
+    if (!newPassword || !PASSWORD_REGEX.test(newPassword)) {
+      throw new BadRequestException(PASSWORD_COMPLEXITY_MESSAGE);
     }
 
     const salt = await bcrypt.genSalt(10);
-    user.passwordHash = await bcrypt.hash(parsed.data.newPassword, salt);
+    user.passwordHash = await bcrypt.hash(newPassword, salt);
     await this.userRepository.save(user);
 
     return {
