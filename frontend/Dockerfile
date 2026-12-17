@@ -7,8 +7,8 @@ COPY package.json tsconfig.json package-lock.json* ./
 COPY shared/package.json ./shared/
 COPY frontend/package.json ./frontend/
 
-# Install dependencies for build
-RUN npm install --legacy-peer-deps
+# Install dependencies for build (remove lockfile so npm resolves musl native binaries)
+RUN rm -f package-lock.json && npm install --legacy-peer-deps
 
 # Copy shared workspace and build it
 COPY shared/ ./shared/
@@ -38,7 +38,7 @@ COPY shared/package.json ./shared/
 COPY frontend/package.json ./frontend/
 
 # Install production dependencies
-RUN npm install --legacy-peer-deps --only=production
+RUN rm -f package-lock.json && npm install --legacy-peer-deps --only=production
 
 # Copy built code from builder stage
 COPY --from=builder /app/shared ./shared
