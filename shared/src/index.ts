@@ -6,7 +6,96 @@ export enum AuthErrorCode {
   INVALID_CURRENT_PASSWORD = 'AUTH_INVALID_CURRENT_PASSWORD',
   EXPIRED_OR_INVALID_TOKEN = 'AUTH_EXPIRED_OR_INVALID_TOKEN',
   UNAUTHORIZED = 'AUTH_UNAUTHORIZED',
+  GOOGLE_TOKEN_INVALID = 'AUTH_GOOGLE_TOKEN_INVALID',
+  GOOGLE_EMAIL_NOT_VERIFIED = 'AUTH_GOOGLE_EMAIL_NOT_VERIFIED',
+  REFRESH_TOKEN_INVALID = 'AUTH_REFRESH_TOKEN_INVALID',
+  REFRESH_TOKEN_REUSED = 'AUTH_REFRESH_TOKEN_REUSED',
+  ONBOARDING_ALREADY_COMPLETED = 'ONBOARDING_ALREADY_COMPLETED',
+  PASSWORD_ALREADY_SET = 'AUTH_PASSWORD_ALREADY_SET',
 }
+
+export const SUPPORTED_CURRENCY_CODES = ['PYG', 'USD', 'ARS', 'BRL', 'EUR', 'MXN'] as const;
+export type SupportedCurrencyCode = (typeof SUPPORTED_CURRENCY_CODES)[number];
+
+export interface CurrencySummary {
+  id: string;
+  code: string;
+  name: string;
+  symbol: string;
+  decimalPlaces: number;
+  isBase: boolean;
+  rateToBase: number;
+}
+
+export interface CurrencyCatalogDefault {
+  code: SupportedCurrencyCode;
+  name: string;
+  symbol: string;
+  decimalPlaces: number;
+  defaultRateToUsd: number;
+  isGlobalDefault: boolean;
+}
+
+export const CURRENCY_CATALOG_DEFAULTS: readonly CurrencyCatalogDefault[] = [
+  {
+    code: 'PYG',
+    name: 'Guaraní Paraguayo',
+    symbol: '₲',
+    decimalPlaces: 0,
+    defaultRateToUsd: 7500,
+    isGlobalDefault: true,
+  },
+  {
+    code: 'USD',
+    name: 'Dólar Estadounidense',
+    symbol: 'u$s',
+    decimalPlaces: 2,
+    defaultRateToUsd: 1,
+    isGlobalDefault: false,
+  },
+  {
+    code: 'ARS',
+    name: 'Peso Argentino',
+    symbol: '$',
+    decimalPlaces: 2,
+    defaultRateToUsd: 1150,
+    isGlobalDefault: false,
+  },
+  {
+    code: 'BRL',
+    name: 'Real Brasileño',
+    symbol: 'R$',
+    decimalPlaces: 2,
+    defaultRateToUsd: 5.8,
+    isGlobalDefault: false,
+  },
+  {
+    code: 'EUR',
+    name: 'Euro',
+    symbol: '€',
+    decimalPlaces: 2,
+    defaultRateToUsd: 0.92,
+    isGlobalDefault: false,
+  },
+  {
+    code: 'MXN',
+    name: 'Peso Mexicano',
+    symbol: 'MX$',
+    decimalPlaces: 2,
+    defaultRateToUsd: 20,
+    isGlobalDefault: false,
+  },
+] as const;
+
+export const CurrencySummarySchema = z.object({
+  id: z.string().uuid(),
+  code: z.string(),
+  name: z.string(),
+  symbol: z.string(),
+  decimalPlaces: z.number().int(),
+  isBase: z.boolean(),
+  rateToBase: z.number(),
+});
 
 export const PASSWORD_REGEX = /^.{6,}$/;
 export const PASSWORD_COMPLEXITY_MESSAGE = 'Password must be at least 6 characters long';
@@ -16,6 +105,11 @@ export const UserSchema = z.object({
   id: z.string().uuid(),
   fullName: z.string().min(1),
   email: z.string().email(),
+  avatarUrl: z.string().nullable().optional(),
+  isOnboarded: z.boolean(),
+  hasPassword: z.boolean(),
+  baseCurrencyId: z.string().uuid().nullable().optional(),
+  baseCurrency: CurrencySummarySchema.nullable().optional(),
   createdAt: z.string().datetime().optional(),
   updatedAt: z.string().datetime().optional(),
 });
@@ -58,21 +152,33 @@ export const ResetPasswordRequestSchema = z.object({
 
 export type ResetPasswordDto = z.infer<typeof ResetPasswordRequestSchema>;
 
-export interface AuthResponse {
-  access_token: string;
-  user: {
-    id: string;
-    fullName: string;
-    email: string;
-    createdAt?: string;
-  };
-}
+export const GoogleAuthRequestSchema = z.object({
+  idToken: z.string().min(1, 'Google ID token is required'),
+});
+
+export type GoogleAuthDto = z.infer<typeof GoogleAuthRequestSchema>;
+
+export const SetPasswordRequestSchema = z.object({
+  newPassword: z.string().regex(PASSWORD_REGEX, PASSWORD_COMPLEXITY_MESSAGE),
+});
+
+export type SetPasswordDto = z.infer<typeof SetPasswordRequestSchema>;
 
 export interface UserProfile {
   id: string;
   fullName: string;
   email: string;
+  avatarUrl?: string | null;
+  isOnboarded: boolean;
+  hasPassword: boolean;
+  baseCurrencyId?: string | null;
+  baseCurrency?: CurrencySummary | null;
   createdAt?: string;
+}
+
+export interface AuthResponse {
+  access_token: string;
+  user: UserProfile;
 }
 
 // Account Types
@@ -562,23 +668,136 @@ export enum DangerZoneAction {
 export const FACTORY_RESET_PHRASE = 'RESTABLECER DATOS';
 export const DELETE_ACCOUNT_PHRASE = 'ELIMINAR MI CUENTA';
 
-export const FactoryResetRequestSchema = z.object({
-  confirmationPhrase: z.literal(FACTORY_RESET_PHRASE, {
-    errorMap: () => ({ message: `Debe escribir exactamente "${FACTORY_RESET_PHRASE}"` }),
-  }),
-  currentPassword: z.string().min(1, 'La contraseña actual es requerida'),
-});
+export const FactoryResetRequestSchema = z
+  .object({
+    confirmationPhrase: z.literal(FACTORY_RESET_PHRASE, {
+      errorMap: () => ({ message: `Debe escribir exactamente "${FACTORY_RESET_PHRASE}"` }),
+    }),
+    currentPassword: z.string().min(1).optional(),
+    googleIdToken: z.string().min(1).optional(),
+  })
+  .refine((d) => Boolean(d.currentPassword?.trim() || d.googleIdToken?.trim()), {
+    message: 'Se requiere contraseña actual o verificación con Google',
+  });
 
 export type FactoryResetRequest = z.infer<typeof FactoryResetRequestSchema>;
 
-export const DeleteAccountRequestSchema = z.object({
-  confirmationPhrase: z.string().refine((val) => val === DELETE_ACCOUNT_PHRASE, {
-    message: `Debe escribir exactamente "${DELETE_ACCOUNT_PHRASE}"`,
-  }),
-  currentPassword: z.string().min(1, 'La contraseña actual es requerida'),
-});
+export const DeleteAccountRequestSchema = z
+  .object({
+    confirmationPhrase: z.string().refine((val) => val === DELETE_ACCOUNT_PHRASE, {
+      message: `Debe escribir exactamente "${DELETE_ACCOUNT_PHRASE}"`,
+    }),
+    currentPassword: z.string().min(1).optional(),
+    googleIdToken: z.string().min(1).optional(),
+  })
+  .refine((d) => Boolean(d.currentPassword?.trim() || d.googleIdToken?.trim()), {
+    message: 'Se requiere contraseña actual o verificación con Google',
+  });
 
 export type DeleteAccountRequest = z.infer<typeof DeleteAccountRequestSchema>;
+
+export const OnboardingAccountInputSchema = z.object({
+  name: z.string().trim().min(1, 'El nombre de la cuenta es obligatorio'),
+  currencyId: z.string().uuid('Moneda inválida'),
+  initialBalance: z.number().min(0, 'El saldo inicial no puede ser negativo'),
+});
+
+export type OnboardingAccountInput = z.infer<typeof OnboardingAccountInputSchema>;
+
+export const OnboardingCreditCardInputSchema = z.object({
+  name: z.string().trim().min(1, 'El nombre de la tarjeta es obligatorio'),
+  currencyId: z.string().uuid('Moneda inválida'),
+  defaultClosingDay: z.number().int().min(1).max(31),
+  defaultDueDay: z.number().int().min(1).max(31),
+  creditLimit: z.number().positive().nullable().optional(),
+  openingBalance: z.number().min(0).optional().default(0),
+});
+
+export type OnboardingCreditCardInput = z.infer<typeof OnboardingCreditCardInputSchema>;
+
+export const CompleteOnboardingRequestSchema = z.object({
+  baseCurrencyId: z.string().uuid('Moneda principal inválida'),
+  accounts: z.array(OnboardingAccountInputSchema),
+  creditCards: z.array(OnboardingCreditCardInputSchema).optional().default([]),
+});
+
+export type CompleteOnboardingRequest = z.infer<typeof CompleteOnboardingRequestSchema>;
+
+export interface CompleteOnboardingResponse {
+  success: boolean;
+  initialAssets: number;
+  initialLiabilities: number;
+  initialNetWorth: number;
+  openingTransactionId: string | null;
+  accountsCreated: number;
+  creditCardsCreated: number;
+  user: UserProfile;
+}
+
+export const ONBOARDING_ACCOUNT_PRESETS_BY_CURRENCY: Record<
+  SupportedCurrencyCode,
+  Array<{ name: string; iconKey: string }>
+> = {
+  PYG: [
+    { name: 'Efectivo', iconKey: 'banknote' },
+    { name: 'Itaú Paraguay', iconKey: 'landmark' },
+    { name: 'Banco Continental', iconKey: 'landmark' },
+    { name: 'Sudameris', iconKey: 'landmark' },
+    { name: 'ueno bank', iconKey: 'smartphone' },
+    { name: 'Tigo Money', iconKey: 'wallet' },
+  ],
+  USD: [
+    { name: 'Efectivo USD', iconKey: 'banknote' },
+    { name: 'Cuenta Bancaria USD', iconKey: 'landmark' },
+    { name: 'Wise', iconKey: 'globe' },
+    { name: 'Payoneer', iconKey: 'wallet' },
+    { name: 'Mercury', iconKey: 'building' },
+  ],
+  ARS: [
+    { name: 'Efectivo', iconKey: 'banknote' },
+    { name: 'Mercado Pago', iconKey: 'smartphone' },
+    { name: 'Banco Galicia', iconKey: 'landmark' },
+    { name: 'Santander', iconKey: 'landmark' },
+    { name: 'BBVA', iconKey: 'landmark' },
+    { name: 'Brubank', iconKey: 'wallet' },
+  ],
+  BRL: [
+    { name: 'Dinheiro', iconKey: 'banknote' },
+    { name: 'Nubank', iconKey: 'smartphone' },
+    { name: 'Itaú', iconKey: 'landmark' },
+    { name: 'Banco do Brasil', iconKey: 'landmark' },
+    { name: 'Bradesco', iconKey: 'landmark' },
+    { name: 'PicPay', iconKey: 'wallet' },
+  ],
+  EUR: [
+    { name: 'Efectivo EUR', iconKey: 'banknote' },
+    { name: 'Santander', iconKey: 'landmark' },
+    { name: 'BBVA', iconKey: 'landmark' },
+    { name: 'Revolut', iconKey: 'smartphone' },
+    { name: 'N26', iconKey: 'smartphone' },
+    { name: 'Wise', iconKey: 'globe' },
+  ],
+  MXN: [
+    { name: 'Efectivo', iconKey: 'banknote' },
+    { name: 'BBVA México', iconKey: 'landmark' },
+    { name: 'Nu México', iconKey: 'smartphone' },
+    { name: 'Mercado Pago', iconKey: 'wallet' },
+    { name: 'Santander', iconKey: 'landmark' },
+    { name: 'Banorte', iconKey: 'landmark' },
+  ],
+};
+
+export const ONBOARDING_DEFAULT_CATEGORIES: Array<{ name: string; type: 'INCOME' | 'EXPENSE' }> = [
+  { name: 'Salario', type: 'INCOME' },
+  { name: 'Ingresos Extra', type: 'INCOME' },
+  { name: 'Inversiones / Dividendos', type: 'INCOME' },
+  { name: 'Alimentación y Supermercado', type: 'EXPENSE' },
+  { name: 'Vivienda y Alquiler', type: 'EXPENSE' },
+  { name: 'Transporte', type: 'EXPENSE' },
+  { name: 'Servicios y Hogar', type: 'EXPENSE' },
+  { name: 'Salud', type: 'EXPENSE' },
+  { name: 'Ocio y Entretenimiento', type: 'EXPENSE' },
+];
 
 export const DangerZoneResponseSchema = z.object({
   success: z.boolean(),
