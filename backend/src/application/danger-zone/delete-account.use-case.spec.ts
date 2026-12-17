@@ -21,6 +21,7 @@ import { CreditCardTransactionCycleOverrideEntity } from '../../infrastructure/d
 import { CreditCardPaymentPlanEntity } from '../../infrastructure/database/entities/credit-card-payment-plan.entity';
 import { TransactionEntity } from '../../infrastructure/database/entities/transaction.entity';
 import { PasswordResetTokenEntity } from '../../infrastructure/database/entities/password-reset-token.entity';
+import { RefreshTokenEntity } from '../../infrastructure/database/entities/refresh-token.entity';
 
 describe('DeleteUserAccountUseCase (US3)', () => {
   let useCase: DeleteUserAccountUseCase;
@@ -184,6 +185,9 @@ describe('DeleteUserAccountUseCase (US3)', () => {
 
     // Verify user entity and tokens deletion
     expect(entityManagerMock.delete).toHaveBeenCalledWith(PasswordResetTokenEntity, {
+      userId: 'user-1',
+    });
+    expect(entityManagerMock.delete).toHaveBeenCalledWith(RefreshTokenEntity, {
       userId: 'user-1',
     });
     expect(entityManagerMock.delete).toHaveBeenCalledWith(UserEntity, { id: 'user-1' });

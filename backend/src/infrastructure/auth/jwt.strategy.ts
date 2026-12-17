@@ -19,8 +19,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: { sub: string; email: string }) {
-    const user = await this.userRepository.findOne({ where: { id: payload.sub } });
-    if (!user) {
+    const user = await this.userRepository.findOne({
+      where: { id: payload.sub },
+      relations: ['baseCurrency'],
+    });
+    if (!user || !user.isActive) {
       throw new UnauthorizedException();
     }
     return user; // Attached to request.user

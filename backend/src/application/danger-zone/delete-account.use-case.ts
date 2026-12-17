@@ -14,6 +14,7 @@ import { BudgetEntity } from '../../infrastructure/database/entities/budget.enti
 import { BudgetItemEntity } from '../../infrastructure/database/entities/budget-item.entity';
 import { BudgetReassignmentEntity } from '../../infrastructure/database/entities/budget-reassignment.entity';
 import { PasswordResetTokenEntity } from '../../infrastructure/database/entities/password-reset-token.entity';
+import { RefreshTokenEntity } from '../../infrastructure/database/entities/refresh-token.entity';
 import { ContactEntity } from '../../infrastructure/database/entities/contact.entity';
 import { CommitmentEntity } from '../../infrastructure/database/entities/commitment.entity';
 import { CommitmentInstallmentEntity } from '../../infrastructure/database/entities/commitment-installment.entity';
@@ -49,6 +50,10 @@ export class DeleteUserAccountUseCase {
         throw new NotFoundException('Usuario no encontrado');
       }
       passwordHash = user.passwordHash;
+    }
+
+    if (!passwordHash || !dto.currentPassword) {
+      throw new InvalidCurrentPasswordException();
     }
 
     const isMatch = await bcrypt.compare(dto.currentPassword, passwordHash);
@@ -215,8 +220,9 @@ export class DeleteUserAccountUseCase {
         await manager.delete(AccountEntity, { userId });
       }
 
-      // 7. Delete password reset tokens
+      // 7. Delete password reset tokens and refresh tokens
       await manager.delete(PasswordResetTokenEntity, { userId });
+      await manager.delete(RefreshTokenEntity, { userId });
 
       // 8. Delete user entity
       await manager.delete(UserEntity, { id: userId });

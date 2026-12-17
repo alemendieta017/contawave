@@ -15,12 +15,21 @@ import { PasswordResetTokenEntity } from '../database/entities/password-reset-to
 import { AccountEntity } from '../database/entities/account.entity';
 import { EmailService } from '../mail/email.service';
 import { UserCurrencyService } from '../../application/currencies/user-currency.service';
+import {
+  RefreshTokenMetadata,
+  RefreshTokenService,
+} from '../../application/auth/refresh-token.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
-import { AuthErrorCode, DEFAULT_STARTER_ACCOUNTS } from '@sistema-contable/shared';
+import {
+  AuthErrorCode,
+  DEFAULT_STARTER_ACCOUNTS,
+  SupportedCurrencyCode,
+  UserProfile,
+} from '@sistema-contable/shared';
 
 const DUMMY_HASH = '$2b$10$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeg6Lruj3vjPGga31lW';
 
@@ -36,9 +45,34 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly emailService: EmailService,
     private readonly userCurrencyService: UserCurrencyService,
+    private readonly refreshTokenService: RefreshTokenService,
   ) {}
 
-  async register(dto: RegisterDto) {
+  buildUserProfile(user: UserEntity): UserProfile {
+    return {
+      id: user.id,
+      fullName: user.fullName,
+      email: user.email,
+      avatarUrl: user.avatarUrl ?? null,
+      isOnboarded: Boolean(user.isOnboarded),
+      hasPassword: Boolean(user.passwordHash),
+      baseCurrencyId: user.baseCurrencyId ?? null,
+      baseCurrency: user.baseCurrency
+        ? {
+            id: user.baseCurrency.id,
+            code: user.baseCurrency.code as SupportedCurrencyCode,
+            name: user.baseCurrency.name,
+            symbol: user.baseCurrency.symbol,
+            decimalPlaces: user.baseCurrency.decimalPlaces,
+            isBase: true,
+            rateToBase: 1,
+          }
+        : null,
+      createdAt: user.createdAt?.toISOString(),
+    };
+  }
+
+  async register(dto: RegisterDto, meta: RefreshTokenMetadata = {}) {
     const normalizedEmail = dto.email.trim().toLowerCase();
     const existing = await this.userRepository.findOne({ where: { email: normalizedEmail } });
     if (existing) {
@@ -56,6 +90,8 @@ export class AuthService {
         fullName: dto.fullName.trim(),
         email: normalizedEmail,
         passwordHash,
+        isOnboarded: false,
+        baseCurrencyId: null,
         isActive: true,
       });
 
@@ -91,26 +127,36 @@ export class AuthService {
 
     const payload = { sub: saved.id, email: saved.email };
     const access_token = this.jwtService.sign(payload);
+    const { rawToken: rawRefreshToken } = await this.refreshTokenService.issueRefreshToken(
+      saved.id,
+      meta,
+    );
 
     return {
       access_token,
-      user: {
-        id: saved.id,
-        fullName: saved.fullName,
-        email: saved.email,
-        createdAt: saved.createdAt?.toISOString(),
-      },
+      user: this.buildUserProfile(saved),
+      rawRefreshToken,
     };
   }
 
-  async login(dto: LoginDto) {
+  async login(dto: LoginDto, meta: RefreshTokenMetadata = {}) {
     const normalizedEmail = dto.email.trim().toLowerCase();
-    const user = await this.userRepository.findOne({ where: { email: normalizedEmail } });
-    const hashToCompare = user ? user.passwordHash : DUMMY_HASH;
+    const user = await this.userRepository.findOne({
+      where: { email: normalizedEmail },
+      relations: ['baseCurrency'],
+    });
 
-    const isMatch = await bcrypt.compare(dto.password, hashToCompare);
+    if (!user || !user.passwordHash) {
+      await bcrypt.compare(dto.password, DUMMY_HASH);
+      throw new UnauthorizedException({
+        code: AuthErrorCode.INVALID_CREDENTIALS,
+        message: 'Invalid email or password',
+      });
+    }
 
-    if (!user || !isMatch) {
+    const isMatch = await bcrypt.compare(dto.password, user.passwordHash);
+
+    if (!isMatch) {
       throw new UnauthorizedException({
         code: AuthErrorCode.INVALID_CREDENTIALS,
         message: 'Invalid email or password',
@@ -122,30 +168,74 @@ export class AuthService {
     }
 
     const payload = { sub: user.id, email: user.email };
+    const access_token = this.jwtService.sign(payload);
+    const { rawToken: rawRefreshToken } = await this.refreshTokenService.issueRefreshToken(
+      user.id,
+      meta,
+    );
+
     return {
-      access_token: this.jwtService.sign(payload),
-      user: {
-        id: user.id,
-        fullName: user.fullName,
-        email: user.email,
-        createdAt: user.createdAt?.toISOString(),
-      },
+      access_token,
+      user: this.buildUserProfile(user),
+      rawRefreshToken,
     };
   }
 
-  async getProfile(user: UserEntity) {
+  async refreshSession(rawToken: string | undefined, meta: RefreshTokenMetadata = {}) {
+    if (!rawToken) {
+      throw new UnauthorizedException({
+        code: AuthErrorCode.REFRESH_TOKEN_INVALID,
+        message: 'Invalid refresh token',
+      });
+    }
+
+    const rotated = await this.refreshTokenService.rotateRefreshToken(rawToken, meta);
+    const user = await this.userRepository.findOne({
+      where: { id: rotated.userId },
+      relations: ['baseCurrency'],
+    });
+
+    if (!user || !user.isActive) {
+      throw new UnauthorizedException({
+        code: AuthErrorCode.UNAUTHORIZED,
+        message: 'Account is deactivated or not found',
+      });
+    }
+
+    const payload = { sub: user.id, email: user.email };
+    const access_token = this.jwtService.sign(payload);
+
     return {
-      id: user.id,
-      fullName: user.fullName,
-      email: user.email,
-      createdAt: user.createdAt?.toISOString(),
+      access_token,
+      user: this.buildUserProfile(user),
+      rawRefreshToken: rotated.rawToken,
     };
+  }
+
+  async logout(rawToken: string | undefined) {
+    if (rawToken) {
+      await this.refreshTokenService.revokeToken(rawToken);
+    }
+    return { success: true };
+  }
+
+  async logoutAll(userId: string) {
+    await this.refreshTokenService.revokeAllForUser(userId);
+    return { success: true };
+  }
+
+  async getProfile(user: UserEntity) {
+    return this.buildUserProfile(user);
   }
 
   async changePassword(userId: string, dto: ChangePasswordDto) {
     const user = await this.userRepository.findOne({ where: { id: userId } });
     if (!user) {
       throw new NotFoundException('User not found');
+    }
+
+    if (!user.passwordHash) {
+      throw new BadRequestException('Account does not have a local password configured');
     }
 
     const isMatch = await bcrypt.compare(dto.currentPassword, user.passwordHash);
@@ -163,6 +253,7 @@ export class AuthService {
     const salt = await bcrypt.genSalt(10);
     user.passwordHash = await bcrypt.hash(dto.newPassword, salt);
     await this.userRepository.save(user);
+    await this.refreshTokenService.revokeAllForUser(user.id);
 
     return {
       message: 'Password updated successfully',
@@ -238,6 +329,9 @@ export class AuthService {
         { userId: user.id, used: false },
         { used: true },
       );
+
+      // Revoke all refresh tokens across all devices
+      await this.refreshTokenService.revokeAllForUser(user.id, transactionalEntityManager);
     });
 
     return {

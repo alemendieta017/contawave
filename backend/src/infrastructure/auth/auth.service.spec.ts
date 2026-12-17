@@ -2,11 +2,15 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { JwtService } from '@nestjs/jwt';
 import {
+  BadRequestException,
   ConflictException,
   UnauthorizedException,
   InternalServerErrorException,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import * as bcrypt from 'bcrypt';
+import * as crypto from 'crypto';
+import { AuthErrorCode } from '@sistema-contable/shared';
 import { AuthService } from './auth.service';
 import { UserEntity } from '../database/entities/user.entity';
 import { PasswordResetTokenEntity } from '../database/entities/password-reset-token.entity';
@@ -14,6 +18,7 @@ import { AccountEntity } from '../database/entities/account.entity';
 import { CurrencyEntity } from '../database/entities/currency.entity';
 import { EmailService } from '../mail/email.service';
 import { UserCurrencyService } from '../../application/currencies/user-currency.service';
+import { RefreshTokenService } from '../../application/auth/refresh-token.service';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -24,6 +29,7 @@ describe('AuthService', () => {
   let jwtService: any;
   let emailService: any;
   let userCurrencyService: any;
+  let refreshTokenService: any;
 
   beforeEach(async () => {
     userRepository = {
@@ -32,10 +38,18 @@ describe('AuthService', () => {
       save: jest.fn((user) => Promise.resolve({ ...user, id: 'user-uuid', createdAt: new Date() })),
     };
 
+    const resetTxManager = {
+      save: jest.fn((entity) => Promise.resolve(entity)),
+      update: jest.fn().mockResolvedValue({ affected: 1 }),
+    };
+
     tokenRepository = {
       findOne: jest.fn(),
       create: jest.fn((dto) => ({ ...dto, id: 'token-uuid' })),
       save: jest.fn((token) => Promise.resolve(token)),
+      manager: {
+        transaction: jest.fn(async (cb) => cb(resetTxManager)),
+      },
     };
 
     mockManager = {
@@ -74,6 +88,19 @@ describe('AuthService', () => {
       }),
     };
 
+    refreshTokenService = {
+      issueRefreshToken: jest.fn().mockResolvedValue({
+        rawToken: 'mock-refresh-token',
+        entity: { id: 'rt-uuid' },
+      }),
+      rotateRefreshToken: jest.fn().mockResolvedValue({
+        rawToken: 'rotated-refresh-token',
+        userId: 'user-uuid',
+      }),
+      revokeToken: jest.fn().mockResolvedValue(undefined),
+      revokeAllForUser: jest.fn().mockResolvedValue(undefined),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
@@ -83,30 +110,48 @@ describe('AuthService', () => {
         { provide: JwtService, useValue: jwtService },
         { provide: EmailService, useValue: emailService },
         { provide: UserCurrencyService, useValue: userCurrencyService },
+        { provide: RefreshTokenService, useValue: refreshTokenService },
       ],
     }).compile();
 
     service = module.get<AuthService>(AuthService);
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   describe('register', () => {
-    it('should register a new user successfully, create system accounts and return JWT token', async () => {
+    it('should register a new user successfully, create system accounts, and issue access + refresh tokens', async () => {
       userRepository.findOne.mockResolvedValue(null);
 
-      const result = await service.register({
-        fullName: 'Juan Pérez',
-        email: 'juan@example.com',
-        password: 'Password123!',
-      });
+      const result = await service.register(
+        {
+          fullName: 'Juan Pérez',
+          email: 'juan@example.com',
+          password: 'Password123!',
+        },
+        { userAgent: 'Jest', ipAddress: '127.0.0.1' },
+      );
 
       expect(result).toHaveProperty('access_token', 'mock-jwt-token');
+      expect(result).toHaveProperty('rawRefreshToken', 'mock-refresh-token');
       expect(result.user).toEqual({
         id: 'user-uuid',
         fullName: 'Juan Pérez',
         email: 'juan@example.com',
+        avatarUrl: null,
+        isOnboarded: false,
+        hasPassword: true,
+        baseCurrencyId: null,
+        baseCurrency: null,
         createdAt: expect.any(String),
       });
 
+      expect(refreshTokenService.issueRefreshToken).toHaveBeenCalledWith('user-uuid', {
+        userAgent: 'Jest',
+        ipAddress: '127.0.0.1',
+      });
       expect(dataSource.transaction).toHaveBeenCalledTimes(1);
       expect(mockManager.save).toHaveBeenCalledWith(
         AccountEntity,
@@ -160,6 +205,144 @@ describe('AuthService', () => {
           password: 'Password123!',
         }),
       ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('should safely reject passwordless (Google-only) user with INVALID_CREDENTIALS without crashing', async () => {
+      userRepository.findOne.mockResolvedValue({
+        id: 'google-user-id',
+        email: 'google@example.com',
+        passwordHash: null,
+        isActive: true,
+      });
+      const compareSpy = jest.spyOn(bcrypt, 'compare');
+
+      await expect(
+        service.login({
+          email: 'google@example.com',
+          password: 'SomePassword123!',
+        }),
+      ).rejects.toMatchObject({
+        response: { code: AuthErrorCode.INVALID_CREDENTIALS },
+      });
+      expect(compareSpy).toHaveBeenCalledWith('SomePassword123!', expect.any(String));
+    });
+
+    it('should issue access and refresh tokens on valid credentials', async () => {
+      userRepository.findOne.mockResolvedValue({
+        id: 'user-uuid',
+        fullName: 'Juan',
+        email: 'juan@example.com',
+        passwordHash: 'hashed',
+        isActive: true,
+        isOnboarded: true,
+        baseCurrencyId: 'cur-1',
+        baseCurrency: {
+          id: 'cur-1',
+          code: 'PYG',
+          name: 'Guaraní Paraguayo',
+          symbol: '₲',
+          decimalPlaces: 0,
+        },
+        createdAt: new Date(),
+      });
+      jest.spyOn(bcrypt, 'compare').mockImplementation(async () => true as never);
+
+      const res = await service.login({ email: 'juan@example.com', password: 'secret' });
+
+      expect(res.access_token).toBe('mock-jwt-token');
+      expect(res.rawRefreshToken).toBe('mock-refresh-token');
+      expect(res.user.hasPassword).toBe(true);
+      expect(res.user.isOnboarded).toBe(true);
+      expect(res.user.baseCurrency?.code).toBe('PYG');
+    });
+  });
+
+  describe('refreshSession', () => {
+    it('throws REFRESH_TOKEN_INVALID if rawToken is missing', async () => {
+      await expect(service.refreshSession(undefined)).rejects.toMatchObject({
+        response: { code: AuthErrorCode.REFRESH_TOKEN_INVALID },
+      });
+    });
+
+    it('rotates refresh token and returns fresh access token and user profile', async () => {
+      userRepository.findOne.mockResolvedValue({
+        id: 'user-uuid',
+        fullName: 'Juan',
+        email: 'juan@example.com',
+        passwordHash: null,
+        isActive: true,
+        isOnboarded: false,
+        baseCurrencyId: null,
+        baseCurrency: null,
+        createdAt: new Date(),
+      });
+
+      const result = await service.refreshSession('old-raw-token', { userAgent: 'Browser' });
+
+      expect(refreshTokenService.rotateRefreshToken).toHaveBeenCalledWith('old-raw-token', {
+        userAgent: 'Browser',
+      });
+      expect(result.access_token).toBe('mock-jwt-token');
+      expect(result.rawRefreshToken).toBe('rotated-refresh-token');
+      expect(result.user.hasPassword).toBe(false);
+    });
+  });
+
+  describe('changePassword & resetPassword session revocation', () => {
+    it('throws BadRequestException if passwordless user calls changePassword', async () => {
+      userRepository.findOne.mockResolvedValue({
+        id: 'user-uuid',
+        passwordHash: null,
+      });
+
+      await expect(
+        service.changePassword('user-uuid', {
+          currentPassword: 'old',
+          newPassword: 'newPassword123',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('revokes all refresh tokens after changePassword', async () => {
+      userRepository.findOne.mockResolvedValue({
+        id: 'user-uuid',
+        passwordHash: 'hashed',
+      });
+      jest.spyOn(bcrypt, 'compare').mockImplementation(async () => true as never);
+      jest.spyOn(bcrypt, 'genSalt').mockImplementation(async () => 'salt' as never);
+      jest.spyOn(bcrypt, 'hash').mockImplementation(async () => 'new-hashed' as never);
+
+      await service.changePassword('user-uuid', {
+        currentPassword: 'oldPassword',
+        newPassword: 'newPassword123',
+      });
+
+      expect(refreshTokenService.revokeAllForUser).toHaveBeenCalledWith('user-uuid');
+    });
+
+    it('revokes all refresh tokens inside transaction on resetPassword', async () => {
+      const rawToken = 'reset-token';
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+      tokenRepository.findOne.mockResolvedValue({
+        id: 'pr-1',
+        userId: 'user-uuid',
+        tokenHash,
+        used: false,
+        expiresAt: new Date(Date.now() + 60000),
+      });
+      userRepository.findOne.mockResolvedValue({
+        id: 'user-uuid',
+        passwordHash: 'old-hash',
+      });
+      jest.spyOn(bcrypt, 'genSalt').mockImplementation(async () => 'salt' as never);
+      jest.spyOn(bcrypt, 'hash').mockImplementation(async () => 'new-hash' as never);
+
+      await service.resetPassword({ token: rawToken, newPassword: 'newPassword123' });
+
+      expect(refreshTokenService.revokeAllForUser).toHaveBeenCalledWith(
+        'user-uuid',
+        expect.any(Object),
+      );
     });
   });
 });

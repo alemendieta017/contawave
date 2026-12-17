@@ -54,21 +54,101 @@ import {
   RefundInstallmentPlanRequest,
   UpsertCreditCardPaymentPlanRequest,
   CreditCardPaymentPlanResponse,
+  AuthResponse,
+  UserProfile,
 } from '@sistema-contable/shared';
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
 
-function getHeaders(): HeadersInit {
-  const headers: HeadersInit = {
-    'Content-Type': 'application/json',
-  };
-  if (typeof window !== 'undefined') {
-    const token = localStorage.getItem('auth_token');
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
+let memoryAccessToken: string | null = null;
+let refreshPromise: Promise<AuthResponse | null> | null = null;
+
+export interface SessionCallbacks {
+  onRefreshed?: (session: AuthResponse) => void;
+  onExpired?: () => void;
+}
+
+let sessionCallbacks: SessionCallbacks = {};
+
+export function setAccessToken(token: string | null): void {
+  memoryAccessToken = token;
+}
+
+export function getAccessToken(): string | null {
+  return memoryAccessToken;
+}
+
+export function setSessionCallbacks(callbacks: SessionCallbacks): void {
+  sessionCallbacks = callbacks;
+}
+
+function isPublicAuthEndpoint(input: string): boolean {
+  return /\/auth\/(refresh|login|register|google|forgot-password|reset-password|logout)(\?|$)/.test(
+    input,
+  );
+}
+
+async function executeSingleFlightRefresh(): Promise<AuthResponse | null> {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/v1/auth/refresh`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+        });
+        if (!res.ok) {
+          setAccessToken(null);
+          return null;
+        }
+        const data = (await res.json()) as AuthResponse;
+        if (data?.access_token) {
+          setAccessToken(data.access_token);
+          return data;
+        }
+        setAccessToken(null);
+        return null;
+      } catch {
+        setAccessToken(null);
+        return null;
+      } finally {
+        refreshPromise = null;
+      }
+    })();
   }
-  return headers;
+  return refreshPromise;
+}
+
+export async function apiFetch(
+  input: string,
+  init: RequestInit = {},
+  _isRetry = false,
+): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (!headers.has('Content-Type') && !(init.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (memoryAccessToken) {
+    headers.set('Authorization', `Bearer ${memoryAccessToken}`);
+  }
+
+  const response = await fetch(input, {
+    ...init,
+    headers,
+    credentials: 'include',
+  });
+
+  if (response.status === 401 && !_isRetry && !isPublicAuthEndpoint(input)) {
+    const refreshed = await executeSingleFlightRefresh();
+    if (refreshed?.access_token) {
+      sessionCallbacks.onRefreshed?.(refreshed);
+      return apiFetch(input, init, true);
+    }
+    setAccessToken(null);
+    sessionCallbacks.onExpired?.();
+  }
+
+  return response;
 }
 
 async function handleResponse(response: Response) {
@@ -95,82 +175,92 @@ async function handleResponse(response: Response) {
 
 export const api = {
   auth: {
-    async register(data: { fullName: string; email: string; password: string }) {
-      const res = await fetch(`${API_BASE_URL}/v1/auth/register`, {
+    async register(data: {
+      fullName: string;
+      email: string;
+      password: string;
+    }): Promise<AuthResponse> {
+      const res = await apiFetch(`${API_BASE_URL}/v1/auth/register`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
       });
-      const result = await handleResponse(res);
-      if (result && result.access_token) {
-        localStorage.setItem('auth_token', result.access_token);
-        localStorage.setItem('auth_user', JSON.stringify(result.user));
+      const result = (await handleResponse(res)) as AuthResponse;
+      if (result?.access_token) {
+        setAccessToken(result.access_token);
       }
       return result;
     },
 
-    async login(data: { email: string; password: string }) {
-      const res = await fetch(`${API_BASE_URL}/v1/auth/login`, {
+    async login(data: { email: string; password: string }): Promise<AuthResponse> {
+      const res = await apiFetch(`${API_BASE_URL}/v1/auth/login`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
       });
-      const result = await handleResponse(res);
-      if (result && result.access_token) {
-        localStorage.setItem('auth_token', result.access_token);
-        localStorage.setItem('auth_user', JSON.stringify(result.user));
+      const result = (await handleResponse(res)) as AuthResponse;
+      if (result?.access_token) {
+        setAccessToken(result.access_token);
       }
       return result;
     },
 
-    async me() {
-      const res = await fetch(`${API_BASE_URL}/v1/auth/me`, {
+    async refresh(): Promise<AuthResponse | null> {
+      return executeSingleFlightRefresh();
+    },
+
+    async me(): Promise<UserProfile> {
+      const res = await apiFetch(`${API_BASE_URL}/v1/auth/me`, {
         method: 'GET',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
 
     async changePassword(data: { currentPassword: string; newPassword: string }) {
-      const res = await fetch(`${API_BASE_URL}/v1/auth/change-password`, {
+      const res = await apiFetch(`${API_BASE_URL}/v1/auth/change-password`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async forgotPassword(data: { email: string }) {
-      const res = await fetch(`${API_BASE_URL}/v1/auth/forgot-password`, {
+      const res = await apiFetch(`${API_BASE_URL}/v1/auth/forgot-password`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async resetPassword(data: { token: string; newPassword: string }) {
-      const res = await fetch(`${API_BASE_URL}/v1/auth/reset-password`, {
+      const res = await apiFetch(`${API_BASE_URL}/v1/auth/reset-password`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
-    logout() {
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem('auth_token');
-        localStorage.removeItem('auth_user');
+    async logout(): Promise<void> {
+      try {
+        await fetch(`${API_BASE_URL}/v1/auth/logout`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+        });
+      } catch {
+        // Ignore network errors on logout; always clear local memory token
+      } finally {
+        setAccessToken(null);
       }
     },
 
-    getUser() {
-      if (typeof window !== 'undefined') {
-        const user = localStorage.getItem('auth_user');
-        return user ? JSON.parse(user) : null;
+    async logoutAll(): Promise<{ success: boolean }> {
+      try {
+        const res = await apiFetch(`${API_BASE_URL}/v1/auth/logout-all`, {
+          method: 'POST',
+        });
+        return await handleResponse(res);
+      } finally {
+        setAccessToken(null);
       }
-      return null;
     },
   },
 
@@ -180,52 +270,46 @@ export const api = {
       if (status) {
         url.searchParams.append('status', status);
       }
-      const res = await fetch(url.toString(), {
+      const res = await apiFetch(url.toString(), {
         method: 'GET',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
 
     async summary() {
-      const res = await fetch(`${API_BASE_URL}/accounts/summary`, {
+      const res = await apiFetch(`${API_BASE_URL}/accounts/summary`, {
         method: 'GET',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
 
     async create(data: CreateAccountRequest) {
-      const res = await fetch(`${API_BASE_URL}/accounts`, {
+      const res = await apiFetch(`${API_BASE_URL}/accounts`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async update(id: string, data: UpdateAccountRequest) {
-      const res = await fetch(`${API_BASE_URL}/accounts/${id}`, {
+      const res = await apiFetch(`${API_BASE_URL}/accounts/${id}`, {
         method: 'PATCH',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async adjustBalance(id: string, data: AdjustAccountBalanceRequest) {
-      const res = await fetch(`${API_BASE_URL}/accounts/${id}/adjust-balance`, {
+      const res = await apiFetch(`${API_BASE_URL}/accounts/${id}/adjust-balance`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async delete(id: string) {
-      const res = await fetch(`${API_BASE_URL}/accounts/${id}`, {
+      const res = await apiFetch(`${API_BASE_URL}/accounts/${id}`, {
         method: 'DELETE',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
@@ -237,43 +321,38 @@ export const api = {
       if (startDate) url.searchParams.append('startDate', startDate);
       if (endDate) url.searchParams.append('endDate', endDate);
 
-      const res = await fetch(url.toString(), {
+      const res = await apiFetch(url.toString(), {
         method: 'GET',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
 
     async get(id: string) {
-      const res = await fetch(`${API_BASE_URL}/transactions/${id}`, {
+      const res = await apiFetch(`${API_BASE_URL}/transactions/${id}`, {
         method: 'GET',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
 
     async create(data: CreateTransactionRequest) {
-      const res = await fetch(`${API_BASE_URL}/transactions`, {
+      const res = await apiFetch(`${API_BASE_URL}/transactions`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async update(id: string, data: UpdateTransactionRequest) {
-      const res = await fetch(`${API_BASE_URL}/transactions/${id}`, {
+      const res = await apiFetch(`${API_BASE_URL}/transactions/${id}`, {
         method: 'PUT',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async delete(id: string) {
-      const res = await fetch(`${API_BASE_URL}/transactions/${id}`, {
+      const res = await apiFetch(`${API_BASE_URL}/transactions/${id}`, {
         method: 'DELETE',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
@@ -281,26 +360,23 @@ export const api = {
 
   budgets: {
     async summary(period: string) {
-      const res = await fetch(`${API_BASE_URL}/budgets/summary?period=${period}`, {
+      const res = await apiFetch(`${API_BASE_URL}/budgets/summary?period=${period}`, {
         method: 'GET',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
 
     async create(data: { accountId: string; limit: number; period: string }) {
-      const res = await fetch(`${API_BASE_URL}/budgets`, {
+      const res = await apiFetch(`${API_BASE_URL}/budgets`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async getByPeriod(periodId: string) {
-      const res = await fetch(`${API_BASE_URL}/budgets/by-period/${periodId}`, {
+      const res = await apiFetch(`${API_BASE_URL}/budgets/by-period/${periodId}`, {
         method: 'GET',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
@@ -309,35 +385,31 @@ export const api = {
       periodId: string,
       data: { items: Array<{ accountId: string; amount: number }> },
     ) {
-      const res = await fetch(`${API_BASE_URL}/budgets/by-period/${periodId}/items`, {
+      const res = await apiFetch(`${API_BASE_URL}/budgets/by-period/${periodId}/items`, {
         method: 'PUT',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async replicate(data: { periodId: string; accountId: string; amount: number }) {
-      const res = await fetch(`${API_BASE_URL}/budgets/replicate`, {
+      const res = await apiFetch(`${API_BASE_URL}/budgets/replicate`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async copyPrevious(periodId: string) {
-      const res = await fetch(`${API_BASE_URL}/budgets/by-period/${periodId}/copy-previous`, {
+      const res = await apiFetch(`${API_BASE_URL}/budgets/by-period/${periodId}/copy-previous`, {
         method: 'POST',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
 
     async executionReport(periodId: string) {
-      const res = await fetch(`${API_BASE_URL}/budgets/execution-report?periodId=${periodId}`, {
+      const res = await apiFetch(`${API_BASE_URL}/budgets/execution-report?periodId=${periodId}`, {
         method: 'GET',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
@@ -356,9 +428,8 @@ export const api = {
       const qs = params.toString();
       if (qs) url += `?${qs}`;
 
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method: 'GET',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
@@ -392,9 +463,8 @@ export const api = {
       const qs = params.toString();
       if (qs) url += `?${qs}`;
 
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method: 'GET',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
@@ -417,9 +487,8 @@ export const api = {
           : Array.isArray((dataOrFiscalYear as any).updates)
             ? dataOrFiscalYear
             : { updates: [] };
-      const res = await fetch(`${API_BASE_URL}/budgets/matrix/batch-update`, {
+      const res = await apiFetch(`${API_BASE_URL}/budgets/matrix/batch-update`, {
         method: 'PUT',
-        headers: getHeaders(),
         body: JSON.stringify(body),
       });
       return handleResponse(res);
@@ -433,9 +502,8 @@ export const api = {
     },
 
     async extendBudgetMatrix(data: ExtendBudgetMatrixRequest): Promise<ExtendBudgetMatrixResponse> {
-      const res = await fetch(`${API_BASE_URL}/budgets/matrix/extend`, {
+      const res = await apiFetch(`${API_BASE_URL}/budgets/matrix/extend`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
@@ -450,9 +518,8 @@ export const api = {
       if (subRowId) {
         url += `&subRowId=${encodeURIComponent(subRowId)}`;
       }
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method: 'DELETE',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
@@ -466,9 +533,8 @@ export const api = {
     },
 
     async applyDriver(data: ApplyBudgetDriverRequest): Promise<ApplyBudgetDriverResponse> {
-      const res = await fetch(`${API_BASE_URL}/budgets/matrix/apply-driver`, {
+      const res = await apiFetch(`${API_BASE_URL}/budgets/matrix/apply-driver`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
@@ -479,9 +545,8 @@ export const api = {
     },
 
     async getBaselineActuals(data: BaselineActualsRequest): Promise<BaselineActualsResponse> {
-      const res = await fetch(`${API_BASE_URL}/budgets/matrix/baseline-actuals`, {
+      const res = await apiFetch(`${API_BASE_URL}/budgets/matrix/baseline-actuals`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
@@ -496,11 +561,10 @@ export const api = {
     },
 
     async getControl(periodId: string): Promise<BudgetControlResponse> {
-      const res = await fetch(
+      const res = await apiFetch(
         `${API_BASE_URL}/budgets/control?periodId=${encodeURIComponent(periodId)}`,
         {
           method: 'GET',
-          headers: getHeaders(),
         },
       );
       return handleResponse(res);
@@ -511,9 +575,8 @@ export const api = {
     },
 
     async transferFunds(data: TransferBudgetFundsRequest): Promise<TransferBudgetFundsResponse> {
-      const res = await fetch(`${API_BASE_URL}/budgets/control/transfer`, {
+      const res = await apiFetch(`${API_BASE_URL}/budgets/control/transfer`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
@@ -541,9 +604,8 @@ export const api = {
       if (options?.endPeriod) queryParams.append('endPeriod', options.endPeriod);
       const qs = queryParams.toString();
       if (qs) url += `?${qs}`;
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method: 'GET',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
@@ -553,9 +615,8 @@ export const api = {
       if (timezoneOffset !== undefined) {
         url += `&timezoneOffset=${timezoneOffset}`;
       }
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method: 'GET',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
@@ -579,9 +640,8 @@ export const api = {
         }
         url += `?${queryParams.toString()}`;
       }
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method: 'GET',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
@@ -591,9 +651,8 @@ export const api = {
       if (mode) {
         url += `&mode=${encodeURIComponent(mode)}`;
       }
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method: 'GET',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
@@ -618,9 +677,8 @@ export const api = {
       }
       const qs = queryParams.toString();
       if (qs) url += `?${qs}`;
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method: 'GET',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
@@ -645,35 +703,41 @@ export const api = {
       }
       const qs = queryParams.toString();
       if (qs) url += `?${qs}`;
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method: 'GET',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
 
     async reconstructBalances() {
-      const res = await fetch(`${API_BASE_URL}/reports/reconstruct-balances`, {
+      const res = await apiFetch(`${API_BASE_URL}/reports/reconstruct-balances`, {
         method: 'POST',
-        headers: getHeaders(),
       });
       return handleResponse(res);
+    },
+
+    async downloadExcel(): Promise<Blob> {
+      const res = await apiFetch(`${API_BASE_URL}/reports/excel`, {
+        method: 'GET',
+      });
+      if (!res.ok) {
+        throw new Error('Error al exportar Excel');
+      }
+      return res.blob();
     },
   },
 
   periods: {
     async list(): Promise<PeriodResponse[]> {
-      const res = await fetch(`${API_BASE_URL}/periods`, {
+      const res = await apiFetch(`${API_BASE_URL}/periods`, {
         method: 'GET',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
 
     async ensure(period: string): Promise<EnsurePeriodResponse> {
-      const res = await fetch(`${API_BASE_URL}/periods/ensure`, {
+      const res = await apiFetch(`${API_BASE_URL}/periods/ensure`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify({ period }),
       });
       return handleResponse(res);
@@ -683,9 +747,8 @@ export const api = {
       id: string,
       data: { status: 'OPEN' | 'CLOSED' | 'PLANNING' },
     ): Promise<PeriodResponse> {
-      const res = await fetch(`${API_BASE_URL}/periods/${id}`, {
+      const res = await apiFetch(`${API_BASE_URL}/periods/${id}`, {
         method: 'PATCH',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
@@ -711,17 +774,15 @@ export const api = {
 
   currencies: {
     async list() {
-      const res = await fetch(`${API_BASE_URL}/currencies`, {
+      const res = await apiFetch(`${API_BASE_URL}/currencies`, {
         method: 'GET',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
 
     async updateRate(id: string, rateToBase: number) {
-      const res = await fetch(`${API_BASE_URL}/currencies/${id}/rate`, {
+      const res = await apiFetch(`${API_BASE_URL}/currencies/${id}/rate`, {
         method: 'PUT',
-        headers: getHeaders(),
         body: JSON.stringify({ rateToBase }),
       });
       return handleResponse(res);
@@ -730,17 +791,15 @@ export const api = {
 
   backup: {
     async export() {
-      const res = await fetch(`${API_BASE_URL}/backup/export`, {
+      const res = await apiFetch(`${API_BASE_URL}/backup/export`, {
         method: 'GET',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
 
     async import(data: any) {
-      const res = await fetch(`${API_BASE_URL}/backup/import`, {
+      const res = await apiFetch(`${API_BASE_URL}/backup/import`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
@@ -749,18 +808,16 @@ export const api = {
 
   dangerZone: {
     async resetData(data: FactoryResetRequest): Promise<DangerZoneResponse> {
-      const res = await fetch(`${API_BASE_URL}/v1/danger-zone/reset-data`, {
+      const res = await apiFetch(`${API_BASE_URL}/v1/danger-zone/reset-data`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async deleteAccount(data: DeleteAccountRequest): Promise<DangerZoneResponse> {
-      const res = await fetch(`${API_BASE_URL}/v1/danger-zone/delete-account`, {
+      const res = await apiFetch(`${API_BASE_URL}/v1/danger-zone/delete-account`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
@@ -769,34 +826,29 @@ export const api = {
 
   contacts: {
     async list(): Promise<ContactDto[]> {
-      const res = await fetch(`${API_BASE_URL}/contacts`, {
-        headers: getHeaders(),
-      });
+      const res = await apiFetch(`${API_BASE_URL}/contacts`, {});
       return handleResponse(res);
     },
 
     async create(data: CreateContactRequest): Promise<ContactDto> {
-      const res = await fetch(`${API_BASE_URL}/contacts`, {
+      const res = await apiFetch(`${API_BASE_URL}/contacts`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async update(id: string, data: UpdateContactRequest): Promise<ContactDto> {
-      const res = await fetch(`${API_BASE_URL}/contacts/${id}`, {
+      const res = await apiFetch(`${API_BASE_URL}/contacts/${id}`, {
         method: 'PATCH',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async delete(id: string): Promise<void> {
-      const res = await fetch(`${API_BASE_URL}/contacts/${id}`, {
+      const res = await apiFetch(`${API_BASE_URL}/contacts/${id}`, {
         method: 'DELETE',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
@@ -805,42 +857,38 @@ export const api = {
   commitments: {
     async list(): Promise<CommitmentsListResponse> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(`${API_BASE_URL}/commitments?timezoneOffset=${tzOffset}`, {
-        headers: getHeaders(),
-      });
+      const res = await apiFetch(`${API_BASE_URL}/commitments?timezoneOffset=${tzOffset}`, {});
       return handleResponse(res);
     },
 
     async get(id: string): Promise<CommitmentDto> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(`${API_BASE_URL}/commitments/${id}?timezoneOffset=${tzOffset}`, {
-        headers: getHeaders(),
-      });
+      const res = await apiFetch(
+        `${API_BASE_URL}/commitments/${id}?timezoneOffset=${tzOffset}`,
+        {},
+      );
       return handleResponse(res);
     },
 
     async create(data: CreateCommitmentRequest): Promise<CommitmentDto> {
-      const res = await fetch(`${API_BASE_URL}/commitments`, {
+      const res = await apiFetch(`${API_BASE_URL}/commitments`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async update(id: string, data: UpdateCommitmentRequest): Promise<CommitmentDto> {
-      const res = await fetch(`${API_BASE_URL}/commitments/${id}`, {
+      const res = await apiFetch(`${API_BASE_URL}/commitments/${id}`, {
         method: 'PATCH',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async delete(id: string): Promise<{ success: boolean }> {
-      const res = await fetch(`${API_BASE_URL}/commitments/${id}`, {
+      const res = await apiFetch(`${API_BASE_URL}/commitments/${id}`, {
         method: 'DELETE',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
@@ -849,20 +897,18 @@ export const api = {
       commitmentId: string,
       data: AddCommitmentInstallmentRequest,
     ): Promise<CommitmentDto> {
-      const res = await fetch(`${API_BASE_URL}/commitments/${commitmentId}/installments`, {
+      const res = await apiFetch(`${API_BASE_URL}/commitments/${commitmentId}/installments`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async deleteInstallment(commitmentId: string, installmentId: string): Promise<CommitmentDto> {
-      const res = await fetch(
+      const res = await apiFetch(
         `${API_BASE_URL}/commitments/${commitmentId}/installments/${installmentId}`,
         {
           method: 'DELETE',
-          headers: getHeaders(),
         },
       );
       return handleResponse(res);
@@ -872,11 +918,13 @@ export const api = {
       installmentId: string,
       data: SettleCommitmentInstallmentRequest,
     ): Promise<CommitmentDto> {
-      const res = await fetch(`${API_BASE_URL}/commitments/installments/${installmentId}/settle`, {
-        method: 'POST',
-        headers: getHeaders(),
-        body: JSON.stringify(data),
-      });
+      const res = await apiFetch(
+        `${API_BASE_URL}/commitments/installments/${installmentId}/settle`,
+        {
+          method: 'POST',
+          body: JSON.stringify(data),
+        },
+      );
       return handleResponse(res);
     },
 
@@ -884,11 +932,13 @@ export const api = {
       installmentId: string,
       data: ForgiveCommitmentInstallmentRequest,
     ): Promise<CommitmentDto> {
-      const res = await fetch(`${API_BASE_URL}/commitments/installments/${installmentId}/forgive`, {
-        method: 'POST',
-        headers: getHeaders(),
-        body: JSON.stringify(data),
-      });
+      const res = await apiFetch(
+        `${API_BASE_URL}/commitments/installments/${installmentId}/forgive`,
+        {
+          method: 'POST',
+          body: JSON.stringify(data),
+        },
+      );
       return handleResponse(res);
     },
 
@@ -896,18 +946,16 @@ export const api = {
       installmentId: string,
       data: RescheduleCommitmentInstallmentRequest,
     ): Promise<CommitmentDto> {
-      const res = await fetch(`${API_BASE_URL}/commitments/installments/${installmentId}`, {
+      const res = await apiFetch(`${API_BASE_URL}/commitments/installments/${installmentId}`, {
         method: 'PATCH',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async deleteSettlement(settlementId: string): Promise<CommitmentDto> {
-      const res = await fetch(`${API_BASE_URL}/commitments/settlements/${settlementId}`, {
+      const res = await apiFetch(`${API_BASE_URL}/commitments/settlements/${settlementId}`, {
         method: 'DELETE',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
@@ -916,59 +964,50 @@ export const api = {
   loans: {
     async list(): Promise<LoansListResponse> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(`${API_BASE_URL}/loans?timezoneOffset=${tzOffset}`, {
-        headers: getHeaders(),
-      });
+      const res = await apiFetch(`${API_BASE_URL}/loans?timezoneOffset=${tzOffset}`, {});
       return handleResponse(res);
     },
 
     async get(id: string): Promise<LoanDto> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(`${API_BASE_URL}/loans/${id}?timezoneOffset=${tzOffset}`, {
-        headers: getHeaders(),
-      });
+      const res = await apiFetch(`${API_BASE_URL}/loans/${id}?timezoneOffset=${tzOffset}`, {});
       return handleResponse(res);
     },
 
     async create(data: CreateLoanRequest): Promise<LoanDto> {
-      const res = await fetch(`${API_BASE_URL}/loans`, {
+      const res = await apiFetch(`${API_BASE_URL}/loans`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async updatePlan(id: string, data: UpdateLoanPlanRequest): Promise<LoanDto> {
-      const res = await fetch(`${API_BASE_URL}/loans/${id}/plan`, {
+      const res = await apiFetch(`${API_BASE_URL}/loans/${id}/plan`, {
         method: 'PATCH',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async payInstallment(installmentId: string, data: PayLoanInstallmentRequest): Promise<LoanDto> {
-      const res = await fetch(`${API_BASE_URL}/loans/installments/${installmentId}/pay`, {
+      const res = await apiFetch(`${API_BASE_URL}/loans/installments/${installmentId}/pay`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
     },
 
     async deleteAllocation(allocationId: string): Promise<LoanDto> {
-      const res = await fetch(`${API_BASE_URL}/loans/allocations/${allocationId}`, {
+      const res = await apiFetch(`${API_BASE_URL}/loans/allocations/${allocationId}`, {
         method: 'DELETE',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
 
     async delete(id: string): Promise<DeleteLoanResponse> {
-      const res = await fetch(`${API_BASE_URL}/loans/${id}`, {
+      const res = await apiFetch(`${API_BASE_URL}/loans/${id}`, {
         method: 'DELETE',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
@@ -977,9 +1016,7 @@ export const api = {
   creditCards: {
     async list(): Promise<CreditCardsListResponse> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(`${API_BASE_URL}/credit-cards?timezoneOffset=${tzOffset}`, {
-        headers: getHeaders(),
-      });
+      const res = await apiFetch(`${API_BASE_URL}/credit-cards?timezoneOffset=${tzOffset}`, {});
       return handleResponse(res);
     },
 
@@ -987,17 +1024,14 @@ export const api = {
       const tzOffset = new Date().getTimezoneOffset();
       const params = new URLSearchParams({ timezoneOffset: String(tzOffset) });
       if (period) params.set('period', period);
-      const res = await fetch(`${API_BASE_URL}/credit-cards/${id}?${params.toString()}`, {
-        headers: getHeaders(),
-      });
+      const res = await apiFetch(`${API_BASE_URL}/credit-cards/${id}?${params.toString()}`, {});
       return handleResponse(res);
     },
 
     async create(data: CreateCreditCardRequest): Promise<CreditCardDetailResponse> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(`${API_BASE_URL}/credit-cards?timezoneOffset=${tzOffset}`, {
+      const res = await apiFetch(`${API_BASE_URL}/credit-cards?timezoneOffset=${tzOffset}`, {
         method: 'POST',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
@@ -1005,9 +1039,8 @@ export const api = {
 
     async update(id: string, data: UpdateCreditCardRequest): Promise<CreditCardDetailResponse> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(`${API_BASE_URL}/credit-cards/${id}?timezoneOffset=${tzOffset}`, {
+      const res = await apiFetch(`${API_BASE_URL}/credit-cards/${id}?timezoneOffset=${tzOffset}`, {
         method: 'PATCH',
-        headers: getHeaders(),
         body: JSON.stringify(data),
       });
       return handleResponse(res);
@@ -1015,11 +1048,10 @@ export const api = {
 
     async archive(id: string): Promise<CreditCardDetailResponse> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(
+      const res = await apiFetch(
         `${API_BASE_URL}/credit-cards/${id}/archive?timezoneOffset=${tzOffset}`,
         {
           method: 'POST',
-          headers: getHeaders(),
         },
       );
       return handleResponse(res);
@@ -1027,11 +1059,10 @@ export const api = {
 
     async reactivate(id: string): Promise<CreditCardDetailResponse> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(
+      const res = await apiFetch(
         `${API_BASE_URL}/credit-cards/${id}/reactivate?timezoneOffset=${tzOffset}`,
         {
           method: 'POST',
-          headers: getHeaders(),
         },
       );
       return handleResponse(res);
@@ -1039,9 +1070,8 @@ export const api = {
 
     async delete(id: string): Promise<{ success: boolean; action: 'DELETED' }> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(`${API_BASE_URL}/credit-cards/${id}?timezoneOffset=${tzOffset}`, {
+      const res = await apiFetch(`${API_BASE_URL}/credit-cards/${id}?timezoneOffset=${tzOffset}`, {
         method: 'DELETE',
-        headers: getHeaders(),
       });
       return handleResponse(res);
     },
@@ -1051,11 +1081,10 @@ export const api = {
       data: CreateCreditCardInstallmentPlanRequest,
     ): Promise<CreditCardDetailResponse> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(
+      const res = await apiFetch(
         `${API_BASE_URL}/credit-cards/${id}/installment-plans?timezoneOffset=${tzOffset}`,
         {
           method: 'POST',
-          headers: getHeaders(),
           body: JSON.stringify(data),
         },
       );
@@ -1064,11 +1093,10 @@ export const api = {
 
     async deleteInstallmentPlan(id: string, planId: string): Promise<CreditCardDetailResponse> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(
+      const res = await apiFetch(
         `${API_BASE_URL}/credit-cards/${id}/installment-plans/${planId}?timezoneOffset=${tzOffset}`,
         {
           method: 'DELETE',
-          headers: getHeaders(),
         },
       );
       return handleResponse(res);
@@ -1079,11 +1107,10 @@ export const api = {
       data: RecordCreditCardPaymentRequest,
     ): Promise<CreditCardDetailResponse> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(
+      const res = await apiFetch(
         `${API_BASE_URL}/credit-cards/${id}/payments?timezoneOffset=${tzOffset}`,
         {
           method: 'POST',
-          headers: getHeaders(),
           body: JSON.stringify(data),
         },
       );
@@ -1095,11 +1122,10 @@ export const api = {
       data: RecordCreditCardRefundRequest,
     ): Promise<CreditCardDetailResponse> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(
+      const res = await apiFetch(
         `${API_BASE_URL}/credit-cards/${id}/refunds?timezoneOffset=${tzOffset}`,
         {
           method: 'POST',
-          headers: getHeaders(),
           body: JSON.stringify(data),
         },
       );
@@ -1115,11 +1141,10 @@ export const api = {
       const tzOffset = new Date().getTimezoneOffset();
       const params = new URLSearchParams({ timezoneOffset: String(tzOffset) });
       if (requestedPeriod) params.set('requestedPeriod', requestedPeriod);
-      const res = await fetch(
+      const res = await apiFetch(
         `${API_BASE_URL}/credit-cards/${id}/transactions/${txId}/cycle-override?${params.toString()}`,
         {
           method: 'PUT',
-          headers: getHeaders(),
           body: JSON.stringify(data),
         },
       );
@@ -1132,11 +1157,10 @@ export const api = {
       data: CloseOrAdjustStatementRequest,
     ): Promise<CreditCardDetailResponse> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(
+      const res = await apiFetch(
         `${API_BASE_URL}/credit-cards/${id}/statements/${period}/close?timezoneOffset=${tzOffset}`,
         {
           method: 'POST',
-          headers: getHeaders(),
           body: JSON.stringify(data),
         },
       );
@@ -1149,11 +1173,10 @@ export const api = {
       data: DecayInstallmentPlanRequest,
     ): Promise<CreditCardDetailResponse> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(
+      const res = await apiFetch(
         `${API_BASE_URL}/credit-cards/${id}/installment-plans/${planId}/decay?timezoneOffset=${tzOffset}`,
         {
           method: 'POST',
-          headers: getHeaders(),
           body: JSON.stringify(data),
         },
       );
@@ -1166,11 +1189,10 @@ export const api = {
       data: RefundInstallmentPlanRequest,
     ): Promise<CreditCardDetailResponse> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(
+      const res = await apiFetch(
         `${API_BASE_URL}/credit-cards/${id}/installment-plans/${planId}/refund?timezoneOffset=${tzOffset}`,
         {
           method: 'POST',
-          headers: getHeaders(),
           body: JSON.stringify(data),
         },
       );
@@ -1182,11 +1204,10 @@ export const api = {
       planId: string,
     ): Promise<CreditCardDetailResponse> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(
+      const res = await apiFetch(
         `${API_BASE_URL}/credit-cards/${id}/installment-plans/${planId}/undo-termination?timezoneOffset=${tzOffset}`,
         {
           method: 'POST',
-          headers: getHeaders(),
         },
       );
       return handleResponse(res);
@@ -1194,11 +1215,9 @@ export const api = {
 
     async getPaymentPlan(id: string, months = 12): Promise<CreditCardPaymentPlanResponse> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(
+      const res = await apiFetch(
         `${API_BASE_URL}/credit-cards/${id}/payment-plan?months=${months}&timezoneOffset=${tzOffset}`,
-        {
-          headers: getHeaders(),
-        },
+        {},
       );
       return handleResponse(res);
     },
@@ -1209,11 +1228,10 @@ export const api = {
       months = 12,
     ): Promise<CreditCardPaymentPlanResponse> {
       const tzOffset = new Date().getTimezoneOffset();
-      const res = await fetch(
+      const res = await apiFetch(
         `${API_BASE_URL}/credit-cards/${id}/payment-plan?months=${months}&timezoneOffset=${tzOffset}`,
         {
           method: 'PUT',
-          headers: getHeaders(),
           body: JSON.stringify(data),
         },
       );

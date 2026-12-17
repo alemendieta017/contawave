@@ -4,9 +4,11 @@ import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { UserEntity } from '../database/entities/user.entity';
 import { PasswordResetTokenEntity } from '../database/entities/password-reset-token.entity';
+import { RefreshTokenEntity } from '../database/entities/refresh-token.entity';
 import { AccountEntity } from '../database/entities/account.entity';
 import { CurrencyEntity } from '../database/entities/currency.entity';
 import { AuthService } from './auth.service';
+import { RefreshTokenService } from '../../application/auth/refresh-token.service';
 import { JwtStrategy } from './jwt.strategy';
 import { AuthController } from '../controllers/auth.controller';
 import { EmailService, ConsoleEmailService } from '../mail/email.service';
@@ -14,7 +16,13 @@ import { CurrenciesModule } from '../currencies/currencies.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([UserEntity, PasswordResetTokenEntity, AccountEntity, CurrencyEntity]),
+    TypeOrmModule.forFeature([
+      UserEntity,
+      PasswordResetTokenEntity,
+      RefreshTokenEntity,
+      AccountEntity,
+      CurrencyEntity,
+    ]),
     CurrenciesModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
@@ -25,13 +33,14 @@ import { CurrenciesModule } from '../currencies/currencies.module';
         }
         return {
           secret: secret || 'supersecretjwtkey1234!',
-          signOptions: { expiresIn: '7d' },
+          signOptions: { expiresIn: (process.env.JWT_ACCESS_EXPIRES_IN || '15m') as any },
         };
       },
     }),
   ],
   providers: [
     AuthService,
+    RefreshTokenService,
     JwtStrategy,
     {
       provide: EmailService,
@@ -39,6 +48,6 @@ import { CurrenciesModule } from '../currencies/currencies.module';
     },
   ],
   controllers: [AuthController],
-  exports: [AuthService, JwtStrategy, PassportModule, EmailService],
+  exports: [AuthService, RefreshTokenService, JwtStrategy, PassportModule, EmailService],
 })
 export class AuthModule {}

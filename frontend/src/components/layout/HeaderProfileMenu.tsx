@@ -51,8 +51,8 @@ export default function HeaderProfileMenu() {
     return name.slice(0, 2).toUpperCase();
   };
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     setIsOpen(false);
     router.push('/login');
     router.refresh();

@@ -3,11 +3,12 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { authService } from '@/services/auth.service';
+import { useAuth } from '@/context/AuthContext';
 import BrandLogo from '@/components/brand/BrandLogo';
 
 export default function SignupPage() {
   const router = useRouter();
+  const { signup } = useAuth();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -33,13 +34,9 @@ export default function SignupPage() {
     setIsLoading(true);
 
     try {
-      await authService.register({
-        fullName: fullName.trim(),
-        email: email.trim(),
-        password,
-      });
-      // Redirect to home dashboard after successful registration and auto-login
-      router.push('/');
+      await signup(fullName.trim(), email.trim(), password);
+      // Redirect after successful registration and auto-login
+      router.push('/transactions');
       router.refresh();
     } catch (err: any) {
       setError(err.message || 'An error occurred during registration.');

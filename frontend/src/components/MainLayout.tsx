@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import BottomNav from './BottomNav';
@@ -10,24 +11,22 @@ import FloatingActionButton from './FloatingActionButton';
 export default function MainLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
+  const { isAuthenticated, isLoading } = useAuth();
 
   const publicAuthRoutes = ['/', '/login', '/signup', '/forgot-password', '/reset-password'];
   const isAuthPage = publicAuthRoutes.includes(pathname);
 
   useEffect(() => {
-    const token = localStorage.getItem('auth_token');
+    if (isLoading) return;
 
-    if (!token && !isAuthPage) {
+    if (!isAuthenticated && !isAuthPage) {
       router.replace('/login');
-    } else if (token && isAuthPage) {
+    } else if (isAuthenticated && isAuthPage) {
       router.replace('/transactions');
-    } else {
-      setLoading(false);
     }
-  }, [pathname, router, isAuthPage]);
+  }, [isLoading, isAuthenticated, router, isAuthPage]);
 
-  if (loading) {
+  if (isLoading || (!isAuthenticated && !isAuthPage) || (isAuthenticated && isAuthPage)) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-900 flex items-center justify-center">
         <div className="flex flex-col items-center space-y-4">

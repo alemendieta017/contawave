@@ -1,10 +1,13 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { api } from '../services/api';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext';
 import BrandLogo from '../components/brand/BrandLogo';
 
 export default function HomePage() {
+  const router = useRouter();
+  const { login, signup, isAuthenticated, isLoading: authLoading } = useAuth();
   const [view, setView] = useState<'home' | 'login' | 'register'>('home');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -13,25 +16,18 @@ export default function HomePage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    // If user already has a token, redirect directly to transactions
-    const token = localStorage.getItem('auth_token');
-    if (token) {
-      window.location.href = '/transactions';
+    if (!authLoading && isAuthenticated) {
+      router.replace('/transactions');
     }
-  }, []);
+  }, [authLoading, isAuthenticated, router]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
     try {
-      const res = await api.auth.login({ email, password });
-      if (res.access_token) {
-        localStorage.setItem('auth_token', res.access_token);
-        window.location.href = '/transactions';
-      } else {
-        throw new Error('No token returned');
-      }
+      await login(email.trim(), password);
+      router.replace('/transactions');
     } catch (err: any) {
       setError(err.message || 'Failed to log in');
     } finally {
@@ -44,9 +40,8 @@ export default function HomePage() {
     setLoading(true);
     setError('');
     try {
-      await api.auth.register({ fullName: name, email, password });
-      setView('login');
-      setError('Registration successful! Please log in.');
+      await signup(name.trim(), email.trim(), password);
+      router.replace('/transactions');
     } catch (err: any) {
       setError(err.message || 'Failed to register');
     } finally {

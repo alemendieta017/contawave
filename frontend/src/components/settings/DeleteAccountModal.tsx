@@ -52,8 +52,8 @@ export default function DeleteAccountModal({
         currentPassword,
       });
 
-      // Purge auth session from localStorage
-      api.auth.logout();
+      // Revoke refresh cookie and clear in-memory auth session
+      await api.auth.logout();
 
       // Redirect user to login page
       try {

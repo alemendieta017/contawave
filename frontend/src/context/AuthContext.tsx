@@ -1,62 +1,74 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { UserProfile } from '@sistema-contable/shared';
 import { authService } from '@/services/auth.service';
-
-export interface User {
-  id: string;
-  fullName: string;
-  email: string;
-  createdAt?: string;
-}
+import { getAccessToken, setAccessToken, setSessionCallbacks } from '@/services/api';
 
 interface AuthContextType {
-  user: User | null;
+  user: UserProfile | null;
   token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
   signup: (fullName: string, email: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
+  logoutAll: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  setUserProfile: (user: UserProfile | null) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<UserProfile | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
     try {
-      if (typeof window !== 'undefined') {
-        const storedToken = localStorage.getItem('auth_token');
-        if (storedToken) {
-          setToken(storedToken);
-          const userProfile = await authService.me();
-          setUser(userProfile);
-          localStorage.setItem('auth_user', JSON.stringify(userProfile));
+      const currentToken = getAccessToken();
+      if (currentToken) {
+        setToken(currentToken);
+        const userProfile = await authService.me();
+        setUser(userProfile);
+      } else {
+        const session = await authService.refresh();
+        if (session?.access_token) {
+          setToken(session.access_token);
+          setUser(session.user);
         } else {
           setUser(null);
           setToken(null);
         }
       }
-    } catch (err: any) {
-      if (err?.status === 401) {
-        // Token expired or invalid
-        authService.logout();
-        setUser(null);
-        setToken(null);
-      }
+    } catch {
+      setAccessToken(null);
+      setUser(null);
+      setToken(null);
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    refreshUser();
-  }, []);
+    setSessionCallbacks({
+      onRefreshed: (session) => {
+        setToken(session.access_token);
+        setUser(session.user);
+      },
+      onExpired: () => {
+        setUser(null);
+        setToken(null);
+      },
+    });
+
+    void refreshUser();
+
+    return () => {
+      setSessionCallbacks({});
+    };
+  }, [refreshUser]);
 
   const login = async (email: string, password: string) => {
     setIsLoading(true);
@@ -80,11 +92,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const logout = () => {
-    authService.logout();
+  const logout = async () => {
+    await authService.logout();
     setUser(null);
     setToken(null);
   };
+
+  const logoutAll = async () => {
+    await authService.logoutAll();
+    setUser(null);
+    setToken(null);
+  };
+
+  const setUserProfile = useCallback((nextUser: UserProfile | null) => {
+    setUser(nextUser);
+  }, []);
 
   return (
     <AuthContext.Provider
@@ -96,7 +118,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         signup,
         logout,
+        logoutAll,
         refreshUser,
+        setUserProfile,
       }}
     >
       {children}
