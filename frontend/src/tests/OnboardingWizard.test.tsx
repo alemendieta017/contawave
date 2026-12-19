@@ -196,7 +196,7 @@ describe('OnboardingWizard', () => {
     });
   });
 
-  test('pre-selects regional currency, shows contextual chips per currency, allows custom account and skip to $0', async () => {
+  test('pre-selects regional currency, shows universal brand-agnostic chips, supports multiple editable accounts, custom row, validation and skip to $0', async () => {
     mockLocale('America/New_York', 'en-US');
 
     render(<OnboardingWizard />);
@@ -215,39 +215,73 @@ describe('OnboardingWizard', () => {
     fireEvent.click(screen.getByRole('button', { name: /Continuar/i }));
 
     expect(screen.getByText('¿Dónde tenés tu dinero hoy?')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Itaú Paraguay/i })).toBeInTheDocument();
 
-    // Select chip + add custom account + enter balance
-    fireEvent.click(screen.getByRole('button', { name: /Efectivo/i }));
-    fireEvent.change(screen.getByLabelText(/Agregar otra cuenta/i), {
-      target: { value: 'Cooperativa' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Agregar cuenta/i }));
+    // Universal chips are shown and no local bank brands appear
+    expect(screen.getByRole('button', { name: /Efectivo/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Cuenta bancaria/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Billetera digital/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Caja de ahorro/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Inversiones/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Otra cuenta/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Itaú Paraguay/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ueno bank/i })).not.toBeInTheDocument();
 
-    const efectivoBalance = screen.getByLabelText('Saldo inicial de Efectivo');
-    expect(efectivoBalance).toHaveAttribute('inputmode', 'numeric');
-    fireEvent.change(efectivoBalance, { target: { value: '150000' } });
+    // Add two bank accounts -> auto-numbered and editable inline
+    const bankChip = screen.getByRole('button', { name: /^Cuenta bancaria$/i });
+    fireEvent.click(bankChip);
+    fireEvent.click(bankChip);
+
+    const firstAccountName = screen.getByLabelText('Nombre de la cuenta 1');
+    const secondAccountName = screen.getByLabelText('Nombre de la cuenta 2');
+    expect(firstAccountName).toHaveValue('Cuenta bancaria');
+    expect(secondAccountName).toHaveValue('Cuenta bancaria 2');
+
+    // Rename inline + enter balance
+    fireEvent.change(firstAccountName, { target: { value: 'Mi cuenta sueldo' } });
+    const firstBalance = screen.getByLabelText('Saldo inicial de Mi cuenta sueldo');
+    expect(firstBalance).toHaveAttribute('inputmode', 'numeric');
+    fireEvent.change(firstBalance, { target: { value: '150000' } });
 
     expect(screen.getByTestId('onboarding-total-assets-preview')).toHaveTextContent('150.000');
 
-    // Go back, switch to USD, verify USD contextual chips
+    // Add blank custom row via "+ Otra cuenta" -> empty name validation blocks Continue
+    fireEvent.click(screen.getByRole('button', { name: /Otra cuenta/i }));
+    const customAccountName = screen.getByLabelText('Nombre de la cuenta 3');
+    expect(customAccountName).toHaveValue('');
+
+    fireEvent.click(screen.getByRole('button', { name: /Continuar/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /Ingresá un nombre para todas las cuentas/i,
+    );
+
+    // Duplicate name validation blocks Continue
+    fireEvent.change(customAccountName, { target: { value: 'mi cuenta sueldo' } });
+    fireEvent.click(screen.getByRole('button', { name: /Continuar/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Ya tenés más de una cuenta llamada/i);
+
+    // Go back, switch to USD, verify same universal chips appear (no Wise)
     fireEvent.click(screen.getByRole('button', { name: /Volver/i }));
     fireEvent.click(screen.getByRole('radio', { name: /USD/i }));
     fireEvent.click(screen.getByRole('button', { name: /Continuar/i }));
 
-    expect(screen.getByRole('button', { name: /Wise/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Wise/i }));
-    const wiseBalance = screen.getByLabelText('Saldo inicial de Wise');
-    expect(wiseBalance).toHaveAttribute('inputmode', 'decimal');
-    fireEvent.change(wiseBalance, { target: { value: '500' } });
+    expect(screen.getByRole('button', { name: /Billetera digital/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Wise/i })).not.toBeInTheDocument();
 
-    // Skip & start in $0 resets balances and moves to Step 3
+    fireEvent.click(screen.getByRole('button', { name: /Billetera digital/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Otra cuenta/i }));
+    const walletBalance = screen.getByLabelText('Saldo inicial de Billetera digital');
+    expect(walletBalance).toHaveAttribute('inputmode', 'decimal');
+    fireEvent.change(walletBalance, { target: { value: '500' } });
+
+    // Skip & start in $0 drops unnamed rows, resets balances and moves to Step 3
     fireEvent.click(screen.getByRole('button', { name: /Omitir y empezar en u\$s0/i }));
 
     expect(screen.getByText('¿Querés sumar tus tarjetas de crédito?')).toBeInTheDocument();
 
-    // Go back to Step 2 and verify balance was zeroed
+    // Go back to Step 2 and verify blank row was dropped and balance was zeroed
     fireEvent.click(screen.getByRole('button', { name: /Volver/i }));
+    expect(screen.getByLabelText('Nombre de la cuenta 1')).toHaveValue('Billetera digital');
+    expect(screen.queryByLabelText('Nombre de la cuenta 2')).not.toBeInTheDocument();
     expect(screen.getByTestId('onboarding-total-assets-preview')).toHaveTextContent('0,00');
   });
 

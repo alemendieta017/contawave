@@ -1,24 +1,25 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   Banknote,
   Building2,
-  Check,
   CreditCard,
   PiggyBank,
   Plus,
   Trash2,
+  TrendingUp,
   Wallet,
 } from 'lucide-react';
 import {
   CurrencySummary,
-  ONBOARDING_ACCOUNT_PRESETS_BY_CURRENCY,
+  ONBOARDING_ACCOUNT_PRESETS,
   OnboardingAccountIconKey,
+  OnboardingAccountPreset,
 } from '@sistema-contable/shared';
-import { cn, formatCurrency } from '@/lib/utils';
+import { formatCurrency } from '@/lib/utils';
 import { createLocalId, parseAmountInput } from './currency-detection';
 import { CurrencyAmountInput, OnboardingErrorBanner } from './onboarding-ui';
 
@@ -26,6 +27,7 @@ export interface OnboardingAccountDraft {
   localId: string;
   name: string;
   balanceInput: string;
+  iconKey?: OnboardingAccountIconKey;
 }
 
 export interface StepMoneyAccountsProps {
@@ -37,7 +39,7 @@ export interface StepMoneyAccountsProps {
   onContinue: () => void;
 }
 
-function PresetIcon({ iconKey }: { iconKey: OnboardingAccountIconKey }) {
+function PresetIcon({ iconKey }: { iconKey?: OnboardingAccountIconKey }) {
   switch (iconKey) {
     case 'cash':
       return <Banknote className="w-4 h-4 shrink-0" />;
@@ -47,10 +49,31 @@ function PresetIcon({ iconKey }: { iconKey: OnboardingAccountIconKey }) {
       return <CreditCard className="w-4 h-4 shrink-0" />;
     case 'savings':
       return <PiggyBank className="w-4 h-4 shrink-0" />;
+    case 'investment':
+      return <TrendingUp className="w-4 h-4 shrink-0" />;
     case 'wallet':
     default:
       return <Wallet className="w-4 h-4 shrink-0" />;
   }
+}
+
+function buildUniqueAccountName(
+  baseName: string,
+  existingAccounts: readonly OnboardingAccountDraft[],
+): string {
+  const existingNames = new Set(
+    existingAccounts.map((acc) => acc.name.trim().toLowerCase()).filter(Boolean),
+  );
+
+  if (!existingNames.has(baseName.toLowerCase())) {
+    return baseName;
+  }
+
+  let suffix = 2;
+  while (existingNames.has(`${baseName} ${suffix}`.toLowerCase())) {
+    suffix += 1;
+  }
+  return `${baseName} ${suffix}`;
 }
 
 export default function StepMoneyAccounts({
@@ -61,54 +84,55 @@ export default function StepMoneyAccounts({
   onSkipZero,
   onContinue,
 }: StepMoneyAccountsProps) {
-  const [customName, setCustomName] = useState('');
   const [error, setError] = useState('');
+  const [pendingFocusId, setPendingFocusId] = useState<string | null>(null);
+  const nameInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
-  const presets = ONBOARDING_ACCOUNT_PRESETS_BY_CURRENCY[selectedCurrency.code] || [];
-
-  const hasAccountNamed = (name: string) =>
-    accounts.some((acc) => acc.name.trim().toLowerCase() === name.trim().toLowerCase());
-
-  const handleTogglePreset = (presetName: string) => {
-    setError('');
-    if (hasAccountNamed(presetName)) {
-      onChangeAccounts(
-        accounts.filter((acc) => acc.name.trim().toLowerCase() !== presetName.trim().toLowerCase()),
-      );
-      return;
+  useEffect(() => {
+    if (!pendingFocusId) return;
+    const input = nameInputRefs.current[pendingFocusId];
+    if (input) {
+      input.focus();
+      setPendingFocusId(null);
     }
+  }, [accounts, pendingFocusId]);
+
+  const handleAddPreset = (preset: OnboardingAccountPreset) => {
+    setError('');
+    const localId = createLocalId('acc');
+    const uniqueName = buildUniqueAccountName(preset.name, accounts);
 
     onChangeAccounts([
       ...accounts,
       {
-        localId: createLocalId('acc'),
-        name: presetName,
+        localId,
+        name: uniqueName,
         balanceInput: '',
+        iconKey: preset.iconKey,
       },
     ]);
+    setPendingFocusId(localId);
   };
 
   const handleAddCustomAccount = () => {
-    const trimmed = customName.trim();
-    if (!trimmed) {
-      setError('Ingresá un nombre para la cuenta.');
-      return;
-    }
-    if (hasAccountNamed(trimmed)) {
-      setError(`Ya agregaste una cuenta llamada "${trimmed}".`);
-      return;
-    }
-
     setError('');
+    const localId = createLocalId('acc');
+
     onChangeAccounts([
       ...accounts,
       {
-        localId: createLocalId('acc'),
-        name: trimmed,
+        localId,
+        name: '',
         balanceInput: '',
+        iconKey: 'wallet',
       },
     ]);
-    setCustomName('');
+    setPendingFocusId(localId);
+  };
+
+  const handleUpdateName = (localId: string, name: string) => {
+    setError('');
+    onChangeAccounts(accounts.map((acc) => (acc.localId === localId ? { ...acc, name } : acc)));
   };
 
   const handleUpdateBalance = (localId: string, balanceInput: string) => {
@@ -130,13 +154,31 @@ export default function StepMoneyAccounts({
   }, 0);
 
   const handleContinueClick = () => {
+    const seenNames = new Set<string>();
+
     for (const acc of accounts) {
+      const trimmedName = acc.name.trim();
+      if (!trimmedName) {
+        setError('Ingresá un nombre para todas las cuentas o eliminá las vacías.');
+        setPendingFocusId(acc.localId);
+        return;
+      }
+
+      const normalized = trimmedName.toLowerCase();
+      if (seenNames.has(normalized)) {
+        setError(`Ya tenés más de una cuenta llamada "${trimmedName}". Usá nombres distintos.`);
+        setPendingFocusId(acc.localId);
+        return;
+      }
+      seenNames.add(normalized);
+
       const parsed = parseAmountInput(acc.balanceInput);
       if (Number.isNaN(parsed) || parsed < 0) {
-        setError(`El saldo inicial de "${acc.name}" debe ser un número mayor o igual a 0.`);
+        setError(`El saldo inicial de "${trimmedName}" debe ser un número mayor o igual a 0.`);
         return;
       }
     }
+
     setError('');
     onContinue();
   };
@@ -154,124 +196,121 @@ export default function StepMoneyAccounts({
           ¿Dónde tenés tu dinero hoy?
         </h1>
         <p className="text-sm text-muted-foreground">
-          Elegí tus cuentas o billeteras en {selectedCurrency.code} y, si querés, cargá su saldo
-          actual.
+          Agregá tus cuentas o billeteras en {selectedCurrency.code}, poneles el nombre que
+          prefieras y, si querés, cargá su saldo actual.
         </p>
       </div>
 
-      {/* Contextual quick-select chips */}
+      {/* Universal quick-add account type chips */}
       <div className="space-y-2.5">
         <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Sugeridas para {selectedCurrency.code}
+          Agregá tus cuentas
         </p>
         <div className="flex flex-wrap gap-2">
-          {presets.map((preset) => {
-            const active = hasAccountNamed(preset.name);
-            return (
-              <button
-                key={preset.name}
-                type="button"
-                aria-pressed={active}
-                onClick={() => handleTogglePreset(preset.name)}
-                className={cn(
-                  'inline-flex items-center gap-2 min-h-11 px-4 py-2 rounded-full border text-sm font-medium transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  active
-                    ? 'border-primary bg-primary text-primary-foreground shadow-brand-glow-sm'
-                    : 'border-border bg-card text-foreground hover:bg-muted',
-                )}
-              >
-                <PresetIcon iconKey={preset.iconKey} />
-                <span>{preset.name}</span>
-                {active && <Check className="w-3.5 h-3.5 shrink-0" />}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+          {ONBOARDING_ACCOUNT_PRESETS.map((preset) => (
+            <button
+              key={preset.name}
+              type="button"
+              onClick={() => handleAddPreset(preset)}
+              className="inline-flex items-center gap-2 min-h-11 px-4 py-2 rounded-full border border-border bg-card text-foreground hover:bg-muted text-sm font-medium transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <PresetIcon iconKey={preset.iconKey} />
+              <span>{preset.name}</span>
+              <Plus className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
+            </button>
+          ))}
 
-      {/* Custom account input */}
-      <div className="space-y-2">
-        <label
-          htmlFor="custom-account-name"
-          className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-        >
-          Agregar otra cuenta
-        </label>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            id="custom-account-name"
-            type="text"
-            value={customName}
-            onChange={(e) => setCustomName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                handleAddCustomAccount();
-              }
-            }}
-            placeholder="Ej. Caja de ahorro, PayPal, Billetera..."
-            className="flex-1 min-h-11 rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
           <button
             type="button"
             onClick={handleAddCustomAccount}
-            className="inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 rounded-lg bg-secondary text-secondary-foreground hover:bg-secondary/80 font-semibold text-sm transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex items-center gap-2 min-h-11 px-4 py-2 rounded-full border border-dashed border-ring/40 bg-secondary/50 text-accent-foreground hover:bg-secondary/80 text-sm font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Plus className="w-4 h-4" />
-            <span>Agregar cuenta</span>
+            <Plus className="w-4 h-4 shrink-0 text-accent-foreground" />
+            <span>Otra cuenta</span>
           </button>
         </div>
       </div>
 
-      {/* Selected accounts list */}
-      {accounts.length > 0 && (
+      {/* Empty state or editable accounts list */}
+      {accounts.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border bg-muted/20 p-4 text-center">
+          <p className="text-sm text-muted-foreground">
+            Elegí un tipo arriba o tocá{' '}
+            <span className="font-semibold text-foreground">Otra cuenta</span> para empezar. Podés
+            agregar varias del mismo tipo y renombrarlas como quieras.
+          </p>
+        </div>
+      ) : (
         <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Cuentas seleccionadas ({accounts.length})
+              Tus cuentas ({accounts.length})
             </span>
-            <span className="text-xs text-muted-foreground">Saldo inicial opcional</span>
+            <span className="text-xs text-muted-foreground">
+              Podés editar el nombre y el saldo inicial (opcional)
+            </span>
           </div>
 
           <div className="space-y-2.5">
-            {accounts.map((acc) => (
-              <div
-                key={acc.localId}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-border bg-card-tint/60 p-3"
-              >
-                <div className="flex items-center justify-between gap-2 min-w-0">
-                  <span className="text-sm font-semibold text-foreground truncate">{acc.name}</span>
-                  <button
-                    type="button"
-                    aria-label={`Eliminar ${acc.name}`}
-                    onClick={() => handleRemoveAccount(acc.localId)}
-                    className="sm:hidden inline-flex items-center justify-center min-h-11 min-w-11 rounded-lg text-muted-foreground hover:text-destructive hover:bg-muted transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+            {accounts.map((acc, index) => {
+              const displayLabel = acc.name.trim() || `cuenta ${index + 1}`;
+              return (
+                <div
+                  key={acc.localId}
+                  className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-border bg-card-tint/60 p-3"
+                >
+                  <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-muted text-muted-foreground shrink-0"
+                    >
+                      <PresetIcon iconKey={acc.iconKey} />
+                    </span>
 
-                <div className="flex items-center gap-2 sm:w-64">
-                  <CurrencyAmountInput
-                    symbol={selectedCurrency.symbol}
-                    decimalPlaces={selectedCurrency.decimalPlaces}
-                    ariaLabel={`Saldo inicial de ${acc.name}`}
-                    value={acc.balanceInput}
-                    onChange={(val) => handleUpdateBalance(acc.localId, val)}
-                    placeholder="0"
-                    className="flex-1"
-                  />
-                  <button
-                    type="button"
-                    aria-label={`Eliminar ${acc.name}`}
-                    onClick={() => handleRemoveAccount(acc.localId)}
-                    className="hidden sm:inline-flex items-center justify-center min-h-11 min-w-11 rounded-lg text-muted-foreground hover:text-destructive hover:bg-muted transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                    <input
+                      ref={(el) => {
+                        nameInputRefs.current[acc.localId] = el;
+                      }}
+                      type="text"
+                      value={acc.name}
+                      onChange={(e) => handleUpdateName(acc.localId, e.target.value)}
+                      aria-label={`Nombre de la cuenta ${index + 1}`}
+                      placeholder="Ej. Mi banco, Efectivo, Ahorros..."
+                      className="flex-1 min-w-0 min-h-11 rounded-lg border border-input bg-background px-3 py-2 text-sm font-medium text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+
+                    <button
+                      type="button"
+                      aria-label={`Eliminar ${displayLabel}`}
+                      onClick={() => handleRemoveAccount(acc.localId)}
+                      className="sm:hidden inline-flex items-center justify-center min-h-11 min-w-11 rounded-lg text-muted-foreground hover:text-destructive hover:bg-muted transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2 sm:w-56 shrink-0">
+                    <CurrencyAmountInput
+                      symbol={selectedCurrency.symbol}
+                      decimalPlaces={selectedCurrency.decimalPlaces}
+                      ariaLabel={`Saldo inicial de ${displayLabel}`}
+                      value={acc.balanceInput}
+                      onChange={(val) => handleUpdateBalance(acc.localId, val)}
+                      placeholder="0"
+                      className="flex-1"
+                    />
+                    <button
+                      type="button"
+                      aria-label={`Eliminar ${displayLabel}`}
+                      onClick={() => handleRemoveAccount(acc.localId)}
+                      className="hidden sm:inline-flex items-center justify-center min-h-11 min-w-11 rounded-lg text-muted-foreground hover:text-destructive hover:bg-muted transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

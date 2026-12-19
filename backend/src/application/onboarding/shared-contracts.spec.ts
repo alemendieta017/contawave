@@ -10,7 +10,7 @@ import {
   FactoryResetRequestSchema,
   GoogleAuthRequestSchema,
   ONBOARDING_ACCOUNT_ICON_KEYS,
-  ONBOARDING_ACCOUNT_PRESETS_BY_CURRENCY,
+  ONBOARDING_ACCOUNT_PRESETS,
   ONBOARDING_DEFAULT_CATEGORIES,
   OnboardingAccountInputSchema,
   OnboardingCreditCardInputSchema,
@@ -289,15 +289,17 @@ describe('SCO-47 Phase 1 Shared Contracts', () => {
       });
     });
 
-    it('provides account presets for every supported currency', () => {
-      for (const code of SUPPORTED_CURRENCY_CODES) {
-        const presets = ONBOARDING_ACCOUNT_PRESETS_BY_CURRENCY[code];
-        expect(Array.isArray(presets)).toBe(true);
-        expect(presets.length).toBeGreaterThan(0);
-        for (const preset of presets) {
-          expect(preset.name.trim().length).toBeGreaterThan(0);
-          expect(ONBOARDING_ACCOUNT_ICON_KEYS).toContain(preset.iconKey);
-        }
+    it('provides universal brand-agnostic account presets with valid icon keys', () => {
+      expect(Array.isArray(ONBOARDING_ACCOUNT_PRESETS)).toBe(true);
+      expect(ONBOARDING_ACCOUNT_PRESETS.length).toBeGreaterThan(0);
+
+      const seenNames = new Set<string>();
+      for (const preset of ONBOARDING_ACCOUNT_PRESETS) {
+        const normalized = preset.name.trim().toLowerCase();
+        expect(normalized.length).toBeGreaterThan(0);
+        expect(seenNames.has(normalized)).toBe(false);
+        seenNames.add(normalized);
+        expect(ONBOARDING_ACCOUNT_ICON_KEYS).toContain(preset.iconKey);
       }
     });
 

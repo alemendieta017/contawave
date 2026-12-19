@@ -61,9 +61,9 @@ export default function OnboardingWizard() {
                   className={cn(
                     'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition',
                     isActive
-                      ? 'bg-primary text-primary-foreground'
+                      ? 'bg-ring text-white shadow-brand-glow-sm'
                       : isCompleted
-                        ? 'bg-secondary text-secondary-foreground'
+                        ? 'bg-accent text-accent-foreground'
                         : 'bg-muted text-muted-foreground',
                   )}
                 >
@@ -112,7 +112,7 @@ export default function OnboardingWizard() {
             <button
               type="button"
               onClick={() => void loadCurrencies()}
-              className="inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 rounded-lg bg-primary text-primary-foreground font-semibold text-sm hover:bg-primary/90 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 rounded-lg bg-brand-gradient text-white font-semibold text-sm shadow-brand-glow-sm hover:opacity-95 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <RefreshCw className="w-4 h-4" />
               <span>Reintentar</span>

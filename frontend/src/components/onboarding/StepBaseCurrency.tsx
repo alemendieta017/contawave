@@ -56,7 +56,7 @@ export default function StepBaseCurrency({
               className={cn(
                 'min-h-11 rounded-xl border p-4 text-left transition flex flex-col justify-between gap-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 isSelected
-                  ? 'border-primary bg-secondary text-secondary-foreground ring-2 ring-ring/30 shadow-brand-glow-sm'
+                  ? 'border-ring/60 bg-secondary/70 text-foreground ring-2 ring-ring/20 shadow-brand-glow-sm'
                   : 'border-border bg-card text-card-foreground hover:bg-muted/60',
               )}
             >
@@ -65,9 +65,7 @@ export default function StepBaseCurrency({
                   <span
                     className={cn(
                       'inline-flex items-center justify-center rounded-lg px-2.5 py-1 text-sm font-bold tracking-tight tabular-nums shrink-0',
-                      isSelected
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-muted text-foreground',
+                      isSelected ? 'bg-accent text-accent-foreground' : 'bg-muted text-foreground',
                     )}
                   >
                     {currency.symbol}
@@ -80,7 +78,7 @@ export default function StepBaseCurrency({
                 {isSelected && (
                   <span
                     aria-hidden="true"
-                    className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary text-primary-foreground shrink-0"
+                    className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-ring text-white shrink-0"
                   >
                     <Check className="w-3.5 h-3.5" />
                   </span>

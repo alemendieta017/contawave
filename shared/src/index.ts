@@ -731,61 +731,28 @@ export interface CompleteOnboardingResponse {
   user: UserProfile;
 }
 
-export const ONBOARDING_ACCOUNT_ICON_KEYS = ['cash', 'bank', 'wallet', 'card', 'savings'] as const;
+export const ONBOARDING_ACCOUNT_ICON_KEYS = [
+  'cash',
+  'bank',
+  'wallet',
+  'card',
+  'savings',
+  'investment',
+] as const;
 export type OnboardingAccountIconKey = (typeof ONBOARDING_ACCOUNT_ICON_KEYS)[number];
 
-export const ONBOARDING_ACCOUNT_PRESETS_BY_CURRENCY: Record<
-  SupportedCurrencyCode,
-  Array<{ name: string; iconKey: OnboardingAccountIconKey }>
-> = {
-  PYG: [
-    { name: 'Efectivo', iconKey: 'cash' },
-    { name: 'Itaú Paraguay', iconKey: 'bank' },
-    { name: 'Banco Continental', iconKey: 'bank' },
-    { name: 'Sudameris', iconKey: 'bank' },
-    { name: 'ueno bank', iconKey: 'wallet' },
-    { name: 'Tigo Money', iconKey: 'wallet' },
-  ],
-  USD: [
-    { name: 'Efectivo USD', iconKey: 'cash' },
-    { name: 'Cuenta Bancaria USD', iconKey: 'bank' },
-    { name: 'Wise', iconKey: 'wallet' },
-    { name: 'Payoneer', iconKey: 'wallet' },
-    { name: 'Mercury', iconKey: 'bank' },
-  ],
-  ARS: [
-    { name: 'Efectivo', iconKey: 'cash' },
-    { name: 'Mercado Pago', iconKey: 'wallet' },
-    { name: 'Banco Galicia', iconKey: 'bank' },
-    { name: 'Santander', iconKey: 'bank' },
-    { name: 'BBVA', iconKey: 'bank' },
-    { name: 'Brubank', iconKey: 'wallet' },
-  ],
-  BRL: [
-    { name: 'Dinheiro', iconKey: 'cash' },
-    { name: 'Nubank', iconKey: 'wallet' },
-    { name: 'Itaú', iconKey: 'bank' },
-    { name: 'Banco do Brasil', iconKey: 'bank' },
-    { name: 'Bradesco', iconKey: 'bank' },
-    { name: 'PicPay', iconKey: 'wallet' },
-  ],
-  EUR: [
-    { name: 'Efectivo EUR', iconKey: 'cash' },
-    { name: 'Santander', iconKey: 'bank' },
-    { name: 'BBVA', iconKey: 'bank' },
-    { name: 'Revolut', iconKey: 'wallet' },
-    { name: 'N26', iconKey: 'wallet' },
-    { name: 'Wise', iconKey: 'wallet' },
-  ],
-  MXN: [
-    { name: 'Efectivo', iconKey: 'cash' },
-    { name: 'BBVA México', iconKey: 'bank' },
-    { name: 'Nu México', iconKey: 'wallet' },
-    { name: 'Mercado Pago', iconKey: 'wallet' },
-    { name: 'Santander', iconKey: 'bank' },
-    { name: 'Banorte', iconKey: 'bank' },
-  ],
-};
+export interface OnboardingAccountPreset {
+  name: string;
+  iconKey: OnboardingAccountIconKey;
+}
+
+export const ONBOARDING_ACCOUNT_PRESETS: readonly OnboardingAccountPreset[] = [
+  { name: 'Efectivo', iconKey: 'cash' },
+  { name: 'Cuenta bancaria', iconKey: 'bank' },
+  { name: 'Billetera digital', iconKey: 'wallet' },
+  { name: 'Caja de ahorro', iconKey: 'savings' },
+  { name: 'Inversiones', iconKey: 'investment' },
+];
 
 export const ONBOARDING_DEFAULT_CATEGORIES: Array<{
   name: string;
