@@ -68,8 +68,8 @@ export default function HomePage() {
     <div className="flex flex-col items-center justify-center min-h-screen px-4 text-center bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       <div className="w-full max-w-md p-8 bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-slate-100 dark:border-slate-800 animate-in fade-in zoom-in duration-500">
         {/* Contawave Logo */}
-        <div className="flex justify-center mb-6">
-          <BrandLogo variant="square" className="w-24 h-24" />
+        <div className="flex justify-center mb-4">
+          <BrandLogo variant="square" className="h-32 sm:h-36 w-auto" priority />
         </div>
 
         {error && (
@@ -80,9 +80,7 @@ export default function HomePage() {
 
         {view === 'home' && (
           <>
-            <h1 className="text-3xl font-extrabold tracking-tight mb-2 text-slate-900 dark:text-white">
-              Contawave
-            </h1>
+            <h1 className="sr-only">Contawave</h1>
             <p className="text-slate-500 dark:text-slate-400 mb-6 text-sm">
               Sistema de gestión contable con partida doble y presupuestos.
             </p>

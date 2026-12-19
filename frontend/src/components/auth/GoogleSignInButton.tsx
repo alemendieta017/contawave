@@ -192,16 +192,18 @@ export default function GoogleSignInButton({
     };
   }, [clientId, text]);
 
+  const sharedButtonClasses = cn(
+    'w-full min-h-12 py-3 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-card text-foreground text-sm font-semibold flex items-center justify-center gap-3 shadow-xs transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+    className,
+  );
+
   if (!clientId) {
     return (
       <button
         type="button"
         disabled
         title="Inicio de sesión con Google no disponible en este momento"
-        className={cn(
-          'w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-white dark:bg-card text-foreground text-sm font-medium flex items-center justify-center gap-3 shadow-xs opacity-60 cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          className,
-        )}
+        className={cn(sharedButtonClasses, 'opacity-60 cursor-not-allowed')}
       >
         <GoogleLogoIcon />
         <span>{GOOGLE_BUTTON_LABELS[text]}</span>
@@ -215,10 +217,7 @@ export default function GoogleSignInButton({
         type="button"
         disabled
         title="No se pudo cargar el inicio de sesión con Google"
-        className={cn(
-          'w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-white dark:bg-card text-foreground text-sm font-medium flex items-center justify-center gap-3 shadow-xs opacity-60 cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          className,
-        )}
+        className={cn(sharedButtonClasses, 'opacity-60 cursor-not-allowed')}
       >
         <GoogleLogoIcon />
         <span>{GOOGLE_BUTTON_LABELS[text]}</span>
@@ -229,12 +228,25 @@ export default function GoogleSignInButton({
   return (
     <div
       className={cn(
-        'w-full min-h-11 flex items-center justify-center rounded-lg overflow-hidden',
+        'group relative w-full min-h-12 rounded-xl overflow-hidden focus-within:ring-2 focus-within:ring-ring',
         disabled && 'pointer-events-none opacity-50',
         className,
       )}
     >
-      <div ref={containerRef} className="w-full flex justify-center" />
+      <div
+        aria-hidden="true"
+        className={cn(
+          'pointer-events-none w-full min-h-12 py-3 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-card text-foreground text-sm font-semibold flex items-center justify-center gap-3 shadow-xs transition duration-200',
+          'group-hover:bg-slate-50 dark:group-hover:bg-slate-800',
+        )}
+      >
+        <GoogleLogoIcon />
+        <span>{GOOGLE_BUTTON_LABELS[text]}</span>
+      </div>
+      <div
+        ref={containerRef}
+        className="absolute inset-0 z-10 flex items-center justify-center opacity-0 scale-125 cursor-pointer"
+      />
     </div>
   );
 }
