@@ -197,7 +197,7 @@ export default function GoogleSignInButton({
       <button
         type="button"
         disabled
-        title="Configura NEXT_PUBLIC_GOOGLE_CLIENT_ID para habilitar el inicio de sesión con Google"
+        title="Inicio de sesión con Google no disponible en este momento"
         className={cn(
           'w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-white dark:bg-card text-foreground text-sm font-medium flex items-center justify-center gap-3 shadow-xs opacity-60 cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           className,
