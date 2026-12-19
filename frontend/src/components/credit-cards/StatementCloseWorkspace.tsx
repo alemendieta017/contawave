@@ -11,6 +11,7 @@ import {
   CreditCardDetailResponse,
   CreditCardMovementDto,
   formatStatementPeriodLabel,
+  parseMoneyNumber,
   roundCreditCardMoney,
 } from '@sistema-contable/shared';
 import {
@@ -28,6 +29,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
+import { MoneyInput } from '../ui/MoneyInput';
 import type { AccountOption } from '../../types/account';
 import AccountPickerSheet from '../transactions/AccountPickerSheet';
 import { CreditCardOriginTiles } from './CreditCardOriginTiles';
@@ -214,12 +216,8 @@ export function StatementCloseWorkspace({
 
   const parseSignedNumber = useCallback(
     (raw: string): number => {
-      const cleaned = raw.trim().replace(/\s+/g, '');
-      if (!cleaned) return 0;
-      const num =
-        card.decimalPlaces === 0
-          ? Number(cleaned.replace(/(?!^-)[^\d]/g, ''))
-          : Number(cleaned.replace(',', '.'));
+      if (!raw || !raw.trim() || raw.trim() === '-') return 0;
+      const num = parseMoneyNumber(raw, card.decimalPlaces, true);
       return Number.isFinite(num) ? roundCreditCardMoney(num, card.decimalPlaces) : 0;
     },
     [card.decimalPlaces],
@@ -258,9 +256,13 @@ export function StatementCloseWorkspace({
       card.decimalPlaces,
     );
 
-    const hasBankTotal =
-      bankTotalStr.trim().length > 0 && Number.isFinite(Number(bankTotalStr.replace(',', '.')));
-    const bankTotal = hasBankTotal ? parseSignedNumber(bankTotalStr) : null;
+    const parsedBankTotal =
+      bankTotalStr.trim().length > 0 && bankTotalStr.trim() !== '-'
+        ? parseMoneyNumber(bankTotalStr, card.decimalPlaces, true)
+        : Number.NaN;
+    const bankTotal = Number.isFinite(parsedBankTotal)
+      ? roundCreditCardMoney(parsedBankTotal, card.decimalPlaces)
+      : null;
     const adjustmentDelta =
       bankTotal !== null
         ? roundCreditCardMoney(bankTotal - calculatedTotal, card.decimalPlaces)
@@ -847,13 +849,12 @@ export function StatementCloseWorkspace({
                       onChange={(e) => setMissingDate(e.target.value)}
                       className="min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
-                    <input
-                      type="text"
-                      inputMode={card.decimalPlaces === 0 ? 'numeric' : 'decimal'}
+                    <MoneyInput
+                      decimalPlaces={card.decimalPlaces}
                       placeholder="Monto"
                       value={missingAmountStr}
-                      onChange={(e) => setMissingAmountStr(e.target.value)}
-                      className="min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs text-right font-bold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      onValueChange={(raw) => setMissingAmountStr(raw)}
+                      className="min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs text-right font-bold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -962,18 +963,17 @@ export function StatementCloseWorkspace({
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
                           {isEditingThisInterest && mv.installmentId ? (
                             <div className="flex items-center gap-1.5">
-                              <input
-                                type="text"
+                              <MoneyInput
                                 aria-label="Interés cuota"
-                                inputMode={card.decimalPlaces === 0 ? 'numeric' : 'decimal'}
+                                decimalPlaces={card.decimalPlaces}
                                 value={interestOverrides[mv.installmentId] ?? String(mv.amount)}
-                                onChange={(e) =>
+                                onValueChange={(raw) =>
                                   setInterestOverrides((prev) => ({
                                     ...prev,
-                                    [mv.installmentId!]: e.target.value,
+                                    [mv.installmentId!]: raw,
                                   }))
                                 }
-                                className="w-28 min-h-11 sm:min-h-9 rounded-lg border border-border bg-slate-50/70 dark:bg-slate-950/50 px-2.5 py-1 text-xs text-right font-bold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="w-28 min-h-11 sm:min-h-9 rounded-lg border border-border bg-slate-50/70 dark:bg-slate-950/50 px-2.5 py-1 text-xs text-right font-bold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               />
                               <button
                                 type="button"
@@ -1068,13 +1068,12 @@ export function StatementCloseWorkspace({
                             onChange={(e) => setEditTxDesc(e.target.value)}
                             className="min-h-11 rounded-lg border border-border bg-card px-2.5 py-1 text-xs text-foreground sm:col-span-2"
                           />
-                          <input
-                            type="text"
+                          <MoneyInput
                             aria-label="Monto edición"
-                            inputMode={card.decimalPlaces === 0 ? 'numeric' : 'decimal'}
+                            decimalPlaces={card.decimalPlaces}
                             value={editTxAmountStr}
-                            onChange={(e) => setEditTxAmountStr(e.target.value)}
-                            className="min-h-11 rounded-lg border border-border bg-card px-2.5 py-1 text-xs text-right font-bold tabular-nums text-foreground"
+                            onValueChange={(raw) => setEditTxAmountStr(raw)}
+                            className="min-h-11 rounded-lg border border-border bg-card px-2.5 py-1 text-xs text-right font-bold text-foreground"
                           />
                           <div className="sm:col-span-4 flex justify-end gap-2">
                             <button
@@ -1177,20 +1176,21 @@ export function StatementCloseWorkspace({
                       />
                     </div>
                     <div className="md:col-span-3">
-                      <input
-                        type="text"
+                      <MoneyInput
+                        decimalPlaces={card.decimalPlaces}
+                        allowNegative
                         inputMode={card.decimalPlaces === 0 ? 'text' : 'decimal'}
                         placeholder="0 (usa - para bonificación)"
                         aria-label={`Monto cargo ${idx + 1}`}
                         value={row.amountStr}
-                        onChange={(e) =>
+                        onValueChange={(raw) =>
                           setClosingCharges((prev) =>
                             prev.map((item) =>
-                              item.id === row.id ? { ...item, amountStr: e.target.value } : item,
+                              item.id === row.id ? { ...item, amountStr: raw } : item,
                             ),
                           )
                         }
-                        className="w-full min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs text-right font-bold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="w-full min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs text-right font-bold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       />
                     </div>
                     <div className="md:col-span-1 flex justify-end">
@@ -1215,14 +1215,13 @@ export function StatementCloseWorkspace({
                 <label htmlFor="st-min-pay" className="block text-xs font-semibold text-foreground">
                   Pago mínimo informado por el banco (opcional)
                 </label>
-                <input
+                <MoneyInput
                   id="st-min-pay"
-                  type="text"
-                  inputMode={card.decimalPlaces === 0 ? 'numeric' : 'decimal'}
+                  decimalPlaces={card.decimalPlaces}
                   placeholder="Sin especificar"
                   value={minimumPaymentStr}
-                  onChange={(e) => setMinimumPaymentStr(e.target.value)}
-                  className={cn(CC_INPUT_CLASS, 'text-right font-bold tabular-nums')}
+                  onValueChange={(raw) => setMinimumPaymentStr(raw)}
+                  className={cn(CC_INPUT_CLASS, 'text-right font-bold')}
                 />
               </div>
 
@@ -1271,14 +1270,14 @@ export function StatementCloseWorkspace({
                   >
                     Total del extracto según tu banco
                   </label>
-                  <input
+                  <MoneyInput
                     id="st-bank-total"
-                    type="text"
-                    inputMode={card.decimalPlaces === 0 ? 'decimal' : 'decimal'}
-                    placeholder={String(livePreview.calculatedTotal)}
+                    decimalPlaces={card.decimalPlaces}
+                    allowNegative
+                    placeholder={formatCurrency(livePreview.calculatedTotal, currency)}
                     value={bankTotalStr}
-                    onChange={(e) => setBankTotalStr(e.target.value)}
-                    className={cn(CC_INPUT_CLASS, 'text-right font-bold tabular-nums')}
+                    onValueChange={(raw) => setBankTotalStr(raw)}
+                    className={cn(CC_INPUT_CLASS, 'text-right font-bold')}
                   />
                 </div>
 

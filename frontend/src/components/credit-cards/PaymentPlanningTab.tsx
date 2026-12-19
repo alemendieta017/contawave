@@ -7,10 +7,12 @@ import {
   CreditCardListItemDto,
   CreditCardPaymentPlanResponse,
   CreditCardPaymentPlanRowDto,
+  parseMoneyNumber,
   roundCreditCardMoney,
 } from '@sistema-contable/shared';
 import { api } from '../../services/api';
 import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
+import { MoneyInput } from '../ui/MoneyInput';
 import { CC_BTN_PRIMARY, CC_BTN_SECONDARY } from './credit-card-ui';
 
 export interface PaymentPlanningTabProps {
@@ -76,12 +78,8 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
 
   const parseNonNegative = useCallback(
     (raw: string): number => {
-      const cleaned = raw.trim().replace(/\s+/g, '');
-      if (!cleaned) return 0;
-      const num =
-        card.decimalPlaces === 0
-          ? Number(cleaned.replace(/[^\d]/g, ''))
-          : Number(cleaned.replace(',', '.'));
+      if (!raw || !raw.trim()) return 0;
+      const num = parseMoneyNumber(raw, card.decimalPlaces, false);
       if (!Number.isFinite(num) || num < 0) return 0;
       return roundCreditCardMoney(num, card.decimalPlaces);
     },
@@ -371,7 +369,6 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
             {liveRows.map((item) => {
               const row = item.baseRow;
               const d = drafts[row.duePeriod] || { plannedUsage: '', plannedPayment: '' };
-              const inputMode = card.decimalPlaces === 0 ? 'numeric' : 'decimal';
 
               return (
                 <tr key={row.duePeriod} className="hover:bg-muted/20 transition-colors">
@@ -407,23 +404,22 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
                   </td>
 
                   <td className="py-2.5 px-4 text-right">
-                    <input
-                      type="text"
-                      inputMode={inputMode}
+                    <MoneyInput
+                      decimalPlaces={card.decimalPlaces}
                       aria-label={`Consumos estimados ${row.duePeriodLabel}`}
                       placeholder="0"
                       value={d.plannedUsage}
-                      onChange={(e) =>
+                      onValueChange={(raw) =>
                         setDrafts((prev) => ({
                           ...prev,
                           [row.duePeriod]: {
                             ...(prev[row.duePeriod] || { plannedPayment: '' }),
-                            plannedUsage: e.target.value,
+                            plannedUsage: raw,
                           },
                         }))
                       }
                       className={cn(
-                        'w-36 min-h-11 rounded-lg border bg-slate-50/70 dark:bg-slate-950/50 px-3 py-1.5 text-sm text-right font-bold tracking-tight tabular-nums text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring transition',
+                        'w-36 min-h-11 rounded-lg border bg-slate-50/70 dark:bg-slate-950/50 px-3 py-1.5 text-sm text-right font-bold tracking-tight text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring transition',
                         item.usageEdited
                           ? 'border-indigo-400 dark:border-indigo-500'
                           : 'border-border',
@@ -432,23 +428,22 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
                   </td>
 
                   <td className="py-2.5 px-4 text-right">
-                    <input
-                      type="text"
-                      inputMode={inputMode}
+                    <MoneyInput
+                      decimalPlaces={card.decimalPlaces}
                       aria-label={`Pago planificado ${row.duePeriodLabel}`}
                       placeholder={`Pago total (${formatCurrency(item.debtOfMonth, currency)})`}
                       value={d.plannedPayment}
-                      onChange={(e) =>
+                      onValueChange={(raw) =>
                         setDrafts((prev) => ({
                           ...prev,
                           [row.duePeriod]: {
                             ...(prev[row.duePeriod] || { plannedUsage: '' }),
-                            plannedPayment: e.target.value,
+                            plannedPayment: raw,
                           },
                         }))
                       }
                       className={cn(
-                        'w-48 min-h-11 rounded-lg border bg-slate-50/70 dark:bg-slate-950/50 px-3 py-1.5 text-sm text-right font-bold tracking-tight tabular-nums text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring transition',
+                        'w-48 min-h-11 rounded-lg border bg-slate-50/70 dark:bg-slate-950/50 px-3 py-1.5 text-sm text-right font-bold tracking-tight text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring transition',
                         item.paymentEdited
                           ? 'border-indigo-400 dark:border-indigo-500'
                           : 'border-border',
@@ -478,7 +473,6 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
         {liveRows.map((item) => {
           const row = item.baseRow;
           const d = drafts[row.duePeriod] || { plannedUsage: '', plannedPayment: '' };
-          const inputMode = card.decimalPlaces === 0 ? 'numeric' : 'decimal';
 
           return (
             <div
@@ -527,23 +521,22 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
                   >
                     Consumos estimados
                   </label>
-                  <input
+                  <MoneyInput
                     id={`mob-usage-${row.duePeriod}`}
-                    type="text"
-                    inputMode={inputMode}
+                    decimalPlaces={card.decimalPlaces}
                     placeholder="0"
                     value={d.plannedUsage}
-                    onChange={(e) =>
+                    onValueChange={(raw) =>
                       setDrafts((prev) => ({
                         ...prev,
                         [row.duePeriod]: {
                           ...(prev[row.duePeriod] || { plannedPayment: '' }),
-                          plannedUsage: e.target.value,
+                          plannedUsage: raw,
                         },
                       }))
                     }
                     className={cn(
-                      'w-full min-h-11 rounded-lg border bg-slate-50/70 dark:bg-slate-950/50 px-3 py-2 text-sm text-right font-bold tracking-tight tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      'w-full min-h-11 rounded-lg border bg-slate-50/70 dark:bg-slate-950/50 px-3 py-2 text-sm text-right font-bold tracking-tight text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring',
                       item.usageEdited
                         ? 'border-indigo-400 dark:border-indigo-500'
                         : 'border-border',
@@ -558,23 +551,22 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
                   >
                     Pago planificado
                   </label>
-                  <input
+                  <MoneyInput
                     id={`mob-pay-${row.duePeriod}`}
-                    type="text"
-                    inputMode={inputMode}
+                    decimalPlaces={card.decimalPlaces}
                     placeholder={`Pago total (${formatCurrency(item.debtOfMonth, currency)})`}
                     value={d.plannedPayment}
-                    onChange={(e) =>
+                    onValueChange={(raw) =>
                       setDrafts((prev) => ({
                         ...prev,
                         [row.duePeriod]: {
                           ...(prev[row.duePeriod] || { plannedUsage: '' }),
-                          plannedPayment: e.target.value,
+                          plannedPayment: raw,
                         },
                       }))
                     }
                     className={cn(
-                      'w-full min-h-11 rounded-lg border bg-slate-50/70 dark:bg-slate-950/50 px-3 py-2 text-sm text-right font-bold tracking-tight tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      'w-full min-h-11 rounded-lg border bg-slate-50/70 dark:bg-slate-950/50 px-3 py-2 text-sm text-right font-bold tracking-tight text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring',
                       item.paymentEdited
                         ? 'border-indigo-400 dark:border-indigo-500'
                         : 'border-border',

@@ -99,7 +99,7 @@ export function useOnboardingWizard() {
           accounts: accounts.map((acc) => ({
             name: acc.name.trim(),
             currencyId: selectedCurrency.id,
-            initialBalance: parseAmountInput(acc.balanceInput) || 0,
+            initialBalance: parseAmountInput(acc.balanceInput, selectedCurrency.decimalPlaces) || 0,
           })),
           creditCards: validatedCards,
         });

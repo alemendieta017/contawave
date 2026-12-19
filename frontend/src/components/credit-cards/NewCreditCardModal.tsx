@@ -11,13 +11,8 @@ import {
 } from '@sistema-contable/shared';
 import { api } from '../../services/api';
 import type { AccountOption } from '../../types/account';
-import {
-  cn,
-  formatCurrency,
-  formatInputDisplay,
-  parseInputRaw,
-  type CurrencyInfo,
-} from '../../lib/utils';
+import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
+import { MoneyInput } from '../ui/MoneyInput';
 import { CreditCardOriginTiles } from './CreditCardOriginTiles';
 import {
   CC_BTN_PRIMARY,
@@ -359,14 +354,13 @@ export function NewCreditCardModal({
                 <span className="absolute left-3 text-xs font-semibold text-muted-foreground">
                   {currencyInfo.symbol}
                 </span>
-                <input
+                <MoneyInput
                   id="cc-limit"
-                  type="text"
-                  inputMode={decimals === 0 ? 'numeric' : 'decimal'}
-                  value={formatInputDisplay(creditLimit)}
-                  onChange={(e) => setCreditLimit(parseInputRaw(e.target.value))}
+                  decimalPlaces={decimals}
+                  value={creditLimit}
+                  onValueChange={(raw) => setCreditLimit(raw)}
                   placeholder="Sin límite definido"
-                  className={cn(CC_INPUT_CLASS, 'pl-10 font-medium tabular-nums')}
+                  className={cn(CC_INPUT_CLASS, 'pl-10 font-medium')}
                 />
               </div>
             </div>
@@ -452,14 +446,13 @@ export function NewCreditCardModal({
                   >
                     Saldo actual / último cierre ({currencyInfo.symbol})
                   </label>
-                  <input
+                  <MoneyInput
                     id="cc-opening-balance"
-                    type="text"
-                    inputMode={decimals === 0 ? 'numeric' : 'decimal'}
-                    value={formatInputDisplay(openingBalance)}
-                    onChange={(e) => setOpeningBalance(parseInputRaw(e.target.value))}
+                    decimalPlaces={decimals}
+                    value={openingBalance}
+                    onValueChange={(raw) => setOpeningBalance(raw)}
                     placeholder={decimals === 0 ? '0' : '0,00'}
-                    className={cn(CC_INPUT_CLASS, 'bg-card font-semibold tabular-nums')}
+                    className={cn(CC_INPUT_CLASS, 'bg-card font-semibold')}
                   />
                 </div>
 
@@ -588,17 +581,16 @@ export function NewCreditCardModal({
                         <label className="block text-xs font-medium text-foreground">
                           Capital por cuota ({currencyInfo.symbol})
                         </label>
-                        <input
-                          type="text"
-                          inputMode={decimals === 0 ? 'numeric' : 'decimal'}
-                          value={formatInputDisplay(row.principalPerInstallment)}
-                          onChange={(e) =>
+                        <MoneyInput
+                          decimalPlaces={decimals}
+                          value={row.principalPerInstallment}
+                          onValueChange={(raw) =>
                             updatePreexistingRow(row.id, {
-                              principalPerInstallment: parseInputRaw(e.target.value),
+                              principalPerInstallment: raw,
                             })
                           }
                           placeholder={decimals === 0 ? '0' : '0,00'}
-                          className={cn(CC_INPUT_CLASS, 'text-xs font-semibold tabular-nums')}
+                          className={cn(CC_INPUT_CLASS, 'text-xs font-semibold')}
                         />
                       </div>
 
@@ -635,17 +627,16 @@ export function NewCreditCardModal({
                           <label className="block text-xs font-medium text-foreground">
                             Interés por cuota ({currencyInfo.symbol})
                           </label>
-                          <input
-                            type="text"
-                            inputMode={decimals === 0 ? 'numeric' : 'decimal'}
-                            value={formatInputDisplay(row.interestPerInstallment)}
-                            onChange={(e) =>
+                          <MoneyInput
+                            decimalPlaces={decimals}
+                            value={row.interestPerInstallment}
+                            onValueChange={(raw) =>
                               updatePreexistingRow(row.id, {
-                                interestPerInstallment: parseInputRaw(e.target.value),
+                                interestPerInstallment: raw,
                               })
                             }
                             placeholder={decimals === 0 ? '0' : '0,00'}
-                            className={cn(CC_INPUT_CLASS, 'text-xs font-semibold tabular-nums')}
+                            className={cn(CC_INPUT_CLASS, 'text-xs font-semibold')}
                           />
                         </div>
                       )}
