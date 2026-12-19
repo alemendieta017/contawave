@@ -4,7 +4,15 @@ import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { authService } from '@/services/auth.service';
-import BrandLogo from '@/components/brand/BrandLogo';
+import { APP_ROUTES } from '@/lib/routes';
+import AuthShell, {
+  AUTH_ERROR_ALERT_CLASS,
+  AUTH_INPUT_CLASS,
+  AUTH_LABEL_CLASS,
+  AUTH_LINK_CLASS,
+  AUTH_PRIMARY_BUTTON_CLASS,
+  AUTH_SUCCESS_ALERT_CLASS,
+} from '@/components/auth/AuthShell';
 
 function ResetPasswordForm() {
   const router = useRouter();
@@ -19,14 +27,14 @@ function ResetPasswordForm() {
 
   useEffect(() => {
     if (!token) {
-      setError('Invalid or missing password reset token.');
+      setError('El enlace de recuperación no es válido o está incompleto.');
     }
   }, [token]);
 
-  const rules = [{ label: 'At least 6 characters long', valid: newPassword.length >= 6 }];
-
+  const rules = [{ label: 'Al menos 6 caracteres', valid: newPassword.length >= 6 }];
   const isPasswordValid = rules.every((r) => r.valid);
-  const isFormValid = isPasswordValid && newPassword === confirmPassword && token;
+  const passwordsMismatch = confirmPassword.length > 0 && newPassword !== confirmPassword;
+  const isFormValid = isPasswordValid && newPassword === confirmPassword && Boolean(token);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,13 +49,17 @@ function ResetPasswordForm() {
         token,
         newPassword,
       });
-      setSuccessMessage(res.message || 'Password reset successfully! Redirecting to login...');
+      setSuccessMessage(
+        res.message || 'Contraseña actualizada. Redirigiendo a inicio de sesión...',
+      );
       setTimeout(() => {
-        router.push('/login');
+        router.push(APP_ROUTES.LOGIN);
       }, 2000);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(
-        err.message || 'Failed to reset password. The link may have expired or already been used.',
+        err instanceof Error
+          ? err.message
+          : 'No se pudo restablecer la contraseña. El enlace puede haber vencido.',
       );
     } finally {
       setIsLoading(false);
@@ -55,111 +67,106 @@ function ResetPasswordForm() {
   };
 
   return (
-    <div className="max-w-md w-full space-y-8 bg-slate-900 p-8 rounded-2xl shadow-2xl border border-slate-800">
-      <div className="flex flex-col items-center">
-        <BrandLogo variant="horizontal" className="h-8 w-auto mb-3" />
-        <h2 className="mt-1 text-center text-2xl font-extrabold text-white">
-          Restablecer Contraseña
-        </h2>
-        <p className="mt-1 text-center text-xs text-slate-400">
-          Ingresa tu nueva contraseña para acceder a Contawave
-        </p>
-      </div>
-
+    <AuthShell
+      title="Restablecer contraseña"
+      subtitle="Elige una nueva contraseña para tu cuenta."
+      footer={
+        <Link href={APP_ROUTES.LOGIN} className={AUTH_LINK_CLASS}>
+          ← Volver a iniciar sesión
+        </Link>
+      }
+    >
       {error && (
-        <div className="bg-red-500/10 border border-red-500/50 text-red-400 px-4 py-3 rounded-lg text-sm">
+        <div role="alert" className={AUTH_ERROR_ALERT_CLASS}>
           {error}
         </div>
       )}
 
       {successMessage && (
-        <div className="bg-emerald-500/10 border border-emerald-500/50 text-emerald-400 px-4 py-3 rounded-lg text-sm">
+        <div role="status" className={AUTH_SUCCESS_ALERT_CLASS}>
           {successMessage}
         </div>
       )}
 
       {!successMessage && (
-        <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
-          <div className="space-y-4">
-            <div>
-              <label htmlFor="newPassword" className="block text-sm font-medium text-slate-300">
-                New Password
-              </label>
-              <input
-                id="newPassword"
-                name="newPassword"
-                type="password"
-                required
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="mt-1 block w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
-                placeholder="••••••••"
-              />
-            </div>
-
+        <form className="space-y-4" onSubmit={handleSubmit}>
+          <div>
+            <label htmlFor="newPassword" className={AUTH_LABEL_CLASS}>
+              Nueva contraseña
+            </label>
+            <input
+              id="newPassword"
+              name="newPassword"
+              type="password"
+              autoComplete="new-password"
+              required
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className={AUTH_INPUT_CLASS}
+              placeholder="••••••••"
+            />
             {newPassword.length > 0 && (
-              <div className="p-3 bg-slate-950/50 rounded-lg border border-slate-800 space-y-1">
-                <p className="text-xs font-semibold text-slate-400 mb-1">Requirements:</p>
-                {rules.map((rule, idx) => (
-                  <div key={idx} className="flex items-center text-xs space-x-2">
-                    <span className={rule.valid ? 'text-emerald-400' : 'text-slate-500'}>
+              <div className="mt-2 p-3 bg-muted/60 rounded-lg border border-border space-y-1">
+                <p className="text-xs font-medium text-muted-foreground">
+                  Requisitos de contraseña
+                </p>
+                {rules.map((rule) => (
+                  <div key={rule.label} className="flex items-center gap-2 text-xs">
+                    <span className={rule.valid ? 'text-brand-teal' : 'text-muted-foreground'}>
                       {rule.valid ? '✓' : '○'}
                     </span>
-                    <span className={rule.valid ? 'text-emerald-300' : 'text-slate-400'}>
+                    <span className={rule.valid ? 'text-foreground' : 'text-muted-foreground'}>
                       {rule.label}
                     </span>
                   </div>
                 ))}
               </div>
             )}
-
-            <div>
-              <label htmlFor="confirmPassword" className="block text-sm font-medium text-slate-300">
-                Confirm New Password
-              </label>
-              <input
-                id="confirmPassword"
-                name="confirmPassword"
-                type="password"
-                required
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="mt-1 block w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
-                placeholder="••••••••"
-              />
-              {confirmPassword.length > 0 && newPassword !== confirmPassword && (
-                <p className="text-xs text-red-400 mt-1">Passwords do not match</p>
-              )}
-            </div>
           </div>
 
           <div>
-            <button
-              type="submit"
-              disabled={!isFormValid || isLoading}
-              className="w-full flex justify-center py-3 px-4 border border-transparent rounded-xl shadow-brand-glow-sm hover:shadow-brand-glow text-sm font-bold text-white bg-brand-gradient hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
-            >
-              {isLoading ? 'Restableciendo...' : 'Restablecer Contraseña'}
-            </button>
+            <label htmlFor="confirmPassword" className={AUTH_LABEL_CLASS}>
+              Confirmar contraseña
+            </label>
+            <input
+              id="confirmPassword"
+              name="confirmPassword"
+              type="password"
+              autoComplete="new-password"
+              required
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className={AUTH_INPUT_CLASS}
+              placeholder="••••••••"
+            />
+            {passwordsMismatch && (
+              <p className="text-xs text-destructive mt-1.5">Las contraseñas no coinciden</p>
+            )}
           </div>
+
+          <button
+            type="submit"
+            disabled={!isFormValid || isLoading}
+            className={AUTH_PRIMARY_BUTTON_CLASS}
+          >
+            {isLoading ? 'Guardando...' : 'Guardar contraseña'}
+          </button>
         </form>
       )}
-
-      <div className="text-center text-sm pt-4">
-        <Link href="/login" className="font-medium text-indigo-400 hover:text-indigo-300">
-          ← Back to Sign In
-        </Link>
-      </div>
-    </div>
+    </AuthShell>
   );
 }
 
 export default function ResetPasswordPage() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-900 px-4 py-12">
-      <Suspense fallback={<div className="text-white">Loading...</div>}>
-        <ResetPasswordForm />
-      </Suspense>
-    </div>
+    <Suspense
+      fallback={
+        <main className="min-h-screen flex items-center justify-center bg-background text-muted-foreground text-sm">
+          Cargando...
+        </main>
+      }
+    >
+      <ResetPasswordForm />
+    </Suspense>
   );
 }
