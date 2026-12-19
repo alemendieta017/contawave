@@ -7,12 +7,12 @@ import { authService } from '@/services/auth.service';
 import { APP_ROUTES } from '@/lib/routes';
 import AuthShell, {
   AUTH_ERROR_ALERT_CLASS,
-  AUTH_INPUT_CLASS,
   AUTH_LABEL_CLASS,
   AUTH_LINK_CLASS,
   AUTH_PRIMARY_BUTTON_CLASS,
   AUTH_SUCCESS_ALERT_CLASS,
 } from '@/components/auth/AuthShell';
+import PasswordInput from '@/components/auth/PasswordInput';
 
 function ResetPasswordForm() {
   const router = useRouter();
@@ -94,15 +94,13 @@ function ResetPasswordForm() {
             <label htmlFor="newPassword" className={AUTH_LABEL_CLASS}>
               Nueva contraseña
             </label>
-            <input
+            <PasswordInput
               id="newPassword"
               name="newPassword"
-              type="password"
               autoComplete="new-password"
               required
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className={AUTH_INPUT_CLASS}
               placeholder="••••••••"
             />
             {newPassword.length > 0 && (
@@ -128,15 +126,13 @@ function ResetPasswordForm() {
             <label htmlFor="confirmPassword" className={AUTH_LABEL_CLASS}>
               Confirmar contraseña
             </label>
-            <input
+            <PasswordInput
               id="confirmPassword"
               name="confirmPassword"
-              type="password"
               autoComplete="new-password"
               required
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className={AUTH_INPUT_CLASS}
               placeholder="••••••••"
             />
             {passwordsMismatch && (

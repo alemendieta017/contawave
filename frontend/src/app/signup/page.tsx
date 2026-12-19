@@ -12,6 +12,7 @@ import AuthShell, {
   AUTH_LINK_CLASS,
   AUTH_PRIMARY_BUTTON_CLASS,
 } from '@/components/auth/AuthShell';
+import PasswordInput from '@/components/auth/PasswordInput';
 import { GoogleAuthDividerSection } from '@/components/auth/GoogleSignInButton';
 
 export default function SignupPage() {
@@ -54,7 +55,6 @@ export default function SignupPage() {
   return (
     <AuthShell
       title="Crear cuenta"
-      subtitle="Completa tus datos para comenzar."
       footer={
         <>
           ¿Ya tienes cuenta?{' '}
@@ -109,15 +109,13 @@ export default function SignupPage() {
           <label htmlFor="password" className={AUTH_LABEL_CLASS}>
             Contraseña
           </label>
-          <input
+          <PasswordInput
             id="password"
             name="password"
-            type="password"
             autoComplete="new-password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className={AUTH_INPUT_CLASS}
             placeholder="••••••••"
           />
           {password.length > 0 && (
@@ -141,15 +139,13 @@ export default function SignupPage() {
           <label htmlFor="confirmPassword" className={AUTH_LABEL_CLASS}>
             Confirmar contraseña
           </label>
-          <input
+          <PasswordInput
             id="confirmPassword"
             name="confirmPassword"
-            type="password"
             autoComplete="new-password"
             required
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            className={AUTH_INPUT_CLASS}
             placeholder="••••••••"
           />
           {passwordsMismatch && (

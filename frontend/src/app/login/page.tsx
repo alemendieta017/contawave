@@ -12,6 +12,7 @@ import AuthShell, {
   AUTH_LINK_CLASS,
   AUTH_PRIMARY_BUTTON_CLASS,
 } from '@/components/auth/AuthShell';
+import PasswordInput from '@/components/auth/PasswordInput';
 import { GoogleAuthDividerSection } from '@/components/auth/GoogleSignInButton';
 
 export default function LoginPage() {
@@ -44,7 +45,6 @@ export default function LoginPage() {
   return (
     <AuthShell
       title="Iniciar sesión"
-      subtitle="Ingresa con tu correo o continúa con Google."
       footer={
         <>
           ¿No tienes cuenta?{' '}
@@ -90,15 +90,13 @@ export default function LoginPage() {
               ¿Olvidaste tu contraseña?
             </Link>
           </div>
-          <input
+          <PasswordInput
             id="password"
             name="password"
-            type="password"
             autoComplete="current-password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className={AUTH_INPUT_CLASS}
             placeholder="••••••••"
           />
         </div>
