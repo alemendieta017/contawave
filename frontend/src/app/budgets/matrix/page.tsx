@@ -591,7 +591,7 @@ export default function BudgetMatrixPage() {
   return (
     <div className="flex flex-col h-full w-full p-2 sm:p-4 space-y-3 font-sans overflow-hidden">
       {/* 1. Header Navigation & Mode Bar */}
-      <div className="flex items-center justify-between gap-1.5 sm:gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-2.5 sm:px-4 py-2 rounded-2xl shadow-xs shrink-0 flex-nowrap w-full">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-2.5 sm:px-3.5 py-2 rounded-2xl shadow-xs shrink-0 w-full min-w-0">
         {/* Temporal Navigator */}
         <div className="flex items-center space-x-1 sm:space-x-2 shrink-0">
           <div className="flex items-center bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-0.5 sm:p-1">

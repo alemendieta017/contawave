@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { cn } from '@/lib/utils';
-import { getCurrencyInputMode } from './currency-detection';
+import { MoneyInput } from '@/components/ui/MoneyInput';
 
 export interface OnboardingErrorBannerProps {
   message: string | null | undefined;
@@ -45,20 +45,19 @@ export function CurrencyAmountInput({
   className,
 }: CurrencyAmountInputProps) {
   return (
-    <div className={cn('relative flex items-center', className)}>
-      <span className="absolute left-3 text-xs font-semibold text-muted-foreground pointer-events-none">
-        {symbol}
-      </span>
-      <input
-        id={id}
-        type="text"
-        inputMode={getCurrencyInputMode(decimalPlaces)}
-        aria-label={ariaLabel}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="w-full min-h-11 rounded-lg border border-input bg-background pl-10 pr-3 py-2 text-right text-sm font-medium tabular-nums text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      />
-    </div>
+    <MoneyInput
+      id={id}
+      currencySymbol={symbol}
+      decimalPlaces={decimalPlaces}
+      allowNegative
+      aria-label={ariaLabel}
+      value={value}
+      onValueChange={(raw) => onChange(raw)}
+      placeholder={placeholder}
+      wrapperClassName={className}
+      className={cn(
+        'w-full min-h-11 rounded-lg border border-input bg-background pl-10 pr-3 py-2 text-right text-sm font-medium text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      )}
+    />
   );
 }

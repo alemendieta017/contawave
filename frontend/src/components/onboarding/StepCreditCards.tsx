@@ -124,7 +124,7 @@ export default function StepCreditCards({
 
       let parsedLimit: number | null = null;
       if (card.creditLimit.trim() !== '') {
-        const limitVal = parseAmountInput(card.creditLimit);
+        const limitVal = parseAmountInput(card.creditLimit, selectedCurrency.decimalPlaces);
         if (Number.isNaN(limitVal) || limitVal <= 0) {
           setValidationError(`El límite de crédito de "${label}" debe ser mayor a 0.`);
           return;
@@ -134,7 +134,7 @@ export default function StepCreditCards({
 
       let parsedOpeningBalance = 0;
       if (card.openingBalance.trim() !== '') {
-        const balanceVal = parseAmountInput(card.openingBalance);
+        const balanceVal = parseAmountInput(card.openingBalance, selectedCurrency.decimalPlaces);
         if (Number.isNaN(balanceVal) || balanceVal < 0) {
           setValidationError(`El saldo actual de "${label}" no puede ser negativo.`);
           return;

@@ -8,7 +8,8 @@ import {
   BudgetMatrixSectionKey,
   CashFlowDirection,
 } from '@sistema-contable/shared';
-import { formatCurrency } from '../../lib/utils';
+import { formatCurrency, resolveCurrencyInfo } from '../../lib/utils';
+import { MoneyInput } from '../ui/MoneyInput';
 import { BudgetAccountModal } from './BudgetAccountModal';
 import { CashFlowDirectionBadge } from './CashFlowDirectionBadge';
 import {
@@ -596,14 +597,13 @@ export const BudgetMobileView: React.FC<BudgetMobileViewProps> = ({
 
             {/* Input with Currency */}
             <div className="relative">
-              <input
-                type="number"
-                inputMode="decimal"
+              <MoneyInput
+                decimalPlaces={resolveCurrencyInfo(baseCurrency).decimalPlaces}
                 autoFocus
-                placeholder="0"
+                placeholder={resolveCurrencyInfo(baseCurrency).decimalPlaces === 0 ? '0' : '0,00'}
                 value={editAmountStr}
-                onChange={(e) => setEditAmountStr(e.target.value)}
-                className="w-full text-center text-2xl font-bold tabular-nums bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-2xl py-3 px-4 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
+                onValueChange={(raw) => setEditAmountStr(raw)}
+                className="w-full text-center text-2xl font-bold bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-2xl py-3 px-4 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
               />
             </div>
 
