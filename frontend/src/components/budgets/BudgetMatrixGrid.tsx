@@ -7,6 +7,7 @@ import {
   BudgetMatrixRow,
   BudgetMatrixSectionKey,
   CashFlowDirection,
+  parseMoneyNumber,
 } from '@sistema-contable/shared';
 import {
   Plus,
@@ -18,7 +19,8 @@ import {
   Trash2,
   Repeat,
 } from 'lucide-react';
-import { formatCurrency } from '../../lib/utils';
+import { formatCurrency, resolveCurrencyInfo } from '../../lib/utils';
+import { MoneyInput } from '../ui/MoneyInput';
 import { BudgetAccountModal } from './BudgetAccountModal';
 import { CashFlowDirectionBadge } from './CashFlowDirectionBadge';
 
@@ -62,48 +64,6 @@ export interface BudgetMatrixGridProps {
   onDeleteRow?: (accountId: string, subRowId?: string | null) => void;
   isSaving?: boolean;
   dirtyCells: Set<string>;
-}
-
-// Robust numeric parser supporting both zero-decimal (PYG) and decimal currencies
-function parseNumericValue(valueStr: string, decimalPlaces: number = 0): number {
-  if (!valueStr) return 0;
-  let str = valueStr.trim();
-  if (!str) return 0;
-
-  if (decimalPlaces === 0) {
-    const digitsOnly = str.replace(/[^\d]/g, '');
-    if (!digitsOnly) return 0;
-    const parsed = parseInt(digitsOnly, 10);
-    return isNaN(parsed) ? 0 : Math.max(0, parsed);
-  }
-
-  // Currencies with decimals
-  if (str.includes('.') && str.includes(',')) {
-    if (str.lastIndexOf(',') > str.lastIndexOf('.')) {
-      str = str.replace(/\./g, '').replace(',', '.');
-    } else {
-      str = str.replace(/,/g, '');
-    }
-  } else if (str.includes(',')) {
-    str = str.replace(',', '.');
-  } else if (str.includes('.')) {
-    const dotsCount = (str.match(/\./g) || []).length;
-    if (dotsCount > 1) {
-      str = str.replace(/\./g, '');
-    }
-  }
-
-  const parsed = parseFloat(str.replace(/[^0-9.-]/g, ''));
-  return isNaN(parsed) ? 0 : Math.max(0, parsed);
-}
-
-// Format integer with thousand separator
-function formatThousandNumber(val: number | string): string {
-  if (val === '' || val === undefined || val === null) return '';
-  const digits = String(val).replace(/[^\d]/g, '');
-  if (!digits) return '';
-  const num = parseInt(digits, 10);
-  return new Intl.NumberFormat('es-PY').format(num);
 }
 
 interface CellIdentifier {
@@ -185,12 +145,14 @@ export const BudgetMatrixGrid: React.FC<BudgetMatrixGridProps> = ({
     }
   }, [editingCell]);
 
+  const decPlaces = resolveCurrencyInfo(baseCurrency).decimalPlaces;
+
   const startEditing = (row: BudgetMatrixRow, periodId: string) => {
     const targetPeriod = periods.find((p) => p.id === periodId);
     if (!targetPeriod || targetPeriod.status === 'CLOSED' || row.isParent) return;
 
     const currentAmt = row.amounts[periodId] ?? 0;
-    setEditValue(currentAmt === 0 ? '' : formatThousandNumber(currentAmt));
+    setEditValue(currentAmt === 0 ? '' : String(currentAmt));
     setEditingCell({
       accountId: row.accountId,
       subRowId: row.subRowId || null,
@@ -200,8 +162,8 @@ export const BudgetMatrixGrid: React.FC<BudgetMatrixGridProps> = ({
 
   const commitEdit = () => {
     if (!editingCell) return;
-    const decPlaces = baseCurrency?.decimalPlaces ?? 0;
-    const parsed = parseNumericValue(editValue, decPlaces);
+    const parsedNum = parseMoneyNumber(editValue, decPlaces, false);
+    const parsed = Number.isFinite(parsedNum) ? Math.max(0, parsedNum) : 0;
     onCellChange(editingCell.accountId, editingCell.periodId, parsed, editingCell.subRowId || null);
     setEditingCell(null);
   };
@@ -410,15 +372,13 @@ export const BudgetMatrixGrid: React.FC<BudgetMatrixGridProps> = ({
                             </span>
                           ) : (
                             <div className="relative">
-                              <input
-                                type="text"
-                                inputMode="decimal"
+                              <MoneyInput
+                                decimalPlaces={decPlaces}
                                 disabled={activeP?.status === 'CLOSED'}
-                                value={currentAmt === 0 ? '' : formatThousandNumber(currentAmt)}
-                                placeholder="0"
-                                onChange={(e) => {
-                                  const decPlaces = baseCurrency?.decimalPlaces ?? 0;
-                                  const val = parseNumericValue(e.target.value, decPlaces);
+                                value={currentAmt === 0 ? '' : currentAmt}
+                                placeholder={decPlaces === 0 ? '0' : '0,00'}
+                                onValueChange={(_, numeric) => {
+                                  const val = numeric !== null ? Math.max(0, numeric) : 0;
                                   if (activeP) {
                                     onCellChange(
                                       row.accountId,
@@ -428,7 +388,7 @@ export const BudgetMatrixGrid: React.FC<BudgetMatrixGridProps> = ({
                                     );
                                   }
                                 }}
-                                className={`w-36 text-right tabular-nums text-sm font-bold px-3 py-1.5 rounded-xl border transition-all outline-none ${
+                                className={`w-36 text-right text-sm font-bold px-3 py-1.5 rounded-xl border transition-all outline-none ${
                                   isDirty
                                     ? 'border-indigo-500 bg-indigo-50/30 dark:bg-indigo-950/20 text-indigo-700 dark:text-indigo-300'
                                     : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900'
@@ -837,22 +797,14 @@ export const BudgetMatrixGrid: React.FC<BudgetMatrixGridProps> = ({
                               }`}
                             >
                               {isEditing ? (
-                                <input
+                                <MoneyInput
                                   ref={inputRef}
-                                  type="text"
-                                  inputMode="decimal"
+                                  decimalPlaces={decPlaces}
                                   value={editValue}
-                                  onChange={(e) => {
-                                    const digits = e.target.value.replace(/[^\d]/g, '');
-                                    if (!digits) {
-                                      setEditValue('');
-                                    } else {
-                                      setEditValue(formatThousandNumber(digits));
-                                    }
-                                  }}
+                                  onValueChange={(raw) => setEditValue(raw)}
                                   onKeyDown={handleKeyDown}
                                   onBlur={commitEdit}
-                                  className="w-full h-7 text-right bg-white dark:bg-slate-950 tabular-nums text-xs font-bold border border-indigo-500 rounded px-2 py-0 outline-none text-slate-900 dark:text-white ring-1 ring-indigo-500 box-border"
+                                  className="w-full h-7 text-right bg-white dark:bg-slate-950 text-xs font-bold border border-indigo-500 rounded px-2 py-0 outline-none text-slate-900 dark:text-white ring-1 ring-indigo-500 box-border"
                                 />
                               ) : (
                                 <span

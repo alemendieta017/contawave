@@ -3,14 +3,16 @@
 import React, { useState, useEffect, useId } from 'react';
 import { X, AlertCircle, ChevronDown, Check } from 'lucide-react';
 import { api } from '../services/api';
-import { formatInputDisplay, parseInputRaw } from '../lib/utils';
+import { resolveCurrencyInfo } from '../lib/utils';
 import { AccountType } from '@sistema-contable/shared';
+import { MoneyInput } from './ui/MoneyInput';
 
 interface Currency {
   id: string;
   code: string;
   name: string;
   symbol: string;
+  decimalPlaces?: number;
   isBase: boolean;
 }
 
@@ -228,6 +230,9 @@ export default function AccountModal({
       a.name.trim().toLowerCase() !== 'capital',
   );
 
+  const selectedCurrency = currencies.find((c) => c.id === selectedCurrencyId);
+  const selectedCurrencyInfo = resolveCurrencyInfo(selectedCurrency);
+
   const modalTitle = isCategoriesScope
     ? isEditing
       ? 'Editar categoría'
@@ -386,17 +391,13 @@ export default function AccountModal({
               <label className="block text-3xs font-bold uppercase text-slate-400 dark:text-slate-500 mb-1">
                 Saldo (Opcional)
               </label>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={formatInputDisplay(initialBalance)}
-                placeholder="0"
+              <MoneyInput
+                value={initialBalance}
+                decimalPlaces={selectedCurrencyInfo.decimalPlaces}
+                allowNegative
                 onFocus={(e) => e.target.select()}
-                onChange={(e) => {
-                  const parsed = parseInputRaw(e.target.value);
-                  setInitialBalance(parsed);
-                }}
-                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs outline-none focus:border-indigo-500 text-slate-800 dark:text-slate-200 font-semibold tabular-nums"
+                onValueChange={(raw) => setInitialBalance(raw)}
+                className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs outline-none focus:border-indigo-500 text-slate-800 dark:text-slate-200 font-semibold"
               />
               <p className="text-4xs text-slate-400 dark:text-slate-500 mt-1 font-medium">
                 Saldo inicial con el que empieza esta cuenta.

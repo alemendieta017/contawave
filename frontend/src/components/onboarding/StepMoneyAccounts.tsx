@@ -148,7 +148,7 @@ export default function StepMoneyAccounts({
   };
 
   const totalAssets = accounts.reduce((sum, acc) => {
-    const parsed = parseAmountInput(acc.balanceInput);
+    const parsed = parseAmountInput(acc.balanceInput, selectedCurrency.decimalPlaces);
     if (Number.isNaN(parsed) || parsed < 0) return sum;
     return sum + parsed;
   }, 0);
@@ -172,7 +172,7 @@ export default function StepMoneyAccounts({
       }
       seenNames.add(normalized);
 
-      const parsed = parseAmountInput(acc.balanceInput);
+      const parsed = parseAmountInput(acc.balanceInput, selectedCurrency.decimalPlaces);
       if (Number.isNaN(parsed) || parsed < 0) {
         setError(`El saldo inicial de "${trimmedName}" debe ser un número mayor o igual a 0.`);
         return;

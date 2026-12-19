@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { api } from '../../services/api';
-import { formatCurrency } from '../../lib/utils';
+import { formatCurrency, resolveCurrencyInfo } from '../../lib/utils';
+import { MoneyInput } from '../ui/MoneyInput';
 import {
   BudgetControlSection,
   BudgetControlCategory,
@@ -297,17 +298,13 @@ export const BudgetTransferModal: React.FC<BudgetTransferModalProps> = ({
               <DollarSign className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
               <span>Monto a Transferir:</span>
             </label>
-            <input
-              type="number"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              step="any"
-              min="0.01"
+            <MoneyInput
+              decimalPlaces={resolveCurrencyInfo(baseCurrency).decimalPlaces}
               required
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onValueChange={(raw) => setAmount(raw)}
               placeholder="Ej: 150000"
-              className="w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-xs tabular-nums font-bold focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none min-h-[44px]"
+              className="w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-bold focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none min-h-[44px]"
             />
           </div>
 

@@ -57,12 +57,12 @@ export function detectRecommendedCurrencyCode(): SupportedCurrencyCode {
   return 'USD';
 }
 
-export function parseAmountInput(value: string): number {
+export function parseAmountInput(value: string, decimalPlaces?: number): number {
   const trimmed = value.trim();
   if (!trimmed) {
     return 0;
   }
-  const raw = parseInputRaw(trimmed);
+  const raw = parseInputRaw(trimmed, decimalPlaces);
   if (!raw || raw === '-') {
     return Number.NaN;
   }
