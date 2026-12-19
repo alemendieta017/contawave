@@ -1642,3 +1642,4 @@ export interface DeleteLoanResponse {
 
 export * from './account-policies';
 export * from './credit-cards';
+export * from './dashboard';

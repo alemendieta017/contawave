@@ -124,7 +124,7 @@ export default function AdjustBalanceModal({
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const text = e.target.value;
-    const parsed = parseInputRaw(text);
+    const parsed = parseInputRaw(text, currencyInfo.decimalPlaces);
     setRawTargetBalance(parsed);
     setDisplayValue(formatInputDisplay(parsed));
 

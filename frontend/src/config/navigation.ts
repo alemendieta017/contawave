@@ -1,62 +1,40 @@
 import {
   LucideIcon,
+  LayoutDashboard,
   ReceiptText,
   Wallet,
-  Handshake,
-  Landmark,
-  CreditCard,
-  PieChart,
-  CalendarRange,
-  Target,
-  FileText,
-  TrendingUp,
+  Tags,
   Banknote,
-  BarChart3,
+  PieChart,
+  Handshake,
+  CreditCard,
+  Landmark,
+  TrendingUp,
+  FileText,
   Settings,
 } from 'lucide-react';
 
 /**
- * Individual leaf navigation item.
+ * Individual flat navigation item.
  */
 export interface NavItem {
-  /** Unique key identifying the navigation item */
   id: string;
-  /** Display label in Spanish */
   name: string;
-  /** Primary target route path (e.g. '/budgets/matrix') */
   href: string;
-  /** Icon component from lucide-react */
   icon: LucideIcon;
-  /** Optional secondary routes that also mark this item as active */
   aliasHrefs?: string[];
-  /** When true, only exact pathname match activates the item */
   matchExact?: boolean;
-  /** Optional badge indicator (e.g. 'Nuevo', 'Beta') */
   badge?: string;
-  /** Mobile-specific display priority (e.g. in primary bottom bar vs drawer) */
-  mobilePlacement?: 'bottom_bar' | 'drawer' | 'both';
 }
 
 /**
- * Collapsible parent navigation group with nested child items.
+ * Static flat section rendered in the desktop sidebar.
  */
-export interface NavGroup {
-  /** Unique key identifying the navigation group (e.g. 'budgets', 'reports') */
+export interface NavSection {
   id: string;
-  /** Display group title in Spanish (e.g. 'Presupuestos', 'Reportes') */
-  name: string;
-  /** Icon component representing the parent group */
-  icon: LucideIcon;
-  /** Child navigation items */
+  title: string;
   items: NavItem[];
-  /** Default expansion state when not auto-expanded by active route */
-  defaultOpen?: boolean;
 }
-
-/**
- * Union type representing any entry in the navigation tree.
- */
-export type NavEntry = NavItem | NavGroup;
 
 /**
  * Categorized section for organizing the mobile drawer menu.
@@ -68,185 +46,313 @@ export interface MobileNavSection {
 }
 
 /**
- * Type guard to differentiate between a NavGroup and a standalone NavItem.
+ * Tab definition rendered inside the contextual Header segmented control.
  */
-export function isNavGroup(entry: NavEntry): entry is NavGroup {
-  return 'items' in entry && Array.isArray((entry as NavGroup).items);
+export interface HeaderTabItem {
+  id: string;
+  label: string;
+  href: string;
+  aliasHrefs?: string[];
+  matchExact?: boolean;
 }
 
-export function isNavItem(entry: NavEntry): entry is NavItem {
-  return 'href' in entry && typeof entry.href === 'string';
+export interface HeaderTabsConfig {
+  id: string;
+  title: string;
+  matchPrefixes: string[];
+  tabs: HeaderTabItem[];
 }
+
+export type ActiveRouteMeta =
+  | {
+      kind: 'search';
+      title: string;
+      searchPlaceholder: string;
+    }
+  | {
+      kind: 'tabs';
+      title: string;
+      tabs: HeaderTabItem[];
+    }
+  | {
+      kind: 'title';
+      title: string;
+      badge?: string;
+    };
 
 /**
- * Determines whether a NavItem is currently active given the current pathname.
+ * Determines whether a NavItem or HeaderTabItem is active given the current pathname.
  */
-export function isNavItemActive(item: NavItem, pathname: string): boolean {
+export function isNavItemActive(
+  item: Pick<NavItem, 'href' | 'aliasHrefs' | 'matchExact'>,
+  pathname: string,
+): boolean {
   if (!pathname) return false;
 
   if (item.matchExact) {
-    return pathname === item.href;
+    if (pathname === item.href) return true;
+    return Boolean(item.aliasHrefs?.includes(pathname));
   }
 
   if (pathname === item.href) return true;
 
-  if (item.aliasHrefs && item.aliasHrefs.includes(pathname)) {
+  if (item.aliasHrefs?.some((alias) => pathname === alias || pathname.startsWith(`${alias}/`))) {
     return true;
   }
 
-  if (pathname.startsWith(item.href + '/')) {
-    return true;
-  }
-
-  return false;
+  return pathname.startsWith(`${item.href}/`);
 }
 
-/**
- * Determines whether any child within a NavGroup is currently active.
- */
-export function isNavGroupActive(group: NavGroup, pathname: string): boolean {
-  return group.items.some((child) => isNavItemActive(child, pathname));
-}
-
-/**
- * Desktop navigation items / groups registry.
- */
-export const navigationRegistry: NavEntry[] = [
-  {
+const navItemsById = {
+  dashboard: {
+    id: 'dashboard',
+    name: 'Inicio',
+    href: '/dashboard',
+    icon: LayoutDashboard,
+    matchExact: true,
+  },
+  transactions: {
     id: 'transactions',
     name: 'Transacciones',
     href: '/transactions',
     icon: ReceiptText,
-    mobilePlacement: 'bottom_bar',
   },
-  {
+  accounts: {
+    id: 'accounts',
+    name: 'Cuentas',
+    href: '/accounts',
+    icon: Wallet,
+  },
+  categories: {
+    id: 'categories',
+    name: 'Categorías',
+    href: '/categories',
+    icon: Tags,
+  },
+  cashFlow: {
+    id: 'reports-cash-flow',
+    name: 'Flujo de Caja',
+    href: '/reports/cash-flow',
+    icon: Banknote,
+  },
+  budget: {
+    id: 'budgets',
+    name: 'Presupuesto',
+    href: '/budgets/matrix',
+    aliasHrefs: ['/budgets', '/budgets/control'],
+    icon: PieChart,
+  },
+  commitments: {
     id: 'commitments',
     name: 'Pagos y Cobros',
     href: '/commitments',
     aliasHrefs: ['/compromisos', '/compromisos/nuevo'],
     icon: Handshake,
-    mobilePlacement: 'drawer',
   },
-  {
+  creditCards: {
+    id: 'credit-cards',
+    name: 'Tarjetas',
+    href: '/credit-cards',
+    aliasHrefs: ['/tarjetas'],
+    icon: CreditCard,
+  },
+  loans: {
     id: 'loans',
     name: 'Préstamos',
     href: '/loans',
     aliasHrefs: ['/prestamos', '/prestamos/nuevo'],
     icon: Landmark,
-    mobilePlacement: 'drawer',
   },
-  {
-    id: 'credit-cards',
-    name: 'Tarjetas de Crédito',
-    href: '/credit-cards',
-    aliasHrefs: ['/tarjetas'],
-    icon: CreditCard,
-    mobilePlacement: 'drawer',
+  incomeStatement: {
+    id: 'reports-income-statement',
+    name: 'Resultados',
+    href: '/reports/income-statement/forecast',
+    aliasHrefs: ['/reports/income-statement', '/reports/forecast'],
+    icon: TrendingUp,
   },
-  {
-    id: 'accounts',
-    name: 'Cuentas',
-    href: '/accounts',
-    icon: Wallet,
-    mobilePlacement: 'bottom_bar',
-  },
-  {
-    id: 'budgets',
-    name: 'Presupuestos',
-    icon: PieChart,
-    items: [
-      {
-        id: 'budgets-matrix',
-        name: 'Planificación',
-        href: '/budgets/matrix',
-        aliasHrefs: ['/budgets'],
-        icon: CalendarRange,
-        mobilePlacement: 'drawer',
-      },
-      {
-        id: 'budgets-control',
-        name: 'Control de Ejecución',
-        href: '/budgets/control',
-        icon: Target,
-        mobilePlacement: 'drawer',
-      },
-    ],
-  },
-  {
-    id: 'reports',
-    name: 'Reportes',
+  balanceSheet: {
+    id: 'reports-balance-sheet',
+    name: 'Balance General',
+    href: '/reports/balance-sheet',
     icon: FileText,
-    items: [
-      {
-        id: 'reports-balance-sheet',
-        name: 'Balance General',
-        href: '/reports/balance-sheet',
-        icon: FileText,
-        mobilePlacement: 'drawer',
-      },
-      {
-        id: 'reports-income-statement',
-        name: 'Estado de Resultados',
-        href: '/reports/income-statement',
-        matchExact: true,
-        icon: FileText,
-        mobilePlacement: 'drawer',
-      },
-      {
-        id: 'reports-forecast',
-        name: 'Resultados Proyectados',
-        href: '/reports/income-statement/forecast',
-        aliasHrefs: ['/reports/forecast'],
-        icon: TrendingUp,
-        mobilePlacement: 'drawer',
-      },
-      {
-        id: 'reports-cash-flow',
-        name: 'Caja Proyectada',
-        href: '/reports/cash-flow',
-        icon: Banknote,
-        mobilePlacement: 'drawer',
-      },
-    ],
   },
-  {
-    id: 'stats',
-    name: 'Estadísticas',
-    href: '/stats',
-    icon: BarChart3,
-    mobilePlacement: 'bottom_bar',
-  },
-  {
+  settings: {
     id: 'settings',
     name: 'Ajustes',
     href: '/settings',
+    aliasHrefs: ['/periods'],
     icon: Settings,
-    mobilePlacement: 'drawer',
+  },
+} satisfies Record<string, NavItem>;
+
+/**
+ * 100% flat desktop sidebar navigation organized into 4 static sections.
+ */
+export const navSections: NavSection[] = [
+  {
+    id: 'main',
+    title: 'PRINCIPAL',
+    items: [
+      navItemsById.dashboard,
+      navItemsById.transactions,
+      navItemsById.accounts,
+      navItemsById.categories,
+    ],
+  },
+  {
+    id: 'planning',
+    title: 'PLANIFICACIÓN',
+    items: [navItemsById.cashFlow, navItemsById.budget],
+  },
+  {
+    id: 'obligations',
+    title: 'OBLIGACIONES',
+    items: [navItemsById.commitments, navItemsById.creditCards, navItemsById.loans],
+  },
+  {
+    id: 'reports',
+    title: 'INFORMES',
+    items: [navItemsById.incomeStatement, navItemsById.balanceSheet],
   },
 ];
 
 /**
- * Mobile drawer categorized sections derived from the single navigationRegistry source.
+ * Fixed footer navigation items rendered at the bottom of the desktop sidebar.
  */
-const budgetGroup = navigationRegistry.find((e) => e.id === 'budgets') as NavGroup | undefined;
-const reportGroup = navigationRegistry.find((e) => e.id === 'reports') as NavGroup | undefined;
+export const footerNavItems: NavItem[] = [navItemsById.settings];
 
+/**
+ * Flat list of all registered navigation items.
+ */
+export const navigationRegistry: NavItem[] = [
+  ...navSections.flatMap((section) => section.items),
+  ...footerNavItems,
+];
+
+/**
+ * Primary mobile bottom navigation items (excluding center + and Más button).
+ */
+export const mobileBottomNavItems: NavItem[] = [
+  navItemsById.dashboard,
+  { ...navItemsById.transactions, name: 'Registro' },
+  navItemsById.accounts,
+];
+
+/**
+ * Categorized sections rendered inside the mobile "Más" drawer sheet.
+ */
 export const mobileDrawerSections: MobileNavSection[] = [
   {
-    id: 'budgets-section',
-    title: budgetGroup?.name ?? 'Presupuestos',
-    items: budgetGroup ? budgetGroup.items : [],
+    id: 'wealth-and-plan',
+    title: 'Patrimonio y plan',
+    items: [navItemsById.cashFlow, navItemsById.categories, navItemsById.budget],
   },
   {
-    id: 'reports-section',
-    title: 'Reportes e Informes',
-    items: reportGroup ? reportGroup.items : [],
+    id: 'obligations',
+    title: 'Obligaciones',
+    items: [navItemsById.commitments, navItemsById.creditCards, navItemsById.loans],
   },
   {
-    id: 'management-section',
-    title: 'Gestión y Configuración',
-    items: navigationRegistry.filter(
-      (e): e is NavItem => isNavItem(e) && e.mobilePlacement === 'drawer',
-    ),
+    id: 'reports',
+    title: 'Informes',
+    items: [navItemsById.incomeStatement, navItemsById.balanceSheet],
   },
 ];
+
+/**
+ * Contextual segmented tabs rendered inside the Header on matrix and report routes.
+ */
+export const headerTabsRegistry: HeaderTabsConfig[] = [
+  {
+    id: 'budget-tabs',
+    title: 'Presupuesto',
+    matchPrefixes: ['/budgets'],
+    tabs: [
+      {
+        id: 'budget-matrix',
+        label: 'Planificación',
+        href: '/budgets/matrix',
+        aliasHrefs: ['/budgets'],
+      },
+      {
+        id: 'budget-control',
+        label: 'Control',
+        href: '/budgets/control',
+      },
+    ],
+  },
+  {
+    id: 'income-statement-tabs',
+    title: 'Resultados',
+    matchPrefixes: ['/reports/income-statement', '/reports/forecast'],
+    tabs: [
+      {
+        id: 'income-statement-forecast',
+        label: 'Proyección',
+        href: '/reports/income-statement/forecast',
+        aliasHrefs: ['/reports/forecast'],
+      },
+      {
+        id: 'income-statement-summary',
+        label: 'Resumen mensual',
+        href: '/reports/income-statement',
+        matchExact: true,
+      },
+    ],
+  },
+];
+
+/**
+ * Resolves the contextual Header configuration for a given pathname.
+ */
+export function getActiveRouteMeta(pathname: string): ActiveRouteMeta {
+  const path = pathname || '';
+
+  if (path === '/transactions' || path.startsWith('/transactions/')) {
+    return {
+      kind: 'search',
+      title: 'Transacciones',
+      searchPlaceholder: 'Buscar transacciones...',
+    };
+  }
+
+  if (path === '/accounts' || path.startsWith('/accounts/')) {
+    return {
+      kind: 'search',
+      title: 'Cuentas',
+      searchPlaceholder: 'Buscar cuentas...',
+    };
+  }
+
+  if (path === '/categories' || path.startsWith('/categories/')) {
+    return {
+      kind: 'search',
+      title: 'Categorías',
+      searchPlaceholder: 'Buscar categorías...',
+    };
+  }
+
+  for (const config of headerTabsRegistry) {
+    if (config.matchPrefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) {
+      return {
+        kind: 'tabs',
+        title: config.title,
+        tabs: config.tabs,
+      };
+    }
+  }
+
+  if (path === '/reports/cash-flow' || path.startsWith('/reports/cash-flow/')) {
+    return {
+      kind: 'title',
+      title: 'Flujo de Caja',
+      badge: 'Proyectado',
+    };
+  }
+
+  const matchedItem = navigationRegistry.find((item) => isNavItemActive(item, path));
+  return {
+    kind: 'title',
+    title: matchedItem?.name ?? 'Inicio',
+  };
+}

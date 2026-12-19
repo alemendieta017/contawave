@@ -519,6 +519,11 @@ function TransactionPageContent() {
       {/* Quick Account Creation Modal */}
       {quickCreateState && (
         <AccountModal
+          scope={
+            quickCreateState.initialType === 'INCOME' || quickCreateState.initialType === 'EXPENSE'
+              ? 'CATEGORIES'
+              : 'ACCOUNTS'
+          }
           initialName={quickCreateState.initialName}
           initialType={quickCreateState.initialType}
           parentCandidates={accounts}

@@ -4,7 +4,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import BottomNav from '../components/BottomNav';
 import { api } from '../services/api';
 
-let mockPathname = '/transactions';
+let mockPathname = '/dashboard';
 
 jest.mock('next/navigation', () => ({
   usePathname: () => mockPathname,
@@ -28,78 +28,47 @@ jest.mock('../services/api', () => ({
   },
 }));
 
-describe('BottomNav & MobileNavDrawer (US2)', () => {
+describe('BottomNav & MobileNavDrawer', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockPathname = '/transactions';
+    mockPathname = '/dashboard';
     mockTheme = 'light';
   });
 
-  test('renders primary bottom bar actions', () => {
+  test('renders 5 mobile slots without /stats', () => {
     render(<BottomNav />);
 
-    expect(screen.getByRole('link', { name: /Registro de transacciones/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Gestión de cuentas/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Estadísticas financieras/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Inicio' })).toHaveAttribute('href', '/dashboard');
+    expect(screen.getByRole('link', { name: /Registro de transacciones/i })).toHaveAttribute(
+      'href',
+      '/transactions',
+    );
+    expect(screen.getByRole('link', { name: /Nueva transacción/i })).toHaveAttribute(
+      'href',
+      '/transactions/new',
+    );
+    expect(screen.getByRole('link', { name: /Cuentas/i })).toHaveAttribute('href', '/accounts');
     expect(screen.getByRole('button', { name: /Abrir más opciones de menú/i })).toBeInTheDocument();
+    expect(screen.queryByText(/Estadísticas/i)).not.toBeInTheDocument();
   });
 
-  test('keeps center quick add CTA pointing to /transactions/new even on /commitments', () => {
-    mockPathname = '/commitments';
+  test('opens drawer with 3 categorized sections and min-h-12 touch targets', () => {
     render(<BottomNav />);
 
-    const quickAdd = screen.getByRole('link', { name: /Nueva transacción rápida/i });
-    expect(quickAdd).toHaveAttribute('href', '/transactions/new');
-    expect(
-      screen.queryByRole('link', { name: /Nuevo compromiso rápido/i }),
-    ).not.toBeInTheDocument();
-  });
-
-  test('opens and closes mobile drawer on user interaction', () => {
-    render(<BottomNav />);
-
-    const moreButton = screen.getByRole('button', { name: /Abrir más opciones de menú/i });
-    fireEvent.click(moreButton);
-
-    // Drawer should now be open
-    const drawerDialog = screen.getByRole('dialog', { name: /Menú de navegación/i });
-    expect(drawerDialog).toBeInTheDocument();
-
-    // Close button (X)
-    const closeBtn = screen.getByRole('button', { name: /Cerrar menú/i });
-    fireEvent.click(closeBtn);
-
-    expect(screen.queryByRole('dialog', { name: /Menú de navegación/i })).not.toBeInTheDocument();
-  });
-
-  test('renders categorized sections with touch targets >= 48px', () => {
-    render(<BottomNav />);
-
-    // Open drawer
     fireEvent.click(screen.getByRole('button', { name: /Abrir más opciones de menú/i }));
 
-    // Sections
-    expect(screen.getByRole('region', { name: /Presupuestos/i })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: /Reportes e Informes/i })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: /Gestión y Configuración/i })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /Patrimonio y plan/i })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /Obligaciones/i })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /Informes/i })).toBeInTheDocument();
 
-    // Items
-    const planItem = screen.getByRole('link', { name: /Planificación/i });
-    expect(planItem).toBeInTheDocument();
-    expect(planItem.className).toContain('min-h-[48px]');
+    const categoriesLink = screen.getByRole('link', { name: 'Categorías' });
+    expect(categoriesLink).toHaveAttribute('href', '/categories');
+    expect(categoriesLink.className).toContain('min-h-12');
 
-    const controlItem = screen.getByRole('link', { name: /Control de Ejecución/i });
-    expect(controlItem).toBeInTheDocument();
-    expect(controlItem.className).toContain('min-h-[48px]');
+    const settingsLink = screen.getByRole('link', { name: 'Ajustes' });
+    expect(settingsLink).toHaveAttribute('href', '/settings');
 
-    const balanceSheet = screen.getByRole('link', { name: /Balance General/i });
-    expect(balanceSheet).toBeInTheDocument();
-
-    const settingsItem = screen.getByRole('link', { name: /Ajustes/i });
-    expect(settingsItem).toBeInTheDocument();
-
-    // Clicking an item closes drawer
-    fireEvent.click(planItem);
+    fireEvent.click(categoriesLink);
     expect(screen.queryByRole('dialog', { name: /Menú de navegación/i })).not.toBeInTheDocument();
   });
 
@@ -117,16 +86,11 @@ describe('BottomNav & MobileNavDrawer (US2)', () => {
     render(<BottomNav />);
 
     fireEvent.click(screen.getByRole('button', { name: /Abrir más opciones de menú/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Cambiar tema/i }));
+    expect(mockToggleTheme).toHaveBeenCalledTimes(1);
 
-    const themeBtn = screen.getByRole('button', { name: /Cambiar Tema/i });
-    fireEvent.click(themeBtn);
-    expect(mockToggleTheme).toHaveBeenCalled();
-    expect(screen.queryByRole('dialog', { name: /Menú de navegación/i })).not.toBeInTheDocument();
-
-    // Open again and test logout
     fireEvent.click(screen.getByRole('button', { name: /Abrir más opciones de menú/i }));
-    const logoutBtn = screen.getByRole('button', { name: /Cerrar Sesión/i });
-    fireEvent.click(logoutBtn);
-    expect(api.auth.logout).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Cerrar sesión/i }));
+    expect(api.auth.logout).toHaveBeenCalledTimes(1);
   });
 });

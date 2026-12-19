@@ -595,7 +595,7 @@ describe('QuickTransactionForm Component (T007)', () => {
       );
 
       const amountInput = screen.getByLabelText(/monto/i);
-      expect(amountInput).toHaveAttribute('inputmode', 'decimal');
+      expect(amountInput).toHaveAttribute('inputmode', 'numeric');
       expect(amountInput).toHaveAttribute('placeholder', '0');
     });
 

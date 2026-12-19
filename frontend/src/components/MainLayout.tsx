@@ -7,7 +7,6 @@ import { APP_ROUTES, PUBLIC_AUTH_ROUTES } from '@/lib/routes';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import BottomNav from './BottomNav';
-import FloatingActionButton from './FloatingActionButton';
 
 export default function MainLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -33,8 +32,8 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
       router.replace(APP_ROUTES.ONBOARDING);
     } else if (shouldRedirectAfterOnboardingOrAuth) {
       const target = isOnboardingPage
-        ? postOnboardingTarget || APP_ROUTES.TRANSACTIONS
-        : APP_ROUTES.TRANSACTIONS;
+        ? postOnboardingTarget || APP_ROUTES.DASHBOARD
+        : APP_ROUTES.DASHBOARD;
       router.replace(target);
     } else if (!isOnboardingPage && postOnboardingTarget) {
       clearPostOnboardingTarget?.();
@@ -82,7 +81,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
   }
 
   return (
-    <div className="flex h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden">
+    <div className="flex h-screen bg-background text-foreground overflow-hidden">
       {/* Permanent sidebar on desktop */}
       <Sidebar />
 
@@ -103,16 +102,13 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
             className={
               isTransactionEntryPage || isMatrixPage
                 ? 'h-full w-full flex flex-col'
-                : 'max-w-[1800px] w-full mx-auto'
+                : 'max-w-screen-2xl w-full mx-auto'
             }
           >
             {children}
           </div>
         </main>
       </div>
-
-      {/* Floating Action Button */}
-      {!isTransactionEntryPage && !isMatrixPage && <FloatingActionButton />}
 
       {/* Mobile Bottom Navigation Bar */}
       {!isTransactionEntryPage && <BottomNav />}

@@ -74,7 +74,7 @@ describe('Accounts Empty State & Legacy Cleanup (SCO-34)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Crear primera cuenta/i }));
 
     await waitFor(() => {
-      expect(screen.getByText('Crear Cuenta o Categoría')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Nueva cuenta' })).toBeInTheDocument();
     });
   });
 
@@ -153,7 +153,7 @@ describe('Accounts Empty State & Legacy Cleanup (SCO-34)', () => {
     render(<AccountsPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('Aún no tenés cuentas creadas')).toBeInTheDocument();
+      expect(screen.getByText('Aún no tienes cuentas creadas')).toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: /Crear primera cuenta/i })).toBeInTheDocument();
     expect(screen.queryByText('Generar Cuentas Predeterminadas')).not.toBeInTheDocument();
@@ -183,7 +183,7 @@ describe('Accounts Empty State & Legacy Cleanup (SCO-34)', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(/No se encontraron cuentas que coincidan con "Inexistente"/i),
+        screen.getByText(/No encontramos cuentas que coincidan con "Inexistente"/i),
       ).toBeInTheDocument();
     });
     expect(screen.queryByRole('button', { name: /Crear primera cuenta/i })).not.toBeInTheDocument();

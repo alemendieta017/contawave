@@ -1,0 +1,4047 @@
+<!doctype html>
+<html lang="es" class="h-full">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ContaWave — Prototipo Interactivo de Arquitectura &amp; Dashboard Bento</title>
+    <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+    <script>
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: [
+                'Plus Jakarta Sans',
+                'ui-sans-serif',
+                'system-ui',
+                '-apple-system',
+                'BlinkMacSystemFont',
+                'Segoe UI',
+                'sans-serif',
+              ],
+            },
+          },
+        },
+      };
+    </script>
+    <style>
+      :root {
+        --bg-canvas: #fbf9fe;
+        --bg-surface: #ffffff;
+        --bg-tint: #f5eefb;
+        --bg-muted: #f3eef9;
+        --text-main: #231238;
+        --text-muted: #6e5d82;
+        --border-color: #e7dff2;
+        --brand-vivid: #9333ea;
+        --brand-wave: #c85fe0;
+        --brand-teal: #10b981;
+        --brand-rose: #ef4444;
+        --brand-amber: #f59e0b;
+      }
+
+      html.dark {
+        --bg-canvas: #020617;
+        --bg-surface: #0f172a;
+        --bg-tint: #1e293b;
+        --bg-muted: #1e293b;
+        --text-main: #f8fafc;
+        --text-muted: #94a3b8;
+        --border-color: #222f43;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family:
+          'Plus Jakarta Sans',
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          sans-serif;
+        background-color: var(--bg-canvas);
+        color: var(--text-main);
+        margin: 0;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .tabular-nums {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .cw-canvas {
+        background-color: var(--bg-canvas);
+      }
+      .cw-surface {
+        background-color: var(--bg-surface);
+      }
+      .cw-tint {
+        background-color: var(--bg-tint);
+      }
+      .cw-muted-bg {
+        background-color: var(--bg-muted);
+      }
+      .cw-text {
+        color: var(--text-main);
+      }
+      .cw-text-muted {
+        color: var(--text-muted);
+      }
+      .cw-border {
+        border-color: var(--border-color);
+      }
+
+      .bg-brand-gradient {
+        background: linear-gradient(135deg, #4b187d 0%, #9333ea 50%, #c85fe0 100%);
+      }
+
+      .shadow-brand-glow {
+        box-shadow: 0 10px 25px -4px rgba(147, 51, 234, 0.35);
+      }
+
+      .shadow-brand-glow-sm {
+        box-shadow: 0 4px 14px -2px rgba(147, 51, 234, 0.25);
+      }
+
+      .cw-card {
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-color);
+        border-radius: 0.75rem;
+      }
+
+      /* Custom subtle scrollbar */
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: rgba(148, 163, 184, 0.35);
+        border-radius: 9999px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: rgba(147, 51, 234, 0.45);
+      }
+
+      /* Mobile Frame Showcase */
+      .mobile-showcase-backdrop {
+        background:
+          radial-gradient(circle at 50% 20%, rgba(147, 51, 234, 0.08), transparent 60%),
+          var(--bg-canvas);
+      }
+
+      .mobile-device-frame {
+        width: 390px;
+        height: 800px;
+        max-height: calc(100vh - 64px);
+        border-radius: 36px;
+        border: 8px solid #1e293b;
+        box-shadow:
+          0 25px 60px -15px rgba(2, 6, 23, 0.45),
+          0 0 0 1px rgba(148, 163, 184, 0.2);
+        overflow: hidden;
+        position: relative;
+        background-color: var(--bg-canvas);
+      }
+
+      html.dark .mobile-device-frame {
+        border-color: #334155;
+        box-shadow:
+          0 25px 60px -15px rgba(0, 0, 0, 0.8),
+          0 0 0 1px rgba(148, 163, 184, 0.18);
+      }
+
+      /* Animations */
+      @keyframes slideUpSheet {
+        from {
+          transform: translateY(100%);
+        }
+        to {
+          transform: translateY(0);
+        }
+      }
+      @keyframes fadeIn {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+      .animate-sheet-up {
+        animation: slideUpSheet 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+      .animate-fade-in {
+        animation: fadeIn 0.18s ease-out forwards;
+      }
+
+      /* Chart tooltip transition */
+      .chart-bar-group:hover .chart-bar-highlight {
+        opacity: 1;
+      }
+
+      /* Print styling for Resultados -> Resumen mensual */
+      @media print {
+        #demo-bar,
+        #desktop-sidebar,
+        #global-header,
+        #mobile-bottom-nav {
+          display: none !important;
+        }
+        body {
+          background: #fff !important;
+          color: #000 !important;
+        }
+      }
+    </style>
+  </head>
+  <body class="h-full overflow-hidden flex flex-col">
+    <!-- =========================================================
+       DEMO BAR DISCRETA (36px)
+  ========================================================== -->
+    <div
+      id="demo-bar"
+      class="h-9 shrink-0 bg-slate-900 text-slate-100 border-b border-slate-800 px-3 sm:px-4 flex items-center justify-between text-xs z-50 select-none"
+    >
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="inline-flex h-2 w-2 rounded-full bg-emerald-400 shrink-0"></span>
+        <span class="font-semibold tracking-wider uppercase text-[11px] text-slate-200 truncate"
+          >PROTOTIPO INTERACTIVO · CONTAWAVE</span
+        >
+        <span class="hidden md:inline text-slate-500">|</span>
+        <span class="hidden md:inline text-slate-400 truncate"
+          >Navegación Plana + Header Contextual + Bento Dashboard</span
+        >
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <!-- Viewport Toggle -->
+        <div
+          class="inline-flex items-center bg-slate-800 p-0.5 rounded-lg border border-slate-700"
+          role="group"
+          aria-label="Selector de Viewport"
+        >
+          <button
+            data-action="set-viewport"
+            data-value="desktop"
+            id="btn-vp-desktop"
+            class="px-2.5 py-0.5 rounded-md text-[11px] font-medium transition-colors flex items-center gap-1.5"
+          >
+            <span id="icon-vp-desktop"></span>
+            <span>Desktop</span>
+          </button>
+          <button
+            data-action="set-viewport"
+            data-value="mobile"
+            id="btn-vp-mobile"
+            class="px-2.5 py-0.5 rounded-md text-[11px] font-medium transition-colors flex items-center gap-1.5"
+          >
+            <span id="icon-vp-mobile"></span>
+            <span>Mobile (390px)</span>
+          </button>
+        </div>
+
+        <!-- Theme Toggle -->
+        <div
+          class="inline-flex items-center bg-slate-800 p-0.5 rounded-lg border border-slate-700"
+          role="group"
+          aria-label="Selector de Tema"
+        >
+          <button
+            data-action="set-theme"
+            data-value="light"
+            id="btn-theme-light"
+            class="px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors flex items-center gap-1"
+          >
+            <span id="icon-theme-sun"></span>
+            <span class="hidden sm:inline">Claro</span>
+          </button>
+          <button
+            data-action="set-theme"
+            data-value="dark"
+            id="btn-theme-dark"
+            class="px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors flex items-center gap-1"
+          >
+            <span id="icon-theme-moon"></span>
+            <span class="hidden sm:inline">Oscuro</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =========================================================
+       MAIN PROTOTYPE STAGE (Desktop full OR centered 390x800 frame)
+  ========================================================== -->
+    <div id="prototype-stage" class="flex-1 min-h-0 flex flex-col overflow-hidden">
+      <!-- Rendered dynamically by JS -->
+    </div>
+
+    <!-- =========================================================
+       GLOBAL MODAL LAYER (New Transaction / Transfer / Security / Toast)
+  ========================================================== -->
+    <div id="modal-root"></div>
+    <div
+      id="toast-root"
+      class="fixed bottom-4 right-4 z-[80] flex flex-col gap-2 pointer-events-none"
+    ></div>
+
+    <script>
+      (function () {
+        'use strict';
+
+        // =========================================================
+        // 1. INLINE LUCIDE-STYLE SVG ICONS (stroke-width="2")
+        // =========================================================
+        const ICONS = {
+          home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
+          receipt:
+            '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/>',
+          wallet:
+            '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+          waves:
+            '<path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/>',
+          pieChart:
+            '<path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>',
+          calendarClock:
+            '<path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/>',
+          creditCard:
+            '<rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/>',
+          landmark:
+            '<line x1="3" x2="21" y1="22" y2="22"/><line x1="6" x2="6" y1="18" y2="11"/><line x1="10" x2="10" y1="18" y2="11"/><line x1="14" x2="14" y1="18" y2="11"/><line x1="18" x2="18" y1="18" y2="11"/><polygon points="12 2 20 7 4 7"/>',
+          trendingUp:
+            '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
+          scale:
+            '<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
+          settings:
+            '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+          sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+          moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+          plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+          search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+          panelLeftClose:
+            '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>',
+          panelLeftOpen:
+            '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/>',
+          grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+          arrowRight: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+          arrowUpRight: '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
+          arrowDownRight: '<path d="m7 7 10 10"/><path d="M17 7v10H7"/>',
+          shield:
+            '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+          logOut:
+            '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
+          monitor:
+            '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+          smartphone:
+            '<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>',
+          check: '<path d="M20 6 9 17l-5-5"/>',
+          x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+          alertTriangle:
+            '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+          chevronDown: '<path d="m6 9 6 6 6-6"/>',
+          chevronLeft: '<path d="m15 18-6-6 6-6"/>',
+          chevronRight: '<path d="m9 18 6-6-6-6"/>',
+          printer:
+            '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect width="12" height="8" x="6" y="14"/>',
+          arrowLeftRight:
+            '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
+          tags: '<path d="m15 5 6.3 6.3a2.4 2.4 0 0 1 0 3.4L17 19"/><path d="M9.586 5.586A2 2 0 0 0 8.172 5H3a1 1 0 0 0-1 1v5.172a2 2 0 0 0 .586 1.414L8.29 18.29a2.426 2.426 0 0 0 3.42 0l3.58-3.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="6.5" cy="9.5" r=".5" fill="currentColor"/>',
+        };
+
+        function icon(name, cls = 'w-4 h-4') {
+          const body = ICONS[name] || '';
+          return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="${cls}" aria-hidden="true">${body}</svg>`;
+        }
+
+        function waveLogoSvg(sizeCls = 'w-8 h-8') {
+          // Wave C isotipo SVG with brand gradient, wrapped safely for dark mode contrast
+          return `
+          <div class="inline-flex items-center justify-center rounded-xl bg-[#F5EEFB] dark:bg-[#F5EEFB] border border-[#E7DFF2] dark:border-[#B56CE2]/40 p-1 shrink-0 ${sizeCls}">
+            <svg viewBox="0 0 40 40" class="w-full h-full" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="ContaWave Logo">
+              <defs>
+                <linearGradient id="cwWaveGrad" x1="4" y1="6" x2="36" y2="34" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#231238"/>
+                  <stop offset="48%" stop-color="#9333EA"/>
+                  <stop offset="100%" stop-color="#C85FE0"/>
+                </linearGradient>
+              </defs>
+              <path d="M30.5 12.2C27.9 9.3 24.1 7.5 19.8 7.5C11.9 7.5 5.8 13.4 5.8 20.6C5.8 27.8 11.9 33.5 19.8 33.5C24.3 33.5 28.1 31.6 30.7 28.5" stroke="url(#cwWaveGrad)" stroke-width="5.2" stroke-linecap="round"/>
+              <path d="M13 21.5C15.5 18.8 18.2 18.8 20.5 21C22.8 23.2 25.5 23.2 28.5 20.2C30.2 18.5 32.1 18.3 33.8 19.4" stroke="#9333EA" stroke-width="3.2" stroke-linecap="round"/>
+            </svg>
+          </div>
+        `;
+        }
+
+        // =========================================================
+        // 2. NAVIGATION STRUCTURE & INITIAL DUMMY STATE (₲ PYG)
+        // =========================================================
+        const NAV_SECTIONS = [
+          {
+            label: 'PRINCIPAL',
+            items: [
+              { id: 'inicio', label: 'Inicio', icon: 'home' },
+              { id: 'transacciones', label: 'Transacciones', icon: 'receipt' },
+              { id: 'cuentas', label: 'Cuentas', icon: 'wallet' },
+              { id: 'categorias', label: 'Categorías', icon: 'tags' },
+            ],
+          },
+          {
+            label: 'PLANIFICACIÓN',
+            items: [
+              { id: 'flujo-caja', label: 'Flujo de Caja', icon: 'waves', pill: 'Proyectado' },
+              { id: 'presupuesto', label: 'Presupuesto', icon: 'pieChart' },
+            ],
+          },
+          {
+            label: 'OBLIGACIONES',
+            items: [
+              { id: 'pagos-cobros', label: 'Pagos y Cobros', icon: 'calendarClock' },
+              { id: 'tarjetas', label: 'Tarjetas', icon: 'creditCard' },
+              { id: 'prestamos', label: 'Préstamos', icon: 'landmark' },
+            ],
+          },
+          {
+            label: 'INFORMES',
+            items: [
+              { id: 'resultados', label: 'Resultados', icon: 'trendingUp' },
+              { id: 'balance-general', label: 'Balance General', icon: 'scale' },
+            ],
+          },
+        ];
+
+        const PAGE_TITLES = {
+          inicio: 'Inicio',
+          transacciones: 'Transacciones',
+          cuentas: 'Cuentas',
+          categorias: 'Categorías',
+          'flujo-caja': 'Flujo de Caja',
+          presupuesto: 'Presupuesto',
+          'pagos-cobros': 'Pagos y Cobros',
+          tarjetas: 'Tarjetas',
+          prestamos: 'Préstamos',
+          resultados: 'Resultados',
+          'balance-general': 'Balance General',
+          ajustes: 'Ajustes',
+        };
+
+        const state = {
+          page: 'inicio',
+          theme: 'light',
+          viewport: 'desktop', // 'desktop' | 'mobile'
+          sidebarCollapsed: false,
+          mobileDrawerOpen: false,
+          profileMenuOpen: false,
+          searchQuery: '',
+          txFilter: 'all',
+          categoryFilter: 'all',
+          selectedTxId: null,
+          dashboardMonthIdx: 1, // 0: Noviembre 2026 | 1: Diciembre 2026 (Actual) | 2: Enero 2027
+          donutMode: 'gastos', // 'gastos' | 'ingresos'
+          hoveredMonthIdx: 2, // Dic 26 default highlight
+          hoveredNetWorthIdx: 11, // Dic 26 default highlight
+          netWorthHoverActive: false,
+          dueFilter: 'all', // 'all' | 'tarjetas' | 'prestamos' | 'pagos'
+          cashflowHorizon: 6, // 4 | 6
+          cashflowMobileMonthIdx: 2,
+          presupuestoTab: 'planificacion', // 'planificacion' | 'control'
+          resultadosTab: 'proyeccion', // 'proyeccion' | 'informe'
+          modal: null, // null | 'new-tx' | 'transfer-budget' | 'security'
+        };
+
+        // Realistic Paraguayan Guaraníes (₲) Data
+        const DATA = {
+          dashboardMonths: [
+            {
+              id: 'nov2026',
+              label: 'Noviembre 2026',
+              cashflowIdx: 1,
+              netWorth: 147000000,
+              netWorthDelta: '+11,8%',
+              assets: 184800000,
+              liabilities: 37800000,
+              cashTotal: 39150000,
+              cashAccounts: [
+                { name: 'Banco Itaú', amount: 28400000, color: '#9333EA' },
+                { name: 'Efectivo', amount: 5750000, color: '#10B981' },
+                { name: 'Caja de ahorro USD', amount: 5000000, color: '#C85FE0' },
+              ],
+              income: 23800000,
+              expenses: 14950000,
+              donutGastos: [
+                { name: 'Vivienda', amount: 4850000, pct: 32, color: '#9333EA' },
+                { name: 'Alimentación', amount: 3650000, pct: 24, color: '#C85FE0' },
+                { name: 'Servicios y Cloud', amount: 2350000, pct: 16, color: '#10B981' },
+                { name: 'Transporte', amount: 2200000, pct: 15, color: '#6366F1' },
+                { name: 'Otros', amount: 1900000, pct: 13, color: '#94A3B8' },
+              ],
+              donutIngresos: [
+                { name: 'DevOps Remoto USD', amount: 18500000, pct: 78, color: '#10B981' },
+                { name: 'Consultoría Cloud', amount: 3600000, pct: 15, color: '#9333EA' },
+                { name: 'Dividendos / CDA', amount: 1700000, pct: 7, color: '#C85FE0' },
+              ],
+              budgetPlanned: 14200000,
+              budgetExecuted: 13450000,
+              budgetItems: [
+                {
+                  category: 'Vivienda y Alquiler',
+                  spent: 4850000,
+                  limit: 5000000,
+                  pct: 97,
+                  status: 'warning',
+                },
+                {
+                  category: 'Alimentación y Supermercado',
+                  spent: 3650000,
+                  limit: 3900000,
+                  pct: 94,
+                  status: 'warning',
+                },
+                {
+                  category: 'Transporte y Combustible',
+                  spent: 2200000,
+                  limit: 2100000,
+                  pct: 105,
+                  status: 'exceeded',
+                },
+                {
+                  category: 'Servicios, Fibra y Cloud',
+                  spent: 2350000,
+                  limit: 3200000,
+                  pct: 73,
+                  status: 'ok',
+                },
+              ],
+            },
+            {
+              id: 'dic2026',
+              label: 'Diciembre 2026',
+              cashflowIdx: 2,
+              netWorth: 148500000,
+              netWorthDelta: '+12,4%',
+              assets: 186200000,
+              liabilities: 37700000,
+              cashTotal: 42850000,
+              cashAccounts: [
+                { name: 'Banco Itaú', amount: 26200000, color: '#9333EA' },
+                { name: 'Efectivo', amount: 6450000, color: '#10B981' },
+                { name: 'Caja de ahorro USD', amount: 5200000, color: '#C85FE0' },
+                { name: 'Billetera digital', amount: 5000000, color: '#6366F1' },
+              ],
+              income: 24500000,
+              expenses: 14120000,
+              donutGastos: [
+                { name: 'Vivienda', amount: 4850000, pct: 34, color: '#9333EA' },
+                { name: 'Alimentación', amount: 3420000, pct: 24, color: '#C85FE0' },
+                { name: 'Servicios y Cloud', amount: 2260000, pct: 16, color: '#10B981' },
+                { name: 'Transporte', amount: 1980000, pct: 14, color: '#6366F1' },
+                { name: 'Otros', amount: 1610000, pct: 12, color: '#94A3B8' },
+              ],
+              donutIngresos: [
+                { name: 'DevOps Remoto USD', amount: 18500000, pct: 76, color: '#10B981' },
+                { name: 'Consultoría Cloud', amount: 4200000, pct: 17, color: '#9333EA' },
+                { name: 'Dividendos / CDA', amount: 1800000, pct: 7, color: '#C85FE0' },
+              ],
+              budgetPlanned: 13930000,
+              budgetExecuted: 12510000,
+              budgetItems: null,
+            },
+            {
+              id: 'ene2027',
+              label: 'Enero 2027',
+              cashflowIdx: 3,
+              netWorth: 155750000,
+              netWorthDelta: '+13,1%',
+              assets: 192100000,
+              liabilities: 36350000,
+              cashTotal: 48530000,
+              cashAccounts: [
+                { name: 'Banco Itaú', amount: 36130000, color: '#9333EA' },
+                { name: 'Efectivo', amount: 6800000, color: '#10B981' },
+                { name: 'Caja de ahorro USD', amount: 5600000, color: '#C85FE0' },
+              ],
+              income: 24000000,
+              expenses: 13500000,
+              donutGastos: [
+                { name: 'Vivienda', amount: 4850000, pct: 36, color: '#9333EA' },
+                { name: 'Alimentación', amount: 3200000, pct: 24, color: '#C85FE0' },
+                { name: 'Servicios y Cloud', amount: 2150000, pct: 16, color: '#10B981' },
+                { name: 'Transporte', amount: 1850000, pct: 14, color: '#6366F1' },
+                { name: 'Otros', amount: 1450000, pct: 10, color: '#94A3B8' },
+              ],
+              donutIngresos: [
+                { name: 'DevOps Remoto USD', amount: 18500000, pct: 77, color: '#10B981' },
+                { name: 'Consultoría Cloud', amount: 3700000, pct: 15, color: '#9333EA' },
+                { name: 'Dividendos / CDA', amount: 1800000, pct: 8, color: '#C85FE0' },
+              ],
+              budgetPlanned: 14100000,
+              budgetExecuted: 4850000,
+              budgetItems: [
+                {
+                  category: 'Vivienda y Alquiler',
+                  spent: 4850000,
+                  limit: 5000000,
+                  pct: 97,
+                  status: 'warning',
+                },
+                {
+                  category: 'Alimentación y Supermercado',
+                  spent: 0,
+                  limit: 3900000,
+                  pct: 0,
+                  status: 'ok',
+                },
+                {
+                  category: 'Transporte y Combustible',
+                  spent: 0,
+                  limit: 2000000,
+                  pct: 0,
+                  status: 'ok',
+                },
+                {
+                  category: 'Servicios, Fibra y Cloud',
+                  spent: 0,
+                  limit: 3200000,
+                  pct: 0,
+                  status: 'ok',
+                },
+              ],
+            },
+          ],
+          cashflowMonths: [
+            {
+              label: 'Oct 26',
+              type: 'Real',
+              inicial: 30200000,
+              entradas: 22400000,
+              salidas: 13800000,
+              deuda: 3100000,
+              final: 35700000,
+            },
+            {
+              label: 'Nov 26',
+              type: 'Real',
+              inicial: 35700000,
+              entradas: 23800000,
+              salidas: 14950000,
+              deuda: 3150000,
+              final: 41400000,
+            },
+            {
+              label: 'Dic 26',
+              type: 'En curso',
+              inicial: 41400000,
+              entradas: 24500000,
+              salidas: 14120000,
+              deuda: 3250000,
+              final: 48530000,
+            },
+            {
+              label: 'Ene 27',
+              type: 'Proy.',
+              inicial: 48530000,
+              entradas: 24000000,
+              salidas: 13500000,
+              deuda: 3250000,
+              final: 55780000,
+            },
+            {
+              label: 'Feb 27',
+              type: 'Proy.',
+              inicial: 55780000,
+              entradas: 25200000,
+              salidas: 14100000,
+              deuda: 2900000,
+              final: 63980000,
+            },
+            {
+              label: 'Mar 27',
+              type: 'Proy.',
+              inicial: 63980000,
+              entradas: 26500000,
+              salidas: 14600000,
+              deuda: 2900000,
+              final: 72980000,
+            },
+          ],
+          donutGastos: [
+            { name: 'Vivienda', amount: 4850000, pct: 34, color: '#9333EA' },
+            { name: 'Alimentación', amount: 3420000, pct: 24, color: '#C85FE0' },
+            { name: 'Servicios y Cloud', amount: 2260000, pct: 16, color: '#10B981' },
+            { name: 'Transporte', amount: 1980000, pct: 14, color: '#6366F1' },
+            { name: 'Otros', amount: 1610000, pct: 12, color: '#94A3B8' },
+          ],
+          donutIngresos: [
+            { name: 'DevOps Remoto USD', amount: 18500000, pct: 76, color: '#10B981' },
+            { name: 'Consultoría Cloud', amount: 4200000, pct: 17, color: '#9333EA' },
+            { name: 'Dividendos / CDA', amount: 1800000, pct: 7, color: '#C85FE0' },
+          ],
+          budgetProgress: [
+            {
+              category: 'Vivienda y Alquiler',
+              spent: 4850000,
+              limit: 5000000,
+              pct: 97,
+              status: 'warning',
+            },
+            {
+              category: 'Alimentación y Supermercado',
+              spent: 3420000,
+              limit: 3900000,
+              pct: 88,
+              status: 'warning',
+            },
+            {
+              category: 'Transporte y Combustible',
+              spent: 1980000,
+              limit: 1830000,
+              pct: 108,
+              status: 'exceeded',
+            },
+            {
+              category: 'Servicios, Fibra y Cloud',
+              spent: 2260000,
+              limit: 3200000,
+              pct: 71,
+              status: 'ok',
+            },
+          ],
+          upcomingDue: [
+            {
+              title: 'Visa Itaú · Extracto Dic',
+              badge: 'Tarjeta',
+              filterKey: 'tarjetas',
+              targetPage: 'tarjetas',
+              meta: 'Vence 22 Dic',
+              amount: 2450000,
+              urgency: 'soon',
+            },
+            {
+              title: 'Préstamo Vehículo · Cuota 8/36',
+              badge: 'Préstamo',
+              filterKey: 'prestamos',
+              targetPage: 'prestamos',
+              meta: 'Vence 25 Dic',
+              amount: 1850000,
+              urgency: 'normal',
+            },
+            {
+              title: 'Alquiler Departamento',
+              badge: 'Pago',
+              filterKey: 'pagos',
+              targetPage: 'pagos-cobros',
+              meta: 'Vence 28 Dic',
+              amount: 3800000,
+              urgency: 'normal',
+            },
+            {
+              title: 'Honorarios Cliente Norte',
+              badge: 'Cobro',
+              filterKey: 'pagos',
+              targetPage: 'pagos-cobros',
+              meta: 'Est. 30 Dic',
+              amount: 4200000,
+              urgency: 'income',
+            },
+          ],
+          netWorthHistory: [
+            {
+              label: 'Ene',
+              fullLabel: 'Ene 26',
+              assets: 171500000,
+              liabilities: 39400000,
+              netWorth: 132100000,
+            },
+            {
+              label: 'Feb',
+              fullLabel: 'Feb 26',
+              assets: 172800000,
+              liabilities: 39100000,
+              netWorth: 133700000,
+            },
+            {
+              label: 'Mar',
+              fullLabel: 'Mar 26',
+              assets: 174200000,
+              liabilities: 38900000,
+              netWorth: 135300000,
+            },
+            {
+              label: 'Abr',
+              fullLabel: 'Abr 26',
+              assets: 175100000,
+              liabilities: 38600000,
+              netWorth: 136500000,
+            },
+            {
+              label: 'May',
+              fullLabel: 'May 26',
+              assets: 176900000,
+              liabilities: 38800000,
+              netWorth: 138100000,
+            },
+            {
+              label: 'Jun',
+              fullLabel: 'Jun 26',
+              assets: 178400000,
+              liabilities: 38500000,
+              netWorth: 139900000,
+            },
+            {
+              label: 'Jul',
+              fullLabel: 'Jul 26',
+              assets: 179600000,
+              liabilities: 38300000,
+              netWorth: 141300000,
+            },
+            {
+              label: 'Ago',
+              fullLabel: 'Ago 26',
+              assets: 181000000,
+              liabilities: 38100000,
+              netWorth: 142900000,
+            },
+            {
+              label: 'Sep',
+              fullLabel: 'Sep 26',
+              assets: 182300000,
+              liabilities: 38000000,
+              netWorth: 144300000,
+            },
+            {
+              label: 'Oct',
+              fullLabel: 'Oct 26',
+              assets: 183500000,
+              liabilities: 37900000,
+              netWorth: 145600000,
+            },
+            {
+              label: 'Nov',
+              fullLabel: 'Nov 26',
+              assets: 184800000,
+              liabilities: 37800000,
+              netWorth: 147000000,
+            },
+            {
+              label: 'Dic',
+              fullLabel: 'Dic 26',
+              assets: 186200000,
+              liabilities: 37700000,
+              netWorth: 148500000,
+            },
+          ],
+          transactions: [
+            {
+              id: 'tx-101',
+              date: '18 Dic',
+              concept: 'Honorarios DevOps Remoto (Dic)',
+              account: 'Banco Itaú PYG',
+              category: 'Ingresos Profesionales',
+              type: 'income',
+              amount: 18500000,
+              lines: [
+                { account: '1.1.02 Banco Itaú Cuenta Corriente', side: 'Debe', amount: 18500000 },
+                { account: '4.1.01 Honorarios Servicios Tech', side: 'Haber', amount: 18500000 },
+              ],
+            },
+            {
+              id: 'tx-102',
+              date: '17 Dic',
+              concept: 'Supermercado Stock — Compras Semana',
+              account: 'Visa Infinite Itaú',
+              category: 'Alimentación',
+              type: 'expense',
+              amount: 890000,
+              lines: [
+                { account: '5.1.02 Alimentación y Despensa', side: 'Debe', amount: 890000 },
+                { account: '2.1.03 Visa Infinite Itaú', side: 'Haber', amount: 890000 },
+              ],
+            },
+            {
+              id: 'tx-103',
+              date: '15 Dic',
+              concept: 'ANDE + Fibra Copaco Pro',
+              account: 'Banco Continental',
+              category: 'Servicios',
+              type: 'expense',
+              amount: 645000,
+              lines: [
+                { account: '5.1.04 Servicios Básicos e Internet', side: 'Debe', amount: 645000 },
+                { account: '1.1.03 Banco Continental Caja Ahorro', side: 'Haber', amount: 645000 },
+              ],
+            },
+            {
+              id: 'tx-104',
+              date: '14 Dic',
+              concept: 'Estación Petrobras — Combustible',
+              account: 'Visa Infinite Itaú',
+              category: 'Transporte',
+              type: 'expense',
+              amount: 420000,
+              lines: [
+                { account: '5.1.05 Transporte y Movilidad', side: 'Debe', amount: 420000 },
+                { account: '2.1.03 Visa Infinite Itaú', side: 'Haber', amount: 420000 },
+              ],
+            },
+            {
+              id: 'tx-105',
+              date: '12 Dic',
+              concept: 'Fondeo Reserva CDA Basa',
+              account: 'Banco Basa CDA',
+              category: 'Transferencia Interna',
+              type: 'transfer',
+              amount: 3500000,
+              lines: [
+                { account: '1.2.01 CDA Banco Basa (9,5% anual)', side: 'Debe', amount: 3500000 },
+                { account: '1.1.02 Banco Itaú Cuenta Corriente', side: 'Haber', amount: 3500000 },
+              ],
+            },
+            {
+              id: 'tx-106',
+              date: '10 Dic',
+              concept: 'AWS & Vercel Infraestructura',
+              account: 'Mastercard Continental',
+              category: 'Servicios y Cloud',
+              type: 'expense',
+              amount: 780000,
+              lines: [
+                { account: '5.1.04 Servicios Cloud & Software', side: 'Debe', amount: 780000 },
+                { account: '2.1.04 Mastercard Black Continental', side: 'Haber', amount: 780000 },
+              ],
+            },
+            {
+              id: 'tx-107',
+              date: '05 Dic',
+              concept: 'Alquiler Depto Villa Morra',
+              account: 'Banco Itaú PYG',
+              category: 'Vivienda',
+              type: 'expense',
+              amount: 3800000,
+              lines: [
+                { account: '5.1.01 Alquiler y Expensas', side: 'Debe', amount: 3800000 },
+                { account: '1.1.02 Banco Itaú Cuenta Corriente', side: 'Haber', amount: 3800000 },
+              ],
+            },
+          ],
+          accounts: [
+            {
+              id: 'acc-1',
+              code: '1.1.01',
+              name: 'Efectivo Guaraníes (Caja Chica)',
+              group: 'Efectivo y bancos',
+              kind: 'asset',
+              balance: 2450000,
+            },
+            {
+              id: 'acc-2',
+              code: '1.1.02',
+              name: 'Banco Itaú Cuenta Corriente',
+              group: 'Efectivo y bancos',
+              kind: 'asset',
+              balance: 24800000,
+            },
+            {
+              id: 'acc-3',
+              code: '1.1.03',
+              name: 'Banco Continental Caja Ahorro',
+              group: 'Efectivo y bancos',
+              kind: 'asset',
+              balance: 15600000,
+            },
+            {
+              id: 'acc-4',
+              code: '1.2.01',
+              name: 'CDA Banco Basa (9,5% anual)',
+              group: 'Activos e inversiones',
+              kind: 'asset',
+              balance: 68500000,
+            },
+            {
+              id: 'acc-5',
+              code: '1.2.02',
+              name: 'Equipamiento & Studio Tech',
+              group: 'Activos e inversiones',
+              kind: 'asset',
+              balance: 74850000,
+            },
+            {
+              id: 'acc-6',
+              code: '2.1.03',
+              name: 'Visa Infinite Itaú',
+              group: 'Pasivos y deudas',
+              kind: 'liability',
+              balance: 2450000,
+            },
+            {
+              id: 'acc-7',
+              code: '2.1.04',
+              name: 'Mastercard Black Continental',
+              group: 'Pasivos y deudas',
+              kind: 'liability',
+              balance: 1250000,
+            },
+            {
+              id: 'acc-8',
+              code: '2.2.01',
+              name: 'Préstamo Vehículo Itaú (18/36)',
+              group: 'Pasivos y deudas',
+              kind: 'liability',
+              balance: 26400000,
+            },
+            {
+              id: 'acc-9',
+              code: '2.2.02',
+              name: 'Préstamo Equipamiento Studio',
+              group: 'Pasivos y deudas',
+              kind: 'liability',
+              balance: 7600000,
+            },
+          ],
+          categories: [
+            {
+              id: 'cat-inc-1',
+              name: 'Desarrollo de software',
+              type: 'income',
+              txCount: 12,
+              subcategories: [{ id: 'cat-inc-1-1', name: 'Honorarios mensuales', txCount: 12 }],
+            },
+            {
+              id: 'cat-inc-2',
+              name: 'Consultoría',
+              type: 'income',
+              txCount: 3,
+              subcategories: [],
+            },
+            {
+              id: 'cat-inc-3',
+              name: 'Dividendos e intereses',
+              type: 'income',
+              txCount: 2,
+              subcategories: [],
+            },
+            {
+              id: 'cat-exp-1',
+              name: 'Vivienda',
+              type: 'expense',
+              txCount: 4,
+              subcategories: [
+                { id: 'cat-exp-1-1', name: 'Alquiler', txCount: 1 },
+                { id: 'cat-exp-1-2', name: 'Expensas', txCount: 3 },
+              ],
+            },
+            {
+              id: 'cat-exp-2',
+              name: 'Alimentación',
+              type: 'expense',
+              txCount: 14,
+              subcategories: [
+                { id: 'cat-exp-2-1', name: 'Supermercado', txCount: 9 },
+                { id: 'cat-exp-2-2', name: 'Restaurantes', txCount: 5 },
+              ],
+            },
+            {
+              id: 'cat-exp-3',
+              name: 'Servicios y Cloud',
+              type: 'expense',
+              txCount: 6,
+              subcategories: [],
+            },
+            {
+              id: 'cat-exp-4',
+              name: 'Transporte',
+              type: 'expense',
+              txCount: 8,
+              subcategories: [],
+            },
+            {
+              id: 'cat-exp-5',
+              name: 'Salud',
+              type: 'expense',
+              txCount: 2,
+              subcategories: [],
+            },
+          ],
+          budgetMatrix: [
+            {
+              id: 'b1',
+              section: 'Ingresos',
+              name: 'Honorarios DevOps Remoto',
+              dic: 18500000,
+              ene: 18500000,
+              feb: 19500000,
+              mar: 20500000,
+            },
+            {
+              id: 'b2',
+              section: 'Ingresos',
+              name: 'Consultoría Cloud y Abonos',
+              dic: 4200000,
+              ene: 4000000,
+              feb: 4200000,
+              mar: 4500000,
+            },
+            {
+              id: 'b3',
+              section: 'Ingresos',
+              name: 'Rendimientos CDA / Dividendos',
+              dic: 1800000,
+              ene: 1500000,
+              feb: 1500000,
+              mar: 1500000,
+            },
+            {
+              id: 'b4',
+              section: 'Gastos Operativos',
+              name: 'Vivienda y Expensas',
+              dic: 5000000,
+              ene: 5000000,
+              feb: 5000000,
+              mar: 5200000,
+            },
+            {
+              id: 'b5',
+              section: 'Gastos Operativos',
+              name: 'Alimentación y Supermercado',
+              dic: 3900000,
+              ene: 3600000,
+              feb: 3700000,
+              mar: 3800000,
+            },
+            {
+              id: 'b6',
+              section: 'Gastos Operativos',
+              name: 'Servicios, Fibra y Cloud',
+              dic: 3200000,
+              ene: 2800000,
+              feb: 2900000,
+              mar: 2900000,
+            },
+            {
+              id: 'b7',
+              section: 'Gastos Operativos',
+              name: 'Transporte y Combustible',
+              dic: 1830000,
+              ene: 1900000,
+              feb: 1900000,
+              mar: 2000000,
+            },
+            {
+              id: 'b8',
+              section: 'Ahorro / Inversiones',
+              name: 'Fondo CDA & Reserva Liquidez',
+              dic: 5500000,
+              ene: 5800000,
+              feb: 6500000,
+              mar: 7200000,
+            },
+            {
+              id: 'b9',
+              section: 'Deudas',
+              name: 'Cuotas Préstamos + Tarjetas',
+              dic: 3250000,
+              ene: 3250000,
+              feb: 2900000,
+              mar: 2900000,
+            },
+          ],
+          commitments: [
+            {
+              id: 'c1',
+              type: 'Por Pagar',
+              title: 'Alquiler Depto Villa Morra',
+              counter: 'Inmobiliaria del Sol',
+              due: '28 Dic 2026',
+              amount: 3800000,
+              status: 'Pendiente',
+            },
+            {
+              id: 'c2',
+              type: 'Por Cobrar',
+              title: 'Factura #0042 — Auditoría Kubernetes',
+              counter: 'Fintech Guaraní S.A.',
+              due: '30 Dic 2026',
+              amount: 4200000,
+              status: 'Por cobrar',
+            },
+            {
+              id: 'c3',
+              type: 'Por Pagar',
+              title: 'Contador & Tributación IRP',
+              counter: 'Estudio Contable Ruiz',
+              due: '05 Ene 2027',
+              amount: 650000,
+              status: 'Programado',
+            },
+            {
+              id: 'c4',
+              type: 'Por Cobrar',
+              title: 'Honorarios Cliente Norte',
+              counter: 'Agencia Norte',
+              due: '30 Dic 2026',
+              amount: 4200000,
+              status: 'Por cobrar',
+            },
+          ],
+          cards: [
+            {
+              id: 'card1',
+              name: 'Visa Infinite Itaú',
+              last4: '4821',
+              closing: '15 Ene',
+              due: '22 Dic',
+              limit: 25000000,
+              used: 2450000,
+              color: 'from-slate-800 to-slate-950',
+            },
+            {
+              id: 'card2',
+              name: 'Mastercard Black Continental',
+              last4: '9034',
+              closing: '20 Ene',
+              due: '29 Dic',
+              limit: 18000000,
+              used: 1250000,
+              color: 'from-purple-900 to-indigo-950',
+            },
+          ],
+          loans: [
+            {
+              id: 'loan1',
+              name: 'Préstamo Vehículo Itaú',
+              bank: 'Banco Itaú',
+              rate: '11,5% TEA',
+              total: 48000000,
+              remaining: 26400000,
+              paidInst: 7,
+              totalInst: 36,
+              nextDue: '25 Dic',
+              nextAmount: 1850000,
+            },
+            {
+              id: 'loan2',
+              name: 'Equipamiento Studio Mac/Display',
+              bank: 'Banco Continental',
+              rate: '12,0% TEA',
+              total: 14000000,
+              remaining: 7600000,
+              paidInst: 7,
+              totalInst: 12,
+              nextDue: '04 Ene',
+              nextAmount: 1400000,
+            },
+          ],
+        };
+
+        // =========================================================
+        // 3. HELPERS (PYG Formatting, Escaping, Toasts)
+        // =========================================================
+        function formatPYG(value, showSign = false) {
+          const abs = Math.abs(Math.round(Number(value) || 0));
+          const formatted = abs.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+          if (value < 0) return `-₲ ${formatted}`;
+          if (showSign && value > 0) return `+₲ ${formatted}`;
+          return `₲ ${formatted}`;
+        }
+
+        function escapeHtml(str) {
+          return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+        }
+
+        function showToast(message, tone = 'brand') {
+          const root = document.getElementById('toast-root');
+          if (!root) return;
+          const el = document.createElement('div');
+          const dotColor =
+            tone === 'success'
+              ? 'bg-emerald-400'
+              : tone === 'danger'
+                ? 'bg-rose-400'
+                : 'bg-purple-400';
+          el.className =
+            'pointer-events-auto flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-medium shadow-xl border border-slate-700 animate-fade-in';
+          el.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor} shrink-0"></span><span>${escapeHtml(message)}</span>`;
+          root.appendChild(el);
+          setTimeout(() => {
+            el.style.opacity = '0';
+            el.style.transition = 'opacity 0.2s ease';
+            setTimeout(() => el.remove(), 220);
+          }, 2800);
+        }
+
+        function isMobileView() {
+          return state.viewport === 'mobile' || window.innerWidth < 1024;
+        }
+
+        // =========================================================
+        // 4. SYNC DEMO BAR & THEME
+        // =========================================================
+        function syncDemoBar() {
+          document.documentElement.classList.toggle('dark', state.theme === 'dark');
+
+          const btnDesktop = document.getElementById('btn-vp-desktop');
+          const btnMobile = document.getElementById('btn-vp-mobile');
+          const btnLight = document.getElementById('btn-theme-light');
+          const btnDark = document.getElementById('btn-theme-dark');
+
+          document.getElementById('icon-vp-desktop').innerHTML = icon('monitor', 'w-3.5 h-3.5');
+          document.getElementById('icon-vp-mobile').innerHTML = icon('smartphone', 'w-3.5 h-3.5');
+          document.getElementById('icon-theme-sun').innerHTML = icon('sun', 'w-3.5 h-3.5');
+          document.getElementById('icon-theme-moon').innerHTML = icon('moon', 'w-3.5 h-3.5');
+
+          const activeBtnCls = 'bg-brand-gradient text-white shadow-sm';
+          const idleBtnCls = 'text-slate-300 hover:text-white';
+
+          btnDesktop.className = `px-2.5 py-0.5 rounded-md text-[11px] font-medium transition-colors flex items-center gap-1.5 ${state.viewport === 'desktop' ? activeBtnCls : idleBtnCls}`;
+          btnMobile.className = `px-2.5 py-0.5 rounded-md text-[11px] font-medium transition-colors flex items-center gap-1.5 ${state.viewport === 'mobile' ? activeBtnCls : idleBtnCls}`;
+          btnLight.className = `px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors flex items-center gap-1 ${state.theme === 'light' ? activeBtnCls : idleBtnCls}`;
+          btnDark.className = `px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors flex items-center gap-1 ${state.theme === 'dark' ? activeBtnCls : idleBtnCls}`;
+        }
+
+        // =========================================================
+        // 5. DESKTOP SIDEBAR (100% FLAT, 4 SECTIONS, COLLAPSIBLE)
+        // =========================================================
+        function renderDesktopSidebar() {
+          const collapsed = state.sidebarCollapsed;
+          const widthCls = collapsed ? 'w-20' : 'w-64';
+
+          const sectionsHtml = NAV_SECTIONS.map((section, sIdx) => {
+            const headerHtml = collapsed
+              ? sIdx === 0
+                ? ''
+                : `<div class="my-2.5 mx-3 border-t cw-border"></div>`
+              : `<div class="px-3 pt-4 pb-1.5 text-[10px] font-bold tracking-wider uppercase cw-text-muted select-none">${section.label}</div>`;
+
+            const itemsHtml = section.items
+              .map((item) => {
+                const active = state.page === item.id;
+                const activeCls = active
+                  ? 'bg-[#F5EEFB] text-[#9333EA] dark:bg-slate-800 dark:text-[#C85FE0] font-semibold'
+                  : 'cw-text-muted hover:bg-[#F5EEFB]/60 dark:hover:bg-slate-800/60 hover:text-[#231238] dark:hover:text-slate-100 font-medium';
+
+                const pillHtml =
+                  !collapsed && item.pill
+                    ? `<span class="ml-auto text-[10px] font-semibold px-2 py-0.5 rounded-full ${active ? 'bg-[#9333EA]/15 text-[#9333EA] dark:bg-[#C85FE0]/20 dark:text-[#C85FE0]' : 'cw-tint cw-text-muted'}">${item.pill}</span>`
+                    : '';
+
+                return `
+              <button
+                data-action="navigate"
+                data-page="${item.id}"
+                title="${item.label}"
+                class="w-full flex items-center ${collapsed ? 'justify-center px-0' : 'px-3'} py-2 rounded-lg text-sm transition-colors ${activeCls}"
+              >
+                ${icon(item.icon, 'w-4 h-4 shrink-0')}
+                ${collapsed ? '' : `<span class="ml-2.5 truncate">${item.label}</span>${pillHtml}`}
+              </button>
+            `;
+              })
+              .join('');
+
+            return `${headerHtml}<div class="space-y-0.5">${itemsHtml}</div>`;
+          }).join('');
+
+          return `
+          <aside id="desktop-sidebar" class="${widthCls} shrink-0 cw-surface border-r cw-border flex flex-col h-full transition-all duration-200 select-none">
+            <!-- Brand Header + Collapse Toggle -->
+            <div class="h-16 px-3.5 flex items-center ${collapsed ? 'justify-center' : 'justify-between'} border-b cw-border shrink-0">
+              <div class="flex items-center gap-2.5 min-w-0 cursor-pointer" data-action="navigate" data-page="inicio">
+                ${waveLogoSvg('w-8 h-8')}
+                ${collapsed ? '' : `<span class="font-bold text-base tracking-tight cw-text truncate">ContaWave</span>`}
+              </div>
+              ${
+                collapsed
+                  ? ''
+                  : `
+                <button data-action="toggle-sidebar" title="Colapsar menú" class="p-1.5 rounded-lg cw-text-muted hover:bg-[#F5EEFB] dark:hover:bg-slate-800 transition-colors">
+                  ${icon('panelLeftClose', 'w-4 h-4')}
+                </button>
+              `
+              }
+            </div>
+
+            ${
+              collapsed
+                ? `
+              <div class="pt-3 px-3 flex justify-center">
+                <button data-action="toggle-sidebar" title="Expandir menú" class="p-2 rounded-lg cw-text-muted hover:bg-[#F5EEFB] dark:hover:bg-slate-800 transition-colors">
+                  ${icon('panelLeftOpen', 'w-4 h-4')}
+                </button>
+              </div>
+            `
+                : ''
+            }
+
+            <!-- CTA Button -->
+            <div class="p-3 shrink-0">
+              <button
+                data-action="open-modal"
+                data-modal="new-tx"
+                title="Nueva Transacción"
+                class="w-full h-10 rounded-lg bg-brand-gradient text-white font-semibold text-sm shadow-brand-glow-sm hover:opacity-95 active:scale-[0.99] transition-all flex items-center justify-center gap-2"
+              >
+                ${icon('plus', 'w-4 h-4 shrink-0')}
+                ${collapsed ? '' : '<span>Nueva Transacción</span>'}
+              </button>
+            </div>
+
+            <!-- Flat Navigation List -->
+            <nav class="flex-1 overflow-y-auto px-3 pb-3" aria-label="Navegación Principal">
+              ${sectionsHtml}
+            </nav>
+
+            <!-- Fixed Footer (Ajustes + Tema, no duplicate Cerrar Sesión) -->
+            <div class="p-3 border-t cw-border space-y-1 shrink-0">
+              <button
+                data-action="navigate"
+                data-page="ajustes"
+                title="Ajustes"
+                class="w-full flex items-center ${collapsed ? 'justify-center px-0' : 'px-3'} py-2 rounded-lg text-sm transition-colors ${state.page === 'ajustes' ? 'bg-[#F5EEFB] text-[#9333EA] dark:bg-slate-800 dark:text-[#C85FE0] font-semibold' : 'cw-text-muted hover:bg-[#F5EEFB]/60 dark:hover:bg-slate-800/60 font-medium'}"
+              >
+                ${icon('settings', 'w-4 h-4 shrink-0')}
+                ${collapsed ? '' : '<span class="ml-2.5">Ajustes</span>'}
+              </button>
+
+              <button
+                data-action="toggle-theme"
+                title="${state.theme === 'dark' ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro'}"
+                class="w-full flex items-center ${collapsed ? 'justify-center px-0' : 'px-3 justify-between'} py-2 rounded-lg text-sm font-medium cw-text-muted hover:bg-[#F5EEFB]/60 dark:hover:bg-slate-800/60 transition-colors"
+              >
+                <span class="flex items-center">
+                  ${icon(state.theme === 'dark' ? 'sun' : 'moon', 'w-4 h-4 shrink-0')}
+                  ${collapsed ? '' : `<span class="ml-2.5">${state.theme === 'dark' ? 'Modo Claro' : 'Modo Oscuro'}</span>`}
+                </span>
+                ${collapsed ? '' : `<span class="text-[10px] px-1.5 py-0.5 rounded-full cw-tint cw-text-muted">${state.theme === 'dark' ? 'Oscuro' : 'Claro'}</span>`}
+              </button>
+            </div>
+          </aside>
+        `;
+        }
+
+        // =========================================================
+        // 6. GLOBAL HEADER (h-16 = 64px, 0px wasted in matrices)
+        // =========================================================
+        function renderProfileMenu() {
+          const dropdown = state.profileMenuOpen
+            ? `
+          <div class="absolute right-0 mt-2 w-64 cw-surface border cw-border rounded-xl shadow-xl py-2 z-50 animate-fade-in">
+            <div class="px-4 py-2.5 border-b cw-border">
+              <p class="text-sm font-semibold cw-text">Alejandro Mendieta</p>
+              <p class="text-xs cw-text-muted">alejandro@contawave.py</p>
+            </div>
+            <div class="p-1.5 space-y-0.5">
+              <button data-action="open-modal" data-modal="security" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium cw-text hover:bg-[#F5EEFB] dark:hover:bg-slate-800 transition-colors text-left">
+                ${icon('shield', 'w-4 h-4 cw-text-muted')}
+                <span>Seguridad / Cambiar Contraseña</span>
+              </button>
+              <button data-action="logout-demo" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-rose-500 hover:bg-rose-500/10 transition-colors text-left">
+                ${icon('logOut', 'w-4 h-4')}
+                <span>Cerrar Sesión</span>
+              </button>
+            </div>
+          </div>
+        `
+            : '';
+
+          return `
+          <div class="relative shrink-0">
+            <button
+              data-action="toggle-profile-menu"
+              class="w-9 h-9 rounded-full bg-brand-gradient text-white text-xs font-bold flex items-center justify-center shadow-sm hover:opacity-95 focus-visible:ring-2 focus-visible:ring-purple-500"
+              aria-label="Menú de perfil Alejandro Mendieta"
+            >
+              AM
+            </button>
+            ${dropdown}
+          </div>
+        `;
+        }
+
+        function renderGlobalHeader(mobileMode) {
+          const title = PAGE_TITLES[state.page] || 'ContaWave';
+
+          // Contextual left slot in Desktop Header
+          let leftHtml = '';
+          if (mobileMode) {
+            leftHtml = `
+            <div class="flex items-center gap-2.5 min-w-0">
+              ${waveLogoSvg('w-7 h-7')}
+              <h1 class="text-base font-bold tracking-tight cw-text truncate">${title}</h1>
+            </div>
+          `;
+          } else if (
+            state.page === 'transacciones' ||
+            state.page === 'cuentas' ||
+            state.page === 'categorias'
+          ) {
+            const placeholder =
+              state.page === 'transacciones'
+                ? 'Buscar por concepto, cuenta o categoría...'
+                : state.page === 'cuentas'
+                  ? 'Buscar cuentas...'
+                  : 'Buscar categorías...';
+            leftHtml = `
+            <div class="flex items-center gap-4 flex-1 max-w-xl">
+              <h1 class="text-lg font-bold tracking-tight cw-text shrink-0">${title}</h1>
+              <div class="relative flex-1">
+                <span class="absolute left-3 top-1/2 -translate-y-1/2 cw-text-muted pointer-events-none">${icon('search', 'w-4 h-4')}</span>
+                <input
+                  id="global-search-input"
+                  type="text"
+                  value="${escapeHtml(state.searchQuery)}"
+                  placeholder="${placeholder}"
+                  class="w-full h-9 pl-9 pr-8 rounded-lg cw-tint border cw-border text-sm cw-text placeholder:text-[#6E5D82] dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+                ${
+                  state.searchQuery
+                    ? `
+                  <button data-action="clear-search" class="absolute right-2.5 top-1/2 -translate-y-1/2 cw-text-muted hover:cw-text">
+                    ${icon('x', 'w-3.5 h-3.5')}
+                  </button>
+                `
+                    : ''
+                }
+              </div>
+            </div>
+          `;
+          } else if (state.page === 'presupuesto') {
+            leftHtml = `
+            <div class="flex items-center gap-4">
+              <h1 class="text-lg font-bold tracking-tight cw-text">Presupuesto</h1>
+              <div class="inline-flex items-center p-1 rounded-lg cw-tint border cw-border">
+                <button data-action="set-presupuesto-tab" data-tab="planificacion" class="px-3 py-1 rounded-md text-xs font-semibold transition-all ${state.presupuestoTab === 'planificacion' ? 'cw-surface cw-text shadow-sm' : 'cw-text-muted hover:cw-text'}">Planificación</button>
+                <button data-action="set-presupuesto-tab" data-tab="control" class="px-3 py-1 rounded-md text-xs font-semibold transition-all ${state.presupuestoTab === 'control' ? 'cw-surface cw-text shadow-sm' : 'cw-text-muted hover:cw-text'}">Control</button>
+              </div>
+            </div>
+          `;
+          } else if (state.page === 'resultados') {
+            leftHtml = `
+            <div class="flex items-center gap-4">
+              <h1 class="text-lg font-bold tracking-tight cw-text">Resultados</h1>
+              <div class="inline-flex items-center p-1 rounded-lg cw-tint border cw-border">
+                <button data-action="set-resultados-tab" data-tab="proyeccion" class="px-3 py-1 rounded-md text-xs font-semibold transition-all ${state.resultadosTab === 'proyeccion' ? 'cw-surface cw-text shadow-sm' : 'cw-text-muted hover:cw-text'}">Proyección</button>
+                <button data-action="set-resultados-tab" data-tab="informe" class="px-3 py-1 rounded-md text-xs font-semibold transition-all ${state.resultadosTab === 'informe' ? 'cw-surface cw-text shadow-sm' : 'cw-text-muted hover:cw-text'}">Resumen mensual</button>
+              </div>
+            </div>
+          `;
+          } else if (state.page === 'flujo-caja') {
+            leftHtml = `
+            <div class="flex items-center gap-3">
+              <h1 class="text-lg font-bold tracking-tight cw-text">Flujo de Caja</h1>
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F5EEFB] text-[#9333EA] dark:bg-purple-500/15 dark:text-[#C85FE0] border border-[#E7DFF2] dark:border-purple-500/30">
+                <span class="w-1.5 h-1.5 rounded-full bg-[#10B981]"></span>
+                Proyectado
+              </span>
+            </div>
+          `;
+          } else {
+            leftHtml = `<h1 class="text-lg font-bold tracking-tight cw-text">${title}</h1>`;
+          }
+
+          // Right contextual helper (e.g. horizon pill on Flujo de Caja desktop)
+          let rightExtra = '';
+          if (!mobileMode && state.page === 'flujo-caja') {
+            rightExtra = `
+            <div class="inline-flex items-center p-1 rounded-lg cw-tint border cw-border mr-2">
+              <button data-action="set-horizon" data-value="4" class="px-2.5 py-1 rounded-md text-xs font-semibold ${state.cashflowHorizon === 4 ? 'cw-surface cw-text shadow-sm' : 'cw-text-muted'}">4 meses</button>
+              <button data-action="set-horizon" data-value="6" class="px-2.5 py-1 rounded-md text-xs font-semibold ${state.cashflowHorizon === 6 ? 'cw-surface cw-text shadow-sm' : 'cw-text-muted'}">6 meses</button>
+            </div>
+          `;
+          }
+
+          return `
+          <header id="global-header" class="h-16 shrink-0 cw-surface border-b cw-border px-4 sm:px-6 flex items-center justify-between gap-3 z-30">
+            ${leftHtml}
+            <div class="flex items-center gap-2 shrink-0">
+              ${rightExtra}
+              ${renderProfileMenu()}
+            </div>
+          </header>
+        `;
+        }
+
+        // Mobile sub-header segmented bar for Presupuesto / Resultados / Search
+        function renderMobileContextBar() {
+          if (state.page === 'presupuesto') {
+            return `
+            <div class="px-4 py-2 cw-surface border-b cw-border shrink-0">
+              <div class="grid grid-cols-2 p-1 rounded-lg cw-tint border cw-border">
+                <button data-action="set-presupuesto-tab" data-tab="planificacion" class="py-1.5 rounded-md text-xs font-semibold ${state.presupuestoTab === 'planificacion' ? 'cw-surface cw-text shadow-sm' : 'cw-text-muted'}">Planificación</button>
+                <button data-action="set-presupuesto-tab" data-tab="control" class="py-1.5 rounded-md text-xs font-semibold ${state.presupuestoTab === 'control' ? 'cw-surface cw-text shadow-sm' : 'cw-text-muted'}">Control</button>
+              </div>
+            </div>
+          `;
+          }
+          if (state.page === 'resultados') {
+            return `
+            <div class="px-4 py-2 cw-surface border-b cw-border shrink-0">
+              <div class="grid grid-cols-2 p-1 rounded-lg cw-tint border cw-border">
+                <button data-action="set-resultados-tab" data-tab="proyeccion" class="py-1.5 rounded-md text-xs font-semibold ${state.resultadosTab === 'proyeccion' ? 'cw-surface cw-text shadow-sm' : 'cw-text-muted'}">Proyección</button>
+                <button data-action="set-resultados-tab" data-tab="informe" class="py-1.5 rounded-md text-xs font-semibold ${state.resultadosTab === 'informe' ? 'cw-surface cw-text shadow-sm' : 'cw-text-muted'}">Resumen mensual</button>
+              </div>
+            </div>
+          `;
+          }
+          if (
+            state.page === 'transacciones' ||
+            state.page === 'cuentas' ||
+            state.page === 'categorias'
+          ) {
+            const mobilePlaceholder =
+              state.page === 'transacciones'
+                ? 'Buscar transacciones...'
+                : state.page === 'cuentas'
+                  ? 'Buscar cuentas...'
+                  : 'Buscar categorías...';
+            return `
+            <div class="px-4 py-2 cw-surface border-b cw-border shrink-0">
+              <div class="relative">
+                <span class="absolute left-3 top-1/2 -translate-y-1/2 cw-text-muted pointer-events-none">${icon('search', 'w-4 h-4')}</span>
+                <input
+                  id="global-search-input"
+                  type="text"
+                  value="${escapeHtml(state.searchQuery)}"
+                  placeholder="${mobilePlaceholder}"
+                  class="w-full h-9 pl-9 pr-8 rounded-lg cw-tint border cw-border text-sm cw-text placeholder:text-[#6E5D82] dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+                ${
+                  state.searchQuery
+                    ? `
+                  <button data-action="clear-search" class="absolute right-2.5 top-1/2 -translate-y-1/2 cw-text-muted hover:cw-text">
+                    ${icon('x', 'w-3.5 h-3.5')}
+                  </button>
+                `
+                    : ''
+                }
+              </div>
+            </div>
+          `;
+          }
+          return '';
+        }
+
+        // =========================================================
+        // 7. MOBILE BOTTOM NAV & SHEET "MÁS" (MobileNavDrawer)
+        // =========================================================
+        function renderMobileBottomNav() {
+          const isMoreActive = [
+            'cuentas',
+            'categorias',
+            'presupuesto',
+            'pagos-cobros',
+            'tarjetas',
+            'prestamos',
+            'resultados',
+            'balance-general',
+            'ajustes',
+          ].includes(state.page);
+          const navBtn = (id, label, ic, isActive) => `
+          <button data-action="navigate" data-page="${id}" class="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-lg transition-colors ${isActive ? 'text-[#9333EA] dark:text-[#C85FE0] font-semibold' : 'cw-text-muted font-medium'}">
+            ${icon(ic, 'w-5 h-5')}
+            <span class="text-[10px] leading-tight">${label}</span>
+          </button>
+        `;
+
+          return `
+          <nav id="mobile-bottom-nav" class="h-16 shrink-0 cw-surface border-t cw-border px-2 grid grid-cols-5 items-center relative z-30 select-none" aria-label="Navegación Móvil">
+            ${navBtn('inicio', 'Inicio', 'home', state.page === 'inicio')}
+            ${navBtn('transacciones', 'Registro', 'receipt', state.page === 'transacciones')}
+            <div class="flex justify-center">
+              <button
+                data-action="open-modal"
+                data-modal="new-tx"
+                aria-label="Nueva Transacción"
+                class="-mt-5 w-12 h-12 rounded-2xl bg-brand-gradient text-white shadow-brand-glow flex items-center justify-center active:scale-95 transition-transform border-2 border-white dark:border-slate-900"
+              >
+                ${icon('plus', 'w-6 h-6')}
+              </button>
+            </div>
+            ${navBtn('flujo-caja', 'Caja', 'waves', state.page === 'flujo-caja')}
+            <button data-action="toggle-mobile-drawer" class="flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-lg transition-colors ${isMoreActive || state.mobileDrawerOpen ? 'text-[#9333EA] dark:text-[#C85FE0] font-semibold' : 'cw-text-muted font-medium'}">
+              ${icon('grid', 'w-5 h-5')}
+              <span class="text-[10px] leading-tight">Más</span>
+            </button>
+          </nav>
+        `;
+        }
+
+        function renderMobileMoreSheet() {
+          if (!state.mobileDrawerOpen) return '';
+
+          const groups = [
+            {
+              title: 'Patrimonio y plan',
+              items: [
+                { id: 'cuentas', label: 'Cuentas', icon: 'wallet', sub: 'Saldos y patrimonio' },
+                { id: 'categorias', label: 'Categorías', icon: 'tags', sub: 'Ingresos y gastos' },
+                {
+                  id: 'presupuesto',
+                  label: 'Presupuesto',
+                  icon: 'pieChart',
+                  sub: 'Plan y control',
+                },
+              ],
+            },
+            {
+              title: 'Obligaciones',
+              items: [
+                {
+                  id: 'pagos-cobros',
+                  label: 'Pagos y Cobros',
+                  icon: 'calendarClock',
+                  sub: '4 pendientes',
+                },
+                { id: 'tarjetas', label: 'Tarjetas', icon: 'creditCard', sub: '2 activas' },
+                { id: 'prestamos', label: 'Préstamos', icon: 'landmark', sub: '2 cuotas prox.' },
+              ],
+            },
+            {
+              title: 'Informes',
+              items: [
+                {
+                  id: 'resultados',
+                  label: 'Resultados',
+                  icon: 'trendingUp',
+                  sub: 'Proyección y mes',
+                },
+                { id: 'balance-general', label: 'Balance General', icon: 'scale', sub: 'Dic 2026' },
+              ],
+            },
+          ];
+
+          const groupsHtml = groups
+            .map(
+              (g) => `
+          <div>
+            <div class="text-[10px] font-bold uppercase tracking-wider cw-text-muted mb-2 px-0.5">${g.title}</div>
+            <div class="grid grid-cols-2 gap-2">
+              ${g.items
+                .map((it) => {
+                  const active = state.page === it.id;
+                  return `
+                  <button
+                    data-action="navigate"
+                    data-page="${it.id}"
+                    class="min-h-12 p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition-colors ${active ? 'border-[#9333EA] bg-[#F5EEFB] dark:bg-purple-500/15 dark:border-[#C85FE0]' : 'cw-border cw-tint/50 hover:cw-tint'}"
+                  >
+                    <span class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${active ? 'bg-brand-gradient text-white' : 'cw-surface cw-text border cw-border'}">
+                      ${icon(it.icon, 'w-4 h-4')}
+                    </span>
+                    <span class="min-w-0">
+                      <span class="block text-xs font-semibold cw-text truncate">${it.label}</span>
+                      <span class="block text-[10px] cw-text-muted truncate">${it.sub}</span>
+                    </span>
+                  </button>
+                `;
+                })
+                .join('')}
+            </div>
+          </div>
+        `,
+            )
+            .join('');
+
+          return `
+          <div class="absolute inset-0 z-40 flex flex-col justify-end">
+            <div data-action="close-mobile-drawer" class="absolute inset-0 bg-slate-950/60 backdrop-blur-[1px] animate-fade-in"></div>
+            <div class="relative cw-surface rounded-t-2xl border-t cw-border shadow-2xl max-h-[82%] flex flex-col animate-sheet-up">
+              <div class="flex justify-center pt-2.5 pb-1 shrink-0">
+                <div class="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700"></div>
+              </div>
+              <div class="px-4 py-2 flex items-center justify-between border-b cw-border shrink-0">
+                <span class="text-sm font-bold cw-text">Más módulos</span>
+                <button data-action="close-mobile-drawer" class="p-1.5 rounded-lg cw-text-muted hover:cw-tint">${icon('x', 'w-4 h-4')}</button>
+              </div>
+              <div class="overflow-y-auto p-4 space-y-4">
+                ${groupsHtml}
+              </div>
+              <div class="px-4 py-3 border-t cw-border cw-tint/40 flex items-center justify-between gap-2 shrink-0">
+                <button data-action="navigate" data-page="ajustes" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium cw-text hover:cw-surface">
+                  ${icon('settings', 'w-4 h-4 cw-text-muted')}
+                  <span>Ajustes</span>
+                </button>
+                <button data-action="toggle-theme" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium cw-text cw-surface border cw-border">
+                  ${icon(state.theme === 'dark' ? 'sun' : 'moon', 'w-3.5 h-3.5 text-[#9333EA] dark:text-[#C85FE0]')}
+                  <span>${state.theme === 'dark' ? 'Claro' : 'Oscuro'}</span>
+                </button>
+                <button data-action="logout-demo" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-500 hover:bg-rose-500/10">
+                  ${icon('logOut', 'w-3.5 h-3.5')}
+                  <span>Salir</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+        }
+
+        // =========================================================
+        // 8. BENTO DASHBOARD (Inicio) + INTERACTIVE SVG CHARTS
+        // =========================================================
+        function renderCashflowSvgChart() {
+          const months = DATA.cashflowMonths;
+          const maxVal = 78000000;
+          const width = 620;
+          const height = 220;
+          const padL = 56;
+          const padR = 16;
+          const padT = 18;
+          const padB = 30;
+          const chartW = width - padL - padR;
+          const chartH = height - padT - padB;
+          const stepX = chartW / months.length;
+
+          const yScale = (val) => padT + chartH - (val / maxVal) * chartH;
+
+          // Horizontal grid lines
+          const gridTicks = [0, 25000000, 50000000, 75000000];
+          const gridHtml = gridTicks
+            .map((t) => {
+              const y = yScale(t);
+              const lbl = t === 0 ? '0' : `${Math.round(t / 1000000)}M`;
+              return `
+            <line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="currentColor" class="text-[#E7DFF2] dark:text-slate-800" stroke-dasharray="3 3" />
+            <text x="${padL - 8}" y="${y + 3}" text-anchor="end" class="fill-[#6E5D82] dark:fill-slate-400 text-[10px] tabular-nums">${lbl}</text>
+          `;
+            })
+            .join('');
+
+          // Points for cumulative balance smooth line + area
+          const linePoints = months.map((m, i) => {
+            const cx = padL + stepX * i + stepX / 2;
+            const cy = yScale(m.final);
+            return { x: cx, y: cy, m, i };
+          });
+
+          let linePath = `M ${linePoints[0].x} ${linePoints[0].y}`;
+          for (let i = 0; i < linePoints.length - 1; i++) {
+            const p0 = linePoints[i];
+            const p1 = linePoints[i + 1];
+            const midX = (p0.x + p1.x) / 2;
+            linePath += ` C ${midX} ${p0.y}, ${midX} ${p1.y}, ${p1.x} ${p1.y}`;
+          }
+          const areaPath = `${linePath} L ${linePoints[linePoints.length - 1].x} ${padT + chartH} L ${linePoints[0].x} ${padT + chartH} Z`;
+
+          // Bars + interactive hover zones (past solid, current Dic 26 accented, future translucent)
+          const barsHtml = months
+            .map((m, i) => {
+              const cx = padL + stepX * i + stepX / 2;
+              const isProjected = m.type === 'Proy.';
+              const isCurrentMonth = m.type === 'En curso';
+              const isHovered = state.hoveredMonthIdx === i;
+              const barW = 14;
+              const entH = (m.entradas / maxVal) * chartH;
+              const salH = (m.salidas / maxVal) * chartH;
+              const entY = padT + chartH - entH;
+              const salY = padT + chartH - salH;
+
+              const labelCls =
+                isCurrentMonth || isHovered
+                  ? 'font-bold fill-[#9333EA] dark:fill-[#C85FE0]'
+                  : 'font-semibold fill-[#6E5D82] dark:fill-slate-400';
+
+              return `
+            <g class="cursor-pointer" data-action="hover-month" data-idx="${i}">
+              <rect x="${padL + stepX * i + 4}" y="${padT}" width="${stepX - 8}" height="${chartH}" rx="8" fill="${isHovered ? 'rgba(147, 51, 234, 0.08)' : 'transparent'}" />
+              <rect x="${cx - barW - 2}" y="${entY}" width="${barW}" height="${entH}" rx="4" fill="#10B981" fill-opacity="${isProjected ? '0.38' : '0.88'}" />
+              <rect x="${cx + 2}" y="${salY}" width="${barW}" height="${salH}" rx="4" fill="#9333EA" fill-opacity="${isProjected ? '0.28' : '0.78'}" />
+              <circle cx="${cx}" cy="${yScale(m.final)}" r="${isHovered ? 5.5 : 3.5}" fill="#C85FE0" stroke="#FFFFFF" stroke-width="2" />
+              <text x="${cx}" y="${height - 10}" text-anchor="middle" class="text-[10px] ${labelCls}">${m.label}</text>
+            </g>
+          `;
+            })
+            .join('');
+
+          const activeM = months[state.hoveredMonthIdx] || months[2];
+
+          return `
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div class="flex items-center gap-4 text-[11px] cw-text-muted">
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#10B981]"></span>Entradas</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#9333EA]"></span>Salidas</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-0.5 bg-[#C85FE0]"></span>Saldo acumulado</span>
+              </div>
+              <div class="inline-flex items-center gap-3 px-2.5 py-1 rounded-lg cw-tint border cw-border text-[11px] tabular-nums">
+                <span class="font-bold cw-text">${activeM.label} (${activeM.type})</span>
+                <span class="text-[#10B981] font-semibold">+${formatPYG(activeM.entradas)}</span>
+                <span class="text-[#9333EA] dark:text-[#C85FE0] font-semibold">-${formatPYG(activeM.salidas)}</span>
+                <span class="cw-text-muted">Acum: <strong class="cw-text">${formatPYG(activeM.final)}</strong></span>
+              </div>
+            </div>
+
+            <div class="w-full overflow-hidden">
+              <svg viewBox="0 0 ${width} ${height}" class="w-full h-auto block select-none" role="img" aria-label="Flujo de Caja">
+                <defs>
+                  <linearGradient id="cfAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#C85FE0" stop-opacity="0.22"/>
+                    <stop offset="100%" stop-color="#C85FE0" stop-opacity="0.0"/>
+                  </linearGradient>
+                </defs>
+                ${gridHtml}
+                <path d="${areaPath}" fill="url(#cfAreaGrad)" />
+                <path d="${linePath}" fill="none" stroke="#C85FE0" stroke-width="2.5" stroke-linecap="round" />
+                ${barsHtml}
+              </svg>
+            </div>
+          </div>
+        `;
+        }
+
+        function renderDonutSvgChart(monthData) {
+          const items =
+            state.donutMode === 'gastos'
+              ? monthData?.donutGastos || DATA.donutGastos
+              : monthData?.donutIngresos || DATA.donutIngresos;
+          const total = items.reduce((s, it) => s + it.amount, 0);
+          const radius = 48;
+          const circumference = 2 * Math.PI * radius;
+          let offset = 0;
+
+          const segments = items
+            .map((it) => {
+              const frac = it.amount / total;
+              const dash = frac * circumference;
+              const seg = `
+            <circle
+              cx="64" cy="64" r="${radius}"
+              fill="transparent"
+              stroke="${it.color}"
+              stroke-width="16"
+              stroke-dasharray="${dash} ${circumference - dash}"
+              stroke-dashoffset="${-offset}"
+              transform="rotate(-90 64 64)"
+            />
+          `;
+              offset += dash;
+              return seg;
+            })
+            .join('');
+
+          return `
+          <div class="flex items-center gap-4">
+            <div class="relative w-32 h-32 shrink-0">
+              <svg viewBox="0 0 128 128" class="w-full h-full">
+                ${segments}
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+                <span class="text-[10px] font-medium cw-text-muted uppercase">${state.donutMode === 'gastos' ? 'Gastos' : 'Ingresos'}</span>
+                <span class="text-xs font-bold tracking-tight cw-text tabular-nums">${(total / 1000000).toFixed(1).replace('.', ',')}M</span>
+              </div>
+            </div>
+            <div class="flex-1 min-w-0 space-y-2">
+              ${items
+                .map(
+                  (it) => `
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <span class="flex items-center gap-1.5 min-w-0">
+                    <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${it.color}"></span>
+                    <span class="cw-text truncate">${it.name}</span>
+                  </span>
+                  <span class="font-semibold cw-text tabular-nums shrink-0">${it.pct}%</span>
+                </div>
+              `,
+                )
+                .join('')}
+            </div>
+          </div>
+        `;
+        }
+
+        function renderNetWorthSvgChart() {
+          const points = DATA.netWorthHistory;
+          const minVal = 126000000;
+          const maxVal = 152000000;
+          const width = 580;
+          const height = 210;
+          const padL = 50;
+          const padR = 14;
+          const padT = 18;
+          const padB = 28;
+          const chartW = width - padL - padR;
+          const chartH = height - padT - padB;
+          const stepX = chartW / (points.length - 1);
+
+          const yScale = (val) => padT + chartH - ((val - minVal) / (maxVal - minVal)) * chartH;
+
+          const gridTicks = [130000000, 140000000, 150000000];
+          const gridHtml = gridTicks
+            .map((t) => {
+              const y = yScale(t);
+              return `
+            <line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="currentColor" class="text-[#E7DFF2] dark:text-slate-800" stroke-dasharray="3 3" />
+            <text x="${padL - 8}" y="${y + 3}" text-anchor="end" class="fill-[#6E5D82] dark:fill-slate-400 text-[10px] tabular-nums">${Math.round(t / 1000000)}M</text>
+          `;
+            })
+            .join('');
+
+          const coords = points.map((p, i) => ({
+            x: padL + stepX * i,
+            y: yScale(p.netWorth),
+            p,
+            i,
+          }));
+
+          let linePath = `M ${coords[0].x} ${coords[0].y}`;
+          for (let i = 0; i < coords.length - 1; i++) {
+            const p0 = coords[i];
+            const p1 = coords[i + 1];
+            const midX = (p0.x + p1.x) / 2;
+            linePath += ` C ${midX} ${p0.y}, ${midX} ${p1.y}, ${p1.x} ${p1.y}`;
+          }
+          const areaPath = `${linePath} L ${coords[coords.length - 1].x} ${padT + chartH} L ${coords[0].x} ${padT + chartH} Z`;
+
+          const activeIdx = Math.max(0, Math.min(points.length - 1, state.hoveredNetWorthIdx));
+          const activeCoord = coords[activeIdx];
+          const activeItem = activeCoord.p;
+
+          const interactivesHtml = coords
+            .map((c, i) => {
+              const isActive = i === activeIdx;
+              const zoneX = i === 0 ? padL : c.x - stepX / 2;
+              const zoneW = i === 0 || i === points.length - 1 ? stepX / 2 : stepX;
+              const showLabel = i % 2 === 0 || i === points.length - 1 || isActive;
+              return `
+            <g class="cursor-pointer" data-action="hover-networth-month" data-idx="${i}">
+              <rect x="${zoneX}" y="${padT}" width="${zoneW}" height="${chartH + 20}" fill="transparent" />
+              ${
+                isActive
+                  ? `
+                <line x1="${c.x}" y1="${padT}" x2="${c.x}" y2="${padT + chartH}" stroke="#9333EA" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.7" />
+              `
+                  : ''
+              }
+              <circle cx="${c.x}" cy="${c.y}" r="${isActive ? 5.5 : 3}" fill="${isActive ? '#9333EA' : '#C85FE0'}" stroke="#FFFFFF" stroke-width="2" />
+              ${
+                showLabel
+                  ? `
+                <text x="${c.x}" y="${height - 8}" text-anchor="middle" class="text-[10px] ${isActive ? 'font-bold fill-[#9333EA] dark:fill-[#C85FE0]' : 'font-medium fill-[#6E5D82] dark:fill-slate-400'}">${c.p.label}</text>
+              `
+                  : ''
+              }
+            </g>
+          `;
+            })
+            .join('');
+
+          // Position tooltip cleanly inside chart bounds
+          const pctX = (activeCoord.x / width) * 100;
+          const clampedLeft = Math.max(18, Math.min(82, pctX));
+
+          return `
+          <div class="space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums">
+              <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg cw-tint border cw-border">
+                <span class="w-2 h-2 rounded-full bg-[#9333EA]"></span>
+                <span class="font-bold cw-text">${activeItem.fullLabel}</span>
+                <span class="cw-text-muted">Patrimonio: <strong class="cw-text">${formatPYG(activeItem.netWorth)}</strong></span>
+              </div>
+              <div class="flex items-center gap-3 cw-text-muted">
+                <span>Activos: <strong class="text-[#10B981]">${formatPYG(activeItem.assets)}</strong></span>
+                <span>Pasivos: <strong class="cw-text">${formatPYG(activeItem.liabilities)}</strong></span>
+              </div>
+            </div>
+
+            <div class="relative w-full" id="networth-svg-wrapper">
+              ${
+                state.netWorthHoverActive
+                  ? `
+                <div
+                  class="pointer-events-none absolute top-1 -translate-x-1/2 z-10 px-3 py-2 rounded-xl bg-slate-900/95 dark:bg-slate-800/95 text-white shadow-xl border border-purple-500/40 text-[11px] tabular-nums whitespace-nowrap transition-all duration-100"
+                  style="left: ${clampedLeft}%"
+                >
+                  <div class="font-bold text-[#C85FE0] mb-0.5">${activeItem.fullLabel}</div>
+                  <div class="flex items-center justify-between gap-3"><span class="text-slate-300">Patrimonio Neto</span><span class="font-bold">${formatPYG(activeItem.netWorth)}</span></div>
+                  <div class="flex items-center justify-between gap-3"><span class="text-slate-300">Activos</span><span class="font-semibold text-emerald-400">${formatPYG(activeItem.assets)}</span></div>
+                  <div class="flex items-center justify-between gap-3"><span class="text-slate-300">Pasivos</span><span class="font-semibold text-slate-200">${formatPYG(activeItem.liabilities)}</span></div>
+                </div>
+              `
+                  : ''
+              }
+              <svg viewBox="0 0 ${width} ${height}" class="w-full h-auto block select-none" role="img" aria-label="Evolución del patrimonio">
+                <defs>
+                  <linearGradient id="nwAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#9333EA" stop-opacity="0.30" />
+                    <stop offset="100%" stop-color="#9333EA" stop-opacity="0.0" />
+                  </linearGradient>
+                </defs>
+                ${gridHtml}
+                <path d="${areaPath}" fill="url(#nwAreaGrad)" />
+                <path d="${linePath}" fill="none" stroke="#9333EA" stroke-width="2.5" stroke-linecap="round" />
+                ${interactivesHtml}
+              </svg>
+            </div>
+          </div>
+        `;
+        }
+
+        function renderInicio() {
+          const isMobile = isMobileView();
+          const row1Grid = isMobile ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-3';
+          const rowLgGrid = isMobile ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12';
+          const span = (desktopSpan) => (isMobile ? 'col-span-1' : desktopSpan);
+
+          const monthIdx = Math.max(
+            0,
+            Math.min(DATA.dashboardMonths.length - 1, state.dashboardMonthIdx),
+          );
+          const monthData = DATA.dashboardMonths[monthIdx];
+          const isCurrentMonth = monthIdx === 1;
+          const canPrevMonth = monthIdx > 0;
+          const canNextMonth = monthIdx < DATA.dashboardMonths.length - 1;
+
+          const netResult = monthData.income - monthData.expenses;
+          const isPositiveResult = netResult >= 0;
+          const marginPct =
+            monthData.income > 0
+              ? ((netResult / monthData.income) * 100).toFixed(1).replace('.', ',')
+              : '0,0';
+          const maxBarVal = Math.max(monthData.income, monthData.expenses, 1);
+          const incomeBarWidth = Math.round((monthData.income / maxBarVal) * 1000) / 10;
+          const expenseBarWidth = Math.round((monthData.expenses / maxBarVal) * 1000) / 10;
+
+          const filteredDue =
+            state.dueFilter === 'all'
+              ? DATA.upcomingDue
+              : DATA.upcomingDue.filter((u) => u.filterKey === state.dueFilter);
+
+          const dueChips = [
+            { id: 'all', label: 'Todos' },
+            { id: 'tarjetas', label: 'Tarjetas' },
+            { id: 'prestamos', label: 'Préstamos' },
+            { id: 'pagos', label: 'Pagos' },
+          ];
+
+          const totalPlanned = monthData.budgetPlanned;
+          const totalExecuted = monthData.budgetExecuted;
+          const execPct = Math.round((totalExecuted / totalPlanned) * 100);
+          const budgetItems = monthData.budgetItems || DATA.budgetProgress;
+
+          return `
+          <div class="space-y-4">
+            <!-- Saludo Ejecutivo + Selector Mensual Limpio -->
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h2 class="text-xl font-bold tracking-tight cw-text">Hola, Alejandro</h2>
+              <div class="flex items-center gap-2">
+                ${
+                  !isCurrentMonth
+                    ? `
+                  <button data-action="reset-dash-month" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#F5EEFB] text-[#9333EA] dark:bg-purple-500/15 dark:text-[#C85FE0] hover:opacity-90 transition-opacity">
+                    Actual
+                  </button>
+                `
+                    : ''
+                }
+                <div class="inline-flex items-center gap-1 p-1 rounded-xl cw-surface border cw-border">
+                  <button
+                    data-action="prev-dash-month"
+                    ${canPrevMonth ? '' : 'disabled'}
+                    aria-label="Mes anterior"
+                    class="w-7 h-7 inline-flex items-center justify-center rounded-lg transition-colors ${canPrevMonth ? 'cw-text-muted hover:cw-text hover:cw-tint cursor-pointer' : 'cw-text-muted opacity-35 cursor-not-allowed'}"
+                  >
+                    ${icon('chevronLeft', 'w-4 h-4')}
+                  </button>
+                  <span class="px-2.5 text-xs font-semibold cw-text min-w-[7.5rem] text-center select-none">${monthData.label}</span>
+                  <button
+                    data-action="next-dash-month"
+                    ${canNextMonth ? '' : 'disabled'}
+                    aria-label="Mes siguiente"
+                    class="w-7 h-7 inline-flex items-center justify-center rounded-lg transition-colors ${canNextMonth ? 'cw-text-muted hover:cw-text hover:cw-tint cursor-pointer' : 'cw-text-muted opacity-35 cursor-not-allowed'}"
+                  >
+                    ${icon('chevronRight', 'w-4 h-4')}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- FILA 1: 3 Tarjetas Equilibradas (Patrimonio neto | Dinero disponible | Resultado del mes) -->
+            <div class="grid ${row1Grid} gap-4">
+              <!-- Tarjeta 1: Patrimonio neto (Hero bg-brand-gradient) -->
+              <div class="rounded-xl bg-brand-gradient text-white p-5 shadow-brand-glow flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-medium text-purple-100/90">Patrimonio neto</span>
+                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/15 backdrop-blur-sm text-white tabular-nums">
+                      ${icon('arrowUpRight', 'w-3 h-3')}
+                      ${monthData.netWorthDelta}
+                    </span>
+                  </div>
+                  <div class="mt-2 text-2xl sm:text-3xl font-bold tracking-tight tabular-nums">${formatPYG(monthData.netWorth)}</div>
+                </div>
+                <div class="mt-5 pt-3.5 border-t border-white/20 grid grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <span class="text-purple-100/80 block">Activos</span>
+                    <span class="font-bold text-sm tabular-nums">${formatPYG(monthData.assets)}</span>
+                  </div>
+                  <div class="text-right">
+                    <span class="text-purple-100/80 block">Pasivos</span>
+                    <span class="font-bold text-sm tabular-nums">${formatPYG(monthData.liabilities)}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tarjeta 2: Efectivo disponible -->
+              <div class="cw-card p-5 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-medium cw-text-muted">Efectivo disponible</span>
+                    <button data-action="navigate" data-page="cuentas" class="inline-flex items-center gap-1 text-xs font-semibold text-[#9333EA] dark:text-[#C85FE0] hover:underline shrink-0">
+                      <span>Cuentas</span>
+                      ${icon('arrowRight', 'w-3 h-3')}
+                    </button>
+                  </div>
+                  <div class="mt-2 text-2xl sm:text-3xl font-bold tracking-tight cw-text tabular-nums">${formatPYG(monthData.cashTotal)}</div>
+                </div>
+                <div class="mt-5 pt-3.5 border-t cw-border space-y-2 text-xs">
+                  ${(() => {
+                    const accounts = monthData.cashAccounts;
+                    const visible = accounts.length > 3 ? accounts.slice(0, 2) : accounts;
+                    const remaining = accounts.length > 3 ? accounts.slice(2) : [];
+                    const remainingTotal = remaining.reduce((sum, item) => sum + item.amount, 0);
+                    return (
+                      visible
+                        .map(
+                          (acc) => `
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="inline-flex items-center gap-2 cw-text-muted min-w-0">
+                          <span class="w-2 h-2 rounded-full shrink-0" style="background-color:${acc.color}"></span>
+                          <span class="truncate">${acc.name}</span>
+                        </span>
+                        <span class="font-semibold cw-text tabular-nums shrink-0">${formatPYG(acc.amount)}</span>
+                      </div>
+                    `,
+                        )
+                        .join('') +
+                      (remaining.length > 0
+                        ? `
+                      <button data-action="navigate" data-page="cuentas" class="w-full flex items-center justify-between gap-2 text-left hover:opacity-80 transition-opacity">
+                        <span class="inline-flex items-center gap-2 text-[#9333EA] dark:text-[#C85FE0] font-medium min-w-0">
+                          <span class="w-2 h-2 rounded-full shrink-0 bg-slate-400"></span>
+                          <span class="truncate">Otras ${remaining.length} cuentas</span>
+                        </span>
+                        <span class="font-semibold cw-text tabular-nums shrink-0">${formatPYG(remainingTotal)}</span>
+                      </button>
+                    `
+                        : '')
+                    );
+                  })()}
+                </div>
+              </div>
+
+              <!-- Tarjeta 3: Resultado del mes -->
+              <div class="cw-card p-5 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-medium cw-text-muted">Resultado del mes</span>
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${isPositiveResult ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'}">
+                      Margen ${marginPct}%
+                    </span>
+                  </div>
+                  <div class="mt-2 text-2xl sm:text-3xl font-bold tracking-tight tabular-nums ${isPositiveResult ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
+                    ${formatPYG(netResult, true)}
+                  </div>
+                </div>
+                <div class="mt-5 pt-3.5 border-t cw-border space-y-2.5 text-xs">
+                  <div>
+                    <div class="flex items-center justify-between mb-1">
+                      <span class="cw-text-muted">Ingresos</span>
+                      <span class="font-semibold cw-text tabular-nums">${formatPYG(monthData.income)}</span>
+                    </div>
+                    <div class="h-1.5 w-full rounded-full cw-tint overflow-hidden">
+                      <div class="h-full rounded-full bg-[#10B981]" style="width: ${incomeBarWidth}%"></div>
+                    </div>
+                  </div>
+                  <div>
+                    <div class="flex items-center justify-between mb-1">
+                      <span class="cw-text-muted">Gastos</span>
+                      <span class="font-semibold cw-text tabular-nums">${formatPYG(monthData.expenses)}</span>
+                    </div>
+                    <div class="h-1.5 w-full rounded-full cw-tint overflow-hidden">
+                      <div class="h-full rounded-full bg-[#9333EA]/70 dark:bg-[#C85FE0]/75" style="width: ${expenseBarWidth}%"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- FILA 2: Flujo de Caja (8) + Categorías Donut (4) -->
+            <div class="grid ${rowLgGrid} gap-4">
+              <!-- Flujo de Caja (lg:col-span-8) -->
+              <div class="${span('lg:col-span-8')} cw-card p-5 flex flex-col justify-between">
+                <div class="flex items-center justify-between gap-2 mb-3">
+                  <h3 class="text-sm font-bold cw-text">Flujo de Caja</h3>
+                  <button data-action="navigate" data-page="flujo-caja" class="inline-flex items-center gap-1 text-xs font-semibold text-[#9333EA] dark:text-[#C85FE0] hover:underline shrink-0">
+                    <span>Abrir matriz</span>
+                    ${icon('arrowRight', 'w-3.5 h-3.5')}
+                  </button>
+                </div>
+                <div id="bento-cashflow-chart-container">
+                  ${renderCashflowSvgChart()}
+                </div>
+              </div>
+
+              <!-- Categorías Donut (lg:col-span-4) -->
+              <div class="${span('lg:col-span-4')} cw-card p-5 flex flex-col justify-between">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <h3 class="text-sm font-bold cw-text">${state.donutMode === 'gastos' ? 'Gastos por categoría' : 'Ingresos por categoría'}</h3>
+                  <div class="inline-flex p-0.5 rounded-lg cw-tint border cw-border text-[11px] shrink-0">
+                    <button data-action="set-donut-mode" data-mode="gastos" class="px-2.5 py-0.5 rounded-md font-semibold ${state.donutMode === 'gastos' ? 'cw-surface cw-text shadow-sm' : 'cw-text-muted'}">Gastos</button>
+                    <button data-action="set-donut-mode" data-mode="ingresos" class="px-2.5 py-0.5 rounded-md font-semibold ${state.donutMode === 'ingresos' ? 'cw-surface cw-text shadow-sm' : 'cw-text-muted'}">Ingresos</button>
+                  </div>
+                </div>
+                ${renderDonutSvgChart(monthData)}
+              </div>
+            </div>
+
+            <!-- FILA 3: Evolución del patrimonio (7) + Presupuesto (5) -->
+            <div class="grid ${rowLgGrid} gap-4">
+              <!-- Evolución del patrimonio (lg:col-span-7) -->
+              <div class="${span('lg:col-span-7')} cw-card p-5 flex flex-col justify-between">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div class="flex items-center gap-2">
+                    <h3 class="text-sm font-bold cw-text">Evolución del patrimonio</h3>
+                    <span class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#F5EEFB] text-[#9333EA] dark:bg-purple-500/15 dark:text-[#C85FE0] tabular-nums">
+                      ${monthData.netWorthDelta}
+                    </span>
+                  </div>
+                  <button data-action="navigate" data-page="balance-general" class="inline-flex items-center gap-1 text-xs font-semibold text-[#9333EA] dark:text-[#C85FE0] hover:underline shrink-0">
+                    <span>Ver balance</span>
+                    ${icon('arrowRight', 'w-3.5 h-3.5')}
+                  </button>
+                </div>
+                <div id="bento-networth-chart-container">
+                  ${renderNetWorthSvgChart()}
+                </div>
+              </div>
+
+              <!-- Presupuesto (lg:col-span-5) -->
+              <div class="${span('lg:col-span-5')} cw-card p-5 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between gap-2 mb-3">
+                    <h3 class="text-sm font-bold cw-text">Presupuesto</h3>
+                    <button data-action="go-budget-control" class="inline-flex items-center gap-1 text-xs font-semibold text-[#9333EA] dark:text-[#C85FE0] hover:underline shrink-0">
+                      <span>Control</span>
+                      ${icon('arrowRight', 'w-3.5 h-3.5')}
+                    </button>
+                  </div>
+
+                  <!-- Resumen ejecutado vs planificado -->
+                  <div class="p-3 rounded-xl cw-tint/70 border cw-border mb-4 space-y-1.5">
+                    <div class="flex items-center justify-between text-xs tabular-nums">
+                      <span class="cw-text-muted">Ejecutado: <strong class="cw-text font-bold">${formatPYG(totalExecuted)}</strong></span>
+                      <span class="cw-text-muted">Planificado: <strong class="cw-text font-bold">${formatPYG(totalPlanned)}</strong></span>
+                    </div>
+                    <div class="h-2 w-full rounded-full cw-surface overflow-hidden border cw-border">
+                      <div class="h-full rounded-full bg-brand-gradient" style="width: ${execPct}%"></div>
+                    </div>
+                    <div class="flex items-center justify-between text-[11px] tabular-nums">
+                      <span class="font-semibold text-[#9333EA] dark:text-[#C85FE0]">${execPct}% del plan</span>
+                      <span class="text-[#10B981] font-semibold">Disponible: ${formatPYG(totalPlanned - totalExecuted)}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="space-y-3">
+                  ${budgetItems
+                    .map((b) => {
+                      const barColor =
+                        b.status === 'exceeded'
+                          ? 'bg-[#EF4444]'
+                          : b.status === 'warning'
+                            ? 'bg-amber-500'
+                            : 'bg-[#10B981]';
+                      const badgeCls =
+                        b.status === 'exceeded'
+                          ? 'bg-rose-500/15 text-[#EF4444]'
+                          : b.status === 'warning'
+                            ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                            : 'bg-emerald-500/15 text-[#10B981]';
+                      return `
+                      <div>
+                        <div class="flex items-center justify-between text-xs mb-1 gap-2">
+                          <span class="font-medium cw-text truncate">${b.category}</span>
+                          <div class="flex items-center gap-2 shrink-0 tabular-nums">
+                            <span class="text-[11px] cw-text-muted hidden sm:inline">${formatPYG(b.spent)} / ${formatPYG(b.limit)}</span>
+                            <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold ${badgeCls}">${b.pct}%</span>
+                          </div>
+                        </div>
+                        <div class="h-1.5 w-full rounded-full cw-tint overflow-hidden">
+                          <div class="h-full rounded-full ${barColor}" style="width: ${Math.min(b.pct, 100)}%"></div>
+                        </div>
+                      </div>
+                    `;
+                    })
+                    .join('')}
+                </div>
+              </div>
+            </div>
+
+            <!-- FILA 4: Próximos vencimientos (6) + Últimos movimientos (6) -->
+            <div class="grid ${rowLgGrid} gap-4">
+              <!-- Próximos vencimientos (lg:col-span-6) -->
+              <div class="${span('lg:col-span-6')} cw-card p-5 flex flex-col justify-between">
+                <div>
+                  <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div class="flex items-center gap-2">
+                      <h3 class="text-sm font-bold cw-text">Próximos vencimientos</h3>
+                      <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold cw-tint cw-text-muted tabular-nums">${DATA.upcomingDue.length} pendientes</span>
+                    </div>
+                    <div class="flex items-center gap-1 flex-wrap" role="group" aria-label="Filtrar vencimientos por módulo">
+                      ${dueChips
+                        .map(
+                          (c) => `
+                        <button
+                          data-action="set-due-filter"
+                          data-filter="${c.id}"
+                          class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${state.dueFilter === c.id ? 'bg-brand-gradient text-white border-transparent' : 'cw-surface cw-border cw-text-muted hover:cw-text'}"
+                        >
+                          ${c.label}
+                        </button>
+                      `,
+                        )
+                        .join('')}
+                    </div>
+                  </div>
+                  <div class="space-y-2">
+                    ${filteredDue
+                      .map((u) => {
+                        const badgeCls =
+                          u.badge === 'Cobro'
+                            ? 'bg-emerald-500/15 text-[#10B981]'
+                            : u.badge === 'Tarjeta'
+                              ? 'bg-[#F5EEFB] text-[#9333EA] dark:bg-purple-500/15 dark:text-[#C85FE0]'
+                              : 'cw-surface cw-text-muted border cw-border';
+                        return `
+                        <button
+                          data-action="navigate"
+                          data-page="${u.targetPage}"
+                          class="w-full text-left flex items-center justify-between gap-3 p-2.5 rounded-xl cw-tint/60 border cw-border hover:border-[#9333EA]/50 hover:bg-[#F5EEFB] dark:hover:bg-slate-800/80 transition-all group cursor-pointer"
+                        >
+                          <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2">
+                              <span class="text-xs font-semibold cw-text truncate">${u.title}</span>
+                              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${badgeCls}">${u.badge}</span>
+                            </div>
+                            <p class="text-[11px] cw-text-muted truncate mt-0.5">${u.meta}</p>
+                          </div>
+                          <div class="flex items-center gap-2 shrink-0">
+                            <span class="text-xs font-bold tabular-nums ${u.urgency === 'income' ? 'text-[#10B981]' : u.urgency === 'soon' ? 'text-[#EF4444]' : 'cw-text'}">
+                              ${u.urgency === 'income' ? '+' : ''}${formatPYG(u.amount)}
+                            </span>
+                            ${icon('arrowRight', 'w-3.5 h-3.5 cw-text-muted group-hover:text-[#9333EA] dark:group-hover:text-[#C85FE0] group-hover:translate-x-0.5 transition-all')}
+                          </div>
+                        </button>
+                      `;
+                      })
+                      .join('')}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Últimos movimientos (lg:col-span-6) -->
+              <div class="${span('lg:col-span-6')} cw-card p-5 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-sm font-bold cw-text">Últimos movimientos</h3>
+                    <button data-action="navigate" data-page="transacciones" class="inline-flex items-center gap-1 text-xs font-semibold text-[#9333EA] dark:text-[#C85FE0] hover:underline shrink-0">
+                      <span>Ver todo</span>
+                      ${icon('arrowRight', 'w-3.5 h-3.5')}
+                    </button>
+                  </div>
+                  <div class="divide-y cw-border">
+                    ${DATA.transactions
+                      .slice(0, 5)
+                      .map(
+                        (tx) => `
+                      <div class="py-2.5 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                          <p class="text-xs font-semibold cw-text truncate">${escapeHtml(tx.concept)}</p>
+                          <p class="text-[11px] cw-text-muted truncate">${tx.date} · ${escapeHtml(tx.account)}</p>
+                        </div>
+                        <span class="text-xs font-bold tabular-nums shrink-0 ${tx.type === 'income' ? 'text-[#10B981]' : 'cw-text'}">
+                          ${tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}${formatPYG(tx.amount)}
+                        </span>
+                      </div>
+                    `,
+                      )
+                      .join('')}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        }
+
+        // =========================================================
+        // 9. FLUJO DE CAJA (Full-Height Matrix on Desktop, Monthly Card on Mobile)
+        // =========================================================
+        function renderFlujoCaja() {
+          const isMobile = isMobileView();
+          const months = DATA.cashflowMonths.slice(0, state.cashflowHorizon);
+
+          if (isMobile) {
+            const m = DATA.cashflowMonths[state.cashflowMobileMonthIdx] || DATA.cashflowMonths[2];
+            return `
+            <div class="space-y-3">
+              <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+                ${DATA.cashflowMonths
+                  .map(
+                    (item, idx) => `
+                  <button data-action="set-cf-mobile-month" data-idx="${idx}" class="px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 border ${idx === state.cashflowMobileMonthIdx ? 'bg-brand-gradient text-white border-transparent' : 'cw-surface cw-border cw-text-muted'}">
+                    ${item.label}
+                  </button>
+                `,
+                  )
+                  .join('')}
+              </div>
+              <div class="cw-card p-4 space-y-3">
+                <div class="flex items-center justify-between border-b cw-border pb-3">
+                  <div>
+                    <span class="text-xs cw-text-muted block">${m.type}</span>
+                    <h3 class="text-base font-bold cw-text">${m.label}</h3>
+                  </div>
+                  <div class="text-right">
+                    <span class="text-xs cw-text-muted block">Saldo Final Acum.</span>
+                    <span class="text-lg font-bold tracking-tight text-[#10B981] tabular-nums">${formatPYG(m.final)}</span>
+                  </div>
+                </div>
+                <div class="space-y-2 text-sm">
+                  <div class="flex justify-between py-1"><span class="cw-text-muted">Saldo Inicial</span><span class="font-semibold cw-text tabular-nums">${formatPYG(m.inicial)}</span></div>
+                  <div class="flex justify-between py-1"><span class="cw-text-muted">Entradas Totales</span><span class="font-semibold text-[#10B981] tabular-nums">+${formatPYG(m.entradas)}</span></div>
+                  <div class="flex justify-between py-1"><span class="cw-text-muted">Salidas Operativas</span><span class="font-semibold cw-text tabular-nums">-${formatPYG(m.salidas)}</span></div>
+                  <div class="flex justify-between py-1"><span class="cw-text-muted">Préstamos y Tarjetas</span><span class="font-semibold cw-text tabular-nums">-${formatPYG(m.deuda)}</span></div>
+                </div>
+              </div>
+            </div>
+          `;
+          }
+
+          const rows = [
+            { label: 'Saldo Inicial de Caja', key: 'inicial', style: 'cw-tint/60 font-semibold' },
+            {
+              label: 'Entradas Totales',
+              key: 'entradas',
+              style: 'font-semibold text-[#10B981]',
+              sub: [
+                {
+                  label: 'Honorarios DevOps Remoto',
+                  vals: [17500000, 18500000, 18500000, 18500000, 19500000, 20500000],
+                },
+                {
+                  label: 'Consultoría Cloud y Abonos',
+                  vals: [3500000, 3800000, 4200000, 4000000, 4200000, 4500000],
+                },
+                {
+                  label: 'Rendimientos CDA',
+                  vals: [1400000, 1500000, 1800000, 1500000, 1500000, 1500000],
+                },
+              ],
+            },
+            {
+              label: 'Salidas Operativas',
+              key: 'salidas',
+              style: 'font-semibold cw-text',
+              neg: true,
+              sub: [
+                {
+                  label: 'Vivienda y Expensas',
+                  vals: [4850000, 4850000, 4850000, 5000000, 5000000, 5200000],
+                },
+                {
+                  label: 'Alimentación y Supermercado',
+                  vals: [3200000, 3600000, 3420000, 3600000, 3700000, 3800000],
+                },
+                {
+                  label: 'Servicios, Fibra, Cloud y Otros',
+                  vals: [5750000, 6500000, 5850000, 4900000, 5400000, 5600000],
+                },
+              ],
+            },
+            {
+              label: 'Préstamos y Tarjetas',
+              key: 'deuda',
+              style: 'font-semibold cw-text',
+              neg: true,
+            },
+            {
+              label: 'Saldo Final Acumulado',
+              key: 'final',
+              style:
+                'bg-[#F5EEFB] dark:bg-purple-500/15 font-bold text-[#9333EA] dark:text-[#C85FE0]',
+            },
+          ];
+
+          return `
+          <div class="h-full flex flex-col">
+            <div class="cw-card overflow-hidden flex-1 flex flex-col">
+              <div class="overflow-auto flex-1">
+                <table class="w-full text-sm border-collapse">
+                  <thead class="sticky top-0 cw-surface border-b cw-border z-10">
+                    <tr>
+                      <th class="text-left px-4 py-3 text-xs font-bold uppercase tracking-wider cw-text-muted min-w-[230px]">Concepto / Línea de Caja</th>
+                      ${months
+                        .map(
+                          (m) => `
+                        <th class="text-right px-4 py-3 min-w-[130px]">
+                          <div class="text-xs font-bold cw-text">${m.label}</div>
+                          <div class="text-[10px] font-medium ${m.type === 'En curso' ? 'text-[#9333EA] dark:text-[#C85FE0]' : 'cw-text-muted'}">${m.type}</div>
+                        </th>
+                      `,
+                        )
+                        .join('')}
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y cw-border">
+                    ${rows
+                      .map((r) => {
+                        const mainRow = `
+                        <tr class="${r.style}">
+                          <td class="px-4 py-3 text-left">${r.label}</td>
+                          ${months
+                            .map(
+                              (m) => `
+                            <td class="px-4 py-3 text-right tabular-nums">${r.neg ? `-${formatPYG(m[r.key])}` : formatPYG(m[r.key])}</td>
+                          `,
+                            )
+                            .join('')}
+                        </tr>
+                      `;
+                        const subRows = (r.sub || [])
+                          .map(
+                            (sr) => `
+                        <tr class="hover:bg-[#F5EEFB]/40 dark:hover:bg-slate-800/40">
+                          <td class="pl-8 pr-4 py-2 text-left text-xs cw-text-muted">${sr.label}</td>
+                          ${months
+                            .map(
+                              (_, i) => `
+                            <td class="px-4 py-2 text-right text-xs cw-text-muted tabular-nums">${formatPYG(sr.vals[i])}</td>
+                          `,
+                            )
+                            .join('')}
+                        </tr>
+                      `,
+                          )
+                          .join('');
+                        return mainRow + subRows;
+                      })
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `;
+        }
+
+        // =========================================================
+        // 10. PRESUPUESTO (Planificación + Control)
+        // =========================================================
+        function renderPresupuesto() {
+          if (state.presupuestoTab === 'control') {
+            return `
+            <div class="space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="cw-card p-4">
+                  <span class="text-xs cw-text-muted">Presupuestado Dic</span>
+                  <div class="mt-1 text-xl font-bold tracking-tight cw-text tabular-nums">₲ 13.930.000</div>
+                </div>
+                <div class="cw-card p-4">
+                  <span class="text-xs cw-text-muted">Ejecutado Actual</span>
+                  <div class="mt-1 text-xl font-bold tracking-tight cw-text tabular-nums">₲ 12.510.000</div>
+                </div>
+                <div class="cw-card p-4">
+                  <span class="text-xs cw-text-muted">Disponible Global</span>
+                  <div class="mt-1 text-xl font-bold tracking-tight text-[#10B981] tabular-nums">₲ 1.420.000</div>
+                </div>
+              </div>
+
+              <div class="cw-card p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <h3 class="text-sm font-bold cw-text">Control de Partidas por Categoría</h3>
+                  <button data-action="open-modal" data-modal="transfer-budget" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-gradient text-white text-xs font-semibold shadow-brand-glow-sm">
+                    ${icon('arrowLeftRight', 'w-3.5 h-3.5')}
+                    <span>Transferir partida</span>
+                  </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  ${DATA.budgetProgress
+                    .map((b) => {
+                      const diff = b.limit - b.spent;
+                      const barColor =
+                        b.status === 'exceeded'
+                          ? 'bg-[#EF4444]'
+                          : b.status === 'warning'
+                            ? 'bg-amber-500'
+                            : 'bg-[#10B981]';
+                      return `
+                      <div class="p-4 rounded-xl cw-tint/50 border cw-border space-y-2">
+                        <div class="flex items-center justify-between">
+                          <span class="text-sm font-semibold cw-text">${b.category}</span>
+                          <span class="text-xs font-bold tabular-nums ${b.status === 'exceeded' ? 'text-[#EF4444]' : 'cw-text'}">${b.pct}%</span>
+                        </div>
+                        <div class="h-2 rounded-full cw-surface overflow-hidden border cw-border">
+                          <div class="h-full ${barColor}" style="width: ${Math.min(b.pct, 100)}%"></div>
+                        </div>
+                        <div class="flex justify-between text-xs cw-text-muted tabular-nums">
+                          <span>Ejecutado: <strong class="cw-text">${formatPYG(b.spent)}</strong></span>
+                          <span>${diff >= 0 ? 'Restante: ' : 'Exceso: '}<strong class="${diff < 0 ? 'text-[#EF4444]' : 'text-[#10B981]'}">${formatPYG(Math.abs(diff))}</strong></span>
+                        </div>
+                      </div>
+                    `;
+                    })
+                    .join('')}
+                </div>
+              </div>
+            </div>
+          `;
+          }
+
+          // Planificación editable
+          const sections = ['Ingresos', 'Gastos Operativos', 'Ahorro / Inversiones', 'Deudas'];
+          return `
+          <div class="space-y-4">
+            <div class="cw-card overflow-hidden">
+              <div class="px-4 py-3 border-b cw-border flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs cw-text-muted">Haz clic en cualquier importe proyectado para editarlo en vivo.</span>
+                <span class="text-xs font-semibold text-[#9333EA] dark:text-[#C85FE0]">Moneda: PYG (₲)</span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                  <thead class="cw-tint/70 border-b cw-border text-xs uppercase cw-text-muted">
+                    <tr>
+                      <th class="text-left px-4 py-2.5 min-w-[210px]">Partida</th>
+                      <th class="text-right px-4 py-2.5">Dic 26</th>
+                      <th class="text-right px-4 py-2.5">Ene 27</th>
+                      <th class="text-right px-4 py-2.5">Feb 27</th>
+                      <th class="text-right px-4 py-2.5">Mar 27</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y cw-border">
+                    ${sections
+                      .map((sec) => {
+                        const rows = DATA.budgetMatrix.filter((r) => r.section === sec);
+                        return `
+                        <tr class="cw-tint/40">
+                          <td colspan="5" class="px-4 py-2 text-[11px] font-bold uppercase tracking-wider cw-text-muted">${sec}</td>
+                        </tr>
+                        ${rows
+                          .map(
+                            (r) => `
+                          <tr class="hover:bg-[#F5EEFB]/40 dark:hover:bg-slate-800/40">
+                            <td class="px-4 py-2.5 font-medium cw-text">${r.name}</td>
+                            ${['dic', 'ene', 'feb', 'mar']
+                              .map(
+                                (k) => `
+                              <td class="px-4 py-2 text-right">
+                                <button
+                                  data-action="edit-budget-cell"
+                                  data-id="${r.id}"
+                                  data-key="${k}"
+                                  class="px-2 py-1 rounded-md hover:bg-[#F5EEFB] dark:hover:bg-slate-800 tabular-nums font-medium cw-text border border-transparent hover:border-[#9333EA]/40 transition-colors"
+                                >
+                                  ${formatPYG(r[k])}
+                                </button>
+                              </td>
+                            `,
+                              )
+                              .join('')}
+                          </tr>
+                        `,
+                          )
+                          .join('')}
+                      `;
+                      })
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `;
+        }
+
+        // =========================================================
+        // 11. RESULTADOS (Proyección + Resumen mensual)
+        // =========================================================
+        function renderResultados() {
+          if (state.resultadosTab === 'informe') {
+            return `
+            <div class="max-w-3xl mx-auto cw-card p-6 sm:p-8 space-y-6">
+              <div class="flex flex-wrap items-start justify-between gap-4 border-b cw-border pb-4">
+                <div>
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-[#9333EA] dark:text-[#C85FE0]">Resumen mensual</span>
+                  <h2 class="text-xl font-bold cw-text mt-0.5">Diciembre 2026 — Alejandro Mendieta</h2>
+                  <p class="text-xs cw-text-muted">Resultados del mes · Expresado en Guaraníes (₲)</p>
+                </div>
+                <button data-action="print-report" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg cw-tint border cw-border text-xs font-semibold cw-text hover:opacity-90">
+                  ${icon('printer', 'w-4 h-4')}
+                  <span>Imprimir / PDF</span>
+                </button>
+              </div>
+
+              <div class="space-y-4 text-sm">
+                <div>
+                  <h3 class="text-xs font-bold uppercase tracking-wider cw-text-muted mb-2">1. Ingresos Operativos</h3>
+                  <div class="divide-y cw-border border cw-border rounded-lg overflow-hidden">
+                    <div class="px-4 py-2.5 flex justify-between"><span>Honorarios Servicios Tech</span><span class="tabular-nums font-medium">₲ 18.500.000</span></div>
+                    <div class="px-4 py-2.5 flex justify-between"><span>Consultoría Cloud y Abonos</span><span class="tabular-nums font-medium">₲ 4.200.000</span></div>
+                    <div class="px-4 py-2.5 flex justify-between"><span>Ingresos Financieros (CDA)</span><span class="tabular-nums font-medium">₲ 1.800.000</span></div>
+                    <div class="px-4 py-2.5 flex justify-between cw-tint font-bold"><span>Total Ingresos</span><span class="tabular-nums text-[#10B981]">₲ 24.500.000</span></div>
+                  </div>
+                </div>
+
+                <div>
+                  <h3 class="text-xs font-bold uppercase tracking-wider cw-text-muted mb-2">2. Gastos Operativos por Naturaleza</h3>
+                  <div class="divide-y cw-border border cw-border rounded-lg overflow-hidden">
+                    <div class="px-4 py-2.5 flex justify-between"><span>Vivienda y Expensas</span><span class="tabular-nums font-medium">₲ 4.850.000</span></div>
+                    <div class="px-4 py-2.5 flex justify-between"><span>Alimentación y Despensa</span><span class="tabular-nums font-medium">₲ 3.420.000</span></div>
+                    <div class="px-4 py-2.5 flex justify-between"><span>Servicios Básicos y Cloud</span><span class="tabular-nums font-medium">₲ 2.260.000</span></div>
+                    <div class="px-4 py-2.5 flex justify-between"><span>Transporte y Otros</span><span class="tabular-nums font-medium">₲ 3.590.000</span></div>
+                    <div class="px-4 py-2.5 flex justify-between cw-tint font-bold"><span>Total Gastos</span><span class="tabular-nums">₲ 14.120.000</span></div>
+                  </div>
+                </div>
+
+                <div class="p-4 rounded-xl bg-[#F5EEFB] dark:bg-purple-500/15 border border-[#E7DFF2] dark:border-purple-500/30 flex items-center justify-between">
+                  <div>
+                    <span class="text-xs font-bold uppercase cw-text-muted block">Resultado Neto del Mes</span>
+                    <span class="text-xs cw-text-muted">Margen Neto: <strong class="text-[#10B981] tabular-nums">42,4%</strong></span>
+                  </div>
+                  <span class="text-2xl font-bold tracking-tight text-[#10B981] tabular-nums">+₲ 10.380.000</span>
+                </div>
+              </div>
+            </div>
+          `;
+          }
+
+          // Proyección
+          const months = DATA.cashflowMonths;
+          return `
+          <div class="cw-card overflow-hidden">
+            <div class="px-4 py-3 border-b cw-border flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-semibold cw-text">Proyección de resultados (6 meses)</span>
+              <span class="text-xs cw-text-muted">Ingresos, gastos y margen estimado</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm">
+                <thead class="cw-tint/70 border-b cw-border text-xs uppercase cw-text-muted">
+                  <tr>
+                    <th class="text-left px-4 py-3 min-w-[200px]">Concepto</th>
+                    ${months.map((m) => `<th class="text-right px-4 py-3">${m.label}</th>`).join('')}
+                  </tr>
+                </thead>
+                <tbody class="divide-y cw-border">
+                  <tr>
+                    <td class="px-4 py-3 font-medium cw-text">Ingresos Totales</td>
+                    ${months.map((m) => `<td class="px-4 py-3 text-right font-semibold text-[#10B981] tabular-nums">${formatPYG(m.entradas)}</td>`).join('')}
+                  </tr>
+                  <tr>
+                    <td class="px-4 py-3 font-medium cw-text">Gastos Operativos</td>
+                    ${months.map((m) => `<td class="px-4 py-3 text-right cw-text tabular-nums">${formatPYG(m.salidas)}</td>`).join('')}
+                  </tr>
+                  <tr class="cw-tint/60 font-bold">
+                    <td class="px-4 py-3 cw-text">Resultado Neto</td>
+                    ${months.map((m) => `<td class="px-4 py-3 text-right text-[#9333EA] dark:text-[#C85FE0] tabular-nums">${formatPYG(m.entradas - m.salidas, true)}</td>`).join('')}
+                  </tr>
+                  <tr>
+                    <td class="px-4 py-3 text-xs font-semibold cw-text-muted">Margen Neto (%)</td>
+                    ${months
+                      .map((m) => {
+                        const pct = (((m.entradas - m.salidas) / m.entradas) * 100)
+                          .toFixed(1)
+                          .replace('.', ',');
+                        return `<td class="px-4 py-3 text-right text-xs font-bold text-[#10B981] tabular-nums">${pct}%</td>`;
+                      })
+                      .join('')}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+        }
+
+        // =========================================================
+        // 12. TRANSACCIONES (Live Header Search + Neutral Double-Entry Badges)
+        // =========================================================
+        function renderTransacciones() {
+          const q = state.searchQuery.trim().toLowerCase();
+          const filtered = DATA.transactions.filter((tx) => {
+            const matchFilter = state.txFilter === 'all' || tx.type === state.txFilter;
+            const matchQuery =
+              !q ||
+              tx.concept.toLowerCase().includes(q) ||
+              tx.account.toLowerCase().includes(q) ||
+              tx.category.toLowerCase().includes(q);
+            return matchFilter && matchQuery;
+          });
+
+          const selected = DATA.transactions.find((t) => t.id === state.selectedTxId);
+
+          return `
+          <div class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                ${[
+                  { id: 'all', label: 'Todas' },
+                  { id: 'income', label: 'Ingresos' },
+                  { id: 'expense', label: 'Gastos' },
+                  { id: 'transfer', label: 'Transferencias' },
+                ]
+                  .map(
+                    (f) => `
+                  <button data-action="set-tx-filter" data-filter="${f.id}" class="px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${state.txFilter === f.id ? 'bg-brand-gradient text-white border-transparent' : 'cw-surface cw-border cw-text-muted hover:cw-text'}">
+                    ${f.label}
+                  </button>
+                `,
+                  )
+                  .join('')}
+              </div>
+              <span class="text-xs cw-text-muted tabular-nums">${filtered.length} asientos</span>
+            </div>
+
+            <div class="cw-card overflow-hidden">
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                  <thead class="cw-tint/70 border-b cw-border text-xs uppercase cw-text-muted">
+                    <tr>
+                      <th class="text-left px-4 py-2.5">Fecha</th>
+                      <th class="text-left px-4 py-2.5">Concepto</th>
+                      <th class="text-left px-4 py-2.5 hidden sm:table-cell">Cuenta</th>
+                      <th class="text-left px-4 py-2.5 hidden md:table-cell">Categoría</th>
+                      <th class="text-right px-4 py-2.5">Importe</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y cw-border">
+                    ${
+                      filtered.length === 0
+                        ? `
+                      <tr><td colspan="5" class="px-4 py-8 text-center text-sm cw-text-muted">Sin resultados para "${escapeHtml(state.searchQuery)}"</td></tr>
+                    `
+                        : filtered
+                            .map(
+                              (tx) => `
+                      <tr data-action="select-tx" data-id="${tx.id}" class="cursor-pointer transition-colors ${state.selectedTxId === tx.id ? 'bg-[#F5EEFB] dark:bg-purple-500/10' : 'hover:bg-[#F5EEFB]/50 dark:hover:bg-slate-800/50'}">
+                        <td class="px-4 py-3 text-xs cw-text-muted whitespace-nowrap">${tx.date}</td>
+                        <td class="px-4 py-3 font-semibold cw-text">
+                          <div>${escapeHtml(tx.concept)}</div>
+                          <div class="text-[11px] font-normal cw-text-muted sm:hidden">${escapeHtml(tx.account)}</div>
+                        </td>
+                        <td class="px-4 py-3 text-xs cw-text-muted hidden sm:table-cell">${escapeHtml(tx.account)}</td>
+                        <td class="px-4 py-3 hidden md:table-cell">
+                          <span class="px-2 py-0.5 rounded-full text-[11px] font-medium cw-tint cw-text">${escapeHtml(tx.category)}</span>
+                        </td>
+                        <td class="px-4 py-3 text-right font-bold tabular-nums whitespace-nowrap ${tx.type === 'income' ? 'text-[#10B981]' : 'cw-text'}">
+                          ${tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}${formatPYG(tx.amount)}
+                        </td>
+                      </tr>
+                    `,
+                            )
+                            .join('')
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            ${
+              selected
+                ? `
+              <div class="cw-card p-4 space-y-3 border-[#9333EA]/40 animate-fade-in">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-[#9333EA] dark:text-[#C85FE0]">Detalle de Partida Doble</span>
+                    <h4 class="text-sm font-bold cw-text">${escapeHtml(selected.concept)}</h4>
+                  </div>
+                  <button data-action="select-tx" data-id="${selected.id}" class="p-1 rounded-lg cw-text-muted hover:cw-tint">${icon('x', 'w-4 h-4')}</button>
+                </div>
+                <div class="divide-y cw-border border cw-border rounded-lg overflow-hidden text-xs">
+                  ${selected.lines
+                    .map(
+                      (l) => `
+                    <div class="px-3 py-2 flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold cw-tint cw-text shrink-0">${l.side}</span>
+                        <span class="cw-text truncate">${escapeHtml(l.account)}</span>
+                      </div>
+                      <span class="font-bold tabular-nums cw-text">${formatPYG(l.amount)}</span>
+                    </div>
+                  `,
+                    )
+                    .join('')}
+                </div>
+                <div class="text-[11px] cw-text-muted text-right tabular-nums">
+                  ∑ Debe = ∑ Haber = <strong class="cw-text">${formatPYG(selected.amount)}</strong>
+                </div>
+              </div>
+            `
+                : ''
+            }
+          </div>
+        `;
+        }
+
+        // =========================================================
+        // 13. CUENTAS (Solo patrimoniales + 3 KPIs + Nueva cuenta)
+        // =========================================================
+        function renderCuentas() {
+          const q = state.searchQuery.trim().toLowerCase();
+          const groups = ['Efectivo y bancos', 'Activos e inversiones', 'Pasivos y deudas'];
+
+          const totalAssets = DATA.accounts
+            .filter((a) => a.kind === 'asset')
+            .reduce((sum, a) => sum + a.balance, 0);
+          const totalLiabilities = DATA.accounts
+            .filter((a) => a.kind === 'liability')
+            .reduce((sum, a) => sum + a.balance, 0);
+          const netWorth = totalAssets - totalLiabilities;
+
+          const filtered = DATA.accounts.filter(
+            (a) =>
+              !q ||
+              a.name.toLowerCase().includes(q) ||
+              a.code.toLowerCase().includes(q) ||
+              a.group.toLowerCase().includes(q),
+          );
+
+          return `
+          <div class="space-y-4">
+            <!-- Encabezado de sección + CTA -->
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base font-bold tracking-tight cw-text">Cuentas patrimoniales</h2>
+                <p class="text-xs cw-text-muted">Efectivo, inversiones y obligaciones registradas en tu patrimonio</p>
+              </div>
+              <button
+                data-action="open-modal"
+                data-modal="new-account"
+                class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-brand-gradient text-white text-xs font-semibold shadow-brand-glow-sm hover:opacity-95 transition-opacity shrink-0"
+              >
+                ${icon('plus', 'w-4 h-4')}
+                <span>Nueva cuenta</span>
+              </button>
+            </div>
+
+            <!-- 3 KPIs Patrimoniales -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div class="rounded-xl bg-brand-gradient text-white p-4 shadow-brand-glow-sm">
+                <span class="text-xs font-medium text-purple-100/90">Patrimonio neto</span>
+                <div class="mt-1 text-2xl font-bold tracking-tight tabular-nums">${formatPYG(netWorth)}</div>
+              </div>
+              <div class="cw-card p-4">
+                <span class="text-xs font-medium cw-text-muted">Activos</span>
+                <div class="mt-1 text-2xl font-bold tracking-tight text-[#10B981] tabular-nums">${formatPYG(totalAssets)}</div>
+              </div>
+              <div class="cw-card p-4">
+                <span class="text-xs font-medium cw-text-muted">Pasivos</span>
+                <div class="mt-1 text-2xl font-bold tracking-tight cw-text tabular-nums">${formatPYG(totalLiabilities)}</div>
+              </div>
+            </div>
+
+            <!-- Grupos de cuentas patrimoniales -->
+            ${
+              filtered.length === 0
+                ? `
+              <div class="cw-card p-8 text-center text-sm cw-text-muted">
+                Sin cuentas patrimoniales que coincidan con "${escapeHtml(state.searchQuery)}"
+              </div>
+            `
+                : groups
+                    .map((g) => {
+                      const items = filtered.filter((a) => a.group === g);
+                      if (items.length === 0) return '';
+                      const groupSum = items.reduce((s, a) => s + a.balance, 0);
+                      return `
+                <div class="cw-card overflow-hidden">
+                  <div class="px-4 py-2.5 cw-tint/70 border-b cw-border flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class="text-xs font-bold uppercase tracking-wider cw-text">${g}</span>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold cw-surface border cw-border cw-text-muted tabular-nums">${items.length}</span>
+                    </div>
+                    <span class="text-xs font-bold cw-text tabular-nums">${formatPYG(groupSum)}</span>
+                  </div>
+                  <div class="divide-y cw-border">
+                    ${items
+                      .map(
+                        (a) => `
+                      <div class="px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#F5EEFB]/40 dark:hover:bg-slate-800/40 transition-colors">
+                        <div class="min-w-0">
+                          <span class="text-xs font-semibold cw-text-muted mr-2 tabular-nums">${escapeHtml(a.code)}</span>
+                          <span class="text-sm font-medium cw-text">${escapeHtml(a.name)}</span>
+                        </div>
+                        <span class="text-sm font-bold tabular-nums shrink-0 ${a.kind === 'liability' ? 'cw-text-muted' : 'cw-text'}">${formatPYG(a.balance)}</span>
+                      </div>
+                    `,
+                      )
+                      .join('')}
+                  </div>
+                </div>
+              `;
+                    })
+                    .join('')
+            }
+          </div>
+        `;
+        }
+
+        // =========================================================
+        // 13B. CATEGORÍAS (Ingresos y Gastos + Subcategorías)
+        // =========================================================
+        function renderCategorias() {
+          const q = state.searchQuery.trim().toLowerCase();
+
+          const incomeTotalCount = DATA.categories.filter((c) => c.type === 'income').length;
+          const expenseTotalCount = DATA.categories.filter((c) => c.type === 'expense').length;
+          const allTotalCount = DATA.categories.length;
+
+          const matchesCategory = (cat) => {
+            if (!q) return true;
+            if (cat.name.toLowerCase().includes(q)) return true;
+            return (cat.subcategories || []).some((sub) => sub.name.toLowerCase().includes(q));
+          };
+
+          const filteredCategories = DATA.categories.filter((cat) => {
+            const matchType = state.categoryFilter === 'all' || cat.type === state.categoryFilter;
+            return matchType && matchesCategory(cat);
+          });
+
+          const incomeCats = filteredCategories.filter((c) => c.type === 'income');
+          const expenseCats = filteredCategories.filter((c) => c.type === 'expense');
+
+          const filterPills = [
+            { id: 'all', label: 'Todas', count: allTotalCount },
+            { id: 'income', label: 'Ingresos', count: incomeTotalCount },
+            { id: 'expense', label: 'Gastos', count: expenseTotalCount },
+          ];
+
+          const renderSection = (title, tone, cats) => {
+            if (cats.length === 0) return '';
+            const isIncome = tone === 'income';
+            const badgeCls = isIncome
+              ? 'bg-emerald-500/15 text-[#10B981]'
+              : 'bg-[#F5EEFB] text-[#9333EA] dark:bg-purple-500/15 dark:text-[#C85FE0]';
+            const dotCls = isIncome ? 'bg-[#10B981]' : 'bg-[#9333EA] dark:bg-[#C85FE0]';
+
+            return `
+            <div class="cw-card overflow-hidden">
+              <div class="px-4 py-2.5 cw-tint/70 border-b cw-border flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full ${dotCls}"></span>
+                  <span class="text-xs font-bold uppercase tracking-wider cw-text">${title}</span>
+                </div>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${badgeCls} tabular-nums">${cats.length}</span>
+              </div>
+              <div class="divide-y cw-border">
+                ${cats
+                  .map((cat) => {
+                    const subs = cat.subcategories || [];
+                    const visibleSubs =
+                      q && !cat.name.toLowerCase().includes(q)
+                        ? subs.filter((s) => s.name.toLowerCase().includes(q))
+                        : subs;
+                    return `
+                    <div class="p-3.5 sm:px-4 space-y-2">
+                      <button
+                        data-action="open-category-tx"
+                        data-category="${escapeHtml(cat.name)}"
+                        data-type="${cat.type}"
+                        class="w-full text-left flex items-center justify-between gap-3 group cursor-pointer rounded-lg -m-1.5 p-1.5 hover:bg-[#F5EEFB]/60 dark:hover:bg-slate-800/60 transition-colors"
+                      >
+                        <div class="flex items-center gap-2.5 min-w-0">
+                          <span class="w-8 h-8 rounded-lg cw-tint border cw-border flex items-center justify-center shrink-0 text-[#9333EA] dark:text-[#C85FE0]">
+                            ${icon('tags', 'w-4 h-4')}
+                          </span>
+                          <div class="min-w-0">
+                            <span class="block text-sm font-semibold cw-text truncate group-hover:text-[#9333EA] dark:group-hover:text-[#C85FE0] transition-colors">${escapeHtml(cat.name)}</span>
+                            <span class="block text-[11px] cw-text-muted tabular-nums">
+                              ${subs.length > 0 ? `${subs.length} ${subs.length === 1 ? 'subcategoría' : 'subcategorías'} · ` : ''}${cat.txCount} movimientos
+                            </span>
+                          </div>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                          <span class="text-xs font-medium cw-text-muted hidden sm:inline group-hover:text-[#9333EA] dark:group-hover:text-[#C85FE0]">Ver movimientos</span>
+                          ${icon('arrowRight', 'w-4 h-4 cw-text-muted group-hover:text-[#9333EA] dark:group-hover:text-[#C85FE0] group-hover:translate-x-0.5 transition-all')}
+                        </div>
+                      </button>
+
+                      ${
+                        visibleSubs.length > 0
+                          ? `
+                        <div class="pl-10 flex flex-wrap gap-1.5">
+                          ${visibleSubs
+                            .map(
+                              (sub) => `
+                            <button
+                              data-action="open-category-tx"
+                              data-category="${escapeHtml(sub.name)}"
+                              data-type="${cat.type}"
+                              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium cw-tint border cw-border cw-text hover:border-[#9333EA]/50 hover:text-[#9333EA] dark:hover:text-[#C85FE0] transition-colors cursor-pointer"
+                            >
+                              <span>${escapeHtml(sub.name)}</span>
+                              <span class="text-[10px] cw-text-muted tabular-nums">${sub.txCount}</span>
+                            </button>
+                          `,
+                            )
+                            .join('')}
+                        </div>
+                      `
+                          : ''
+                      }
+                    </div>
+                  `;
+                  })
+                  .join('')}
+              </div>
+            </div>
+          `;
+          };
+
+          return `
+          <div class="space-y-4">
+            <!-- Título + CTA Nueva categoría -->
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base font-bold tracking-tight cw-text">Categorías</h2>
+                <p class="text-xs cw-text-muted">Clasificación operativa de ingresos y gastos</p>
+              </div>
+              <button
+                data-action="open-modal"
+                data-modal="new-category"
+                class="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-brand-gradient text-white text-xs font-semibold shadow-brand-glow-sm hover:opacity-95 transition-opacity shrink-0"
+              >
+                ${icon('plus', 'w-4 h-4')}
+                <span>Nueva categoría</span>
+              </button>
+            </div>
+
+            <!-- Control segmentado Todas | Ingresos | Gastos con contadores -->
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="inline-flex items-center p-1 rounded-xl cw-tint border cw-border" role="group" aria-label="Filtrar categorías por tipo">
+                ${filterPills
+                  .map((f) => {
+                    const active = state.categoryFilter === f.id;
+                    return `
+                    <button
+                      data-action="set-category-filter"
+                      data-filter="${f.id}"
+                      class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${active ? 'cw-surface cw-text shadow-sm' : 'cw-text-muted hover:cw-text'}"
+                    >
+                      <span>${f.label}</span>
+                      <span class="px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${active ? 'bg-[#F5EEFB] text-[#9333EA] dark:bg-purple-500/20 dark:text-[#C85FE0]' : 'cw-surface/80 cw-text-muted'}">${f.count}</span>
+                    </button>
+                  `;
+                  })
+                  .join('')}
+              </div>
+              <span class="text-xs cw-text-muted tabular-nums">
+                ${filteredCategories.length} ${filteredCategories.length === 1 ? 'categoría visible' : 'categorías visibles'}
+              </span>
+            </div>
+
+            <!-- Secciones de Categorías -->
+            ${
+              filteredCategories.length === 0
+                ? `
+              <div class="cw-card p-8 text-center text-sm cw-text-muted">
+                Sin categorías que coincidan con "${escapeHtml(state.searchQuery)}"
+              </div>
+            `
+                : `
+              <div class="space-y-4">
+                ${renderSection('Categorías de Ingreso', 'income', incomeCats)}
+                ${renderSection('Categorías de Gasto', 'expense', expenseCats)}
+              </div>
+            `
+            }
+          </div>
+        `;
+        }
+
+        // =========================================================
+        // 14. PAGOS Y COBROS, TARJETAS, PRÉSTAMOS, BALANCE, AJUSTES
+        // =========================================================
+        function renderPagosCobros() {
+          return `
+          <div class="space-y-3">
+            ${DATA.commitments
+              .map(
+                (c) => `
+              <div class="cw-card p-4 flex flex-wrap items-center justify-between gap-3">
+                <div class="space-y-0.5 min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${c.type === 'Por Cobrar' ? 'bg-emerald-500/15 text-[#10B981]' : 'cw-tint cw-text'}">${c.type}</span>
+                    <span class="text-xs cw-text-muted">Vence: ${c.due}</span>
+                  </div>
+                  <h4 class="text-sm font-bold cw-text truncate">${escapeHtml(c.title)}</h4>
+                  <p class="text-xs cw-text-muted">${escapeHtml(c.counter)}</p>
+                </div>
+                <div class="flex items-center gap-3 ml-auto">
+                  <span class="text-base font-bold tabular-nums ${c.type === 'Por Cobrar' ? 'text-[#10B981]' : 'cw-text'}">${formatPYG(c.amount)}</span>
+                  ${
+                    c.status === 'Liquidado'
+                      ? `
+                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-[#10B981] text-xs font-semibold">
+                      ${icon('check', 'w-3.5 h-3.5')} Liquidado
+                    </span>
+                  `
+                      : `
+                    <button data-action="settle-commitment" data-id="${c.id}" class="px-3 py-1.5 rounded-lg bg-brand-gradient text-white text-xs font-semibold shadow-brand-glow-sm">
+                      ${c.type === 'Por Cobrar' ? 'Registrar Cobro' : 'Registrar Pago'}
+                    </button>
+                  `
+                  }
+                </div>
+              </div>
+            `,
+              )
+              .join('')}
+          </div>
+        `;
+        }
+
+        function renderTarjetas() {
+          return `
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${DATA.cards
+              .map((card) => {
+                const pct = Math.round((card.used / card.limit) * 100);
+                return `
+                <div class="cw-card overflow-hidden flex flex-col">
+                  <div class="p-5 bg-gradient-to-br ${card.color} text-white space-y-5">
+                    <div class="flex items-center justify-between">
+                      <span class="text-sm font-bold">${card.name}</span>
+                      <span class="text-xs tracking-widest opacity-80 tabular-nums">•••• ${card.last4}</span>
+                    </div>
+                    <div class="flex items-end justify-between">
+                      <div>
+                        <span class="text-[11px] opacity-75 block">Consumo actual</span>
+                        <span class="text-2xl font-bold tracking-tight tabular-nums">${formatPYG(card.used)}</span>
+                      </div>
+                      <div class="text-right text-xs opacity-90">
+                        <div>Cierre: ${card.closing}</div>
+                        <div class="font-semibold">Vence: ${card.due}</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="p-4 space-y-3">
+                    <div class="flex justify-between text-xs">
+                      <span class="cw-text-muted">Línea utilizada (${pct}%)</span>
+                      <span class="font-semibold cw-text tabular-nums">Límite: ${formatPYG(card.limit)}</span>
+                    </div>
+                    <div class="h-2 rounded-full cw-tint overflow-hidden">
+                      <div class="h-full bg-[#9333EA]" style="width:${pct}%"></div>
+                    </div>
+                    <button data-action="pay-card" data-id="${card.id}" class="w-full py-2 rounded-lg cw-tint border cw-border text-xs font-semibold cw-text hover:border-[#9333EA]">
+                      Pagar Resumen Total (${formatPYG(card.used)})
+                    </button>
+                  </div>
+                </div>
+              `;
+              })
+              .join('')}
+          </div>
+        `;
+        }
+
+        function renderPrestamos() {
+          return `
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${DATA.loans
+              .map((l) => {
+                const pct = Math.round((l.paidInst / l.totalInst) * 100);
+                return `
+                <div class="cw-card p-5 space-y-4">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <span class="text-xs cw-text-muted">${l.bank} · ${l.rate}</span>
+                      <h3 class="text-base font-bold cw-text">${l.name}</h3>
+                    </div>
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold cw-tint cw-text tabular-nums">${l.paidInst}/${l.totalInst} cuotas</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-3 p-3 rounded-xl cw-tint/60 border cw-border text-xs">
+                    <div>
+                      <span class="cw-text-muted block">Saldo Capital</span>
+                      <span class="text-base font-bold cw-text tabular-nums">${formatPYG(l.remaining)}</span>
+                    </div>
+                    <div class="text-right">
+                      <span class="cw-text-muted block">Próx. Cuota (${l.nextDue})</span>
+                      <span class="text-base font-bold text-[#9333EA] dark:text-[#C85FE0] tabular-nums">${formatPYG(l.nextAmount)}</span>
+                    </div>
+                  </div>
+                  <div>
+                    <div class="h-2 rounded-full cw-tint overflow-hidden">
+                      <div class="h-full bg-[#10B981]" style="width:${pct}%"></div>
+                    </div>
+                  </div>
+                  <button data-action="pay-loan" data-id="${l.id}" class="w-full py-2 rounded-lg bg-brand-gradient text-white text-xs font-semibold">
+                    Registrar Pago Cuota #${l.paidInst + 1}
+                  </button>
+                </div>
+              `;
+              })
+              .join('')}
+          </div>
+        `;
+        }
+
+        function renderBalanceGeneral() {
+          return `
+          <div class="space-y-4">
+            <div class="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span class="font-semibold text-[#10B981] flex items-center gap-1.5">
+                ${icon('check', 'w-4 h-4')} Ecuación Patrimonial Verificada: Activo = Pasivo + Patrimonio
+              </span>
+              <span class="font-bold cw-text tabular-nums">₲ 186.200.000 = ₲ 37.700.000 + ₲ 148.500.000</span>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div class="cw-card p-5 space-y-3">
+                <h3 class="text-sm font-bold cw-text border-b cw-border pb-2">ACTIVOS</h3>
+                <div class="space-y-2 text-sm">
+                  <div class="flex justify-between"><span class="cw-text-muted">Efectivo y Bancos (Liquidez)</span><span class="font-semibold tabular-nums">₲ 42.850.000</span></div>
+                  <div class="flex justify-between"><span class="cw-text-muted">Inversiones CDA Banco Basa</span><span class="font-semibold tabular-nums">₲ 68.500.000</span></div>
+                  <div class="flex justify-between"><span class="cw-text-muted">Equipamiento &amp; Studio Tech</span><span class="font-semibold tabular-nums">₲ 74.850.000</span></div>
+                  <div class="pt-2 border-t cw-border flex justify-between font-bold"><span>Total Activo</span><span class="tabular-nums">₲ 186.200.000</span></div>
+                </div>
+              </div>
+
+              <div class="cw-card p-5 space-y-3">
+                <h3 class="text-sm font-bold cw-text border-b cw-border pb-2">PASIVOS Y PATRIMONIO NETO</h3>
+                <div class="space-y-2 text-sm">
+                  <div class="flex justify-between"><span class="cw-text-muted">Tarjetas de Crédito</span><span class="font-semibold tabular-nums">₲ 3.700.000</span></div>
+                  <div class="flex justify-between"><span class="cw-text-muted">Préstamos Bancarios LP</span><span class="font-semibold tabular-nums">₲ 34.000.000</span></div>
+                  <div class="flex justify-between font-semibold cw-tint px-2 py-1 rounded"><span>Total Pasivo</span><span class="tabular-nums">₲ 37.700.000</span></div>
+                  <div class="flex justify-between pt-2"><span class="cw-text-muted">Patrimonio Neto Acumulado</span><span class="font-bold text-[#9333EA] dark:text-[#C85FE0] tabular-nums">₲ 148.500.000</span></div>
+                  <div class="pt-2 border-t cw-border flex justify-between font-bold"><span>Total Pasivo + Patrimonio</span><span class="tabular-nums">₲ 186.200.000</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        }
+
+        function renderAjustes() {
+          return `
+          <div class="max-w-2xl space-y-4">
+            <div class="cw-card p-5 space-y-4">
+              <h3 class="text-sm font-bold cw-text">Preferencias del Espacio Contable</h3>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                <div>
+                  <label class="text-xs cw-text-muted block mb-1">Titular</label>
+                  <input type="text" value="Alejandro Mendieta" readonly class="w-full h-10 px-3 rounded-lg cw-tint border cw-border cw-text" />
+                </div>
+                <div>
+                  <label class="text-xs cw-text-muted block mb-1">Moneda Base</label>
+                  <input type="text" value="PYG — Guaraní Paraguayo (₲)" readonly class="w-full h-10 px-3 rounded-lg cw-tint border cw-border cw-text" />
+                </div>
+              </div>
+              <div class="flex items-center justify-between pt-2 border-t cw-border">
+                <div>
+                  <p class="text-sm font-semibold cw-text">Apariencia de Interfaz</p>
+                  <p class="text-xs cw-text-muted">Modo Oscuro Neutro Slate vs Modo Claro Lavanda</p>
+                </div>
+                <button data-action="toggle-theme" class="px-3.5 py-2 rounded-lg bg-brand-gradient text-white text-xs font-semibold">
+                  Cambiar a ${state.theme === 'dark' ? 'Modo Claro' : 'Modo Oscuro'}
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+        }
+
+        // =========================================================
+        // 15. MODALS (Nueva Transacción, Transferir Partida, Seguridad)
+        // =========================================================
+        function renderModal() {
+          const root = document.getElementById('modal-root');
+          if (!state.modal) {
+            root.innerHTML = '';
+            return;
+          }
+
+          let content = '';
+          if (state.modal === 'new-tx') {
+            content = `
+            <div class="px-5 py-4 border-b cw-border flex items-center justify-between">
+              <div>
+                <h3 class="text-base font-bold cw-text">Nueva Transacción</h3>
+                <p class="text-xs cw-text-muted">Partida doble automática en Guaraníes (₲)</p>
+              </div>
+              <button data-action="close-modal" class="p-1.5 rounded-lg cw-text-muted hover:cw-tint">${icon('x', 'w-4 h-4')}</button>
+            </div>
+            <form id="form-new-tx" class="p-5 space-y-4 text-sm">
+              <div class="grid grid-cols-3 p-1 rounded-lg cw-tint border cw-border text-xs font-semibold">
+                <label class="text-center cursor-pointer">
+                  <input type="radio" name="txType" value="expense" checked class="sr-only peer" />
+                  <span class="block py-1.5 rounded-md peer-checked:bg-white dark:peer-checked:bg-slate-900 peer-checked:shadow-sm cw-text">Gasto</span>
+                </label>
+                <label class="text-center cursor-pointer">
+                  <input type="radio" name="txType" value="income" class="sr-only peer" />
+                  <span class="block py-1.5 rounded-md peer-checked:bg-white dark:peer-checked:bg-slate-900 peer-checked:shadow-sm cw-text">Ingreso</span>
+                </label>
+                <label class="text-center cursor-pointer">
+                  <input type="radio" name="txType" value="transfer" class="sr-only peer" />
+                  <span class="block py-1.5 rounded-md peer-checked:bg-white dark:peer-checked:bg-slate-900 peer-checked:shadow-sm cw-text">Transferencia</span>
+                </label>
+              </div>
+              <div>
+                <label class="text-xs font-medium cw-text-muted block mb-1">Concepto</label>
+                <input name="concept" required placeholder="Ej: Supermercado / Honorarios..." class="w-full h-10 px-3 rounded-lg cw-tint border cw-border cw-text focus:outline-none focus:ring-2 focus:ring-purple-500" />
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="text-xs font-medium cw-text-muted block mb-1">Monto (₲)</label>
+                  <input name="amount" type="number" min="1000" step="1000" required value="350000" class="w-full h-10 px-3 rounded-lg cw-tint border cw-border cw-text text-right font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-purple-500" />
+                </div>
+                <div>
+                  <label class="text-xs font-medium cw-text-muted block mb-1">Cuenta</label>
+                  <select name="account" class="w-full h-10 px-2.5 rounded-lg cw-tint border cw-border cw-text">
+                    <option>Banco Itaú PYG</option>
+                    <option>Visa Infinite Itaú</option>
+                    <option>Banco Continental</option>
+                    <option>Efectivo Guaraníes</option>
+                  </select>
+                </div>
+              </div>
+              <div class="flex items-center justify-end gap-2 pt-2">
+                <button type="button" data-action="close-modal" class="px-4 py-2 rounded-lg cw-tint text-xs font-semibold cw-text">Cancelar</button>
+                <button type="submit" class="px-4 py-2 rounded-lg bg-brand-gradient text-white text-xs font-semibold shadow-brand-glow-sm">Asentar (Ctrl+Enter)</button>
+              </div>
+            </form>
+          `;
+          } else if (state.modal === 'transfer-budget') {
+            content = `
+            <div class="px-5 py-4 border-b cw-border flex items-center justify-between">
+              <h3 class="text-base font-bold cw-text">Transferir Partida Presupuestaria</h3>
+              <button data-action="close-modal" class="p-1.5 rounded-lg cw-text-muted hover:cw-tint">${icon('x', 'w-4 h-4')}</button>
+            </div>
+            <div class="p-5 space-y-4 text-sm">
+              <p class="text-xs cw-text-muted">Reasigna saldo disponible desde <strong>Servicios, Fibra y Cloud</strong> hacia <strong>Transporte y Combustible</strong> (excedido 108%).</p>
+              <div class="p-3 rounded-lg cw-tint border cw-border flex justify-between items-center">
+                <span class="text-xs font-medium cw-text">Monto sugerido</span>
+                <span class="font-bold text-[#9333EA] dark:text-[#C85FE0] tabular-nums">₲ 250.000</span>
+              </div>
+              <div class="flex justify-end gap-2">
+                <button data-action="close-modal" class="px-4 py-2 rounded-lg cw-tint text-xs font-semibold cw-text">Cancelar</button>
+                <button data-action="confirm-budget-transfer" class="px-4 py-2 rounded-lg bg-brand-gradient text-white text-xs font-semibold">Confirmar Transferencia</button>
+              </div>
+            </div>
+          `;
+          } else if (state.modal === 'new-account') {
+            content = `
+            <div class="px-5 py-4 border-b cw-border flex items-center justify-between">
+              <div>
+                <h3 class="text-base font-bold cw-text">Nueva cuenta patrimonial</h3>
+                <p class="text-xs cw-text-muted">Efectivo, inversión o pasivo</p>
+              </div>
+              <button data-action="close-modal" class="p-1.5 rounded-lg cw-text-muted hover:cw-tint">${icon('x', 'w-4 h-4')}</button>
+            </div>
+            <form id="form-new-account" class="p-5 space-y-4 text-sm">
+              <div>
+                <label class="text-xs font-medium cw-text-muted block mb-1">Grupo patrimonial</label>
+                <select name="group" class="w-full h-10 px-2.5 rounded-lg cw-tint border cw-border cw-text">
+                  <option value="Efectivo y bancos">Efectivo y bancos</option>
+                  <option value="Activos e inversiones">Activos e inversiones</option>
+                  <option value="Pasivos y deudas">Pasivos y deudas</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-xs font-medium cw-text-muted block mb-1">Nombre de la cuenta</label>
+                <input name="name" required placeholder="Ej: Caja de ahorro ueno / Fondo mutuo" class="w-full h-10 px-3 rounded-lg cw-tint border cw-border cw-text focus:outline-none focus:ring-2 focus:ring-purple-500" />
+              </div>
+              <div>
+                <label class="text-xs font-medium cw-text-muted block mb-1">Saldo inicial (₲)</label>
+                <input name="balance" type="number" min="0" step="10000" required value="1500000" class="w-full h-10 px-3 rounded-lg cw-tint border cw-border cw-text text-right font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-purple-500" />
+              </div>
+              <div class="flex items-center justify-end gap-2 pt-2">
+                <button type="button" data-action="close-modal" class="px-4 py-2 rounded-lg cw-tint text-xs font-semibold cw-text">Cancelar</button>
+                <button type="submit" class="px-4 py-2 rounded-lg bg-brand-gradient text-white text-xs font-semibold shadow-brand-glow-sm">Crear cuenta</button>
+              </div>
+            </form>
+          `;
+          } else if (state.modal === 'new-category') {
+            content = `
+            <div class="px-5 py-4 border-b cw-border flex items-center justify-between">
+              <div>
+                <h3 class="text-base font-bold cw-text">Nueva categoría</h3>
+                <p class="text-xs cw-text-muted">Solo para clasificar ingresos o gastos</p>
+              </div>
+              <button data-action="close-modal" class="p-1.5 rounded-lg cw-text-muted hover:cw-tint">${icon('x', 'w-4 h-4')}</button>
+            </div>
+            <form id="form-new-category" class="p-5 space-y-4 text-sm">
+              <div class="grid grid-cols-2 p-1 rounded-lg cw-tint border cw-border text-xs font-semibold">
+                <label class="text-center cursor-pointer">
+                  <input type="radio" name="catType" value="income" class="sr-only peer" />
+                  <span class="block py-1.5 rounded-md peer-checked:bg-white dark:peer-checked:bg-slate-900 peer-checked:shadow-sm cw-text">Ingreso</span>
+                </label>
+                <label class="text-center cursor-pointer">
+                  <input type="radio" name="catType" value="expense" checked class="sr-only peer" />
+                  <span class="block py-1.5 rounded-md peer-checked:bg-white dark:peer-checked:bg-slate-900 peer-checked:shadow-sm cw-text">Gasto</span>
+                </label>
+              </div>
+              <div>
+                <label class="text-xs font-medium cw-text-muted block mb-1">Nombre de la categoría</label>
+                <input name="name" required placeholder="Ej: Educación / Suscripciones" class="w-full h-10 px-3 rounded-lg cw-tint border cw-border cw-text focus:outline-none focus:ring-2 focus:ring-purple-500" />
+              </div>
+              <div class="flex items-center justify-end gap-2 pt-2">
+                <button type="button" data-action="close-modal" class="px-4 py-2 rounded-lg cw-tint text-xs font-semibold cw-text">Cancelar</button>
+                <button type="submit" class="px-4 py-2 rounded-lg bg-brand-gradient text-white text-xs font-semibold shadow-brand-glow-sm">Guardar categoría</button>
+              </div>
+            </form>
+          `;
+          } else if (state.modal === 'security') {
+            content = `
+            <div class="px-5 py-4 border-b cw-border flex items-center justify-between">
+              <h3 class="text-base font-bold cw-text">Seguridad / Cambiar Contraseña</h3>
+              <button data-action="close-modal" class="p-1.5 rounded-lg cw-text-muted hover:cw-tint">${icon('x', 'w-4 h-4')}</button>
+            </div>
+            <div class="p-5 space-y-3 text-sm">
+              <input type="password" placeholder="Contraseña actual" class="w-full h-10 px-3 rounded-lg cw-tint border cw-border cw-text" />
+              <input type="password" placeholder="Nueva contraseña" class="w-full h-10 px-3 rounded-lg cw-tint border cw-border cw-text" />
+              <div class="flex justify-end gap-2 pt-2">
+                <button data-action="close-modal" class="px-4 py-2 rounded-lg cw-tint text-xs font-semibold cw-text">Cerrar</button>
+                <button data-action="save-password-demo" class="px-4 py-2 rounded-lg bg-brand-gradient text-white text-xs font-semibold">Actualizar</button>
+              </div>
+            </div>
+          `;
+          }
+
+          root.innerHTML = `
+          <div class="fixed inset-0 z-[70] flex items-center justify-center p-4">
+            <div data-action="close-modal" class="absolute inset-0 bg-slate-950/60 backdrop-blur-[1px] animate-fade-in"></div>
+            <div class="relative w-full max-w-md cw-surface border cw-border rounded-2xl shadow-2xl overflow-hidden animate-fade-in">
+              ${content}
+            </div>
+          </div>
+        `;
+
+          const form = document.getElementById('form-new-tx');
+          if (form) {
+            form.addEventListener('submit', (e) => {
+              e.preventDefault();
+              const fd = new FormData(form);
+              const type = fd.get('txType');
+              const concept = String(fd.get('concept') || 'Movimiento Manual').trim();
+              const amount = Number(fd.get('amount') || 0);
+              const account = String(fd.get('account') || 'Banco Itaú PYG');
+              DATA.transactions.unshift({
+                id: 'tx-' + Date.now(),
+                date: '18 Dic',
+                concept,
+                account,
+                category:
+                  type === 'income'
+                    ? 'Ingresos'
+                    : type === 'transfer'
+                      ? 'Transferencia'
+                      : 'Operativo',
+                type,
+                amount,
+                lines: [
+                  {
+                    account: type === 'income' ? account : '5.1.09 Gasto General',
+                    side: 'Debe',
+                    amount,
+                  },
+                  {
+                    account: type === 'income' ? '4.1.01 Ingresos' : account,
+                    side: 'Haber',
+                    amount,
+                  },
+                ],
+              });
+              state.modal = null;
+              renderApp();
+              showToast(`Asiento "${concept}" registrado (${formatPYG(amount)})`, 'success');
+            });
+          }
+
+          const accForm = document.getElementById('form-new-account');
+          if (accForm) {
+            accForm.addEventListener('submit', (e) => {
+              e.preventDefault();
+              const fd = new FormData(accForm);
+              const group = String(fd.get('group') || 'Efectivo y bancos');
+              const name = String(fd.get('name') || 'Nueva cuenta').trim();
+              const balance = Number(fd.get('balance') || 0);
+              const kind = group === 'Pasivos y deudas' ? 'liability' : 'asset';
+              const prefix =
+                group === 'Efectivo y bancos'
+                  ? '1.1'
+                  : group === 'Activos e inversiones'
+                    ? '1.2'
+                    : '2.2';
+              const nextSeq = String(
+                DATA.accounts.filter((a) => a.group === group).length + 1,
+              ).padStart(2, '0');
+              DATA.accounts.push({
+                id: 'acc-' + Date.now(),
+                code: `${prefix}.${nextSeq}`,
+                name,
+                group,
+                kind,
+                balance,
+              });
+              state.modal = null;
+              renderApp();
+              showToast(`Cuenta "${name}" creada en ${group}`, 'success');
+            });
+          }
+
+          const catForm = document.getElementById('form-new-category');
+          if (catForm) {
+            catForm.addEventListener('submit', (e) => {
+              e.preventDefault();
+              const fd = new FormData(catForm);
+              const type = fd.get('catType') === 'income' ? 'income' : 'expense';
+              const name = String(fd.get('name') || 'Nueva categoría').trim();
+              DATA.categories.push({
+                id: 'cat-' + Date.now(),
+                name,
+                type,
+                txCount: 0,
+                subcategories: [],
+              });
+              state.modal = null;
+              renderApp();
+              showToast(
+                `Categoría de ${type === 'income' ? 'Ingreso' : 'Gasto'} "${name}" creada`,
+                'success',
+              );
+            });
+          }
+        }
+
+        // =========================================================
+        // 16. MAIN RENDER PIPELINE
+        // =========================================================
+        function renderPageContent() {
+          switch (state.page) {
+            case 'inicio':
+              return renderInicio();
+            case 'flujo-caja':
+              return renderFlujoCaja();
+            case 'presupuesto':
+              return renderPresupuesto();
+            case 'resultados':
+              return renderResultados();
+            case 'transacciones':
+              return renderTransacciones();
+            case 'cuentas':
+              return renderCuentas();
+            case 'categorias':
+              return renderCategorias();
+            case 'pagos-cobros':
+              return renderPagosCobros();
+            case 'tarjetas':
+              return renderTarjetas();
+            case 'prestamos':
+              return renderPrestamos();
+            case 'balance-general':
+              return renderBalanceGeneral();
+            case 'ajustes':
+              return renderAjustes();
+            default:
+              return renderInicio();
+          }
+        }
+
+        function renderApp() {
+          syncDemoBar();
+
+          const stage = document.getElementById('prototype-stage');
+          const mobileMode = isMobileView();
+          const isMatrixPage = state.page === 'flujo-caja' && !mobileMode;
+
+          const appShellHtml = `
+          <div class="flex h-full w-full cw-canvas overflow-hidden relative">
+            ${mobileMode ? '' : renderDesktopSidebar()}
+            <div class="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
+              ${renderGlobalHeader(mobileMode)}
+              ${mobileMode ? renderMobileContextBar() : ''}
+              <main class="flex-1 min-h-0 overflow-y-auto ${isMatrixPage ? 'p-4' : 'p-4 sm:p-6'}">
+                ${renderPageContent()}
+              </main>
+              ${mobileMode ? renderMobileBottomNav() : ''}
+            </div>
+            ${mobileMode ? renderMobileMoreSheet() : ''}
+          </div>
+        `;
+
+          if (state.viewport === 'mobile') {
+            stage.className =
+              'flex-1 min-h-0 flex items-center justify-center p-4 overflow-hidden mobile-showcase-backdrop';
+            stage.innerHTML = `<div class="mobile-device-frame">${appShellHtml}</div>`;
+          } else {
+            stage.className = 'flex-1 min-h-0 flex flex-col overflow-hidden';
+            stage.innerHTML = appShellHtml;
+          }
+
+          renderModal();
+
+          // Keep search input focus smoothly if typing
+          const searchEl = document.getElementById('global-search-input');
+          if (searchEl) {
+            searchEl.addEventListener('input', (e) => {
+              const pos = e.target.selectionStart;
+              state.searchQuery = e.target.value;
+              renderApp();
+              const nextEl = document.getElementById('global-search-input');
+              if (nextEl) {
+                nextEl.focus();
+                nextEl.setSelectionRange(pos, pos);
+              }
+            });
+          }
+        }
+
+        // =========================================================
+        // 17. EVENT DELEGATION & KEYBOARD SHORTCUTS
+        // =========================================================
+        document.addEventListener('click', (e) => {
+          const target = e.target.closest('[data-action]');
+          if (!target) {
+            if (state.profileMenuOpen && !e.target.closest('#global-header')) {
+              state.profileMenuOpen = false;
+              renderApp();
+            }
+            return;
+          }
+
+          const action = target.getAttribute('data-action');
+
+          if (action === 'set-viewport') {
+            state.viewport = target.getAttribute('data-value');
+            state.mobileDrawerOpen = false;
+            state.profileMenuOpen = false;
+            renderApp();
+          } else if (action === 'set-theme' || action === 'toggle-theme') {
+            state.theme =
+              action === 'toggle-theme'
+                ? state.theme === 'dark'
+                  ? 'light'
+                  : 'dark'
+                : target.getAttribute('data-value');
+            renderApp();
+          } else if (action === 'toggle-sidebar') {
+            state.sidebarCollapsed = !state.sidebarCollapsed;
+            renderApp();
+          } else if (action === 'navigate') {
+            state.page = target.getAttribute('data-page');
+            state.mobileDrawerOpen = false;
+            state.profileMenuOpen = false;
+            state.searchQuery = '';
+            renderApp();
+          } else if (action === 'toggle-mobile-drawer') {
+            state.mobileDrawerOpen = !state.mobileDrawerOpen;
+            renderApp();
+          } else if (action === 'close-mobile-drawer') {
+            state.mobileDrawerOpen = false;
+            renderApp();
+          } else if (action === 'toggle-profile-menu') {
+            state.profileMenuOpen = !state.profileMenuOpen;
+            renderApp();
+          } else if (action === 'clear-search') {
+            state.searchQuery = '';
+            renderApp();
+          } else if (action === 'set-presupuesto-tab') {
+            state.presupuestoTab = target.getAttribute('data-tab');
+            renderApp();
+          } else if (action === 'set-resultados-tab') {
+            state.resultadosTab = target.getAttribute('data-tab');
+            renderApp();
+          } else if (action === 'set-horizon') {
+            state.cashflowHorizon = Number(target.getAttribute('data-value'));
+            renderApp();
+          } else if (action === 'set-cf-mobile-month') {
+            state.cashflowMobileMonthIdx = Number(target.getAttribute('data-idx'));
+            renderApp();
+          } else if (action === 'prev-dash-month') {
+            if (state.dashboardMonthIdx > 0) {
+              state.dashboardMonthIdx -= 1;
+              state.hoveredMonthIdx = DATA.dashboardMonths[state.dashboardMonthIdx].cashflowIdx;
+              renderApp();
+            }
+          } else if (action === 'next-dash-month') {
+            if (state.dashboardMonthIdx < DATA.dashboardMonths.length - 1) {
+              state.dashboardMonthIdx += 1;
+              state.hoveredMonthIdx = DATA.dashboardMonths[state.dashboardMonthIdx].cashflowIdx;
+              renderApp();
+            }
+          } else if (action === 'reset-dash-month') {
+            state.dashboardMonthIdx = 1;
+            state.hoveredMonthIdx = DATA.dashboardMonths[1].cashflowIdx;
+            renderApp();
+          } else if (action === 'set-donut-mode') {
+            state.donutMode = target.getAttribute('data-mode');
+            renderApp();
+          } else if (action === 'set-due-filter') {
+            state.dueFilter = target.getAttribute('data-filter');
+            renderApp();
+          } else if (action === 'hover-networth-month') {
+            state.hoveredNetWorthIdx = Number(target.getAttribute('data-idx'));
+            state.netWorthHoverActive = true;
+            const nwContainer = document.getElementById('bento-networth-chart-container');
+            if (nwContainer) {
+              nwContainer.innerHTML = renderNetWorthSvgChart();
+            }
+          } else if (action === 'go-budget-control') {
+            state.page = 'presupuesto';
+            state.presupuestoTab = 'control';
+            renderApp();
+          } else if (action === 'set-tx-filter') {
+            state.txFilter = target.getAttribute('data-filter');
+            renderApp();
+          } else if (action === 'set-category-filter') {
+            state.categoryFilter = target.getAttribute('data-filter');
+            renderApp();
+          } else if (action === 'open-category-tx') {
+            const catName = target.getAttribute('data-category');
+            const catType = target.getAttribute('data-type');
+            state.page = 'transacciones';
+            state.txFilter = catType === 'income' ? 'income' : 'expense';
+            state.searchQuery = '';
+            renderApp();
+            showToast(`Mostrando transacciones de "${catName}"`);
+          } else if (action === 'select-tx') {
+            const id = target.getAttribute('data-id');
+            state.selectedTxId = state.selectedTxId === id ? null : id;
+            renderApp();
+          } else if (action === 'open-modal') {
+            state.modal = target.getAttribute('data-modal');
+            state.profileMenuOpen = false;
+            renderModal();
+          } else if (action === 'close-modal') {
+            state.modal = null;
+            renderModal();
+          } else if (action === 'confirm-budget-transfer') {
+            const transport = DATA.budgetProgress.find((b) => b.category.includes('Transporte'));
+            if (transport) {
+              transport.limit += 250000;
+              transport.pct = Math.round((transport.spent / transport.limit) * 100);
+              transport.status = transport.pct > 100 ? 'exceeded' : 'warning';
+            }
+            state.modal = null;
+            renderApp();
+            showToast('Partida de ₲ 250.000 transferida a Transporte', 'success');
+          } else if (action === 'edit-budget-cell') {
+            const id = target.getAttribute('data-id');
+            const key = target.getAttribute('data-key');
+            const row = DATA.budgetMatrix.find((r) => r.id === id);
+            if (row) {
+              row[key] += 250000;
+              renderApp();
+              showToast(`${row.name} actualizado (+₲ 250.000)`);
+            }
+          } else if (action === 'settle-commitment') {
+            const c = DATA.commitments.find((item) => item.id === target.getAttribute('data-id'));
+            if (c) {
+              c.status = 'Liquidado';
+              renderApp();
+              showToast(`${c.title} liquidado (${formatPYG(c.amount)})`, 'success');
+            }
+          } else if (action === 'pay-card') {
+            const card = DATA.cards.find((c) => c.id === target.getAttribute('data-id'));
+            if (card && card.used > 0) {
+              const paid = card.used;
+              card.used = 0;
+              renderApp();
+              showToast(`Resumen ${card.name} pagado (${formatPYG(paid)})`, 'success');
+            } else {
+              showToast('Esta tarjeta no tiene saldo pendiente');
+            }
+          } else if (action === 'pay-loan') {
+            const loan = DATA.loans.find((l) => l.id === target.getAttribute('data-id'));
+            if (loan && loan.paidInst < loan.totalInst) {
+              loan.paidInst += 1;
+              loan.remaining = Math.max(0, loan.remaining - loan.nextAmount);
+              renderApp();
+              showToast(`Cuota #${loan.paidInst} registrada para ${loan.name}`, 'success');
+            }
+          } else if (action === 'print-report') {
+            showToast('Preparando resumen mensual para impresión...');
+            setTimeout(() => window.print(), 250);
+          } else if (action === 'save-password-demo') {
+            state.modal = null;
+            renderModal();
+            showToast('Contraseña actualizada correctamente', 'success');
+          } else if (action === 'logout-demo') {
+            state.profileMenuOpen = false;
+            state.mobileDrawerOpen = false;
+            renderApp();
+            showToast('Sesión cerrada (modo demostración)');
+          }
+        });
+
+        document.addEventListener('mouseover', (e) => {
+          const g = e.target.closest('[data-action="hover-month"]');
+          if (g) {
+            const idx = Number(g.getAttribute('data-idx'));
+            if (idx !== state.hoveredMonthIdx) {
+              state.hoveredMonthIdx = idx;
+              const chartContainer = document.getElementById('bento-cashflow-chart-container');
+              if (chartContainer) {
+                chartContainer.innerHTML = renderCashflowSvgChart();
+              }
+            }
+          }
+
+          const nw = e.target.closest('[data-action="hover-networth-month"]');
+          if (nw) {
+            const idx = Number(nw.getAttribute('data-idx'));
+            if (idx !== state.hoveredNetWorthIdx || !state.netWorthHoverActive) {
+              state.hoveredNetWorthIdx = idx;
+              state.netWorthHoverActive = true;
+              const nwContainer = document.getElementById('bento-networth-chart-container');
+              if (nwContainer) {
+                nwContainer.innerHTML = renderNetWorthSvgChart();
+              }
+            }
+          } else if (state.netWorthHoverActive && !e.target.closest('#networth-svg-wrapper')) {
+            state.netWorthHoverActive = false;
+            const nwContainer = document.getElementById('bento-networth-chart-container');
+            if (nwContainer) {
+              nwContainer.innerHTML = renderNetWorthSvgChart();
+            }
+          }
+        });
+
+        document.addEventListener('keydown', (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && state.modal === 'new-tx') {
+            const form = document.getElementById('form-new-tx');
+            if (form) {
+              e.preventDefault();
+              form.requestSubmit();
+            }
+          } else if (
+            e.key === 'Escape' &&
+            (state.modal || state.mobileDrawerOpen || state.profileMenuOpen)
+          ) {
+            state.modal = null;
+            state.mobileDrawerOpen = false;
+            state.profileMenuOpen = false;
+            renderApp();
+          }
+        });
+
+        window.addEventListener('resize', () => {
+          if (state.viewport === 'desktop') {
+            renderApp();
+          }
+        });
+
+        // Initial render
+        renderApp();
+      })();
+    </script>
+  </body>
+</html>

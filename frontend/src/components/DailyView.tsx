@@ -137,9 +137,9 @@ export default function DailyView({ transactions, onDelete, baseCurrency }: Dail
                   month: 'short',
                 })}
               </span>
-              <span className="text-3xs font-semibold text-slate-400">
+              <span className="text-3xs font-semibold text-slate-400 shrink-0 whitespace-nowrap">
                 Flujo del día:{' '}
-                <span className="font-bold tracking-tight tabular-nums text-slate-600 dark:text-slate-300">
+                <span className="font-bold tracking-tight tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
                   {formatCurrency(dayDebits, baseCurrency)}
                 </span>
               </span>
@@ -171,9 +171,9 @@ export default function DailyView({ transactions, onDelete, baseCurrency }: Dail
                     {/* Main Row */}
                     <div
                       onClick={() => toggleExpand(tx.id)}
-                      className="p-2 flex items-center justify-between cursor-pointer select-none"
+                      className="p-2 flex items-center justify-between gap-2 cursor-pointer select-none"
                     >
-                      <div className="flex items-center space-x-2">
+                      <div className="flex items-center space-x-2 min-w-0">
                         {/* Transaction Icon */}
                         <div
                           className={cn(
@@ -192,7 +192,7 @@ export default function DailyView({ transactions, onDelete, baseCurrency }: Dail
                           )}
                         </div>
 
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
                             {tx.description}
                           </p>
@@ -208,11 +208,11 @@ export default function DailyView({ transactions, onDelete, baseCurrency }: Dail
                         </div>
                       </div>
 
-                      <div className="flex items-center space-x-2 text-right">
-                        <div>
+                      <div className="flex items-center space-x-2 text-right shrink-0">
+                        <div className="shrink-0">
                           <p
                             className={cn(
-                              'text-xs font-bold tracking-tight tabular-nums',
+                              'text-xs font-bold tracking-tight tabular-nums whitespace-nowrap shrink-0',
                               isExpense
                                 ? 'text-red-500'
                                 : isIncome
@@ -227,7 +227,7 @@ export default function DailyView({ transactions, onDelete, baseCurrency }: Dail
                           </p>
                         </div>
 
-                        <div className="text-slate-400">
+                        <div className="text-slate-400 shrink-0">
                           {isExpanded ? (
                             <ChevronUp className="w-4 h-4" />
                           ) : (
@@ -279,7 +279,7 @@ export default function DailyView({ transactions, onDelete, baseCurrency }: Dail
                                       </td>
                                       <td className="py-2.5 px-2 text-right">
                                         {entry.entryType === 'DEBIT' ? (
-                                          <span className="font-bold tracking-tight tabular-nums text-slate-800 dark:text-slate-200">
+                                          <span className="font-bold tracking-tight tabular-nums whitespace-nowrap text-slate-800 dark:text-slate-200">
                                             {formatCurrency(entry.amount, entryCurrency)}
                                           </span>
                                         ) : (
@@ -290,7 +290,7 @@ export default function DailyView({ transactions, onDelete, baseCurrency }: Dail
                                       </td>
                                       <td className="py-2.5 px-2 text-right">
                                         {entry.entryType === 'CREDIT' ? (
-                                          <span className="font-bold tracking-tight tabular-nums text-slate-800 dark:text-slate-200">
+                                          <span className="font-bold tracking-tight tabular-nums whitespace-nowrap text-slate-800 dark:text-slate-200">
                                             {formatCurrency(entry.amount, entryCurrency)}
                                           </span>
                                         ) : (

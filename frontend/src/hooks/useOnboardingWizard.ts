@@ -20,9 +20,7 @@ import type { OnboardingAccountDraft } from '@/components/onboarding/StepMoneyAc
 import type { OnboardingCreditCardDraft } from '@/components/onboarding/StepCreditCards';
 
 export type OnboardingWizardStep = 1 | 2 | 3 | 4;
-export type Step4NavigationTarget =
-  | typeof APP_ROUTES.NEW_TRANSACTION
-  | typeof APP_ROUTES.TRANSACTIONS;
+export type Step4NavigationTarget = typeof APP_ROUTES.NEW_TRANSACTION | typeof APP_ROUTES.DASHBOARD;
 
 export function useOnboardingWizard() {
   const router = useRouter();
@@ -112,7 +110,7 @@ export function useOnboardingWizard() {
       } catch (err: any) {
         if (err?.status === 409 || err?.code === AuthErrorCode.ONBOARDING_ALREADY_COMPLETED) {
           await refreshUser();
-          router.replace(APP_ROUTES.TRANSACTIONS);
+          router.replace(APP_ROUTES.DASHBOARD);
           return;
         }
         setSubmitError(err?.message || 'No pudimos completar tu configuración inicial.');

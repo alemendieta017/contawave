@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { X, AlertCircle, ChevronDown, Check } from 'lucide-react';
 import { api } from '../services/api';
 import { formatInputDisplay, parseInputRaw } from '../lib/utils';
@@ -33,10 +33,13 @@ interface Account {
   systemRole?: string | null;
 }
 
+export type AccountModalScope = 'ALL' | 'ACCOUNTS' | 'CATEGORIES';
+
 interface AccountModalProps {
   onClose: () => void;
   onSuccess: (createdAccount?: Account) => void;
   parentCandidates: ParentAccount[];
+  scope?: AccountModalScope;
   initialName?: string;
   initialType?: AccountType;
   initialParentId?: string;
@@ -54,18 +57,21 @@ export default function AccountModal({
   onClose,
   onSuccess,
   parentCandidates,
+  scope = 'ALL',
   initialName,
   initialType,
   initialParentId,
   initialIsCashOrBank,
   accountToEdit,
 }: AccountModalProps) {
+  const titleId = useId();
   const isEditing = !!accountToEdit;
+  const isCategoriesScope = scope === 'CATEGORIES';
+  const isAccountsScope = scope === 'ACCOUNTS';
+  const defaultType = isCategoriesScope ? AccountType.EXPENSE : AccountType.ASSET;
 
   const [name, setName] = useState(accountToEdit?.name || initialName || '');
-  const [type, setType] = useState<AccountType>(
-    accountToEdit?.type || initialType || AccountType.ASSET,
-  );
+  const [type, setType] = useState<AccountType>(accountToEdit?.type || initialType || defaultType);
   const [isCashOrBank, setIsCashOrBank] = useState<boolean>(
     accountToEdit?.isCashOrBank ?? initialIsCashOrBank ?? false,
   );
@@ -161,28 +167,38 @@ export default function AccountModal({
   const [isTypeMenuOpen, setIsTypeMenuOpen] = useState(false);
   const typeMenuRef = React.useRef<HTMLDivElement>(null);
 
-  const accountTypeOptions = [
+  const allAccountTypeOptions = [
     {
       value: AccountType.ASSET,
-      label: 'ACTIVO',
+      label: 'Activo',
       description: 'Efectivo, cuentas bancarias, inversiones y bienes',
     },
     {
       value: AccountType.LIABILITY,
-      label: 'PASIVO',
+      label: 'Pasivo',
       description: 'Deudas, préstamos y tarjetas de crédito',
     },
     {
       value: AccountType.INCOME,
-      label: 'INGRESO',
+      label: 'Ingreso',
       description: 'Sueldos, ventas, honorarios y entradas de dinero',
     },
     {
       value: AccountType.EXPENSE,
-      label: 'EGRESO',
+      label: 'Gasto',
       description: 'Gastos, compras, servicios, comida y transporte',
     },
   ];
+
+  const accountTypeOptions = isAccountsScope
+    ? allAccountTypeOptions.filter(
+        (opt) => opt.value === AccountType.ASSET || opt.value === AccountType.LIABILITY,
+      )
+    : isCategoriesScope
+      ? allAccountTypeOptions.filter(
+          (opt) => opt.value === AccountType.INCOME || opt.value === AccountType.EXPENSE,
+        )
+      : allAccountTypeOptions;
 
   const currentTypeOption =
     accountTypeOptions.find((opt) => opt.value === type) || accountTypeOptions[0];
@@ -212,6 +228,38 @@ export default function AccountModal({
       a.name.trim().toLowerCase() !== 'capital',
   );
 
+  const modalTitle = isCategoriesScope
+    ? isEditing
+      ? 'Editar categoría'
+      : 'Nueva categoría'
+    : isAccountsScope
+      ? isEditing
+        ? 'Editar cuenta'
+        : 'Nueva cuenta'
+      : isEditing
+        ? 'Editar Cuenta o Categoría'
+        : 'Crear Cuenta o Categoría';
+
+  const nameLabel = isCategoriesScope ? 'Nombre de la categoría' : 'Nombre de la cuenta';
+  const namePlaceholder = isCategoriesScope
+    ? 'Ej. Comida, Sueldo, Transporte'
+    : isAccountsScope
+      ? 'Ej. Efectivo, Banco Itaú, Billetera'
+      : 'Ej. Efectivo, Comida, Sueldo';
+  const parentLabel = isCategoriesScope
+    ? 'Categoría padre (opcional)'
+    : isAccountsScope
+      ? 'Cuenta padre (opcional)'
+      : 'Cuenta / Categoría Padre (Opcional)';
+  const parentEmptyOption = isCategoriesScope
+    ? 'Ninguna (es categoría principal)'
+    : 'Ninguna (es cuenta principal)';
+  const submitLabel = isEditing
+    ? 'Guardar cambios'
+    : isCategoriesScope
+      ? 'Crear categoría'
+      : 'Crear cuenta';
+
   return (
     <div
       onClick={(e) => {
@@ -219,17 +267,27 @@ export default function AccountModal({
       }}
       className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
     >
-      <div className="bg-white dark:bg-slate-800 rounded-2xl sm:rounded-3xl w-full max-w-md shadow-2xl border border-slate-100 dark:border-slate-700 animate-in zoom-in-95 duration-200 max-h-[90vh] flex flex-col">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="bg-white dark:bg-slate-800 rounded-2xl sm:rounded-3xl w-full max-w-md shadow-2xl border border-slate-100 dark:border-slate-700 animate-in zoom-in-95 duration-200 max-h-full flex flex-col"
+      >
         {/* Header */}
         <div className="flex justify-between items-center px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-700 shrink-0">
           <div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100">
-              {isEditing ? 'Editar Cuenta o Categoría' : 'Crear Cuenta o Categoría'}
+            <h2
+              id={titleId}
+              className="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100"
+            >
+              {modalTitle}
             </h2>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="w-8 h-8 flex items-center justify-center rounded-full bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 transition"
+            aria-label="Cerrar modal"
+            className="w-8 h-8 flex items-center justify-center rounded-full bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 transition cursor-pointer"
           >
             <X className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-slate-500" />
           </button>
@@ -249,13 +307,13 @@ export default function AccountModal({
 
           <div>
             <label className="block text-3xs font-bold uppercase text-slate-400 dark:text-slate-500 mb-1">
-              Nombre de la Cuenta
+              {nameLabel}
             </label>
             <input
               type="text"
               value={name}
               required
-              placeholder="Ej. Efectivo, Comida, Sueldo"
+              placeholder={namePlaceholder}
               onChange={(e) => handleNameChange(e.target.value)}
               className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs outline-none focus:border-indigo-500 text-slate-800 dark:text-slate-200 font-semibold"
             />
@@ -323,7 +381,7 @@ export default function AccountModal({
           </div>
 
           {/* Saldo Field only on Account Creation for ASSET or LIABILITY */}
-          {!isEditing && (type === 'ASSET' || type === 'LIABILITY') && (
+          {!isCategoriesScope && !isEditing && (type === 'ASSET' || type === 'LIABILITY') && (
             <div>
               <label className="block text-3xs font-bold uppercase text-slate-400 dark:text-slate-500 mb-1">
                 Saldo (Opcional)
@@ -346,7 +404,7 @@ export default function AccountModal({
             </div>
           )}
 
-          {type === 'ASSET' && (
+          {!isCategoriesScope && type === 'ASSET' && (
             <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl">
               <div>
                 <label
@@ -395,14 +453,14 @@ export default function AccountModal({
           {!isEditing && filteredParents.length > 0 && (
             <div>
               <label className="block text-3xs font-bold uppercase text-slate-400 dark:text-slate-500 mb-1">
-                Cuenta / Categoría Padre (Opcional)
+                {parentLabel}
               </label>
               <select
                 value={selectedParentId}
                 onChange={(e) => setSelectedParentId(e.target.value)}
                 className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 text-xs outline-none focus:border-indigo-500 font-semibold text-slate-700 dark:text-slate-200"
               >
-                <option value="">Ninguna (Es cuenta principal)</option>
+                <option value="">{parentEmptyOption}</option>
                 {filteredParents.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
@@ -417,16 +475,16 @@ export default function AccountModal({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-2.5 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold rounded-xl text-xs hover:bg-slate-300 transition"
+              className="flex-1 py-2.5 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold rounded-xl text-xs hover:bg-slate-300 transition cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={loading || !name.trim()}
-              className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow-md transition disabled:opacity-50"
+              className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs shadow-md transition disabled:opacity-50 cursor-pointer"
             >
-              {loading ? 'Guardando...' : isEditing ? 'Guardar Cambios' : 'Crear Cuenta'}
+              {loading ? 'Guardando...' : submitLabel}
             </button>
           </div>
         </form>

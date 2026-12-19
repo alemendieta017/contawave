@@ -10,7 +10,7 @@ import { formatCurrency } from '@/lib/utils';
 export interface StepCelebrationProps {
   result: CompleteOnboardingResponse;
   selectedCurrency: CurrencySummary;
-  onNavigate: (path: typeof APP_ROUTES.NEW_TRANSACTION | typeof APP_ROUTES.TRANSACTIONS) => void;
+  onNavigate: (path: typeof APP_ROUTES.NEW_TRANSACTION | typeof APP_ROUTES.DASHBOARD) => void;
 }
 
 export default function StepCelebration({
@@ -100,10 +100,10 @@ export default function StepCelebration({
 
         <button
           type="button"
-          onClick={() => onNavigate(APP_ROUTES.TRANSACTIONS)}
+          onClick={() => onNavigate(APP_ROUTES.DASHBOARD)}
           className="inline-flex items-center justify-center gap-2 min-h-11 px-6 py-2.5 rounded-lg bg-secondary text-secondary-foreground hover:bg-secondary/80 font-semibold text-sm transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span>Ir a mis Movimientos</span>
+          <span>Ir al inicio</span>
           <ArrowRight className="w-4 h-4" />
         </button>
       </div>

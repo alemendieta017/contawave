@@ -24,6 +24,7 @@ import {
   EnsurePeriodResponse,
   PeriodResponse,
   NetWorthEvolutionResponse,
+  DashboardSummaryResponse,
   ContactDto,
   CreateContactRequest,
   UpdateContactRequest,
@@ -614,17 +615,6 @@ export const api = {
       if (options?.endPeriod) queryParams.append('endPeriod', options.endPeriod);
       const qs = queryParams.toString();
       if (qs) url += `?${qs}`;
-      const res = await apiFetch(url, {
-        method: 'GET',
-      });
-      return handleResponse(res);
-    },
-
-    async statistics(period: string, type: 'INCOME' | 'EXPENSE', timezoneOffset?: number) {
-      let url = `${API_BASE_URL}/reports/statistics?period=${period}&type=${type}`;
-      if (timezoneOffset !== undefined) {
-        url += `&timezoneOffset=${timezoneOffset}`;
-      }
       const res = await apiFetch(url, {
         method: 'GET',
       });
@@ -1245,6 +1235,18 @@ export const api = {
           body: JSON.stringify(data),
         },
       );
+      return handleResponse(res);
+    },
+  },
+  dashboard: {
+    async summary(period?: string, timezoneOffset?: number): Promise<DashboardSummaryResponse> {
+      const params = new URLSearchParams();
+      if (period) params.set('period', period);
+      const offset = timezoneOffset ?? new Date().getTimezoneOffset();
+      params.set('timezoneOffset', String(offset));
+      const res = await apiFetch(`${API_BASE_URL}/dashboard/summary?${params.toString()}`, {
+        method: 'GET',
+      });
       return handleResponse(res);
     },
   },

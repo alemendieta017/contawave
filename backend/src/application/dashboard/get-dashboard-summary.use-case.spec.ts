@@ -1,0 +1,431 @@
+import { BadRequestException } from '@nestjs/common';
+import { AccountStatus, AccountType, BudgetGaugeStatus } from '@sistema-contable/shared';
+import { GetDashboardSummaryUseCase } from './get-dashboard-summary.use-case';
+
+describe('GetDashboardSummaryUseCase', () => {
+  const userId = 'user-1';
+
+  const makeDeps = () => ({
+    getAccountsSummaryUseCase: {
+      execute: jest.fn().mockResolvedValue({
+        netWorth: 1500000,
+        totalAssets: 2000000,
+        totalLiabilities: 500000,
+        accounts: [
+          {
+            id: 'acc-1',
+            name: 'Banco Itaú',
+            type: AccountType.ASSET,
+            status: AccountStatus.ACTIVE,
+            isCashOrBank: true,
+            isControlAccount: false,
+            balance: 1200000,
+          },
+          {
+            id: 'acc-2',
+            name: 'Efectivo',
+            type: AccountType.ASSET,
+            status: AccountStatus.ACTIVE,
+            isCashOrBank: true,
+            isControlAccount: false,
+            balance: 300000,
+          },
+          {
+            id: 'acc-inactive',
+            name: 'Caja vieja',
+            type: AccountType.ASSET,
+            status: AccountStatus.INACTIVE,
+            isCashOrBank: true,
+            isControlAccount: false,
+            balance: 999999,
+          },
+          {
+            id: 'acc-non-cash',
+            name: 'Auto',
+            type: AccountType.ASSET,
+            status: AccountStatus.ACTIVE,
+            isCashOrBank: false,
+            isControlAccount: false,
+            balance: 500000,
+          },
+        ],
+      }),
+    },
+    netWorthEvolutionUseCase: {
+      execute: jest.fn().mockResolvedValue({
+        history: Array.from({ length: 15 }, (_, idx) => ({
+          period: `2025-${String((idx % 12) + 1).padStart(2, '0')}`,
+          date: `2025-${String((idx % 12) + 1).padStart(2, '0')}-28`,
+          assets: 1000 + idx * 100,
+          liabilities: 200,
+          netWorth: 800 + idx * 100,
+        })),
+        latest: { assets: 2400, liabilities: 200, netWorth: 2200 },
+        change12Months: 500,
+        changePercentage: 25,
+      }),
+    },
+    cashFlowStatementForecastUseCase: {
+      execute: jest.fn().mockResolvedValue({
+        months: [
+          {
+            periodName: '2026-12',
+            isReal: true,
+            isCurrent: true,
+            initialCash: 1000,
+            totalEntradas: 600,
+            totalSalidas: 400,
+            netFlow: 200,
+            finalCash: 1200,
+          },
+        ],
+      }),
+    },
+    getCategoryStatisticsUseCase: {
+      execute: jest.fn().mockImplementation((_uid: string, _p: string, type: string) => {
+        if (type === 'INCOME') {
+          return Promise.resolve([
+            { accountId: 'inc-1', accountName: 'Salario', amount: 1000, percentage: 100 },
+          ]);
+        }
+        return Promise.resolve([
+          { accountId: 'exp-1', accountName: 'Vivienda', amount: 400, percentage: 100 },
+        ]);
+      }),
+    },
+    getBudgetControlUseCase: {
+      execute: jest.fn().mockResolvedValue({
+        periodId: 'period-1',
+        summary: {
+          totalBudgeted: 1000,
+          totalExecuted: 750,
+          overallConsumptionPercentage: 75,
+        },
+        sections: [
+          {
+            sectionKey: 'INGRESOS',
+            items: [
+              {
+                accountId: 'inc-1',
+                accountName: 'Salario',
+                budgeted: 1000,
+                executed: 1000,
+                consumptionPercentage: 100,
+                gaugeStatus: BudgetGaugeStatus.NORMAL,
+              },
+            ],
+          },
+          {
+            sectionKey: 'GASTOS_VIDA',
+            items: [
+              {
+                accountId: 'exp-ok',
+                accountName: 'Servicios',
+                budgeted: 300,
+                executed: 100,
+                consumptionPercentage: 33.3,
+                gaugeStatus: BudgetGaugeStatus.NORMAL,
+              },
+              {
+                accountId: 'exp-over',
+                accountName: 'Salidas',
+                budgeted: 200,
+                executed: 250,
+                consumptionPercentage: 125,
+                gaugeStatus: BudgetGaugeStatus.OVERBUDGET,
+              },
+              {
+                accountId: 'exp-warn',
+                accountName: 'Comida',
+                budgeted: 500,
+                executed: 450,
+                consumptionPercentage: 90,
+                gaugeStatus: BudgetGaugeStatus.WARNING,
+              },
+            ],
+          },
+        ],
+      }),
+    },
+    getCreditCardsUseCase: {
+      list: jest.fn().mockResolvedValue({ cards: [] }),
+    },
+    getLoansUseCase: {
+      list: jest.fn().mockResolvedValue({ loans: [] }),
+    },
+    getCommitmentsUseCase: {
+      list: jest.fn().mockResolvedValue({ commitments: [] }),
+    },
+    userCurrencyService: {
+      getUserBaseCurrency: jest.fn().mockResolvedValue({
+        code: 'PYG',
+        symbol: '₲',
+        decimalPlaces: 0,
+      }),
+    },
+    transactionRepository: {
+      find: jest.fn().mockResolvedValue([]),
+    },
+    periodRepository: {
+      findOne: jest.fn().mockResolvedValue({ id: 'period-1', name: '2026-12' }),
+    },
+  });
+
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-18T12:00:00.000Z'));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('rejects invalid period format', async () => {
+    const deps = makeDeps();
+    const uc = new GetDashboardSummaryUseCase(
+      deps.getAccountsSummaryUseCase as never,
+      deps.netWorthEvolutionUseCase as never,
+      deps.cashFlowStatementForecastUseCase as never,
+      deps.getCategoryStatisticsUseCase as never,
+      deps.getBudgetControlUseCase as never,
+      deps.getCreditCardsUseCase as never,
+      deps.getLoansUseCase as never,
+      deps.getCommitmentsUseCase as never,
+      deps.userCurrencyService as never,
+      deps.transactionRepository as never,
+      deps.periodRepository as never,
+    );
+
+    await expect(uc.execute(userId, '2026-13')).rejects.toThrow(BadRequestException);
+  });
+
+  it('computes KPIs, available cash, profit margin, trimmed history, and sorted budget items', async () => {
+    const deps = makeDeps();
+    const uc = new GetDashboardSummaryUseCase(
+      deps.getAccountsSummaryUseCase as never,
+      deps.netWorthEvolutionUseCase as never,
+      deps.cashFlowStatementForecastUseCase as never,
+      deps.getCategoryStatisticsUseCase as never,
+      deps.getBudgetControlUseCase as never,
+      deps.getCreditCardsUseCase as never,
+      deps.getLoansUseCase as never,
+      deps.getCommitmentsUseCase as never,
+      deps.userCurrencyService as never,
+      deps.transactionRepository as never,
+      deps.periodRepository as never,
+    );
+
+    const res = await uc.execute(userId, '2026-12', 0);
+
+    expect(res.period).toBe('2026-12');
+    expect(res.baseCurrency).toEqual({ code: 'PYG', symbol: '₲', decimalPlaces: 0 });
+    expect(res.kpis.availableCashTotal).toBe(1500000);
+    expect(res.kpis.availableCashAccounts.map((a) => a.id)).toEqual(['acc-1', 'acc-2']);
+    expect(res.kpis.monthlyIncome).toBe(1000);
+    expect(res.kpis.monthlyExpense).toBe(400);
+    expect(res.kpis.monthlyNetResult).toBe(600);
+    expect(res.kpis.profitMarginPercentage).toBe(60);
+    expect(res.netWorthEvolution.history).toHaveLength(12);
+    expect(res.cashFlowForecast[0]).toMatchObject({
+      period: '2026-12',
+      label: 'Dic 26',
+      isActual: true,
+      isCurrent: true,
+      inflows: 600,
+      outflows: 400,
+    });
+    expect(res.budgetControl.hasBudget).toBe(true);
+    expect(res.budgetControl.exceededCount).toBe(1);
+    expect(res.budgetControl.warningCount).toBe(1);
+    expect(res.budgetControl.items.map((i) => i.accountId)).toEqual([
+      'exp-over',
+      'exp-warn',
+      'exp-ok',
+    ]);
+  });
+
+  it('returns null profitMarginPercentage when monthlyIncome is zero and handles missing period budget', async () => {
+    const deps = makeDeps();
+    deps.getCategoryStatisticsUseCase.execute.mockResolvedValue([]);
+    deps.periodRepository.findOne.mockResolvedValue(null);
+
+    const uc = new GetDashboardSummaryUseCase(
+      deps.getAccountsSummaryUseCase as never,
+      deps.netWorthEvolutionUseCase as never,
+      deps.cashFlowStatementForecastUseCase as never,
+      deps.getCategoryStatisticsUseCase as never,
+      deps.getBudgetControlUseCase as never,
+      deps.getCreditCardsUseCase as never,
+      deps.getLoansUseCase as never,
+      deps.getCommitmentsUseCase as never,
+      deps.userCurrencyService as never,
+      deps.transactionRepository as never,
+      deps.periodRepository as never,
+    );
+
+    const res = await uc.execute(userId, '2026-12', 0);
+
+    expect(res.kpis.profitMarginPercentage).toBeNull();
+    expect(res.budgetControl).toEqual({
+      hasBudget: false,
+      periodId: null,
+      totalPlanned: 0,
+      totalActual: 0,
+      executionPercentage: 0,
+      exceededCount: 0,
+      warningCount: 0,
+      items: [],
+    });
+  });
+
+  it('unifies obligations from cards, loans, and commitments sorted by dueDate with deep links', async () => {
+    const deps = makeDeps();
+    deps.getCreditCardsUseCase.list.mockResolvedValue({
+      cards: [
+        {
+          id: 'cc-1',
+          name: 'Visa Itaú',
+          status: 'ACTIVE',
+          rateToBase: 7500,
+          totalDebt: 100,
+          activeStatement: {
+            period: '2026-12',
+            label: 'Dic 2026',
+            dueDate: '2026-12-20',
+            forecastPayable: 80,
+          },
+        },
+      ],
+    });
+    deps.getLoansUseCase.list.mockResolvedValue({
+      loans: [
+        {
+          id: 'loan-1',
+          name: 'Préstamo Auto',
+          status: 'ACTIVE',
+          rateToBase: 1,
+          totalInstallmentsCount: 12,
+          installments: [
+            {
+              id: 'li-1',
+              installmentNumber: 3,
+              status: 'PENDING',
+              pendingTotal: 500000,
+              dueDate: '2026-12-18',
+            },
+            {
+              id: 'li-far',
+              installmentNumber: 4,
+              status: 'PENDING',
+              pendingTotal: 500000,
+              dueDate: '2027-02-15',
+            },
+          ],
+        },
+      ],
+    });
+    deps.getCommitmentsUseCase.list.mockResolvedValue({
+      commitments: [
+        {
+          id: 'com-1',
+          description: 'Alquiler',
+          contactName: 'Inmobiliaria',
+          direction: 'OUTFLOW',
+          status: 'OVERDUE',
+          installments: [
+            {
+              id: 'ci-1',
+              status: 'OVERDUE',
+              pendingAmount: 2000000,
+              dueDate: '2026-12-15',
+            },
+          ],
+        },
+        {
+          id: 'com-2',
+          description: 'Honorarios',
+          contactName: 'Cliente ACME',
+          direction: 'INFLOW',
+          status: 'PENDING',
+          installments: [
+            {
+              id: 'ci-2',
+              status: 'PENDING',
+              pendingAmount: 1500000,
+              dueDate: '2026-12-25',
+            },
+          ],
+        },
+      ],
+    });
+
+    deps.transactionRepository.find.mockResolvedValue([
+      {
+        id: 'tx-exp',
+        accountingDate: '2026-12-18',
+        description: 'Supermercado',
+        entries: [
+          {
+            id: 'e1',
+            entryType: 'DEBIT',
+            amountBase: 150000,
+            account: { name: 'Alimentación', type: AccountType.EXPENSE },
+          },
+          {
+            id: 'e2',
+            entryType: 'CREDIT',
+            amountBase: 150000,
+            account: { name: 'Efectivo', type: AccountType.ASSET },
+          },
+        ],
+      },
+      {
+        id: 'tx-trf',
+        accountingDate: '2026-12-17',
+        description: 'Retiro cajero',
+        entries: [
+          {
+            id: 'e3',
+            entryType: 'DEBIT',
+            amountBase: 50000,
+            account: { name: 'Efectivo', type: AccountType.ASSET },
+          },
+          {
+            id: 'e4',
+            entryType: 'CREDIT',
+            amountBase: 50000,
+            account: { name: 'Banco Itaú', type: AccountType.ASSET },
+          },
+        ],
+      },
+    ]);
+
+    const uc = new GetDashboardSummaryUseCase(
+      deps.getAccountsSummaryUseCase as never,
+      deps.netWorthEvolutionUseCase as never,
+      deps.cashFlowStatementForecastUseCase as never,
+      deps.getCategoryStatisticsUseCase as never,
+      deps.getBudgetControlUseCase as never,
+      deps.getCreditCardsUseCase as never,
+      deps.getLoansUseCase as never,
+      deps.getCommitmentsUseCase as never,
+      deps.userCurrencyService as never,
+      deps.transactionRepository as never,
+      deps.periodRepository as never,
+    );
+
+    const res = await uc.execute(userId, '2026-12', 0);
+
+    expect(res.upcomingObligations).toHaveLength(4);
+    expect(res.upcomingObligations.map((o) => [o.source, o.status, o.href, o.amount])).toEqual([
+      ['COMMITMENT', 'OVERDUE', '/commitments/com-1', 2000000],
+      ['LOAN', 'DUE_TODAY', '/loans/loan-1', 500000],
+      ['CREDIT_CARD', 'UPCOMING', '/credit-cards/cc-1', 600000],
+      ['COMMITMENT', 'UPCOMING', '/commitments/com-2', 1500000],
+    ]);
+    expect(res.upcomingObligations[3].direction).toBe('RECEIVABLE');
+    expect(res.recentTransactions.map((t) => [t.id, t.kind, t.amountBase])).toEqual([
+      ['tx-exp', 'EXPENSE', 150000],
+      ['tx-trf', 'TRANSFER', 50000],
+    ]);
+  });
+});

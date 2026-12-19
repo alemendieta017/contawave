@@ -862,12 +862,12 @@ export function QuickTransactionForm({
               id="quick-amount"
               name="amount"
               type="text"
-              inputMode="decimal"
+              inputMode={isZeroDecimal ? 'numeric' : 'decimal'}
               disabled={loading}
               value={formatInputDisplay(amount)}
               onFocus={(e) => e.target.select()}
               onChange={(e) => {
-                const parsed = parseInputRaw(e.target.value);
+                const parsed = parseInputRaw(e.target.value, isZeroDecimal ? 0 : 2);
                 setAmount(parsed === '' ? '' : parsed);
                 clearFieldError('amount');
               }}
@@ -1110,10 +1110,10 @@ export function QuickTransactionForm({
                           <input
                             id="cc-total-installment-amount"
                             type="text"
-                            inputMode="decimal"
+                            inputMode={isZeroDecimal ? 'numeric' : 'decimal'}
                             value={formatInputDisplay(totalInstallmentAmount)}
                             onChange={(e) => {
-                              const parsed = parseInputRaw(e.target.value);
+                              const parsed = parseInputRaw(e.target.value, isZeroDecimal ? 0 : 2);
                               setTotalInstallmentAmount(parsed === '' ? '' : parsed);
                               clearFieldError('installmentInterest');
                             }}
@@ -1132,10 +1132,10 @@ export function QuickTransactionForm({
                           <input
                             id="cc-interest-per-installment"
                             type="text"
-                            inputMode="decimal"
+                            inputMode={isZeroDecimal ? 'numeric' : 'decimal'}
                             value={formatInputDisplay(interestAmountPerInstallment)}
                             onChange={(e) => {
-                              const parsed = parseInputRaw(e.target.value);
+                              const parsed = parseInputRaw(e.target.value, isZeroDecimal ? 0 : 2);
                               setInterestAmountPerInstallment(parsed === '' ? '' : parsed);
                               clearFieldError('installmentInterest');
                             }}

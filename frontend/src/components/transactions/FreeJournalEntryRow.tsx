@@ -54,7 +54,7 @@ export function FreeJournalEntryRow({
 
   const handleDebitChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
-    const parsed = parseInputRaw(raw);
+    const parsed = parseInputRaw(raw, resolvedDecimalPlaces);
     const num = parsed === '' ? '' : Number(parsed);
     onChange({
       ...line,
@@ -65,7 +65,7 @@ export function FreeJournalEntryRow({
 
   const handleCreditChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
-    const parsed = parseInputRaw(raw);
+    const parsed = parseInputRaw(raw, resolvedDecimalPlaces);
     const num = parsed === '' ? '' : Number(parsed);
     onChange({
       ...line,
@@ -150,7 +150,7 @@ export function FreeJournalEntryRow({
             <input
               id={`debit-${line.id}`}
               type="text"
-              inputMode="decimal"
+              inputMode={isZeroDecimal ? 'numeric' : 'decimal'}
               placeholder={isZeroDecimal ? '0' : '0,00'}
               value={formatInputDisplay(line.debitAmount)}
               disabled={disabled}
@@ -186,7 +186,7 @@ export function FreeJournalEntryRow({
             <input
               id={`credit-${line.id}`}
               type="text"
-              inputMode="decimal"
+              inputMode={isZeroDecimal ? 'numeric' : 'decimal'}
               placeholder={isZeroDecimal ? '0' : '0,00'}
               value={formatInputDisplay(line.creditAmount)}
               disabled={disabled}

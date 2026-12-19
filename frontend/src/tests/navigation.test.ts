@@ -1,15 +1,17 @@
 import {
-  isNavItem,
-  isNavGroup,
   isNavItemActive,
-  isNavGroupActive,
+  navSections,
+  footerNavItems,
   navigationRegistry,
+  mobileBottomNavItems,
+  mobileDrawerSections,
+  headerTabsRegistry,
+  getActiveRouteMeta,
   NavItem,
-  NavGroup,
 } from '../config/navigation';
-import { Table, FileText } from 'lucide-react';
+import { Table } from 'lucide-react';
 
-describe('Navigation Helpers & Types', () => {
+describe('Navigation Helpers & Flat Registry', () => {
   const dummyItem: NavItem = {
     id: 'test-item',
     name: 'Test Item',
@@ -26,124 +28,127 @@ describe('Navigation Helpers & Types', () => {
     matchExact: true,
   };
 
-  const dummyGroup: NavGroup = {
-    id: 'test-group',
-    name: 'Test Group',
-    icon: FileText,
-    items: [dummyItem, dummyExactItem],
-  };
-
-  describe('Type Guards', () => {
-    test('isNavItem identifies leaf items correctly', () => {
-      expect(isNavItem(dummyItem)).toBe(true);
-      expect(isNavItem(dummyGroup)).toBe(false);
-    });
-
-    test('isNavGroup identifies group items correctly', () => {
-      expect(isNavGroup(dummyGroup)).toBe(true);
-      expect(isNavGroup(dummyItem)).toBe(false);
-    });
-  });
-
   describe('isNavItemActive', () => {
     test('matches exact href', () => {
       expect(isNavItemActive(dummyItem, '/test')).toBe(true);
       expect(isNavItemActive(dummyItem, '/other')).toBe(false);
     });
 
-    test('matches alias hrefs', () => {
+    test('matches alias hrefs and subpaths', () => {
       expect(isNavItemActive(dummyItem, '/test-alias')).toBe(true);
-    });
-
-    test('matches sub-paths when matchExact is not set', () => {
       expect(isNavItemActive(dummyItem, '/test/sub-page')).toBe(true);
     });
 
-    test('does not match sub-paths when matchExact is true', () => {
+    test('respects matchExact flag', () => {
       expect(isNavItemActive(dummyExactItem, '/exact')).toBe(true);
       expect(isNavItemActive(dummyExactItem, '/exact/sub-page')).toBe(false);
     });
 
-    test('handles empty or null pathname gracefully', () => {
+    test('handles empty pathname gracefully', () => {
       expect(isNavItemActive(dummyItem, '')).toBe(false);
     });
   });
 
-  describe('isNavGroupActive', () => {
-    test('returns true if any child item is active', () => {
-      expect(isNavGroupActive(dummyGroup, '/test')).toBe(true);
-      expect(isNavGroupActive(dummyGroup, '/test-alias')).toBe(true);
-      expect(isNavGroupActive(dummyGroup, '/exact')).toBe(true);
+  describe('Flat navigation sections', () => {
+    test('renders 4 static sections without /stats', () => {
+      expect(navSections.map((s) => s.title)).toEqual([
+        'PRINCIPAL',
+        'PLANIFICACIÓN',
+        'OBLIGACIONES',
+        'INFORMES',
+      ]);
+      expect(navigationRegistry.find((item) => item.href === '/stats')).toBeUndefined();
+      expect(footerNavItems.map((i) => i.href)).toEqual(['/settings']);
     });
 
-    test('returns false if no child item is active', () => {
-      expect(isNavGroupActive(dummyGroup, '/unknown-route')).toBe(false);
+    test('includes /dashboard, /categories, and promotes /reports/cash-flow', () => {
+      expect(navSections[0].items.map((i) => i.href)).toEqual([
+        '/dashboard',
+        '/transactions',
+        '/accounts',
+        '/categories',
+      ]);
+      expect(navSections[1].items.map((i) => i.href)).toEqual([
+        '/reports/cash-flow',
+        '/budgets/matrix',
+      ]);
+      expect(navSections[2].items.map((i) => i.href)).toEqual([
+        '/commitments',
+        '/credit-cards',
+        '/loans',
+      ]);
+      expect(navSections[3].items.map((i) => i.href)).toEqual([
+        '/reports/income-statement/forecast',
+        '/reports/balance-sheet',
+      ]);
+    });
+
+    test('configures mobile bottom nav and drawer sections cleanly', () => {
+      expect(mobileBottomNavItems.map((i) => i.name)).toEqual(['Inicio', 'Registro', 'Cuentas']);
+      expect(mobileDrawerSections.map((s) => s.title)).toEqual([
+        'Patrimonio y plan',
+        'Obligaciones',
+        'Informes',
+      ]);
+    });
+
+    test('maps /periods alias under Ajustes', () => {
+      const settings = footerNavItems.find((i) => i.id === 'settings')!;
+      expect(isNavItemActive(settings, '/settings')).toBe(true);
+      expect(isNavItemActive(settings, '/periods')).toBe(true);
     });
   });
 
-  describe('navigationRegistry verification', () => {
-    test('registry contains all expected groups and leaf items in order', () => {
-      expect(navigationRegistry.length).toBeGreaterThan(0);
-      const topLevelIds = navigationRegistry.map((e) => e.id);
-      const txIdx = topLevelIds.indexOf('transactions');
-      const commitmentsIdx = topLevelIds.indexOf('commitments');
-      const loansIdx = topLevelIds.indexOf('loans');
-      const creditCardsIdx = topLevelIds.indexOf('credit-cards');
-      const accountsIdx = topLevelIds.indexOf('accounts');
-      expect(txIdx).toBeGreaterThanOrEqual(0);
-      expect(commitmentsIdx).toBe(txIdx + 1);
-      expect(loansIdx).toBe(commitmentsIdx + 1);
-      expect(creditCardsIdx).toBe(loansIdx + 1);
-      expect(accountsIdx).toBe(creditCardsIdx + 1);
-
-      const budgetGroup = navigationRegistry.find((e) => e.id === 'budgets');
-      expect(budgetGroup).toBeDefined();
-      expect(isNavGroup(budgetGroup!)).toBe(true);
-      if (budgetGroup && isNavGroup(budgetGroup)) {
-        expect(budgetGroup.items.map((i) => i.id)).toContain('budgets-matrix');
-        expect(budgetGroup.items.map((i) => i.id)).toContain('budgets-control');
-      }
-
-      const reportGroup = navigationRegistry.find((e) => e.id === 'reports');
-      expect(reportGroup).toBeDefined();
-      expect(isNavGroup(reportGroup!)).toBe(true);
-      if (reportGroup && isNavGroup(reportGroup)) {
-        expect(reportGroup.items.map((i) => i.id)).toContain('reports-balance-sheet');
-        expect(reportGroup.items.map((i) => i.id)).toContain('reports-income-statement');
-      }
+  describe('getActiveRouteMeta', () => {
+    test('enables contextual search on transactions, accounts, and categories', () => {
+      expect(getActiveRouteMeta('/transactions')).toEqual({
+        kind: 'search',
+        title: 'Transacciones',
+        searchPlaceholder: 'Buscar transacciones...',
+      });
+      expect(getActiveRouteMeta('/accounts')).toEqual({
+        kind: 'search',
+        title: 'Cuentas',
+        searchPlaceholder: 'Buscar cuentas...',
+      });
+      expect(getActiveRouteMeta('/categories')).toEqual({
+        kind: 'search',
+        title: 'Categorías',
+        searchPlaceholder: 'Buscar categorías...',
+      });
     });
 
-    test('handles deep links with aliases in registry correctly', () => {
-      const budgetGroup = navigationRegistry.find((e) => e.id === 'budgets') as NavGroup;
-      expect(isNavGroupActive(budgetGroup, '/budgets')).toBe(true);
-      expect(isNavGroupActive(budgetGroup, '/budgets/matrix')).toBe(true);
-      expect(isNavGroupActive(budgetGroup, '/budgets/control')).toBe(true);
+    test('returns contextual tabs for Presupuesto and Resultados', () => {
+      const budgetMeta = getActiveRouteMeta('/budgets/matrix');
+      expect(budgetMeta.kind).toBe('tabs');
+      if (budgetMeta.kind === 'tabs') {
+        expect(budgetMeta.title).toBe('Presupuesto');
+        expect(budgetMeta.tabs.map((t) => t.label)).toEqual(['Planificación', 'Control']);
+      }
 
-      const reportGroup = navigationRegistry.find((e) => e.id === 'reports') as NavGroup;
-      expect(isNavGroupActive(reportGroup, '/reports/income-statement/forecast')).toBe(true);
-      expect(isNavGroupActive(reportGroup, '/reports/forecast')).toBe(true);
+      const incomeMeta = getActiveRouteMeta('/reports/income-statement/forecast');
+      expect(incomeMeta.kind).toBe('tabs');
+      if (incomeMeta.kind === 'tabs') {
+        expect(incomeMeta.title).toBe('Resultados');
+        expect(incomeMeta.tabs.map((t) => t.label)).toEqual(['Proyección', 'Resumen mensual']);
+      }
+
+      // Exact matching prevents Resumen mensual from activating on forecast route
+      const incomeTabs = headerTabsRegistry.find((c) => c.id === 'income-statement-tabs')!.tabs;
+      const forecastTab = incomeTabs.find((t) => t.id === 'income-statement-forecast')!;
+      const summaryTab = incomeTabs.find((t) => t.id === 'income-statement-summary')!;
+      expect(isNavItemActive(forecastTab, '/reports/income-statement/forecast')).toBe(true);
+      expect(isNavItemActive(summaryTab, '/reports/income-statement/forecast')).toBe(false);
+      expect(isNavItemActive(summaryTab, '/reports/income-statement')).toBe(true);
+      expect(isNavItemActive(forecastTab, '/reports/income-statement')).toBe(false);
     });
 
-    test('SCO-51: reports-income-statement is not active when on forecast route', () => {
-      const reportGroup = navigationRegistry.find((e) => e.id === 'reports') as NavGroup;
-      const incomeStatementItem = reportGroup.items.find(
-        (i) => i.id === 'reports-income-statement',
-      )!;
-      const forecastItem = reportGroup.items.find((i) => i.id === 'reports-forecast')!;
-
-      // On /reports/income-statement
-      expect(isNavItemActive(incomeStatementItem, '/reports/income-statement')).toBe(true);
-      expect(isNavItemActive(forecastItem, '/reports/income-statement')).toBe(false);
-
-      // On /reports/income-statement/forecast
-      expect(isNavItemActive(incomeStatementItem, '/reports/income-statement/forecast')).toBe(
-        false,
-      );
-      expect(isNavItemActive(forecastItem, '/reports/income-statement/forecast')).toBe(true);
-
-      // On alias /reports/forecast
-      expect(isNavItemActive(incomeStatementItem, '/reports/forecast')).toBe(false);
-      expect(isNavItemActive(forecastItem, '/reports/forecast')).toBe(true);
+    test('returns Flujo de Caja badge without anglicism', () => {
+      expect(getActiveRouteMeta('/reports/cash-flow')).toEqual({
+        kind: 'title',
+        title: 'Flujo de Caja',
+        badge: 'Proyectado',
+      });
     });
   });
 });

@@ -214,7 +214,7 @@ describe('AccountModal (US2)', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('INGRESO')).toBeInTheDocument();
+      expect(screen.getByText('Ingreso')).toBeInTheDocument();
       expect(screen.getByRole('option', { name: /PYG/i })).toBeInTheDocument();
     });
 
@@ -246,7 +246,10 @@ describe('AccountModal (US2)', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('EGRESO')).toBeInTheDocument();
+      const dialog = screen.getByRole('dialog');
+      expect(dialog).toHaveAttribute('aria-modal', 'true');
+      expect(dialog).toHaveAccessibleName(/Crear Cuenta o Categoría/i);
+      expect(screen.getByText('Gasto')).toBeInTheDocument();
       expect(screen.getByRole('option', { name: /PYG/i })).toBeInTheDocument();
     });
 

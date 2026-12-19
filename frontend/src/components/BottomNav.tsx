@@ -3,11 +3,13 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ReceiptText, BarChart3, Menu, Wallet, Plus } from 'lucide-react';
+import { LayoutDashboard, ReceiptText, Wallet, Menu, Plus } from 'lucide-react';
 import { useTheme } from '../lib/theme-context';
 import { api } from '../services/api';
+import { APP_ROUTES } from '../lib/routes';
 import { MobileNavDrawer } from './navigation/MobileNavDrawer';
 import { mobileDrawerSections, isNavItemActive } from '../config/navigation';
+import { cn } from '../lib/utils';
 
 export default function BottomNav() {
   const pathname = usePathname();
@@ -19,68 +21,70 @@ export default function BottomNav() {
     window.location.href = '/';
   };
 
+  const isHomeActive = pathname === APP_ROUTES.DASHBOARD;
+  const isTransactionsActive = pathname.startsWith(APP_ROUTES.TRANSACTIONS);
+  const isAccountsActive = pathname.startsWith(APP_ROUTES.ACCOUNTS);
   const isMoreActive =
     isMenuOpen ||
+    pathname.startsWith('/settings') ||
+    pathname.startsWith('/periods') ||
     mobileDrawerSections.some((section) =>
       section.items.some((item) => isNavItemActive(item, pathname)),
     );
 
+  const itemClasses = (active: boolean) =>
+    cn(
+      'flex flex-col items-center justify-center flex-1 py-1 min-h-12 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      active
+        ? 'text-indigo-600 dark:text-indigo-400 font-semibold'
+        : 'text-muted-foreground hover:text-foreground',
+    );
+
   return (
     <>
-      {/* Bottom Bar */}
       <nav
         aria-label="Navegación inferior móvil"
-        className="lg:hidden fixed bottom-0 left-0 right-0 h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-around px-2 z-40 shadow-lg animate-in fade-in duration-200"
+        className="lg:hidden fixed bottom-0 left-0 right-0 h-16 bg-card/95 backdrop-blur-md border-t border-border flex items-center justify-around px-1.5 z-40 shadow-lg"
       >
         <Link
-          href="/transactions"
-          aria-label="Registro de transacciones"
-          className={`flex flex-col items-center justify-center flex-1 py-1 min-h-[48px] transition-colors ${
-            pathname.startsWith('/transactions')
-              ? 'text-indigo-600 dark:text-indigo-400 font-bold'
-              : 'text-slate-400 dark:text-slate-500 hover:text-slate-600'
-          }`}
+          href={APP_ROUTES.DASHBOARD}
+          aria-label="Inicio"
+          aria-current={isHomeActive ? 'page' : undefined}
+          className={itemClasses(isHomeActive)}
         >
-          <ReceiptText className="w-5 h-5" />
-          <span className="text-[10px] mt-1">Registro</span>
+          <LayoutDashboard className="w-5 h-5" />
+          <span className="text-3xs mt-1">Inicio</span>
         </Link>
 
         <Link
-          href="/accounts"
-          aria-label="Gestión de cuentas"
-          className={`flex flex-col items-center justify-center flex-1 py-1 min-h-[48px] transition-colors ${
-            pathname.startsWith('/accounts')
-              ? 'text-indigo-600 dark:text-indigo-400 font-bold'
-              : 'text-slate-400 dark:text-slate-500 hover:text-slate-600'
-          }`}
+          href={APP_ROUTES.TRANSACTIONS}
+          aria-label="Registro de transacciones"
+          aria-current={isTransactionsActive ? 'page' : undefined}
+          className={itemClasses(isTransactionsActive)}
         >
-          <Wallet className="w-5 h-5" />
-          <span className="text-[10px] mt-1">Cuentas</span>
+          <ReceiptText className="w-5 h-5" />
+          <span className="text-3xs mt-1">Registro</span>
         </Link>
 
-        {/* Center Quick Add Elevated Button */}
         <div className="flex items-center justify-center px-1">
           <Link
-            href="/transactions/new"
-            aria-label="Nueva transacción rápida"
-            title="Nueva Transacción"
-            className="w-12 h-12 -mt-5 rounded-full bg-brand-gradient text-white flex items-center justify-center shadow-brand-glow hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer border-2 border-white dark:border-slate-900 focus:outline-none"
+            href={APP_ROUTES.NEW_TRANSACTION}
+            aria-label="Nueva transacción"
+            title="Nueva transacción"
+            className="w-12 h-12 -mt-5 rounded-full bg-brand-gradient text-white flex items-center justify-center shadow-brand-glow hover:scale-105 active:scale-95 transition-transform border-2 border-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Plus className="w-6 h-6 stroke-[2.5]" />
+            <Plus className="w-6 h-6" />
           </Link>
         </div>
 
         <Link
-          href="/stats"
-          aria-label="Estadísticas financieras"
-          className={`flex flex-col items-center justify-center flex-1 py-1 min-h-[48px] transition-colors ${
-            pathname.startsWith('/stats')
-              ? 'text-indigo-600 dark:text-indigo-400 font-bold'
-              : 'text-slate-400 dark:text-slate-500 hover:text-slate-600'
-          }`}
+          href={APP_ROUTES.ACCOUNTS}
+          aria-label="Cuentas"
+          aria-current={isAccountsActive ? 'page' : undefined}
+          className={itemClasses(isAccountsActive)}
         >
-          <BarChart3 className="w-5 h-5" />
-          <span className="text-[10px] mt-1">Estadísticas</span>
+          <Wallet className="w-5 h-5" />
+          <span className="text-3xs mt-1">Cuentas</span>
         </Link>
 
         <button
@@ -88,18 +92,13 @@ export default function BottomNav() {
           aria-label="Abrir más opciones de menú"
           aria-expanded={isMenuOpen}
           onClick={() => setIsMenuOpen(true)}
-          className={`flex flex-col items-center justify-center flex-1 py-1 min-h-[48px] cursor-pointer transition-colors ${
-            isMoreActive
-              ? 'text-indigo-600 dark:text-indigo-400 font-bold'
-              : 'text-slate-400 dark:text-slate-500 hover:text-slate-600'
-          }`}
+          className={cn(itemClasses(isMoreActive), 'cursor-pointer')}
         >
           <Menu className="w-5 h-5" />
-          <span className="text-[10px] mt-1">Más</span>
+          <span className="text-3xs mt-1">Más</span>
         </button>
       </nav>
 
-      {/* Categorized Mobile Navigation Drawer Sheet */}
       <MobileNavDrawer
         isOpen={isMenuOpen}
         onClose={() => setIsMenuOpen(false)}

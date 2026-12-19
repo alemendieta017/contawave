@@ -37,12 +37,6 @@ jest.mock('../components/BottomNav', () => {
   };
 });
 
-jest.mock('../components/FloatingActionButton', () => {
-  return function MockFab() {
-    return <button data-testid="mock-fab">FAB</button>;
-  };
-});
-
 describe('MainLayout Route Guard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -94,7 +88,7 @@ describe('MainLayout Route Guard', () => {
     expect(screen.queryByText('Transactions Page')).not.toBeInTheDocument();
   });
 
-  test('renders /onboarding full-screen without Sidebar, Header, BottomNav, or FAB when isOnboarded is false', () => {
+  test('renders /onboarding full-screen without Sidebar, Header, or BottomNav when isOnboarded is false', () => {
     (usePathname as jest.Mock).mockReturnValue('/onboarding');
     (useAuth as jest.Mock).mockReturnValue({
       user: {
@@ -119,10 +113,9 @@ describe('MainLayout Route Guard', () => {
     expect(screen.queryByTestId('mock-sidebar')).not.toBeInTheDocument();
     expect(screen.queryByTestId('mock-header')).not.toBeInTheDocument();
     expect(screen.queryByTestId('mock-bottom-nav')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('mock-fab')).not.toBeInTheDocument();
   });
 
-  test('redirects authenticated user with isOnboarded: true from /onboarding to /transactions when no postOnboardingTarget is set', async () => {
+  test('redirects authenticated user with isOnboarded: true from /onboarding to /dashboard when no postOnboardingTarget is set', async () => {
     (usePathname as jest.Mock).mockReturnValue('/onboarding');
     (useAuth as jest.Mock).mockReturnValue({
       user: {
@@ -145,7 +138,7 @@ describe('MainLayout Route Guard', () => {
     );
 
     await waitFor(() => {
-      expect(mockReplace).toHaveBeenCalledWith('/transactions');
+      expect(mockReplace).toHaveBeenCalledWith('/dashboard');
     });
     expect(screen.queryByText('Onboarding Wizard Content')).not.toBeInTheDocument();
   });
@@ -203,6 +196,6 @@ describe('MainLayout Route Guard', () => {
     expect(screen.getByTestId('mock-sidebar')).toBeInTheDocument();
     expect(screen.getByTestId('mock-header')).toBeInTheDocument();
     expect(screen.getByTestId('mock-bottom-nav')).toBeInTheDocument();
-    expect(screen.getByTestId('mock-fab')).toBeInTheDocument();
+    expect(screen.queryByTestId('mock-fab')).not.toBeInTheDocument();
   });
 });

@@ -10,6 +10,7 @@ import { CommitmentsModule } from './infrastructure/commitments/commitments.modu
 import { LoansModule } from './infrastructure/loans/loans.module';
 import { CreditCardsModule } from './infrastructure/credit-cards/credit-cards.module';
 import { OnboardingModule } from './infrastructure/onboarding/onboarding.module';
+import { DashboardModule } from './infrastructure/dashboard/dashboard.module';
 
 import { DangerZoneModule } from './infrastructure/danger-zone/danger-zone.module';
 
@@ -25,6 +26,7 @@ import { DangerZoneModule } from './infrastructure/danger-zone/danger-zone.modul
     LoansModule,
     CreditCardsModule,
     OnboardingModule,
+    DashboardModule,
     BackupModule,
     DangerZoneModule,
   ],

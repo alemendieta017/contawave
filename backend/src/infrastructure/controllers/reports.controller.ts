@@ -3,7 +3,6 @@ import { Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { UserEntity } from '../database/entities/user.entity';
-import { GetCategoryStatisticsUseCase } from '../../application/reports/get-category-statistics.use-case';
 import { ExportExcelService } from '../../application/reports/export-excel.service';
 import { ReconstructBalancesUseCase } from '../../application/periods/reconstruct-balances.use-case';
 import { BalanceSheetUseCase } from '../../application/periods/balance-sheet.use-case';
@@ -16,7 +15,6 @@ import { NetWorthEvolutionUseCase } from '../../application/reports/net-worth-ev
 @UseGuards(JwtAuthGuard)
 export class ReportsController {
   constructor(
-    private readonly getCategoryStatisticsUseCase: GetCategoryStatisticsUseCase,
     private readonly exportExcelService: ExportExcelService,
     private readonly reconstructBalancesUseCase: ReconstructBalancesUseCase,
     private readonly balanceSheetUseCase: BalanceSheetUseCase,
@@ -36,19 +34,6 @@ export class ReportsController {
       startPeriod,
       endPeriod,
     });
-  }
-
-  @Get('statistics')
-  async getStatistics(
-    @CurrentUser() user: UserEntity,
-    @Query('period') period: string,
-    @Query('type') type: 'INCOME' | 'EXPENSE',
-    @Query('timezoneOffset') timezoneOffset?: string,
-  ) {
-    const activePeriod = period || new Date().toISOString().substring(0, 7);
-    const activeType = type || 'EXPENSE';
-    const offset = timezoneOffset !== undefined ? Number(timezoneOffset) : 0;
-    return this.getCategoryStatisticsUseCase.execute(user.id, activePeriod, activeType, offset);
   }
 
   @Get('excel')

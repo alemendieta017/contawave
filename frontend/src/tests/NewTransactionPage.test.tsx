@@ -1,6 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import NewTransactionPage from '../app/transactions/new/page';
 import { api } from '../services/api';
 
@@ -263,10 +263,11 @@ describe('NewTransactionPage Dual-Mode Integration', () => {
     const createBtn = screen.getByText('Crear nueva cuenta');
     fireEvent.click(createBtn);
 
-    // AccountModal should be open with INGRESO
+    // AccountModal should be open with Ingreso
     await waitFor(() => {
-      expect(screen.getByText('Crear Cuenta o Categoría')).toBeInTheDocument();
-      expect(screen.getByText('INGRESO')).toBeInTheDocument();
+      const dialog = screen.getByRole('dialog');
+      expect(within(dialog).getByText('Nueva categoría')).toBeInTheDocument();
+      expect(within(dialog).getByText('Ingreso')).toBeInTheDocument();
     });
   });
 
@@ -285,10 +286,11 @@ describe('NewTransactionPage Dual-Mode Integration', () => {
     const createBtn = screen.getByText('Crear nueva cuenta');
     fireEvent.click(createBtn);
 
-    // AccountModal should be open with EGRESO
+    // AccountModal should be open with Gasto
     await waitFor(() => {
-      expect(screen.getByText('Crear Cuenta o Categoría')).toBeInTheDocument();
-      expect(screen.getByText('EGRESO')).toBeInTheDocument();
+      const dialog = screen.getByRole('dialog');
+      expect(within(dialog).getByText('Nueva categoría')).toBeInTheDocument();
+      expect(within(dialog).getByText('Gasto')).toBeInTheDocument();
     });
   });
 });

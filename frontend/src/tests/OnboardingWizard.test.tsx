@@ -374,7 +374,7 @@ describe('OnboardingWizard', () => {
     expect(mockReplace).not.toHaveBeenCalledWith(APP_ROUTES.TRANSACTIONS);
   });
 
-  test('handles 409 ONBOARDING_ALREADY_COMPLETED by refreshing user and redirecting to /transactions', async () => {
+  test('handles 409 ONBOARDING_ALREADY_COMPLETED by refreshing user and redirecting to /dashboard', async () => {
     const conflictError = Object.assign(new Error('Already onboarded'), {
       status: 409,
       code: AuthErrorCode.ONBOARDING_ALREADY_COMPLETED,
@@ -393,7 +393,7 @@ describe('OnboardingWizard', () => {
 
     await waitFor(() => {
       expect(mockRefreshUser).toHaveBeenCalledTimes(1);
-      expect(mockReplace).toHaveBeenCalledWith('/transactions');
+      expect(mockReplace).toHaveBeenCalledWith('/dashboard');
     });
   });
 });

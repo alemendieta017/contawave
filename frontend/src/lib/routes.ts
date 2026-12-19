@@ -7,6 +7,9 @@ export const APP_ROUTES = {
   FORGOT_PASSWORD: '/forgot-password',
   RESET_PASSWORD: '/reset-password',
   ONBOARDING: '/onboarding',
+  DASHBOARD: '/dashboard',
+  ACCOUNTS: '/accounts',
+  CATEGORIES: '/categories',
   TRANSACTIONS: '/transactions',
   NEW_TRANSACTION: '/transactions/new',
 } as const;
@@ -22,5 +25,5 @@ export const PUBLIC_AUTH_ROUTES: readonly string[] = [
 ];
 
 export function getPostAuthRoute(user: Pick<UserProfile, 'isOnboarded'>): string {
-  return user.isOnboarded ? APP_ROUTES.TRANSACTIONS : APP_ROUTES.ONBOARDING;
+  return user.isOnboarded ? APP_ROUTES.DASHBOARD : APP_ROUTES.ONBOARDING;
 }
