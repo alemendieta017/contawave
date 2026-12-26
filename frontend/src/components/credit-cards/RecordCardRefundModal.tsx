@@ -5,7 +5,8 @@ import { Loader2, RotateCcw, X } from 'lucide-react';
 import { CreditCardDetailResponse, CreditCardListItemDto } from '@sistema-contable/shared';
 import { api } from '../../services/api';
 import type { AccountOption } from '../../types/account';
-import { cn, formatInputDisplay, parseInputRaw, type CurrencyInfo } from '../../lib/utils';
+import { cn, type CurrencyInfo } from '../../lib/utils';
+import { MoneyInput } from '../ui/MoneyInput';
 import AccountPickerSheet from '../transactions/AccountPickerSheet';
 import {
   CC_BTN_PRIMARY,
@@ -159,14 +160,13 @@ export function RecordCardRefundModal({
               >
                 Monto ({card.currencySymbol})
               </label>
-              <input
+              <MoneyInput
                 id="cc-ref-amount"
-                type="text"
-                inputMode={card.decimalPlaces === 0 ? 'numeric' : 'decimal'}
+                decimalPlaces={card.decimalPlaces}
                 required
-                value={formatInputDisplay(amount)}
-                onChange={(e) => setAmount(parseInputRaw(e.target.value))}
-                className={cn(CC_INPUT_CLASS, 'font-bold tabular-nums')}
+                value={amount}
+                onValueChange={(raw) => setAmount(raw)}
+                className={cn(CC_INPUT_CLASS, 'font-bold')}
               />
             </div>
 

@@ -5,13 +5,8 @@ import { Banknote, Loader2, X } from 'lucide-react';
 import { CreditCardDetailResponse, CreditCardListItemDto } from '@sistema-contable/shared';
 import { api } from '../../services/api';
 import type { AccountOption } from '../../types/account';
-import {
-  cn,
-  formatCurrency,
-  formatInputDisplay,
-  parseInputRaw,
-  type CurrencyInfo,
-} from '../../lib/utils';
+import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
+import { MoneyInput } from '../ui/MoneyInput';
 import AccountPickerSheet from '../transactions/AccountPickerSheet';
 import {
   CC_BTN_PRIMARY,
@@ -185,14 +180,13 @@ export function RecordCardPaymentModal({
             <label htmlFor="cc-pay-amount" className="block text-xs font-semibold text-foreground">
               Monto en {card.currencyCode} ({card.currencySymbol})
             </label>
-            <input
+            <MoneyInput
               id="cc-pay-amount"
-              type="text"
-              inputMode={card.decimalPlaces === 0 ? 'numeric' : 'decimal'}
+              decimalPlaces={card.decimalPlaces}
               required
-              value={formatInputDisplay(amount)}
-              onChange={(e) => setAmount(parseInputRaw(e.target.value))}
-              className={cn(CC_INPUT_CLASS, 'text-base font-bold tracking-tight tabular-nums')}
+              value={amount}
+              onValueChange={(raw) => setAmount(raw)}
+              className={cn(CC_INPUT_CLASS, 'text-base font-bold tracking-tight')}
             />
             <div className="flex flex-wrap gap-2 pt-1">
               {stmtTotal > 0 && (

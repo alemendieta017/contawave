@@ -1,6 +1,13 @@
 'use client';
 
 import { useState, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
+import {
+  finalizeMoneyRaw,
+  formatIntegerDigits,
+  formatMoneyInput,
+  parseLiveMoneyEdit,
+  parseMoneyNumber,
+} from '@sistema-contable/shared';
 
 /**
  * Formats a numeric value into a Guaraníes string with dot thousand separators (0 decimals).
@@ -8,10 +15,12 @@ import { useState, useCallback, useRef, useEffect, useLayoutEffect } from 'react
  */
 export function formatGuarani(value: number | string | null | undefined): string {
   if (value === null || value === undefined || value === '') return '';
-  const num =
-    typeof value === 'string' ? parseInt(value.replace(/\D/g, ''), 10) : Math.round(value);
-  if (isNaN(num)) return '';
-  return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  if (typeof value === 'string') {
+    const digits = value.replace(/\D/g, '');
+    return digits ? formatIntegerDigits(digits) : '';
+  }
+  if (!Number.isFinite(value)) return '';
+  return formatMoneyInput(Math.round(value), 0);
 }
 
 /**
@@ -20,8 +29,8 @@ export function formatGuarani(value: number | string | null | undefined): string
  */
 export function parseGuarani(str: string | null | undefined): number {
   if (!str) return 0;
-  const digitsOnly = str.replace(/\D/g, '');
-  return digitsOnly ? parseInt(digitsOnly, 10) : 0;
+  const parsed = parseMoneyNumber(str, 0, false);
+  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 export interface UseCurrencyInputOptions {
@@ -31,6 +40,7 @@ export interface UseCurrencyInputOptions {
   min?: number;
   max?: number;
   allowEmpty?: boolean;
+  decimalPlaces?: number;
 }
 
 export interface UseCurrencyInputResult {
@@ -45,7 +55,7 @@ export interface UseCurrencyInputResult {
     value: string;
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
     onBlur: () => void;
-    inputMode: 'numeric';
+    inputMode: 'numeric' | 'decimal';
     type: 'text';
   };
 }
@@ -66,6 +76,7 @@ export function useCurrencyInput(options: UseCurrencyInputOptions = {}): UseCurr
     min,
     max,
     allowEmpty = false,
+    decimalPlaces = 0,
   } = options;
 
   const isControlled = controlledValue !== undefined;
@@ -75,31 +86,44 @@ export function useCurrencyInput(options: UseCurrencyInputOptions = {}): UseCurr
   const [isEditingEmpty, setIsEditingEmpty] = useState<boolean>(
     allowEmpty && (isControlled ? controlledValue === 0 : defaultValue === 0),
   );
+  const [draftRaw, setDraftRaw] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const cursorPositionRef = useRef<number | null>(null);
 
   const currentNumeric = isControlled ? (controlledValue ?? 0) : internalValue;
 
-  // Restore cursor position after DOM update to prevent cursor leaping
   const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
   useIsomorphicLayoutEffect(() => {
     if (cursorPositionRef.current !== null && inputRef.current) {
-      const pos = cursorPositionRef.current;
+      const pos = Math.max(0, Math.min(cursorPositionRef.current, inputRef.current.value.length));
       inputRef.current.setSelectionRange(pos, pos);
       cursorPositionRef.current = null;
     }
   });
 
+  const displayValue =
+    isEditingEmpty && allowEmpty && currentNumeric === 0
+      ? ''
+      : draftRaw !== null && parseMoneyNumber(draftRaw, decimalPlaces, false) === currentNumeric
+        ? formatMoneyInput(draftRaw, decimalPlaces)
+        : formatMoneyInput(currentNumeric, decimalPlaces);
+
   const updateValue = useCallback(
-    (nextNumeric: number, newCursorPos: number | null, isEmptyInput = false) => {
+    (
+      nextNumeric: number,
+      newCursorPos: number | null,
+      isEmptyInput = false,
+      nextDraftRaw: string | null = null,
+    ) => {
       let constrained = nextNumeric;
       if (min !== undefined && constrained < min) constrained = min;
       if (max !== undefined && constrained > max) constrained = max;
 
       cursorPositionRef.current = newCursorPos;
       setIsEditingEmpty(isEmptyInput);
+      setDraftRaw(constrained === nextNumeric ? nextDraftRaw : null);
 
       if (!isControlled) {
         setInternalValue(constrained);
@@ -114,58 +138,40 @@ export function useCurrencyInput(options: UseCurrencyInputOptions = {}): UseCurr
   const handleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const input = e.currentTarget;
-      const raw = input.value;
-      const rawCursor = input.selectionStart ?? raw.length;
+      const result = parseLiveMoneyEdit(input.value, displayValue, {
+        decimalPlaces,
+        allowNegative: false,
+        selectionStart: input.selectionStart,
+      });
 
-      // Count digits before cursor in raw input
-      const digitsBeforeCursor = raw.slice(0, rawCursor).replace(/\D/g, '').length;
-
-      // Digits only
-      const digits = raw.replace(/\D/g, '');
-
-      if (!digits || digits.length === 0) {
-        updateValue(0, 0, true);
+      if (!result.raw) {
+        updateValue(0, 0, true, null);
         return;
       }
 
-      const numeric = parseInt(digits, 10);
-      const formatted = formatGuarani(numeric);
-
-      // Compute new cursor position matching the digit count
-      let newCursorPos = formatted.length;
-      if (digitsBeforeCursor === 0) {
-        newCursorPos = 0;
-      } else {
-        let count = 0;
-        for (let i = 0; i < formatted.length; i++) {
-          if (/\d/.test(formatted[i])) {
-            count++;
-          }
-          if (count >= digitsBeforeCursor) {
-            newCursorPos = i + 1;
-            break;
-          }
-        }
-      }
-
-      updateValue(numeric, newCursorPos, false);
+      updateValue(result.numeric ?? 0, result.cursor, false, result.raw);
     },
-    [updateValue],
+    [displayValue, decimalPlaces, updateValue],
   );
 
   const handleBlur = useCallback(() => {
     setIsEditingEmpty(false);
-  }, []);
+    if (draftRaw !== null) {
+      const finalized = finalizeMoneyRaw(draftRaw, decimalPlaces);
+      setDraftRaw(null);
+      if (finalized !== draftRaw && externalOnChange) {
+        const num = parseMoneyNumber(finalized, decimalPlaces, false);
+        externalOnChange(Number.isFinite(num) ? num : 0);
+      }
+    }
+  }, [draftRaw, decimalPlaces, externalOnChange]);
 
   const setValueDirectly = useCallback(
     (val: number) => {
-      updateValue(val, null, false);
+      updateValue(val, null, false, null);
     },
     [updateValue],
   );
-
-  const displayValue =
-    isEditingEmpty && allowEmpty && currentNumeric === 0 ? '' : formatGuarani(currentNumeric);
 
   return {
     numericValue: currentNumeric,
@@ -179,7 +185,7 @@ export function useCurrencyInput(options: UseCurrencyInputOptions = {}): UseCurr
       value: displayValue,
       onChange: handleChange,
       onBlur: handleBlur,
-      inputMode: 'numeric',
+      inputMode: decimalPlaces === 0 ? 'numeric' : 'decimal',
       type: 'text',
     },
   };

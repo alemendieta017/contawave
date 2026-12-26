@@ -15,13 +15,8 @@ import {
 } from '@sistema-contable/shared';
 import AccountPickerSheet from './AccountPickerSheet';
 import type { AccountOption } from '../../types/account';
-import {
-  cn,
-  formatCurrency,
-  formatInputDisplay,
-  parseInputRaw,
-  type CurrencyInfo,
-} from '../../lib/utils';
+import { cn, formatCurrency, resolveCurrencyInfo, type CurrencyInfo } from '../../lib/utils';
+import { MoneyInput } from '../ui/MoneyInput';
 import type { QuickTransactionFormValues } from './index';
 
 export interface QuickTransactionFormProps {
@@ -590,7 +585,8 @@ export function QuickTransactionForm({
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, [handleSubmit]);
 
-  const isZeroDecimal = activeCurrency?.decimalPlaces === 0 || activeCurrency?.code === 'PYG';
+  const { decimalPlaces: activeDecimalPlaces } = resolveCurrencyInfo(activeCurrency);
+  const isZeroDecimal = activeDecimalPlaces === 0;
   const primaryConfig = getPrimaryConfig();
   const secondaryConfig = getSecondaryConfig();
   const numericAmountValue = Number(amount) || 0;
@@ -858,22 +854,20 @@ export function QuickTransactionForm({
             <span className="absolute left-3.5 text-xs sm:text-sm font-semibold text-slate-400 dark:text-slate-500 pointer-events-none select-none">
               {activeCurrency?.symbol || '$'}
             </span>
-            <input
+            <MoneyInput
               id="quick-amount"
               name="amount"
-              type="text"
-              inputMode={isZeroDecimal ? 'numeric' : 'decimal'}
+              decimalPlaces={activeDecimalPlaces}
               disabled={loading}
-              value={formatInputDisplay(amount)}
+              value={amount}
               onFocus={(e) => e.target.select()}
-              onChange={(e) => {
-                const parsed = parseInputRaw(e.target.value, isZeroDecimal ? 0 : 2);
-                setAmount(parsed === '' ? '' : parsed);
+              onValueChange={(raw) => {
+                setAmount(raw === '' ? '' : raw);
                 clearFieldError('amount');
               }}
               placeholder={isZeroDecimal ? '0' : '0,00'}
               className={cn(
-                'w-full bg-slate-50/70 dark:bg-slate-800/80 border rounded-xl pl-12 pr-3.5 py-2.5 text-xs sm:text-sm font-medium tabular-nums text-slate-900 dark:text-slate-50 outline-none transition-all duration-200',
+                'w-full bg-slate-50/70 dark:bg-slate-800/80 border rounded-xl pl-12 pr-3.5 py-2.5 text-xs sm:text-sm font-medium text-slate-900 dark:text-slate-50 outline-none transition-all duration-200',
                 errors.amount
                   ? 'border-rose-500 dark:border-rose-500/80 focus:ring-4 focus:ring-rose-500/15 bg-rose-50/20'
                   : 'border-slate-200 dark:border-slate-700/70 focus:bg-white dark:focus:bg-slate-800 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 shadow-xs',
@@ -1107,18 +1101,16 @@ export function QuickTransactionForm({
                           >
                             Monto total de cada cuota ({activeCurrency?.symbol})
                           </label>
-                          <input
+                          <MoneyInput
                             id="cc-total-installment-amount"
-                            type="text"
-                            inputMode={isZeroDecimal ? 'numeric' : 'decimal'}
-                            value={formatInputDisplay(totalInstallmentAmount)}
-                            onChange={(e) => {
-                              const parsed = parseInputRaw(e.target.value, isZeroDecimal ? 0 : 2);
-                              setTotalInstallmentAmount(parsed === '' ? '' : parsed);
+                            decimalPlaces={activeDecimalPlaces}
+                            value={totalInstallmentAmount}
+                            onValueChange={(raw) => {
+                              setTotalInstallmentAmount(raw === '' ? '' : raw);
                               clearFieldError('installmentInterest');
                             }}
                             placeholder={isZeroDecimal ? '0' : '0,00'}
-                            className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           />
                         </div>
                       ) : (
@@ -1129,18 +1121,16 @@ export function QuickTransactionForm({
                           >
                             Interés por cuota ({activeCurrency?.symbol})
                           </label>
-                          <input
+                          <MoneyInput
                             id="cc-interest-per-installment"
-                            type="text"
-                            inputMode={isZeroDecimal ? 'numeric' : 'decimal'}
-                            value={formatInputDisplay(interestAmountPerInstallment)}
-                            onChange={(e) => {
-                              const parsed = parseInputRaw(e.target.value, isZeroDecimal ? 0 : 2);
-                              setInterestAmountPerInstallment(parsed === '' ? '' : parsed);
+                            decimalPlaces={activeDecimalPlaces}
+                            value={interestAmountPerInstallment}
+                            onValueChange={(raw) => {
+                              setInterestAmountPerInstallment(raw === '' ? '' : raw);
                               clearFieldError('installmentInterest');
                             }}
                             placeholder={isZeroDecimal ? '0' : '0,00'}
-                            className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           />
                         </div>
                       )}

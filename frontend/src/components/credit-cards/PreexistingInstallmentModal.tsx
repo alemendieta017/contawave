@@ -10,13 +10,8 @@ import {
   roundCreditCardMoney,
 } from '@sistema-contable/shared';
 import { api } from '../../services/api';
-import {
-  cn,
-  formatCurrency,
-  formatInputDisplay,
-  parseInputRaw,
-  type CurrencyInfo,
-} from '../../lib/utils';
+import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
+import { MoneyInput } from '../ui/MoneyInput';
 import {
   CC_BTN_PRIMARY,
   CC_BTN_SECONDARY,
@@ -237,14 +232,13 @@ export function PreexistingInstallmentModal({
               >
                 Capital por cuota ({card.currencySymbol})
               </label>
-              <input
+              <MoneyInput
                 id="pre-inst-principal"
-                type="text"
-                inputMode={card.decimalPlaces === 0 ? 'numeric' : 'decimal'}
+                decimalPlaces={card.decimalPlaces}
                 required
-                value={formatInputDisplay(principalPerInstallment)}
-                onChange={(e) => setPrincipalPerInstallment(parseInputRaw(e.target.value))}
-                className={cn(CC_INPUT_CLASS, 'font-semibold tabular-nums')}
+                value={principalPerInstallment}
+                onValueChange={(raw) => setPrincipalPerInstallment(raw)}
+                className={cn(CC_INPUT_CLASS, 'font-semibold')}
               />
             </div>
 
@@ -301,13 +295,12 @@ export function PreexistingInstallmentModal({
               <label htmlFor="pre-inst-int" className="block text-xs font-semibold text-foreground">
                 Interés por cuota ({card.currencySymbol})
               </label>
-              <input
+              <MoneyInput
                 id="pre-inst-int"
-                type="text"
-                inputMode={card.decimalPlaces === 0 ? 'numeric' : 'decimal'}
-                value={formatInputDisplay(interestPerInstallment)}
-                onChange={(e) => setInterestPerInstallment(parseInputRaw(e.target.value))}
-                className={cn(CC_INPUT_CLASS, 'font-semibold tabular-nums')}
+                decimalPlaces={card.decimalPlaces}
+                value={interestPerInstallment}
+                onValueChange={(raw) => setInterestPerInstallment(raw)}
+                className={cn(CC_INPUT_CLASS, 'font-semibold')}
               />
             </div>
           )}

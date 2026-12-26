@@ -1,6 +1,10 @@
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { CURRENCY_CATALOG_DEFAULTS } from '@sistema-contable/shared';
+import {
+  CURRENCY_CATALOG_DEFAULTS,
+  formatMoneyInput,
+  parseMoneyInput,
+} from '@sistema-contable/shared';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -115,60 +119,13 @@ export function formatLocalDateTimeWithOffset(dateTimeStr: string): string {
   return `${year}-${formattedMonth}-${formattedDay}T${formattedHour}:${formattedMinute}:00.000${offsetStr}`;
 }
 
-export function formatInputDisplay(val: string | number | null | undefined): string {
-  if (val === null || val === undefined || val === '') return '';
-  const str = String(val);
-  if (str === '-') return '-';
-  const isNegative = str.startsWith('-');
-  const clean = str.replace(/^-/, '');
-  const [intPart, decPart] = clean.split('.');
-  const formattedInt = intPart === '' ? '' : Number(intPart).toLocaleString('es-PY');
-  if (decPart !== undefined) {
-    return (isNegative ? '-' : '') + formattedInt + (decPart ? ',' + decPart : '');
-  }
-  return (isNegative ? '-' : '') + formattedInt;
+export function formatInputDisplay(
+  val: string | number | null | undefined,
+  decimalPlaces?: number,
+): string {
+  return formatMoneyInput(val, decimalPlaces);
 }
 
 export function parseInputRaw(inputStr: string, decimalPlaces?: number): string {
-  if (!inputStr) return '';
-  if (inputStr === '-') return '-';
-  const isNegative = inputStr.startsWith('-');
-  const clean = inputStr.replace(/^-/, '').trim();
-
-  // Zero-decimal currencies (e.g. PYG): never treat dots or commas as decimal separators.
-  if (decimalPlaces === 0) {
-    const intPart = clean.replace(/\D/g, '');
-    return (isNegative ? '-' : '') + intPart;
-  }
-
-  // If contains comma, comma is decimal and dots are thousand separators: "1.500,50" -> "1500.50"
-  if (clean.includes(',')) {
-    const withoutDots = clean.replace(/\./g, '');
-    const parts = withoutDots.split(',');
-    const intPart = parts[0].replace(/\D/g, '');
-    const decPart = parts.slice(1).join('').replace(/\D/g, '');
-    return (isNegative ? '-' : '') + intPart + (decPart ? '.' + decPart : '');
-  }
-
-  // If contains dots
-  const dotCount = (clean.match(/\./g) || []).length;
-  if (dotCount > 1) {
-    // Multiple dots are always thousand separators: "1.000.000" -> "1000000"
-    const intPart = clean.replace(/\./g, '').replace(/\D/g, '');
-    return (isNegative ? '-' : '') + intPart;
-  } else if (dotCount === 1) {
-    const parts = clean.split('.');
-    const intPart = parts[0].replace(/\D/g, '');
-    const decPart = parts[1].replace(/\D/g, '');
-    // When typing into a formatted es-PY input (e.g. "1.000" -> "1.0000"),
-    // 3 or more digits after a single dot represent a thousands group, not decimals.
-    if (decPart.length >= 3) {
-      return (isNegative ? '-' : '') + intPart + decPart;
-    }
-    return (isNegative ? '-' : '') + intPart + (decPart ? '.' + decPart : '');
-  }
-
-  // Only digits
-  const intPart = clean.replace(/\D/g, '');
-  return (isNegative ? '-' : '') + intPart;
+  return parseMoneyInput(inputStr, { decimalPlaces, allowNegative: true });
 }

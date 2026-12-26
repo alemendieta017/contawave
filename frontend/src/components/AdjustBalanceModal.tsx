@@ -13,7 +13,8 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { api } from '../services/api';
-import { formatCurrency, formatInputDisplay, parseInputRaw, type CurrencyInfo } from '../lib/utils';
+import { formatCurrency, resolveCurrencyInfo, type CurrencyInfo } from '../lib/utils';
+import { MoneyInput } from './ui/MoneyInput';
 import type { AccountOption } from '../types/account';
 import AccountPickerSheet from './transactions/AccountPickerSheet';
 
@@ -48,9 +49,6 @@ export default function AdjustBalanceModal({
   const [rawTargetBalance, setRawTargetBalance] = useState<string>(
     account ? String(account.balance) : '0',
   );
-  const [displayValue, setDisplayValue] = useState<string>(
-    account ? formatInputDisplay(String(account.balance)) : '0',
-  );
   const [adjustmentType, setAdjustmentType] = useState<'CAPITAL' | 'CATEGORY'>('CAPITAL');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
   const [loading, setLoading] = useState(false);
@@ -60,7 +58,6 @@ export default function AdjustBalanceModal({
     if (account) {
       const initialStr = String(account.balance);
       setRawTargetBalance(initialStr);
-      setDisplayValue(formatInputDisplay(initialStr));
       setAdjustmentType('CAPITAL');
       setSelectedCategoryId('');
       setError('');
@@ -91,10 +88,15 @@ export default function AdjustBalanceModal({
   const delta = Number((numTargetBalance - currentBalance).toFixed(4));
   const hasDelta = Math.abs(delta) >= 0.0001;
 
+  const resolvedCurrency = resolveCurrencyInfo({
+    code: account.currencyCode || 'PYG',
+    symbol: account.currencySymbol,
+    decimalPlaces: account.decimalPlaces,
+  });
   const currencyInfo: CurrencyInfo = {
     code: account.currencyCode || 'PYG',
-    symbol: account.currencySymbol || '₲',
-    decimalPlaces: account.decimalPlaces ?? 0,
+    symbol: resolvedCurrency.symbol,
+    decimalPlaces: resolvedCurrency.decimalPlaces,
   };
 
   const isAsset = account.type === 'ASSET';
@@ -122,14 +124,11 @@ export default function AdjustBalanceModal({
       ? 'Seleccionar categoría de ingreso...'
       : 'Seleccionar categoría de egreso o gasto...';
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const text = e.target.value;
-    const parsed = parseInputRaw(text, currencyInfo.decimalPlaces);
+  const handleTargetBalanceChange = (parsed: string, numeric: number | null) => {
     setRawTargetBalance(parsed);
-    setDisplayValue(formatInputDisplay(parsed));
 
     // Reset selected category if it no longer matches the new delta direction
-    const newTarget = parsed === '' || parsed === '-' ? 0 : Number(parsed);
+    const newTarget = numeric ?? 0;
     const newDelta = Number((newTarget - currentBalance).toFixed(4));
     const newRequiredType: 'INCOME' | 'EXPENSE' = isAsset
       ? newDelta > 0
@@ -287,16 +286,16 @@ export default function AdjustBalanceModal({
             >
               Nuevo Saldo de la Cuenta
             </label>
-            <input
+            <MoneyInput
               id="targetBalanceInput"
-              type="text"
-              inputMode="numeric"
-              value={displayValue}
+              value={rawTargetBalance}
+              decimalPlaces={resolvedCurrency.decimalPlaces}
+              allowNegative
               placeholder="0"
               required
               onFocus={(e) => e.target.select()}
-              onChange={handleInputChange}
-              className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-base outline-none focus:border-indigo-500 text-slate-800 dark:text-slate-100 font-semibold tabular-nums shadow-sm transition"
+              onValueChange={handleTargetBalanceChange}
+              className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-base outline-none focus:border-indigo-500 text-slate-800 dark:text-slate-100 font-semibold shadow-sm transition"
             />
           </div>
 

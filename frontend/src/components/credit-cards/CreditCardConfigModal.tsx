@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { Archive, Loader2, RotateCcw, Settings, Trash2, X } from 'lucide-react';
 import { CreditCardDetailResponse, CreditCardListItemDto } from '@sistema-contable/shared';
 import { api } from '../../services/api';
-import { cn, formatInputDisplay, parseInputRaw } from '../../lib/utils';
+import { cn } from '../../lib/utils';
+import { MoneyInput } from '../ui/MoneyInput';
 import {
   CC_BTN_DESTRUCTIVE_OUTLINE,
   CC_BTN_PRIMARY,
@@ -218,14 +219,13 @@ export function CreditCardConfigModal({
             <label htmlFor="cfg-cc-limit" className="block text-xs font-semibold text-foreground">
               Línea de crédito (opcional)
             </label>
-            <input
+            <MoneyInput
               id="cfg-cc-limit"
-              type="text"
-              inputMode={card.decimalPlaces === 0 ? 'numeric' : 'decimal'}
-              value={formatInputDisplay(creditLimit)}
-              onChange={(e) => setCreditLimit(parseInputRaw(e.target.value))}
+              decimalPlaces={card.decimalPlaces}
+              value={creditLimit}
+              onValueChange={(raw) => setCreditLimit(raw)}
               placeholder="Sin límite definido"
-              className={cn(CC_INPUT_CLASS, 'tabular-nums')}
+              className={CC_INPUT_CLASS}
             />
           </div>
 

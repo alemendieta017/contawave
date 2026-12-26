@@ -21,14 +21,13 @@ import { api } from '../../../services/api';
 import { formatCurrency } from '../../../lib/utils';
 import { KpiCard } from '../../../components/ui/KpiCard';
 import {
-  formatAmountInput,
   formatCommitmentDate,
   getOriginSummaryLabel,
   getStatusMeta,
   getTodayLocalIso,
-  normalizeAmountInput,
   parseNumericInput,
 } from '../../../components/commitments/commitment-ui';
+import { MoneyInput } from '../../../components/ui/MoneyInput';
 import SettleInstallmentModal from '../../../components/commitments/SettleInstallmentModal';
 import RescheduleInstallmentModal from '../../../components/commitments/RescheduleInstallmentModal';
 import ForgiveInstallmentModal from '../../../components/commitments/ForgiveInstallmentModal';
@@ -355,15 +354,12 @@ export default function CommitmentDetailPage() {
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                       Monto
                     </label>
-                    <input
-                      type="text"
-                      inputMode={decimals === 0 ? 'numeric' : 'decimal'}
-                      value={formatAmountInput(newInstAmount, decimals)}
-                      onChange={(e) =>
-                        setNewInstAmount(normalizeAmountInput(e.target.value, decimals))
-                      }
-                      placeholder="0"
-                      className="w-full px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-right font-bold tabular-nums text-sm"
+                    <MoneyInput
+                      decimalPlaces={decimals}
+                      value={newInstAmount}
+                      onValueChange={(raw) => setNewInstAmount(raw)}
+                      placeholder={decimals === 0 ? '0' : '0,00'}
+                      className="w-full px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-right font-bold text-sm"
                     />
                   </div>
                   <div>

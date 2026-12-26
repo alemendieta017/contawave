@@ -4,8 +4,15 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { getPostAuthRoute } from '@/lib/routes';
-import BrandLogo from '@/components/brand/BrandLogo';
+import { APP_ROUTES, getPostAuthRoute } from '@/lib/routes';
+import AuthShell, {
+  AUTH_ERROR_ALERT_CLASS,
+  AUTH_INPUT_CLASS,
+  AUTH_LABEL_CLASS,
+  AUTH_LINK_CLASS,
+  AUTH_PRIMARY_BUTTON_CLASS,
+} from '@/components/auth/AuthShell';
+import PasswordInput from '@/components/auth/PasswordInput';
 import { GoogleAuthDividerSection } from '@/components/auth/GoogleSignInButton';
 
 export default function SignupPage() {
@@ -18,10 +25,9 @@ export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Password rules validation
-  const rules = [{ label: 'At least 6 characters long', valid: password.length >= 6 }];
-
+  const rules = [{ label: 'Al menos 6 caracteres', valid: password.length >= 6 }];
   const isPasswordValid = rules.every((r) => r.valid);
+  const passwordsMismatch = confirmPassword.length > 0 && password !== confirmPassword;
   const isFormValid =
     fullName.trim().length > 0 &&
     email.trim().length > 0 &&
@@ -37,150 +43,138 @@ export default function SignupPage() {
 
     try {
       const createdUser = await signup(fullName.trim(), email.trim(), password);
-      // Redirect after successful registration and auto-login
       router.replace(getPostAuthRoute(createdUser));
       router.refresh();
-    } catch (err: any) {
-      setError(err.message || 'An error occurred during registration.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Ocurrió un error al crear la cuenta.');
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-950 px-4 py-12">
-      <div className="max-w-md w-full space-y-8 bg-slate-900 p-8 rounded-2xl shadow-2xl border border-slate-800">
-        <div className="flex flex-col items-center">
-          <BrandLogo variant="horizontal" className="h-8 w-auto mb-3" />
-          <h2 className="mt-1 text-center text-2xl font-extrabold text-white">Crear Cuenta</h2>
-          <p className="mt-1 text-center text-xs text-slate-400">Regístrate en Contawave</p>
-        </div>
-
-        {error && (
-          <div className="bg-red-500/10 border border-red-500/50 text-red-400 px-4 py-3 rounded-lg text-sm">
-            {error}
-          </div>
-        )}
-
-        <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
-          <div className="space-y-4 rounded-md shadow-sm">
-            <div>
-              <label htmlFor="fullName" className="block text-sm font-medium text-slate-300">
-                Full Name
-              </label>
-              <input
-                id="fullName"
-                name="fullName"
-                type="text"
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className="mt-1 block w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-sm"
-                placeholder="Juan Pérez"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium text-slate-300">
-                Email address
-              </label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="mt-1 block w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-sm"
-                placeholder="juan.perez@example.com"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-slate-300">
-                Password
-              </label>
-              <input
-                id="password"
-                name="password"
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="mt-1 block w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-sm"
-                placeholder="••••••••"
-              />
-            </div>
-
-            {/* Real-time Password Complexity Indicators */}
-            {password.length > 0 && (
-              <div className="p-3 bg-slate-950/50 rounded-lg border border-slate-800 space-y-1">
-                <p className="text-xs font-semibold text-slate-400 mb-2">Password Requirements:</p>
-                {rules.map((rule, idx) => (
-                  <div key={idx} className="flex items-center text-xs space-x-2">
-                    <span className={rule.valid ? 'text-emerald-400' : 'text-slate-500'}>
-                      {rule.valid ? '✓' : '○'}
-                    </span>
-                    <span className={rule.valid ? 'text-emerald-300' : 'text-slate-400'}>
-                      {rule.label}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div>
-              <label htmlFor="confirmPassword" className="block text-sm font-medium text-slate-300">
-                Confirm Password
-              </label>
-              <input
-                id="confirmPassword"
-                name="confirmPassword"
-                type="password"
-                required
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="mt-1 block w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-sm"
-                placeholder="••••••••"
-              />
-              {confirmPassword.length > 0 && password !== confirmPassword && (
-                <p className="text-xs text-red-400 mt-1">Passwords do not match</p>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <button
-              type="submit"
-              disabled={!isFormValid || isLoading}
-              className="w-full flex justify-center py-3 px-4 border border-transparent rounded-xl shadow-brand-glow-sm hover:shadow-brand-glow text-sm font-bold text-white bg-brand-gradient hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
-            >
-              {isLoading ? 'Creando cuenta...' : 'Crear Cuenta'}
-            </button>
-          </div>
-        </form>
-
-        <GoogleAuthDividerSection
-          onSuccess={(loggedUser) => {
-            router.replace(getPostAuthRoute(loggedUser));
-            router.refresh();
-          }}
-          onError={(msg) => setError(msg)}
-          onLoadingChange={(loading) => {
-            if (loading) setError(null);
-            setIsLoading(loading);
-          }}
-          text="signup_with"
-          disabled={isLoading}
-        />
-
-        <div className="text-center text-sm">
-          <span className="text-slate-400">Already have an account? </span>
-          <Link href="/login" className="font-medium text-indigo-400 hover:text-indigo-300">
-            Sign In
+    <AuthShell
+      title="Crear cuenta"
+      footer={
+        <>
+          ¿Ya tienes cuenta?{' '}
+          <Link href={APP_ROUTES.LOGIN} className={AUTH_LINK_CLASS}>
+            Iniciar sesión
           </Link>
+        </>
+      }
+    >
+      {error && (
+        <div role="alert" className={AUTH_ERROR_ALERT_CLASS}>
+          {error}
         </div>
-      </div>
-    </div>
+      )}
+
+      <form className="space-y-4" onSubmit={handleSubmit}>
+        <div>
+          <label htmlFor="fullName" className={AUTH_LABEL_CLASS}>
+            Nombre completo
+          </label>
+          <input
+            id="fullName"
+            name="fullName"
+            type="text"
+            autoComplete="name"
+            required
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            className={AUTH_INPUT_CLASS}
+            placeholder="Juan Pérez"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="email" className={AUTH_LABEL_CLASS}>
+            Correo electrónico
+          </label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className={AUTH_INPUT_CLASS}
+            placeholder="correo@ejemplo.com"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="password" className={AUTH_LABEL_CLASS}>
+            Contraseña
+          </label>
+          <PasswordInput
+            id="password"
+            name="password"
+            autoComplete="new-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="••••••••"
+          />
+          {password.length > 0 && (
+            <div className="mt-2 p-3 bg-muted/60 rounded-lg border border-border space-y-1">
+              <p className="text-xs font-medium text-muted-foreground">Requisitos de contraseña</p>
+              {rules.map((rule) => (
+                <div key={rule.label} className="flex items-center gap-2 text-xs">
+                  <span className={rule.valid ? 'text-brand-teal' : 'text-muted-foreground'}>
+                    {rule.valid ? '✓' : '○'}
+                  </span>
+                  <span className={rule.valid ? 'text-foreground' : 'text-muted-foreground'}>
+                    {rule.label}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div>
+          <label htmlFor="confirmPassword" className={AUTH_LABEL_CLASS}>
+            Confirmar contraseña
+          </label>
+          <PasswordInput
+            id="confirmPassword"
+            name="confirmPassword"
+            autoComplete="new-password"
+            required
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="••••••••"
+          />
+          {passwordsMismatch && (
+            <p className="text-xs text-destructive mt-1.5">Las contraseñas no coinciden</p>
+          )}
+        </div>
+
+        <button
+          type="submit"
+          disabled={!isFormValid || isLoading}
+          className={AUTH_PRIMARY_BUTTON_CLASS}
+        >
+          {isLoading ? 'Creando cuenta...' : 'Crear cuenta'}
+        </button>
+      </form>
+
+      <GoogleAuthDividerSection
+        onSuccess={(loggedUser) => {
+          router.replace(getPostAuthRoute(loggedUser));
+          router.refresh();
+        }}
+        onError={(msg) => setError(msg)}
+        onLoadingChange={(loading) => {
+          if (loading) setError(null);
+          setIsLoading(loading);
+        }}
+        text="signup_with"
+        disabled={isLoading}
+      />
+    </AuthShell>
   );
 }

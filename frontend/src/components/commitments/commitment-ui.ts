@@ -1,4 +1,10 @@
-import { CommitmentDto, CommitmentStatus } from '@sistema-contable/shared';
+import {
+  CommitmentDto,
+  CommitmentStatus,
+  formatMoneyInput,
+  parseMoneyInput,
+  parseMoneyNumber,
+} from '@sistema-contable/shared';
 
 const SPANISH_MONTHS_SHORT = [
   'ene',
@@ -123,51 +129,14 @@ export function getOriginSummaryLabel(c: CommitmentDto): string {
 }
 
 export function normalizeAmountInput(rawInput: string, decimals: number): string {
-  if (decimals === 0) {
-    return rawInput.replace(/\D/g, '');
-  }
-
-  // Strip thousand separator dots (es-PY format uses '.' for thousands and ',' for decimals)
-  const stripped = rawInput.replace(/\./g, '').replace(',', '.');
-  const cleaned = stripped.replace(/[^\d.]/g, '');
-  const dotIndex = cleaned.indexOf('.');
-  if (dotIndex === -1) return cleaned;
-
-  const intPart = cleaned.slice(0, dotIndex);
-  const decPart = cleaned
-    .slice(dotIndex + 1)
-    .replace(/\./g, '')
-    .slice(0, decimals);
-  return `${intPart}.${decPart}`;
+  return parseMoneyInput(rawInput, { decimalPlaces: decimals, allowNegative: false });
 }
 
 export function formatAmountInput(rawNumeric: string | number, decimals: number): string {
-  const str = typeof rawNumeric === 'number' ? String(rawNumeric) : rawNumeric;
-  if (!str) return '';
-
-  if (decimals === 0) {
-    const digits = str.replace(/\D/g, '');
-    if (!digits) return '';
-    return Number(digits).toLocaleString('es-PY');
-  }
-
-  const normalized = normalizeAmountInput(str, decimals);
-  if (!normalized) return '';
-  const hasDot = normalized.includes('.');
-  const [intPart, decPart] = normalized.split('.');
-  const formattedInt = intPart ? Number(intPart).toLocaleString('es-PY') : '0';
-  return hasDot ? `${formattedInt},${decPart ?? ''}` : formattedInt;
+  return formatMoneyInput(rawNumeric, decimals);
 }
 
 export function parseNumericInput(raw: string, decimals: number): number {
-  if (decimals === 0) {
-    const digits = raw.replace(/\D/g, '');
-    if (!digits) return 0;
-    const num = Number(digits);
-    return isNaN(num) ? 0 : Math.round(num);
-  }
-  const normalized = normalizeAmountInput(raw, decimals);
-  const num = parseFloat(normalized);
-  if (isNaN(num)) return 0;
-  return Number(num.toFixed(decimals));
+  const parsed = parseMoneyNumber(raw, decimals, false);
+  return Number.isFinite(parsed) ? parsed : 0;
 }

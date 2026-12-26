@@ -5,13 +5,8 @@ import { AccountType } from '@sistema-contable/shared';
 import { cn, type CurrencyInfo } from '../../lib/utils';
 import type { AccountOption } from '../../types/account';
 import AccountPickerSheet from '../transactions/AccountPickerSheet';
-import {
-  LoanColumnFillMode,
-  formatAmountInput,
-  normalizeAmountInput,
-  parseNumericInput,
-  pickSuggestedExpenseAccount,
-} from './loan-ui';
+import { LoanColumnFillMode, parseNumericInput, pickSuggestedExpenseAccount } from './loan-ui';
+import { MoneyInput } from '../ui/MoneyInput';
 
 export interface DraftLoanColumn {
   id?: string;
@@ -226,13 +221,12 @@ export default function LoanColumnDrawer({
               Se agregará en {symbol} 0 para editar a mano
             </div>
           ) : mode === 'FIXED' ? (
-            <input
+            <MoneyInput
               id="loan-col-value"
-              type="text"
-              inputMode={decimals === 0 ? 'numeric' : 'decimal'}
-              value={formatAmountInput(fixedInput, decimals)}
-              onChange={(e) => setFixedInput(normalizeAmountInput(e.target.value, decimals))}
-              className="w-full min-h-11 px-3 py-2 rounded-xl border border-input bg-card text-sm text-right font-bold tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              decimalPlaces={decimals}
+              value={fixedInput}
+              onValueChange={(raw) => setFixedInput(raw)}
+              className="w-full min-h-11 px-3 py-2 rounded-xl border border-input bg-card text-sm text-right font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           ) : mode === 'PCT_CAPITAL' ? (
             <input

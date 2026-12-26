@@ -37,15 +37,14 @@ import {
   calculateClientFrenchSchedule,
   computeColumnFillAmount,
   extractAccountsList,
-  formatAmountInput,
   formatLoanShortDate,
   getTodayLocalIso,
-  normalizeAmountInput,
   parseNumericInput,
   pickDefaultInterestExpenseAccount,
   resolveLiabilityAccountPreview,
   roundToCurrencyDecimals,
 } from './loan-ui';
+import { MoneyInput } from '../ui/MoneyInput';
 
 export interface CurrencyItem extends CurrencyInfo {
   id: string;
@@ -787,10 +786,8 @@ export default function LoanPlanForm({
     setRows((prev) => prev.map((r) => (r.clientRowKey === clientRowKey ? { ...r, dueDate } : r)));
   };
 
-  const handleCellNumericChange = (clientRowKey: string, key: string, rawInput: string) => {
+  const handleCellNumericChange = (clientRowKey: string, key: string, num: number) => {
     setTableManuallyEdited(true);
-    const cleaned = normalizeAmountInput(rawInput, decimals);
-    const num = parseNumericInput(cleaned, decimals);
 
     setRows((prev) =>
       prev.map((r) => {
@@ -1469,16 +1466,13 @@ export default function LoanPlanForm({
                   ? `Capital pendiente (${activeCurrency.symbol})`
                   : `Monto original (${activeCurrency.symbol})`}
               </label>
-              <input
+              <MoneyInput
                 ref={calcPrincipalInputRef}
                 id="loan-calc-principal"
-                type="text"
-                inputMode={decimals === 0 ? 'numeric' : 'decimal'}
-                value={formatAmountInput(calcPrincipalRaw, decimals)}
-                onChange={(e) =>
-                  setCalcPrincipalRaw(normalizeAmountInput(e.target.value, decimals))
-                }
-                className="w-full min-h-11 px-3 py-2 rounded-xl border border-input bg-card text-sm text-right font-bold tracking-tight tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                decimalPlaces={decimals}
+                value={calcPrincipalRaw}
+                onValueChange={(raw) => setCalcPrincipalRaw(raw)}
+                className="w-full min-h-11 px-3 py-2 rounded-xl border border-input bg-card text-sm text-right font-bold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>
 
@@ -1848,16 +1842,15 @@ export default function LoanPlanForm({
                     </td>
 
                     <td className="px-2 py-1.5 text-right">
-                      <input
-                        type="text"
+                      <MoneyInput
                         aria-label={`Capital cuota #${row.installmentNumber}`}
-                        inputMode={decimals === 0 ? 'numeric' : 'decimal'}
-                        value={formatAmountInput(row.principalAmount, decimals)}
-                        onChange={(e) =>
-                          handleCellNumericChange(row.clientRowKey, 'principal', e.target.value)
+                        decimalPlaces={decimals}
+                        value={row.principalAmount}
+                        onValueChange={(_, num) =>
+                          handleCellNumericChange(row.clientRowKey, 'principal', num ?? 0)
                         }
                         className={cn(
-                          'w-full min-w-24 px-2 py-1.5 rounded-lg border text-xs text-right tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                          'w-full min-w-24 px-2 py-1.5 rounded-lg border text-xs text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                           isCellModified(row, 'principal')
                             ? 'border-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/30'
                             : 'border-input bg-card',
@@ -1883,20 +1876,15 @@ export default function LoanPlanForm({
                       }
                       return (
                         <td key={col.clientKey} className="px-2 py-1.5 text-right">
-                          <input
-                            type="text"
+                          <MoneyInput
                             aria-label={`${col.name} cuota #${row.installmentNumber}`}
-                            inputMode={decimals === 0 ? 'numeric' : 'decimal'}
-                            value={formatAmountInput(row.charges[col.clientKey] ?? 0, decimals)}
-                            onChange={(e) =>
-                              handleCellNumericChange(
-                                row.clientRowKey,
-                                col.clientKey,
-                                e.target.value,
-                              )
+                            decimalPlaces={decimals}
+                            value={row.charges[col.clientKey] ?? 0}
+                            onValueChange={(_, num) =>
+                              handleCellNumericChange(row.clientRowKey, col.clientKey, num ?? 0)
                             }
                             className={cn(
-                              'w-full min-w-24 px-2 py-1.5 rounded-lg border text-xs text-right tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                              'w-full min-w-24 px-2 py-1.5 rounded-lg border text-xs text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                               isCellModified(row, col.clientKey)
                                 ? 'border-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/30'
                                 : 'border-input bg-card',

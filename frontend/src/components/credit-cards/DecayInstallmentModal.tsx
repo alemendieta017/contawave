@@ -6,8 +6,10 @@ import {
   AccountType,
   CreditCardInstallmentPlanDto,
   CreditCardListItemDto,
+  parseMoneyNumber,
 } from '@sistema-contable/shared';
 import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
+import { MoneyInput } from '../ui/MoneyInput';
 import type { AccountOption } from '../../types/account';
 import AccountPickerSheet from '../transactions/AccountPickerSheet';
 import {
@@ -58,17 +60,8 @@ export function DecayInstallmentModal({
 
   if (!isOpen || !plan) return null;
 
-  const parseNum = (val: string) => {
-    const normalized = card.decimalPlaces === 0 ? val.replace(/[^\d]/g, '') : val.replace(',', '.');
-    const parsed = Number(normalized);
-    return Number.isFinite(parsed) ? parsed : 0;
-  };
-
-  const feeAmount = parseNum(decayFeeRaw);
-  const displayFee =
-    card.decimalPlaces === 0 && decayFeeRaw.replace(/[^\d]/g, '')
-      ? new Intl.NumberFormat('es-PY').format(Number(decayFeeRaw.replace(/[^\d]/g, '')))
-      : decayFeeRaw;
+  const parsedFee = parseMoneyNumber(decayFeeRaw, card.decimalPlaces, false);
+  const feeAmount = Number.isFinite(parsedFee) ? Math.max(0, parsedFee) : 0;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -162,14 +155,13 @@ export function DecayInstallmentModal({
             <label htmlFor="decay-fee" className="block text-xs font-semibold text-foreground">
               Comisión o cargo bancario (opcional)
             </label>
-            <input
+            <MoneyInput
               id="decay-fee"
-              type="text"
-              inputMode={card.decimalPlaces === 0 ? 'numeric' : 'decimal'}
-              value={displayFee}
-              onChange={(e) => setDecayFeeRaw(e.target.value)}
-              placeholder="0"
-              className={cn(CC_INPUT_CLASS, 'text-right font-bold tabular-nums')}
+              decimalPlaces={card.decimalPlaces}
+              value={decayFeeRaw}
+              onValueChange={(raw) => setDecayFeeRaw(raw)}
+              placeholder={card.decimalPlaces === 0 ? '0' : '0,00'}
+              className={cn(CC_INPUT_CLASS, 'text-right font-bold')}
             />
           </div>
 

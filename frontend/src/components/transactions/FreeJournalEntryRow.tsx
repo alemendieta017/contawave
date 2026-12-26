@@ -2,13 +2,8 @@
 
 import React from 'react';
 import { Trash2 } from 'lucide-react';
-import {
-  cn,
-  formatInputDisplay,
-  parseInputRaw,
-  resolveCurrencyInfo,
-  type CurrencyInfo,
-} from '../../lib/utils';
+import { cn, resolveCurrencyInfo, type CurrencyInfo } from '../../lib/utils';
+import { MoneyInput } from '../ui/MoneyInput';
 import type { AccountOption } from '../../types/account';
 import { AccountType } from '@sistema-contable/shared';
 import AccountPickerSheet from './AccountPickerSheet';
@@ -52,10 +47,8 @@ export function FreeJournalEntryRow({
   const { symbol: currencySymbol, decimalPlaces: resolvedDecimalPlaces } =
     resolveCurrencyInfo(baseCurrency);
 
-  const handleDebitChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = e.target.value;
-    const parsed = parseInputRaw(raw, resolvedDecimalPlaces);
-    const num = parsed === '' ? '' : Number(parsed);
+  const handleDebitValueChange = (raw: string, numeric: number | null) => {
+    const num = raw === '' || numeric === null ? '' : numeric;
     onChange({
       ...line,
       debitAmount: num,
@@ -63,10 +56,8 @@ export function FreeJournalEntryRow({
     });
   };
 
-  const handleCreditChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = e.target.value;
-    const parsed = parseInputRaw(raw, resolvedDecimalPlaces);
-    const num = parsed === '' ? '' : Number(parsed);
+  const handleCreditValueChange = (raw: string, numeric: number | null) => {
+    const num = raw === '' || numeric === null ? '' : numeric;
     onChange({
       ...line,
       creditAmount: num,
@@ -147,19 +138,18 @@ export function FreeJournalEntryRow({
             <span className="absolute left-2.5 text-xs font-bold text-slate-400 select-none pointer-events-none">
               {currencySymbol}
             </span>
-            <input
+            <MoneyInput
               id={`debit-${line.id}`}
-              type="text"
-              inputMode={isZeroDecimal ? 'numeric' : 'decimal'}
+              decimalPlaces={resolvedDecimalPlaces}
               placeholder={isZeroDecimal ? '0' : '0,00'}
-              value={formatInputDisplay(line.debitAmount)}
+              value={line.debitAmount}
               disabled={disabled}
               onFocus={(e) => e.target.select()}
-              onChange={handleDebitChange}
+              onValueChange={handleDebitValueChange}
               onKeyDown={handleAmountKeyDown}
               aria-label="Debe"
               className={cn(
-                'w-full bg-white dark:bg-slate-800 border rounded-xl pl-7 pr-3 py-2 text-xs font-bold text-right tabular-nums text-slate-900 dark:text-slate-100 placeholder-slate-400 outline-none transition-all',
+                'w-full bg-white dark:bg-slate-800 border rounded-xl pl-7 pr-3 py-2 text-xs font-bold text-right text-slate-900 dark:text-slate-100 placeholder-slate-400 outline-none transition-all',
                 error?.amount
                   ? 'border-rose-400 dark:border-rose-600'
                   : 'border-slate-200 dark:border-slate-700/80 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20',
@@ -183,19 +173,18 @@ export function FreeJournalEntryRow({
             <span className="absolute left-2.5 text-xs font-bold text-slate-400 select-none pointer-events-none">
               {currencySymbol}
             </span>
-            <input
+            <MoneyInput
               id={`credit-${line.id}`}
-              type="text"
-              inputMode={isZeroDecimal ? 'numeric' : 'decimal'}
+              decimalPlaces={resolvedDecimalPlaces}
               placeholder={isZeroDecimal ? '0' : '0,00'}
-              value={formatInputDisplay(line.creditAmount)}
+              value={line.creditAmount}
               disabled={disabled}
               onFocus={(e) => e.target.select()}
-              onChange={handleCreditChange}
+              onValueChange={handleCreditValueChange}
               onKeyDown={handleAmountKeyDown}
               aria-label="Haber"
               className={cn(
-                'w-full bg-white dark:bg-slate-800 border rounded-xl pl-7 pr-3 py-2 text-xs font-bold text-right tabular-nums text-slate-900 dark:text-slate-100 placeholder-slate-400 outline-none transition-all',
+                'w-full bg-white dark:bg-slate-800 border rounded-xl pl-7 pr-3 py-2 text-xs font-bold text-right text-slate-900 dark:text-slate-100 placeholder-slate-400 outline-none transition-all',
                 error?.amount
                   ? 'border-rose-400 dark:border-rose-600'
                   : 'border-slate-200 dark:border-slate-700/80 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20',

@@ -16,15 +16,14 @@ import AccountPickerSheet from '../transactions/AccountPickerSheet';
 import AccountModal from '../AccountModal';
 import {
   extractAccountsList,
-  formatAmountInput,
   formatLoanShortDate,
   getLoanEditHref,
   getTodayLocalIso,
-  normalizeAmountInput,
   parseNumericInput,
   pickDefaultInterestExpenseAccount,
   roundToCurrencyDecimals,
 } from './loan-ui';
+import { MoneyInput } from '../ui/MoneyInput';
 
 interface DraftExtraCharge {
   key: string;
@@ -539,20 +538,16 @@ export default function PayLoanInstallmentModal({
                 </div>
 
                 <div className="col-span-6 sm:col-span-3">
-                  <input
+                  <MoneyInput
                     id="pay-loan-principal"
-                    type="text"
                     aria-label={`Capital (${loan.currencySymbol})`}
                     aria-invalid={principalExceedsPending || undefined}
-                    inputMode={decimals === 0 ? 'numeric' : 'decimal'}
+                    decimalPlaces={decimals}
                     placeholder="0"
-                    value={formatAmountInput(principalRaw, decimals)}
-                    onChange={(e) => {
-                      const nextRaw = normalizeAmountInput(e.target.value, decimals);
-                      setPrincipalRaw(nextRaw);
-                    }}
+                    value={principalRaw}
+                    onValueChange={(raw) => setPrincipalRaw(raw)}
                     className={cn(
-                      'w-full min-h-11 sm:min-h-9 px-2.5 py-1.5 rounded-lg border bg-background text-sm text-right font-bold tracking-tight tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      'w-full min-h-11 sm:min-h-9 px-2.5 py-1.5 rounded-lg border bg-background text-sm text-right font-bold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                       principalExceedsPending
                         ? 'border-rose-500 dark:border-rose-400'
                         : 'border-input',
@@ -592,23 +587,22 @@ export default function PayLoanInstallmentModal({
                     </div>
 
                     <div className="col-span-6 sm:col-span-3 order-4 sm:order-3">
-                      <input
+                      <MoneyInput
                         id={`pay-loan-charge-${col.id}`}
                         ref={(el) => {
                           inputRefs.current[`charge-${col.id}`] = el;
                         }}
-                        type="text"
                         aria-label={`${col.name} (${loan.currencySymbol})`}
-                        inputMode={decimals === 0 ? 'numeric' : 'decimal'}
+                        decimalPlaces={decimals}
                         placeholder="0"
-                        value={formatAmountInput(chargesRaw[col.id] ?? '', decimals)}
-                        onChange={(e) =>
+                        value={chargesRaw[col.id] ?? ''}
+                        onValueChange={(raw) =>
                           setChargesRaw((prev) => ({
                             ...prev,
-                            [col.id]: normalizeAmountInput(e.target.value, decimals),
+                            [col.id]: raw,
                           }))
                         }
-                        className="w-full min-h-11 sm:min-h-9 px-2.5 py-1.5 rounded-lg border border-input bg-background text-sm text-right font-bold tracking-tight tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="w-full min-h-11 sm:min-h-9 px-2.5 py-1.5 rounded-lg border border-input bg-background text-sm text-right font-bold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       />
                     </div>
 
@@ -707,25 +701,24 @@ export default function PayLoanInstallmentModal({
                     </div>
 
                     <div className="col-span-6 sm:col-span-3 order-4 sm:order-3">
-                      <input
-                        type="text"
+                      <MoneyInput
                         aria-label={`Monto cargo puntual ${idx + 1}`}
-                        inputMode={decimals === 0 ? 'numeric' : 'decimal'}
+                        decimalPlaces={decimals}
                         placeholder="0"
-                        value={formatAmountInput(ec.amountRaw, decimals)}
-                        onChange={(e) =>
+                        value={ec.amountRaw}
+                        onValueChange={(raw) =>
                           setExtraCharges((prev) =>
                             prev.map((item) =>
                               item.key === ec.key
                                 ? {
                                     ...item,
-                                    amountRaw: normalizeAmountInput(e.target.value, decimals),
+                                    amountRaw: raw,
                                   }
                                 : item,
                             ),
                           )
                         }
-                        className="w-full min-h-11 sm:min-h-9 px-2.5 py-1.5 rounded-lg border border-input bg-background text-sm text-right font-bold tracking-tight tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="w-full min-h-11 sm:min-h-9 px-2.5 py-1.5 rounded-lg border border-input bg-background text-sm text-right font-bold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       />
                     </div>
 

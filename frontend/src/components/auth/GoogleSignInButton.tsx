@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { UserProfile } from '@sistema-contable/shared';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
@@ -41,6 +41,10 @@ declare global {
 
 const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
 let gisLoadPromise: Promise<void> | null = null;
+let initializedGsiInstance: GoogleAccountsId | null = null;
+let initializedClientId: string | null = null;
+let activeCredentialHandler: ((idToken: string) => void) | null = null;
+let activeErrorHandler: ((message: string) => void) | null = null;
 
 function GoogleLogoIcon({ className }: { className?: string }) {
   return (
@@ -119,6 +123,18 @@ function loadGoogleIdentityScript(): Promise<void> {
   return gisLoadPromise;
 }
 
+function isDarkModeEnabled(): boolean {
+  if (typeof document === 'undefined') return false;
+  return document.documentElement.classList.contains('dark');
+}
+
+function getButtonWidth(container: HTMLElement): number {
+  const measuredWidth = Math.round(
+    container.getBoundingClientRect().width || container.offsetWidth || 320,
+  );
+  return Math.min(Math.max(measuredWidth, 200), 400);
+}
+
 export interface GoogleSignInButtonProps {
   onCredential: (idToken: string) => void;
   onError?: (message: string) => void;
@@ -137,17 +153,59 @@ export default function GoogleSignInButton({
   const containerRef = useRef<HTMLDivElement>(null);
   const onCredentialRef = useRef(onCredential);
   const onErrorRef = useRef(onError);
+  const lastRenderedWidthRef = useRef<number | null>(null);
+  const lastRenderedThemeRef = useRef<GoogleButtonOptions['theme'] | null>(null);
+  const hintId = useId();
   const [scriptError, setScriptError] = useState(false);
+  const [isReady, setIsReady] = useState(false);
 
   onCredentialRef.current = onCredential;
   onErrorRef.current = onError;
 
   const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim();
 
+  const activateHandlers = () => {
+    activeCredentialHandler = (idToken: string) => onCredentialRef.current(idToken);
+    activeErrorHandler = (message: string) => onErrorRef.current?.(message);
+  };
+
   useEffect(() => {
     if (!clientId) return;
 
     let cancelled = false;
+    let resizeObserver: ResizeObserver | null = null;
+    let themeObserver: MutationObserver | null = null;
+    const handleCredential = (idToken: string) => onCredentialRef.current(idToken);
+    const handleError = (message: string) => onErrorRef.current?.(message);
+
+    setScriptError(false);
+    setIsReady(false);
+    lastRenderedWidthRef.current = null;
+    lastRenderedThemeRef.current = null;
+
+    const renderGsiButton = (gsi: GoogleAccountsId, container: HTMLElement, force = false) => {
+      const buttonWidth = getButtonWidth(container);
+      const theme: GoogleButtonOptions['theme'] = isDarkModeEnabled() ? 'filled_black' : 'outline';
+      const widthChanged =
+        lastRenderedWidthRef.current === null ||
+        Math.abs(buttonWidth - lastRenderedWidthRef.current) >= 4;
+      const themeChanged = lastRenderedThemeRef.current !== theme;
+
+      if (!force && !widthChanged && !themeChanged) return;
+
+      container.innerHTML = '';
+      gsi.renderButton(container, {
+        theme,
+        size: 'large',
+        shape: 'rectangular',
+        text,
+        logo_alignment: 'left',
+        locale: 'es',
+        width: buttonWidth,
+      });
+      lastRenderedWidthRef.current = buttonWidth;
+      lastRenderedThemeRef.current = theme;
+    };
 
     void loadGoogleIdentityScript()
       .then(() => {
@@ -156,29 +214,47 @@ export default function GoogleSignInButton({
         const container = containerRef.current;
         if (!gsi || !container) return;
 
-        gsi.initialize({
-          client_id: clientId,
-          callback: (response) => {
-            if (response?.credential) {
-              onCredentialRef.current(response.credential);
-            } else {
-              onErrorRef.current?.('No se recibió credencial válida de Google.');
-            }
-          },
-        });
+        activeCredentialHandler = handleCredential;
+        activeErrorHandler = handleError;
 
-        container.innerHTML = '';
-        const measuredWidth = container.offsetWidth || 320;
-        const buttonWidth = Math.min(Math.max(measuredWidth, 220), 400);
-        gsi.renderButton(container, {
-          theme: 'outline',
-          size: 'large',
-          shape: 'rectangular',
-          text,
-          logo_alignment: 'left',
-          locale: 'es',
-          width: buttonWidth,
-        });
+        if (initializedGsiInstance !== gsi || initializedClientId !== clientId) {
+          gsi.initialize({
+            client_id: clientId,
+            callback: (response) => {
+              if (response?.credential) {
+                activeCredentialHandler?.(response.credential);
+              } else {
+                activeErrorHandler?.('No se recibió credencial válida de Google.');
+              }
+            },
+          });
+          initializedGsiInstance = gsi;
+          initializedClientId = clientId;
+        }
+
+        renderGsiButton(gsi, container, true);
+        setIsReady(true);
+
+        if (typeof ResizeObserver !== 'undefined') {
+          resizeObserver = new ResizeObserver(() => {
+            if (!cancelled && containerRef.current) {
+              renderGsiButton(gsi, containerRef.current);
+            }
+          });
+          resizeObserver.observe(container);
+        }
+
+        if (typeof MutationObserver !== 'undefined') {
+          themeObserver = new MutationObserver(() => {
+            if (!cancelled && containerRef.current) {
+              renderGsiButton(gsi, containerRef.current);
+            }
+          });
+          themeObserver.observe(document.documentElement, {
+            attributes: true,
+            attributeFilter: ['class'],
+          });
+        }
       })
       .catch(() => {
         if (!cancelled) {
@@ -189,52 +265,61 @@ export default function GoogleSignInButton({
 
     return () => {
       cancelled = true;
+      resizeObserver?.disconnect();
+      themeObserver?.disconnect();
+      if (activeCredentialHandler === handleCredential) {
+        activeCredentialHandler = null;
+      }
+      if (activeErrorHandler === handleError) {
+        activeErrorHandler = null;
+      }
     };
   }, [clientId, text]);
 
-  if (!clientId) {
-    return (
-      <button
-        type="button"
-        disabled
-        title="Configura NEXT_PUBLIC_GOOGLE_CLIENT_ID para habilitar el inicio de sesión con Google"
-        className={cn(
-          'w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-white dark:bg-card text-foreground text-sm font-medium flex items-center justify-center gap-3 shadow-xs opacity-60 cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          className,
-        )}
-      >
-        <GoogleLogoIcon />
-        <span>{GOOGLE_BUTTON_LABELS[text]}</span>
-      </button>
-    );
-  }
+  const unavailableMessage = !clientId
+    ? 'Inicio de sesión con Google no disponible en este momento.'
+    : 'No se pudo cargar el inicio de sesión con Google.';
 
-  if (scriptError) {
+  if (!clientId || scriptError) {
     return (
-      <button
-        type="button"
-        disabled
-        title="No se pudo cargar el inicio de sesión con Google"
-        className={cn(
-          'w-full min-h-11 px-4 py-2.5 rounded-lg border border-border bg-white dark:bg-card text-foreground text-sm font-medium flex items-center justify-center gap-3 shadow-xs opacity-60 cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          className,
-        )}
-      >
-        <GoogleLogoIcon />
-        <span>{GOOGLE_BUTTON_LABELS[text]}</span>
-      </button>
+      <div className={cn('w-full space-y-1.5', className)}>
+        <button
+          type="button"
+          disabled
+          aria-describedby={hintId}
+          title={unavailableMessage}
+          className="w-full min-h-11 py-2.5 px-4 rounded-lg border border-border bg-card text-foreground text-sm font-medium flex items-center justify-center gap-3 shadow-xs opacity-60 cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <GoogleLogoIcon />
+          <span>{GOOGLE_BUTTON_LABELS[text]}</span>
+        </button>
+        <p id={hintId} className="text-xs text-muted-foreground text-center">
+          {unavailableMessage}
+        </p>
+      </div>
     );
   }
 
   return (
     <div
+      onPointerDownCapture={activateHandlers}
+      onFocusCapture={activateHandlers}
       className={cn(
-        'w-full min-h-11 flex items-center justify-center rounded-lg overflow-hidden',
+        'relative w-full min-h-11 flex items-center justify-center rounded-lg overflow-hidden focus-within:ring-2 focus-within:ring-ring',
         disabled && 'pointer-events-none opacity-50',
         className,
       )}
     >
-      <div ref={containerRef} className="w-full flex justify-center" />
+      {!isReady && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 h-11 rounded-lg bg-muted animate-pulse"
+        />
+      )}
+      <div
+        ref={containerRef}
+        className={cn('w-full flex items-center justify-center', !isReady && 'invisible')}
+      />
     </div>
   );
 }
@@ -261,16 +346,16 @@ export function GoogleAuthDividerSection({
     try {
       const loggedUser = await loginWithGoogle(idToken);
       onSuccess(loggedUser);
-    } catch (err: any) {
-      onError(err?.message || 'No se pudo continuar con Google');
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : 'No se pudo continuar con Google');
     } finally {
       onLoadingChange?.(false);
     }
   };
 
   return (
-    <>
-      <div className="relative flex items-center py-2">
+    <div className="space-y-4">
+      <div className="relative flex items-center">
         <div className="flex-grow border-t border-border" />
         <span className="mx-3 shrink-0 text-xs font-medium text-muted-foreground">
           o continúa con
@@ -283,6 +368,6 @@ export function GoogleAuthDividerSection({
         text={text}
         disabled={disabled}
       />
-    </>
+    </div>
   );
 }

@@ -82,7 +82,11 @@ export function useOnboardingWizard() {
   );
 
   const handleSkipZero = useCallback(() => {
-    setAccounts((prev) => prev.map((acc) => ({ ...acc, balanceInput: '0' })));
+    setAccounts((prev) =>
+      prev
+        .filter((acc) => acc.name.trim().length > 0)
+        .map((acc) => ({ ...acc, balanceInput: '0' })),
+    );
     setStep(3);
   }, []);
 
@@ -99,7 +103,7 @@ export function useOnboardingWizard() {
           accounts: accounts.map((acc) => ({
             name: acc.name.trim(),
             currencyId: selectedCurrency.id,
-            initialBalance: parseAmountInput(acc.balanceInput) || 0,
+            initialBalance: parseAmountInput(acc.balanceInput, selectedCurrency.decimalPlaces) || 0,
           })),
           creditCards: validatedCards,
         });

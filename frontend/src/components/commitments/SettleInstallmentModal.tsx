@@ -5,12 +5,8 @@ import { CommitmentDto, CommitmentInstallmentDto } from '@sistema-contable/share
 import { X, Banknote, ArrowRight, AlertCircle } from 'lucide-react';
 import { formatCurrency } from '../../lib/utils';
 import { api } from '../../services/api';
-import {
-  formatAmountInput,
-  getTodayLocalIso,
-  normalizeAmountInput,
-  parseNumericInput,
-} from './commitment-ui';
+import { getTodayLocalIso, parseNumericInput } from './commitment-ui';
+import { MoneyInput } from '../ui/MoneyInput';
 import type { AccountOption } from '../../types/account';
 
 interface SettleInstallmentModalProps {
@@ -227,12 +223,11 @@ export default function SettleInstallmentModal({
                 Usar total pendiente
               </button>
             </div>
-            <input
-              type="text"
-              inputMode={decimals === 0 ? 'numeric' : 'decimal'}
-              value={formatAmountInput(amountInput, decimals)}
-              onChange={(e) => setAmountInput(normalizeAmountInput(e.target.value, decimals))}
-              className="w-full px-3.5 py-2.5 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-right text-base font-bold text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            <MoneyInput
+              decimalPlaces={decimals}
+              value={amountInput}
+              onValueChange={(raw) => setAmountInput(raw)}
+              className="w-full px-3.5 py-2.5 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-right text-base font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             />
           </div>
 
