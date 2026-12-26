@@ -9,10 +9,10 @@ Documentación oficial de los ambientes desplegados en la nube para **ContaWave*
 
 ## 1. Resumen de Ambientes
 
-| Ambiente        | Rama Git  | Auto-Deploy | Frontend                                               | Backend API                      | Base de Datos (Interna)          |
-| :-------------- | :-------- | :---------- | :----------------------------------------------------- | :------------------------------- | :------------------------------- |
-| **Production**  | `master`  | On Push     | `https://contawave.com` (`https://www.contawave.com`)  | `https://api.contawave.com/api`  | `contawave_prod` (`postgres:16-alpine`) |
-| **Development** | `develop` | On Push     | `https://dev.contawave.com`                            | `https://api-dev.contawave.com/api` | `contawave_dev` (`postgres:16-alpine`)  |
+| Ambiente        | Rama Git  | Auto-Deploy | Frontend                                              | Backend API                         | Base de Datos (Interna)                 |
+| :-------------- | :-------- | :---------- | :---------------------------------------------------- | :---------------------------------- | :-------------------------------------- |
+| **Production**  | `master`  | On Push     | `https://contawave.com` (`https://www.contawave.com`) | `https://api.contawave.com/api`     | `contawave_prod` (`postgres:16-alpine`) |
+| **Development** | `develop` | On Push     | `https://dev.contawave.com`                           | `https://api-dev.contawave.com/api` | `contawave_dev` (`postgres:16-alpine`)  |
 
 - **Servidor / VPS (Dokploy + Traefik):** `149.202.56.136`
 - **Panel Dokploy:** `https://console.jerokysoft.site`
@@ -50,12 +50,14 @@ Todos los registros apuntan al servidor Traefik/Dokploy (`149.202.56.136`) con e
 - **URL en Dokploy:** `https://console.jerokysoft.site/dashboard/project/HBJnTng1VXbjGcQkJ0MTi/environment/vv-PipUOCWPFZiw7K4IJx`
 
 #### Database (`MglQIuK7KT26q-B-BCKZN`)
+
 - **Tipo:** PostgreSQL (`postgres:16-alpine`)
 - **Host interno (red `dokploy-network`):** `contawave-database-fppkqx`
 - **Puerto interno:** `5432` (sin puerto externo expuesto a Internet)
 - **Base de datos / Usuario:** `contawave_prod` / `postgres`
 
 #### Backend (`5EjP-y259V7f2fwqy9Q1Z` — `sistema-contable-backend-lowcmm`)
+
 - **Build:** Dockerfile `backend/Dockerfile`, contexto `/`, rama `master`, Auto-Deploy activado
 - **Dominio:** `https://api.contawave.com` -> puerto interno `3001` (HTTPS + Let's Encrypt)
 - **Variables de entorno:**
@@ -71,6 +73,7 @@ Todos los registros apuntan al servidor Traefik/Dokploy (`149.202.56.136`) con e
   - `DATABASE_URL=postgresql://postgres:<password>@contawave-database-fppkqx:5432/contawave_prod`
 
 #### Frontend (`OZk_hCgMY5DqyG362mu1m` — `sistema-contable-frontend-fhbxma`)
+
 - **Build:** Dockerfile `frontend/Dockerfile`, contexto `/`, rama `master`, Auto-Deploy activado
 - **Dominios:** `https://contawave.com` y `https://www.contawave.com` -> puerto interno `3000` (HTTPS + Let's Encrypt)
 - **Variables de entorno (Runtime):**
@@ -88,12 +91,14 @@ Todos los registros apuntan al servidor Traefik/Dokploy (`149.202.56.136`) con e
 - **URL en Dokploy:** `https://console.jerokysoft.site/dashboard/project/HBJnTng1VXbjGcQkJ0MTi/environment/fhqXev-QvcsJCqparzH-m`
 
 #### Database (`ikI-eZ8ddnmURdxNzPo95`)
+
 - **Tipo:** PostgreSQL (`postgres:16-alpine`)
 - **Host interno (red `dokploy-network`):** `contawave-database-mixtuw`
 - **Puerto interno:** `5432` (sin puerto externo expuesto a Internet)
 - **Base de datos / Usuario:** `contawave_dev` / `postgres`
 
 #### Backend (`cLBdYfSALcFiATKyW-dKH` — `contawave-backend-fwyefq`)
+
 - **Build:** Dockerfile `backend/Dockerfile`, contexto `/`, rama `develop`, Auto-Deploy activado
 - **Dominio:** `https://api-dev.contawave.com` -> puerto interno `3001` (HTTPS + Let's Encrypt)
 - **Variables de entorno:**
@@ -109,6 +114,7 @@ Todos los registros apuntan al servidor Traefik/Dokploy (`149.202.56.136`) con e
   - `DATABASE_URL=postgresql://postgres:<password>@contawave-database-mixtuw:5432/contawave_dev`
 
 #### Frontend (`58XEGgxpP9zq9i0bDNk7U` — `contawave-frontend-khjqgw`)
+
 - **Build:** Dockerfile `frontend/Dockerfile`, contexto `/`, rama `develop`, Auto-Deploy activado
 - **Dominio:** `https://dev.contawave.com` -> puerto interno `3000` (HTTPS + Let's Encrypt)
 - **Variables de entorno (Runtime):**

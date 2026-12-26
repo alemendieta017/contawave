@@ -1,0 +1,38 @@
+import { Body, Controller, Post, Res, UseGuards } from '@nestjs/common';
+import { DangerZoneResponse } from '@sistema-contable/shared';
+import type { Response } from 'express';
+import { User } from '../../../auth/domain/user.model';
+import { clearRefreshCookie } from '../../../auth/infrastructure/http/auth-cookie.helper';
+import { CurrentUser } from '../../../auth/infrastructure/http/current-user.decorator';
+import { JwtAuthGuard } from '../../../auth/infrastructure/http/jwt-auth.guard';
+import { DeleteUserAccountUseCase } from '../../application/delete-account.use-case';
+import { FactoryResetUseCase } from '../../application/factory-reset.use-case';
+import { DeleteAccountDto, FactoryResetDto } from './dto/danger-zone.dto';
+
+@Controller(['api/v1/danger-zone', 'api/danger-zone'])
+@UseGuards(JwtAuthGuard)
+export class DangerZoneController {
+  constructor(
+    private readonly factoryResetUseCase: FactoryResetUseCase,
+    private readonly deleteAccountUseCase: DeleteUserAccountUseCase,
+  ) {}
+
+  @Post('reset-data')
+  async resetData(
+    @CurrentUser() user: User,
+    @Body() dto: FactoryResetDto,
+  ): Promise<DangerZoneResponse> {
+    return this.factoryResetUseCase.execute(user, dto);
+  }
+
+  @Post('delete-account')
+  async deleteAccount(
+    @CurrentUser() user: User,
+    @Body() dto: DeleteAccountDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<DangerZoneResponse> {
+    const result = await this.deleteAccountUseCase.execute(user, dto);
+    clearRefreshCookie(res);
+    return result;
+  }
+}

@@ -10,5 +10,124 @@
   "rules": {
     "@typescript-eslint/no-unused-vars": ["warn", { "argsIgnorePattern": "^_" }],
     "@typescript-eslint/no-explicit-any": "off"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["backend/src/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/*"],
+                "message": "Use relative imports inside backend/src/; alias @/* is reserved for backend/test/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["backend/src/*/domain/**/*.ts", "backend/src/shared/domain/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "typeorm",
+                "message": "domain/ must remain 100% pure TypeScript without TypeORM."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["@/*"],
+                "message": "Use relative imports inside backend/src/; alias @/* is reserved for backend/test/."
+              },
+              {
+                "group": ["@nestjs/*"],
+                "message": "domain/ must remain framework-agnostic (no @nestjs/*)."
+              },
+              {
+                "group": [
+                  "**/application/**",
+                  "../application/**",
+                  "../../application/**",
+                  "**/infrastructure/**",
+                  "../infrastructure/**",
+                  "../../infrastructure/**",
+                  "*.entity",
+                  "**/*.entity"
+                ],
+                "message": "domain/ must not depend on application/, infrastructure/, or TypeORM entities."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["backend/src/*/application/**/*.ts", "backend/src/shared/application/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "typeorm",
+                "message": "application/ must not depend on typeorm; use ports and TransactionManager."
+              },
+              {
+                "name": "@nestjs/typeorm",
+                "message": "application/ must not depend on @nestjs/typeorm."
+              },
+              {
+                "name": "@nestjs/common",
+                "importNames": [
+                  "BadRequestException",
+                  "NotFoundException",
+                  "UnauthorizedException",
+                  "ConflictException",
+                  "ForbiddenException",
+                  "InternalServerErrorException",
+                  "HttpException"
+                ],
+                "message": "Throw DomainException subclasses in application/, not NestJS HTTP exceptions."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["@/*"],
+                "message": "Use relative imports inside backend/src/; alias @/* is reserved for backend/test/."
+              },
+              {
+                "group": [
+                  "**/infrastructure/**",
+                  "../infrastructure/**",
+                  "../../infrastructure/**",
+                  "../../../infrastructure/**",
+                  "*.entity",
+                  "**/*.entity"
+                ],
+                "message": "application/ must not depend on infrastructure/ or TypeORM entities."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["backend/src/**/*.spec.ts", "backend/src/**/*.e2e-spec.ts"],
+      "rules": {
+        "no-restricted-syntax": [
+          "error",
+          {
+            "selector": "Program",
+            "message": "Test files (*.spec.ts / *.e2e-spec.ts) are forbidden inside backend/src/. Place all tests in backend/test/."
+          }
+        ]
+      }
+    }
+  ]
 }

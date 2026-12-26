@@ -1,36 +1,46 @@
 import { Module } from '@nestjs/common';
-import { DatabaseModule } from './infrastructure/database/database.module';
-import { CurrenciesModule } from './infrastructure/currencies/currencies.module';
-import { AuthModule } from './infrastructure/auth/auth.module';
-import { LedgerModule } from './infrastructure/ledger/ledger.module';
-import { BudgetModule } from './infrastructure/budgets/budget.module';
-import { ReportsModule } from './infrastructure/reports/reports.module';
-import { BackupModule } from './infrastructure/backup/backup.module';
-import { CommitmentsModule } from './infrastructure/commitments/commitments.module';
-import { LoansModule } from './infrastructure/loans/loans.module';
-import { CreditCardsModule } from './infrastructure/credit-cards/credit-cards.module';
-import { OnboardingModule } from './infrastructure/onboarding/onboarding.module';
-import { DashboardModule } from './infrastructure/dashboard/dashboard.module';
-
-import { DangerZoneModule } from './infrastructure/danger-zone/danger-zone.module';
+import { APP_FILTER } from '@nestjs/core';
+import { DatabaseModule } from './shared/infrastructure/database/database.module';
+import { DomainExceptionFilter } from './shared/infrastructure/http/domain-exception.filter';
+import { CurrenciesModule } from './currencies/infrastructure/currencies.module';
+import { AuthModule } from './auth/infrastructure/auth.module';
+import { PeriodsModule } from './periods/infrastructure/periods.module';
+import { AccountsModule } from './accounts/infrastructure/accounts.module';
+import { LedgerModule } from './ledger/infrastructure/ledger.module';
+import { CommitmentsModule } from './commitments/infrastructure/commitments.module';
+import { LoansModule } from './loans/infrastructure/loans.module';
+import { CreditCardsModule } from './credit-cards/infrastructure/credit-cards.module';
+import { BudgetsModule } from './budgets/infrastructure/budgets.module';
+import { ReportsModule } from './reports/infrastructure/reports.module';
+import { DashboardModule } from './dashboard/infrastructure/dashboard.module';
+import { OnboardingModule } from './onboarding/infrastructure/onboarding.module';
+import { BackupModule } from './backup/infrastructure/backup.module';
+import { SettingsModule } from './settings/infrastructure/settings.module';
 
 @Module({
   imports: [
     DatabaseModule,
     CurrenciesModule,
     AuthModule,
+    PeriodsModule,
+    AccountsModule,
     LedgerModule,
-    BudgetModule,
-    ReportsModule,
     CommitmentsModule,
     LoansModule,
     CreditCardsModule,
-    OnboardingModule,
+    BudgetsModule,
+    ReportsModule,
     DashboardModule,
+    OnboardingModule,
     BackupModule,
-    DangerZoneModule,
+    SettingsModule,
   ],
   controllers: [],
-  providers: [],
+  providers: [
+    {
+      provide: APP_FILTER,
+      useClass: DomainExceptionFilter,
+    },
+  ],
 })
 export class AppModule {}

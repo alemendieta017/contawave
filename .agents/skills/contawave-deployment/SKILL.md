@@ -109,15 +109,15 @@ NODE_ENV=production npm run start --workspace=frontend
 
 ### Checklist Obligatorio de Producción
 
-Al desplegar con `NODE_ENV=production` (`backend/src/infrastructure/auth/auth.module.ts`, `database.module.ts`, `email.service.ts`):
+Al desplegar con `NODE_ENV=production` (`backend/src/auth/infrastructure/auth.module.ts`, `backend/src/shared/infrastructure/database/database.module.ts`, `backend/src/shared/infrastructure/mail/email.service.ts`):
 
 1. **`JWT_SECRET` es obligatorio:** Si falta en `NODE_ENV=production`, el backend falla al arrancar.
 2. **Conexión DB:** Definir `DATABASE_URL` (soporta `sslmode=require`) o las variables discretas `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_NAME` (+ `DATABASE_SSL=true` si aplica).
-3. **Migraciones automáticas:** En producción `DatabaseModule` fija `synchronize: false` y `migrationsRun: true`, ejecutando automáticamente las migraciones compiladas en `dist/infrastructure/database/migrations/*.js` al iniciar.
+3. **Migraciones automáticas:** En producción `DatabaseModule` fija `synchronize: false` y `migrationsRun: true`, ejecutando automáticamente las migraciones compiladas en `dist/shared/infrastructure/database/migrations/*.js` al iniciar.
 4. **`APP_URL` y `CORS_ORIGIN`:** Configurar con la URL pública del frontend (ej. `https://app.contawave.com`, o lista separada por comas en `CORS_ORIGIN`) para CORS con `credentials: true` (cookies `HttpOnly`) y enlaces de recuperación de contraseña (default: `http://localhost:3000`).
 5. **`GOOGLE_CLIENT_ID` y `NEXT_PUBLIC_GOOGLE_CLIENT_ID`:** Configurar el Web Application Client ID de Google Cloud (sin Client Secret) tanto en runtime del backend como en `--build-arg` del frontend.
-6. **Email Service:** `ConsoleEmailService` suprime enlaces sensibles en logs cuando `NODE_ENV=production`; si necesitas envío real de correos, implementa y registra un adaptador SMTP/transaccional en `AuthModule`.
-7. **Monedas iniciales:** `DatabaseModule.onApplicationBootstrap()` siembra automáticamente `PYG`, `USD`, `ARS`, `BRL`, `EUR` y `MXN` si faltan.
+6. **Email Service:** `ConsoleEmailService` suprime enlaces sensibles en logs cuando `NODE_ENV=production`; si necesitas envío real de correos, implementa `EmailPort` y registra un adaptador SMTP/transaccional en `AuthModule`.
+7. **Monedas iniciales:** `CurrenciesModule.onApplicationBootstrap()` siembra automáticamente `PYG`, `USD`, `ARS`, `BRL`, `EUR` y `MXN` si faltan.
 
 Consulta la tabla completa de variables y troubleshooting en [env-and-troubleshooting.md](./references/env-and-troubleshooting.md).
 
@@ -125,16 +125,16 @@ Consulta la tabla completa de variables y troubleshooting en [env-and-troublesho
 
 ## 4. Migraciones TypeORM
 
-Scripts definidos en `backend/package.json` usando `backend/src/infrastructure/database/data-source.ts`:
+Scripts definidos en `backend/package.json` usando `backend/src/shared/infrastructure/database/data-source.ts` (que descubre automáticamente todas las `@Entity` en `backend/src/<contexto>/infrastructure/persistence/entities/*.entity.{js,ts}`):
 
 - **Generar migración tras modificar entidades (`@Entity`):**
   ```bash
   npm run migration:generate --workspace=backend
   ```
-  _(Genera `backend/src/infrastructure/database/migrations/<timestamp>-SchemaUpdate.ts`. Renombra el archivo de forma descriptiva si corresponde y verifica que implemente `up` y `down` reversibles)._
+  _(Genera `backend/src/shared/infrastructure/database/migrations/<timestamp>-SchemaUpdate.ts`. Renombra el archivo de forma descriptiva si corresponde y verifica que implemente `up` y `down` reversibles)._
 - **Crear migración vacía manualmente:**
   ```bash
-  npm run typeorm --workspace=backend -- migration:create src/infrastructure/database/migrations/NombreDescriptivo
+  npm run typeorm --workspace=backend -- migration:create src/shared/infrastructure/database/migrations/NombreDescriptivo
   ```
 - **Ejecutar migraciones pendientes:**
   ```bash
@@ -156,7 +156,7 @@ Scripts definidos en `backend/package.json` usando `backend/src/infrastructure/d
 
 ## 5. Seeds y Escenarios de Base de Datos
 
-El seeder (`backend/src/infrastructure/database/seeds/run-seeder.ts`) limpia las tablas (`TRUNCATE ... CASCADE`) y ejecuta uno de los **2 escenarios vigentes**:
+El seeder (`backend/src/shared/infrastructure/database/seeds/run-seeder.ts`) limpia las tablas (`TRUNCATE ... CASCADE`) y ejecuta uno de los **2 escenarios vigentes**:
 
 | Escenario                     | Comando (desde raíz)                                     | Qué siembra                                                                                                                                                                                                                                                                    |
 | :---------------------------- | :------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

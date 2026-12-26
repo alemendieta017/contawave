@@ -10,29 +10,35 @@ at specs/023-personal-wealth-hub/plan.md
 
 Directrices técnicas innegociables para **Antigravity** y desarrolladores en este monorepo (NestJS 11 + Next.js 16 + TypeScript + Tailwind CSS).
 
+> **Mapa funcional y guía de ejecución:** Para entender cómo levantar la app, qué sentido y razón de ser tiene cada uno de los 14 bounded contexts, sus endpoints/rutas y cómo verificar sus flujos E2E en navegador, consulta [docs/FEATURE_MAP.md](docs/FEATURE_MAP.md).
+
 ---
 
 ## 1. Backend: Clean Architecture & DDD por Boundaries
 
-La lógica backend se estructura en **Bounded Contexts (módulos funcionales)** autónomos (`ledger/`, `budgets/`, `accounts/`, etc.). Cada módulo contiene estrictamente 3 capas concéntricas:
+La lógica backend se estructura directamente bajo `backend/src/` en **14 Bounded Contexts** autónomos y acíclicos (`accounts`, `auth`, `backup`, `budgets`, `commitments`, `credit-cards`, `currencies`, `dashboard`, `ledger`, `loans`, `onboarding`, `periods`, `reports`, `settings`) más el núcleo transversal `shared/`. Cada módulo contiene estrictamente **3 capas concéntricas**:
 
-1. **`domain/` (Núcleo Puro):**
-   - Entidades puras con reglas de negocio e invariantes protegidos (sin decoradores TypeORM ni librerías de infraestructura).
-   - Value Objects inmutables, excepciones semánticas y eventos de dominio.
-   - Interfaces/Puertos de persistencia (`AccountRepository`, etc.).
-2. **`application/` (Casos de Uso y Puertos de Salida):**
-   - Casos de uso atómicos (`CreateTransactionUseCase`, método `execute`).
-   - DTOs y mappers entre dominio y aplicación.
-   - Interfaces/Esqueletos de servicios externos (`NotificationService`, `PdfService`, etc.) que conectan el dominio con el exterior.
-3. **`infrastructure/` (Adaptadores y Persistencia):**
-   - Implementaciones concretas de repositorios (`TypeOrmAccountRepository`) y entidades de BD (`@Entity`).
-   - Implementaciones de servicios externos (`application/ports`).
-   - Controladores HTTP NestJS (`@Controller`), Pipes de validación y DTOs de red.
+1. **`domain/` (Núcleo Puro — 100% TypeScript):**
+   - Modelos/entidades puras con reglas de negocio e invariantes protegidos, calculadoras puras y excepciones semánticas (`DomainException` y subclases en `shared/domain/exceptions/domain.exception.ts`).
+   - Interfaces/Puertos abstractos de persistencia (`domain/repositories/*.repository.ts`, p. ej. `AccountRepository`, `LedgerRepository`).
+   - **Prohibiciones estrictas:** cero `typeorm`, cero `@nestjs/*`, cero `application/`, `infrastructure/` o `*.entity`.
+2. **`application/` (Casos de Uso, Servicios y Puertos):**
+   - Casos de uso atómicos (`CreateTransactionUseCase`, método `execute`) y servicios de aplicación (`@Injectable()`, `@Inject()`, `@Optional()`, `Logger` permitidos para DI).
+   - **Transacciones desacopladas:** coordinación transaccional vía puerto `TransactionManager` (`shared/application/ports/transaction-manager.port.ts`), implementado con `AsyncLocalStorage<EntityManager>` en `TypeOrmTransactionManager` (cero `DataSource` o `EntityManager` en `application/`).
+   - **Excepciones puras:** lanzar subclases de `DomainException`, nunca excepciones HTTP de NestJS (`BadRequestException`, `NotFoundException`, `UnauthorizedException`, `ConflictException`, `ForbiddenException`, `InternalServerErrorException`, `HttpException`).
+   - **CQRS-lite Query Ports:** consultas analíticas o agregaciones SQL complejas declaradas como puertos abstractos en `application/ports/*-query.port.ts`.
+   - **Prohibiciones estrictas:** cero `typeorm`, `@nestjs/typeorm`, `*.entity`, `infrastructure/` ni excepciones HTTP de NestJS.
+3. **`infrastructure/` (Adaptadores, HTTP y Persistencia):**
+   - `<context>.module.ts` con wiring DI acíclico (cero `forwardRef`) vinculando puertos abstractos con adaptadores concretos.
+   - `http/`: controladores NestJS (`@Controller`), DTOs de red, guards, decorators y `DomainExceptionFilter` global (`shared/infrastructure/http/domain-exception.filter.ts`).
+   - `persistence/`: `entities/*.entity.ts` (`@Entity`), `mappers/*.mapper.ts` (`Entity <-> Domain`), `repositories/typeorm-*.repository.ts` y `queries/typeorm-*.query.ts`.
 
-**Regla de Dependencias & Inversión:**
+**Regla de Dependencias, Imports y Guardrails ESLint:**
 
-- `Infrastructure -> Application -> Domain`. El dominio no conoce capas externas.
-- Inversión de dependencias en NestJS mediante Tokens (`Symbol` o clases abstractas) para desacoplar casos de uso de implementaciones.
+- `Infrastructure -> Application -> Domain` (unidireccional; el dominio no conoce capas externas).
+- Inversión de dependencias en NestJS mediante clases abstractas o tokens (`Symbol`) para desacoplar casos de uso de implementaciones.
+- **Imports:** rutas relativas **únicamente** dentro de `backend/src/`; el alias `@/*` está reservado exclusivamente para `backend/test/` (para garantizar que `backend/dist/` funcione sin alias en producción).
+- **Guardrails automáticos (`.eslintrc.json`):** ESLint bloquea en build/lint cualquier importación prohibida en `domain/` y `application/`, el uso de `@/*` en `backend/src/` y la presencia de `*.spec.ts` / `*.e2e-spec.ts` dentro de `backend/src/`.
 
 ---
 
@@ -102,14 +108,14 @@ La lógica backend se estructura en **Bounded Contexts (módulos funcionales)** 
 > [!IMPORTANT]
 > Para cualquier tarea que involucre migraciones, seeds, Docker o despliegue en desarrollo/producción, consulta y sigue obligatoriamente la skill del proyecto **[`contawave-deployment`](.agents/skills/contawave-deployment/SKILL.md)**.
 
-Cualquier cambio estructural en la base de datos (entidades TypeORM `@Entity`, columnas, relaciones, restricciones, enums o tablas eliminadas/creadas) **exige obligatoriamente**:
+Cualquier cambio estructural en la base de datos (entidades TypeORM `@Entity` ubicadas en `backend/src/<contexto>/infrastructure/persistence/entities/`, columnas, relaciones, restricciones, enums o tablas eliminadas/creadas) **exige obligatoriamente**:
 
 1. **Migraciones TypeORM Versionadas:**
-   - Crear el archivo de migración TypeORM correspondiente en `backend/src/infrastructure/database/migrations/` con timestamp secuencial (`npm run migration:generate --workspace=backend` o `migration:create`).
+   - Crear el archivo de migración TypeORM correspondiente en `backend/src/shared/infrastructure/database/migrations/` con timestamp secuencial (`npm run migration:generate --workspace=backend` o `migration:create`).
    - Toda migración debe implementar tanto `up(queryRunner)` como `down(queryRunner)` para garantizar reversibilidad segura.
    - **Prohibido** dejar cambios de esquema que dependan únicamente de `synchronize: true`.
 2. **Mantenimiento y Coherencia de Seeds:**
-   - Si se alteran entidades, relaciones, planes de cuentas o períodos, los seeders (`backend/src/infrastructure/database/seeds/`, incluyendo `default.scenario.ts` y `base.scenario.ts`) deben actualizarse inmediatamente para mantener coherencia con el esquema.
+   - Si se alteran entidades, relaciones, planes de cuentas o períodos, los seeders (`backend/src/shared/infrastructure/database/seeds/`, incluyendo `default.scenario.ts` y `base.scenario.ts`) deben actualizarse inmediatamente para mantener coherencia con el esquema.
    - Para aplicar cambios de esquema en desarrollo local, ejecutar `npm run migration:run --workspace=backend` (`exit code 0`), preservando los datos existentes. **No ejecutar `npm run db:reset --workspace=backend` ni `npm run db:drop --workspace=backend`** de forma automática salvo solicitud explícita del usuario.
    - Cuando el usuario solicite validar la ruta completa de migraciones limpias y seeds (o en entornos desechables/CI), ejecutar `npm run db:drop --workspace=backend && npm run migration:run --workspace=backend && npm run db:seed --workspace=backend` (o `npm run db:reset --workspace=backend`).
 
@@ -122,7 +128,9 @@ Ninguna tarea se considera completa ni entregable si no supera el 100% de estas 
 1. **ESLint:** `0 errors` y `0 warnings` con `npm run lint`. Prohibido `eslint-disable` sin justificación crítica documentada.
 2. **Prettier:** Código 100% formateado con `npm run format:check` (corregir con `npm run format`).
 3. **Type-Check:** Cero errores de tipos en todos los workspaces con `npm run type-check`. Cero uso de `any` injustificado.
-4. **Tests en Verde:** Suite completa en verde con `npm test`. Cobertura obligatoria del 100% en motores de cálculo financiero y balance contable.
+4. **Tests en Verde y Espejo 1:1 en `backend/test/`:**
+   - Suite completa en verde con `npm test` (y granulares en backend: `npm run test:unit --workspace=backend`, `npm run test:integration --workspace=backend`, `npm run test:e2e --workspace=backend`). Cobertura obligatoria del 100% en motores de cálculo financiero y balance contable.
+   - **Regla Espejo 1:1:** todos los tests del backend viven en `backend/test/` espejando exactamente la estructura `backend/src/<contexto>/` (unitarios 1:1 `.spec.ts` para cada archivo con lógica/comportamiento + carpetas `<contexto>/integration/` y `<contexto>/e2e/`). Está **prohibido** colocar archivos `*.spec.ts` o `*.e2e-spec.ts` dentro de `backend/src/`.
 5. **Migraciones y Seeds:** Si hubo cambios en entidades o esquema, migración TypeORM creada y aplicada con `npm run migration:run --workspace=backend` (sin ejecutar `db:reset` salvo pedido explícito).
 
 ---
