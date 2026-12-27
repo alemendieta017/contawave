@@ -1,6 +1,6 @@
-# Spec Padre 03B: Evolución de Tarjetas de Crédito — Onboarding en 4 Datos, Vencimientos Exactos, Mini-Wizard de Cuotas y Pantalla Dedicada de Planes
+# Spec Padre 03B: Evolución de Tarjetas de Crédito — Onboarding en 4 Datos, Vencimientos Exactos, Mini-Wizard de Cuotas, Pantalla Dedicada y Edición Unificada de Saldo
 
-> **Estado:** Listo para ejecución secuencial por agente (Sub-Specs `01` → `02`)  
+> **Estado:** Listo para ejecución secuencial por agente (Sub-Specs `01` → `02` → `03`)  
 > **Spec base que extiende:** [`docs/specs/spec-03-tarjetas-credito/00-spec-padre.md`](../spec-03-tarjetas-credito/00-spec-padre.md)  
 > **Inspiración de arquitectura UX/Edición:** [`docs/specs/spec-02b-prestamos-evolucion/00-spec-padre.md`](../spec-02b-prestamos-evolucion/00-spec-padre.md) y `frontend/src/components/loans/LoanPlanForm.tsx`  
 > **Rama de trabajo:** `credit_card_onboarding_closing`
@@ -22,19 +22,22 @@ Con el modelo anterior (`defaultClosingDay`, `defaultDueDay`, `openingBalance` y
 5. **Fricción y doble conteo en cuotas previas:**
    - En la realidad bancaria de Paraguay y LatAm, la **Deuda total hoy** (o *Línea utilizada*) que muestra la app del banco **ya incluye el capital de las compras en cuotas**. El alta anterior y el modal `PreexistingInstallmentModal` **sumaban** las cuotas encima del saldo inicial, duplicando pasivo y rompiendo la Línea Disponible.
    - Además, el modal viejo exigía `"Capital por cuota"` e `"Interés por cuota"`, datos que el usuario no tiene a mano (especialmente en cuotificaciones bancarias / sistema francés), y no permitía editar un plan de cuotas ya creado ni reacomodarlo con una calculadora/preview como en *Préstamos*.
+6. **Imposibilidad de editar el saldo de la tarjeta en el día a día:**
+   - En `/accounts`, las cuentas de tarjeta bloquean el ajuste de saldo (`allowManualBalanceAdjustment: false`), y en `/credit-cards/[id]`, el modal **`Configurar`** solo permitía cambiar nombre/días/límite y expulsaba al usuario a la pantalla de **cierre de extracto**. No existía una forma directa de editar `Deuda total hoy` a mitad de ciclo (por consumos olvidados, comisiones o errores de carga) sin cerrar un extracto.
 
 ### 1.2 Filosofía de la solución
 
 - **De menos a más (Progressive Disclosure):** el alta de tarjeta pide únicamente los **4 datos reales que cualquier banco muestra en su pantalla principal** (`Línea de crédito`, `Deuda total hoy`, `Próximo cierre`, `Próximo vencimiento`) + Nombre y Moneda. Quien no tiene deuda o no tiene cuotas termina en 10 segundos.
 - **Un único formulario reutilizable (DRY):** el mismo componente `CreditCardOnboardingForm` (incluyendo el desglose opcional de cuotas) se reutiliza tanto en el **Wizard `/onboarding`** como en el **Modal `Nueva tarjeta`**.
 - **Un único motor de cuotas con preview editable (inspirado en *Préstamos*):** sin importar si el usuario parte del **valor de cuota mensual** o del **capital/monto total**, ni si es **sin interés** o **con interés (sistema francés / tasa % / cuota aproximada)**, todo converge en una **tabla de cronograma editable** donde las cuotas facturadas están protegidas (🔒) y las pendientes se pueden revisar, recalcular con un *Wizard Helper* o ajustar fila por fila.
+- **Unificación en «Editar» (inspirado en *Editar Préstamo*):** editar metadatos o corregir la **`Deuda total hoy`** viven juntos en un único flujo **`Editar tarjeta`** (accesible desde `/credit-cards/[id]` y desde `/accounts`), mostrando las 3 opciones de contrapartida contable únicamente cuando el usuario modifica el saldo.
 - **Cero migración de BD necesaria:** la arquitectura aprovecha las 6 tablas existentes de Spec 03 (`credit_card_statements`, `credit_card_transaction_cycle_overrides`, `credit_card_installment_plans`, `credit_card_installments`, que ya almacenan `principal_amount` e `interest_amount` por cuota individual).
 
 ---
 
 ## 2. Invariantes Contables y de Dominio (Innegociables)
 
-Toda implementación en las Sub-Specs `01` y `02` debe cumplir estrictamente estos 6 invariantes:
+Toda implementación en las Sub-Specs `01`, `02` y `03` debe cumplir estrictamente estos 7 invariantes:
 
 ### 2.1 Invariante de Vencimientos Sin Corrimiento (Regla de las 2 Fechas Reales)
 
@@ -92,6 +95,15 @@ $$\text{remainingPrev} = \max\big(0,\; \text{prevCycle.forecastPayable} - |\min(
 
 Un extracto cerrado **exclusivamente por el auto-cierre de onboarding** (mismo período de apertura, sin cargos de cierre, sin ajuste de saldo, sin pago mínimo, sin `nextClosingDate`/`nextDueDate` editados manualmente, sin `closedByCatchup`, sin `needsReview`, cerrado junto a la creación de la tarjeta) **no** bloquea `canDelete`. Mientras la tarjeta no tenga movimientos adicionales, planes nuevos ni extractos cerrados/editados por el usuario, puede eliminarse limpiamente.
 
+### 2.7 Invariante de Edición Unificada de Tarjeta y Saldo (`Editar tarjeta`)
+
+Toda modificación de una tarjeta —metadatos o **`Deuda total hoy`**— se realiza mediante `PATCH /api/credit-cards/:id` (`UpdateCreditCardUseCase`) en una única transacción `SERIALIZABLE`:
+
+- **Sin cambios de saldo, cero ruido contable:** si el usuario edita solo nombre, límite o días (o `|delta| < CREDIT_CARD_BALANCE_TOLERANCE`), **no** se genera ningún asiento.
+- **Partida doble y contrapartida estricta:** si `|delta| >= CREDIT_CARD_BALANCE_TOLERANCE`, se registra un asiento con `originModule: 'BALANCE_ADJUSTMENT'` y `originEntityId: card.id` eligiendo una de las 3 contrapartidas de `CreditCardCounterpartType` (`CAPITAL_ADJUSTMENT`, `CATEGORY` con dirección estricta `delta > 0 → EXPENSE` / `delta < 0 → INCOME`, o `CASH_TRANSFER` contra cuenta `isCashOrBank`).
+- **Aislamiento de extractos cerrados y cuotas:** el ajuste entra siempre en el **ciclo abierto actual (`OPEN`)** con `kind: 'BALANCE_ADJUSTMENT'`, jamás modifica extractos ya cerrados ni activa `needsReview` en períodos pasados, y nunca altera el capital de planes de cuotas vigentes (si `targetTotalDebt < futureInstallments`, se muestra aviso no bloqueante y el ciclo abierto refleja saldo a favor).
+- **Ownership de sub-ledger preservado:** `POST /api/accounts/:id/adjust-balance` mantiene el bloqueo para cuentas `CREDIT_CARD`; el acceso **`Editar saldo`** desde `/accounts` abre directamente el modal unificado `EditCreditCardModal` respaldado por `PATCH /api/credit-cards/:id`.
+
 ---
 
 ## 3. Directrices de UX, Diseño Visual y Copy (Cero AI Smell / Cero Slop)
@@ -111,6 +123,7 @@ Toda UI nueva o refactorizada debe cumplir `AGENTS.md §3`, [`docs/Manual de Mar
 | `Nueva compra en cuotas` | `Sumar como deuda adicional`, `Compra en cuotas` (ambiguo) |
 | `No, sin interés` / `Sí, con interés` | Mezclar `Sin interés \| Francés \| Por valor de cuota` en un mismo toggle |
 | `Valor de cada cuota` / `Capital pendiente` / `Tasa anual aprox.` | `Capital por cuota`, `Interés por cuota` |
+| `Editar` / `Editar tarjeta` / `Editar saldo` | `Configurar` (en header de tarjeta), `Conciliar`, `Conciliar saldo` |
 | Mensajes cortos de 1 línea y sin relleno | Párrafos largos explicando cómo funciona el sistema o repitiendo títulos |
 
 ---
@@ -123,6 +136,7 @@ Cada Sub-Spec es **vertical, auto-contenida y desplegable en verde** (`npm run s
 | :-: | :--- | :--- | :-: | :-: |
 | **01** | [`01-onboarding-4-datos-vencimientos-y-can-delete.md`](./01-onboarding-4-datos-vencimientos-y-can-delete.md) | Motor de 2 fechas reales (`resolveCreditCardOnboardingSchedule`), fix definitivo del bug de vencimientos/Forecast en todos los escenarios del calendario, `computeCreditCardNextPaymentDue` (Tarjetas, Dashboard, Pagar), fix de `canDelete`, `openingBalanceRemaining`, y formulario compartido `CreditCardOnboardingForm` (usado en `/onboarding` y `NewCreditCardModal`) con los 4 datos del banco (sin `Fecha de referencia`, sin switch Nueva/Existente, sin 3 cuadritos). | **No** | `[ ] Pendiente` |
 | **02** | [`02-mini-wizard-cuotas-reclasificacion-y-pantalla-detalle.md`](./02-mini-wizard-cuotas-reclasificacion-y-pantalla-detalle.md) | Motor puro de cuotas (sin interés, francés directo, francés inverso PV desde valor de cuota, tasa implícita por bisección), desglose por resta en alta (`CreditCardOnboardingForm`), reclasificación atómica `Cuotas ya existentes` en `CreateInstallmentPlanUseCase`, `UpdateInstallmentPlanUseCase` (`PATCH` con cuotas facturadas 🔒 e invariante de capital cerrado), `CreditCardInstallmentWizard` (2 pasos), refactor de Tab `Cuotas`, nueva pantalla dedicada `/credit-cards/[id]/installments/[planId]` (con Wizard Helper / Calculadora + tabla editable estilo *Préstamos*) y alineación en `QuickTransactionForm`. | **No** | `[ ] Pendiente` |
+| **03** | [`03-editar-tarjeta-y-saldo-unificado.md`](./03-editar-tarjeta-y-saldo-unificado.md) | Edición unificada en **`Editar`** (`PATCH /api/credit-cards/:id` con `balanceAdjustment` opcional), clasificación nativa `BALANCE_ADJUSTMENT` en el ciclo abierto sin alterar extractos cerrados ni cuotas, refactor de `CreditCardConfigModal` → `EditCreditCardModal` con divulgación progresiva (3 contrapartidas estilo *Editar Préstamo*), acción `Editar saldo` en KPI `Deuda Total` y acceso directo desde `/accounts`. | **No** | `[ ] Pendiente` |
 
 ---
 
