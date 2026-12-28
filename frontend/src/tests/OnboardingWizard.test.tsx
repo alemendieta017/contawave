@@ -327,38 +327,34 @@ describe('OnboardingWizard', () => {
     // Opt in to credit cards
     fireEvent.click(screen.getByRole('radio', { name: /Sí, agregar mis tarjetas/i }));
 
-    // Validation check: invalid closing day (>31)
+    // Validation check: missing due date / > 45 days distance
     fireEvent.change(screen.getByLabelText('Nombre de la tarjeta'), {
       target: { value: 'Visa Itaú' },
     });
-    fireEvent.change(screen.getByLabelText('Día de cierre (1-31)'), {
-      target: { value: '35' },
+    fireEvent.change(screen.getByLabelText('Próximo cierre'), {
+      target: { value: '2027-01-18' },
     });
-    fireEvent.change(screen.getByLabelText('Día de vencimiento (1-31)'), {
-      target: { value: '5' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Finalizar configuración/i }));
-
-    expect(screen.getByRole('alert')).toHaveTextContent(/entre 1 y 31/i);
-    expect(api.onboarding.complete).not.toHaveBeenCalled();
-
-    // Fix closing day, add negative balance -> validation error
-    fireEvent.change(screen.getByLabelText('Día de cierre (1-31)'), {
-      target: { value: '20' },
-    });
-    fireEvent.change(screen.getByLabelText('Saldo actual (opcional)'), {
-      target: { value: '-100' },
+    fireEvent.change(screen.getByLabelText('Próximo vencimiento'), {
+      target: { value: '2027-04-06' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Finalizar configuración/i }));
 
-    expect(screen.getByRole('alert')).toHaveTextContent(/no puede ser negativo/i);
+    expect(screen.getByRole('alert')).toHaveTextContent(/45 días/i);
     expect(api.onboarding.complete).not.toHaveBeenCalled();
 
-    // Enter valid credit limit and opening balance
-    fireEvent.change(screen.getByLabelText('Límite de crédito (opcional)'), {
+    // Fix due date (post-closing unpaid statement scenario: Jan 6 < Jan 18)
+    fireEvent.change(screen.getByLabelText('Próximo vencimiento'), {
+      target: { value: '2027-01-06' },
+    });
+    // Ensure old inputs are gone
+    expect(screen.queryByLabelText(/Fecha de referencia/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Día de cierre/i)).not.toBeInTheDocument();
+
+    // Enter valid credit limit and Deuda total hoy
+    fireEvent.change(screen.getByLabelText('Línea de crédito (opcional)'), {
       target: { value: '2000000' },
     });
-    fireEvent.change(screen.getByLabelText('Saldo actual (opcional)'), {
+    fireEvent.change(screen.getByLabelText('Deuda total hoy'), {
       target: { value: '100000' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Finalizar configuración/i }));
@@ -377,10 +373,11 @@ describe('OnboardingWizard', () => {
           {
             name: 'Visa Itaú',
             currencyId: MOCK_CURRENCIES[0].id,
-            defaultClosingDay: 20,
-            defaultDueDay: 5,
+            nextClosingDate: '2027-01-18',
+            nextDueDate: '2027-01-06',
             creditLimit: 2000000,
             openingBalance: 100000,
+            preexistingInstallments: [],
           },
         ],
       });

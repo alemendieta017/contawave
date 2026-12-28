@@ -6,7 +6,7 @@ import { ReportsQueryPort } from './ports/reports-query.port';
 export class ExportExcelService {
   constructor(private readonly reportsQuery: ReportsQueryPort) {}
 
-  async execute(userId: string): Promise<any> {
+  async execute(userId: string): Promise<ExcelJS.Buffer> {
     const transactions = await this.reportsQuery.findTransactionsForExcelExport(userId);
 
     const workbook = new ExcelJS.Workbook();
@@ -60,6 +60,6 @@ export class ExportExcelService {
       worksheet.addRow(rowValue);
     }
 
-    return workbook.xlsx.writeBuffer() as any;
+    return workbook.xlsx.writeBuffer();
   }
 }

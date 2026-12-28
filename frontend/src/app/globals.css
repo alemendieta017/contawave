@@ -95,6 +95,12 @@
     --input: 268 25% 91%;
     --ring: 271 81% 56%;
     --radius: 0.75rem;
+
+    /* Structural layout dimensions */
+    --modal-max-h: 92vh;
+    --modal-max-h-sm: 90vh;
+    --sheet-max-h: 85vh;
+    --calendar-min-w: 37.5rem;
   }
 
   .dark {

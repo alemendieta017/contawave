@@ -3,7 +3,12 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { CommitmentDto, CommitmentInstallmentDto, ContactDto } from '@sistema-contable/shared';
+import {
+  CREDIT_CARD_BALANCE_TOLERANCE,
+  CommitmentDto,
+  CommitmentInstallmentDto,
+  ContactDto,
+} from '@sistema-contable/shared';
 import {
   ArrowLeft,
   Banknote,
@@ -18,7 +23,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { api } from '../../../services/api';
-import { formatCurrency } from '../../../lib/utils';
+import { formatCurrency, getErrorMessage, type CurrencyInfo } from '../../../lib/utils';
 import { KpiCard } from '../../../components/ui/KpiCard';
 import {
   formatCommitmentDate,
@@ -41,7 +46,7 @@ export default function CommitmentDetailPage() {
   const [commitment, setCommitment] = useState<CommitmentDto | null>(null);
   const [contacts, setContacts] = useState<ContactDto[]>([]);
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
-  const [currencies, setCurrencies] = useState<any[]>([]);
+  const [currencies, setCurrencies] = useState<Array<CurrencyInfo & { isBase?: boolean }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -82,8 +87,8 @@ export default function CommitmentDetailPage() {
       setContacts(contactsData || []);
       setAccounts(accData || []);
       setCurrencies(curData || []);
-    } catch (err: any) {
-      setError(err.message || 'No se pudo cargar el compromiso.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo cargar el compromiso.'));
     } finally {
       setLoading(false);
     }
@@ -112,8 +117,8 @@ export default function CommitmentDetailPage() {
       });
       setCommitment(updated);
       setEditingMeta(false);
-    } catch (err: any) {
-      setError(err.message || 'No se pudieron guardar los datos.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudieron guardar los datos.'));
     } finally {
       setSavingMeta(false);
     }
@@ -137,8 +142,8 @@ export default function CommitmentDetailPage() {
       setCommitment(updated);
       setNewInstAmount('');
       setShowAddInst(false);
-    } catch (err: any) {
-      setError(err.message || 'No se pudo agregar la cuota.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo agregar la cuota.'));
     } finally {
       setAddingInst(false);
     }
@@ -157,8 +162,8 @@ export default function CommitmentDetailPage() {
       setError('');
       const updated = await api.commitments.deleteInstallment(commitment.id, inst.id);
       setCommitment(updated);
-    } catch (err: any) {
-      setError(err.message || 'No se pudo eliminar la cuota.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo eliminar la cuota.'));
     }
   };
 
@@ -193,8 +198,8 @@ export default function CommitmentDetailPage() {
     try {
       await api.commitments.delete(commitment.id);
       router.push('/commitments');
-    } catch (err: any) {
-      setError(err.message || 'No se pudo eliminar el compromiso.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo eliminar el compromiso.'));
     }
   };
 
@@ -263,7 +268,7 @@ export default function CommitmentDetailPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 pt-1">
-          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-slate-100">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">
             {commitment.description}
           </h1>
           <span
@@ -331,7 +336,7 @@ export default function CommitmentDetailPage() {
           {/* Installment plan */}
           <section className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-extrabold text-slate-900 dark:text-slate-100">
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                 Plan de pagos ({commitment.installments.length})
               </h2>
               <button
@@ -407,12 +412,13 @@ export default function CommitmentDetailPage() {
               {commitment.installments.map((inst) => {
                 const instMeta = getStatusMeta(inst.status);
                 const canDeleteInst =
-                  inst.settledAmount <= 0.0001 && commitment.installments.length > 1;
+                  inst.settledAmount <= CREDIT_CARD_BALANCE_TOLERANCE &&
+                  commitment.installments.length > 1;
                 return (
                   <div key={inst.id} className="p-4 space-y-3 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="font-extrabold text-slate-900 dark:text-slate-100">
+                        <span className="font-bold text-slate-900 dark:text-slate-100">
                           Cuota #{inst.installmentNumber}
                         </span>
                         <span
@@ -517,10 +523,11 @@ export default function CommitmentDetailPage() {
                   {commitment.installments.map((inst) => {
                     const instMeta = getStatusMeta(inst.status);
                     const canDeleteInst =
-                      inst.settledAmount <= 0.0001 && commitment.installments.length > 1;
+                      inst.settledAmount <= CREDIT_CARD_BALANCE_TOLERANCE &&
+                      commitment.installments.length > 1;
                     return (
                       <tr key={inst.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                        <td className="px-4 py-3 font-extrabold text-slate-900 dark:text-slate-100">
+                        <td className="px-4 py-3 font-bold text-slate-900 dark:text-slate-100">
                           #{inst.installmentNumber}
                         </td>
                         <td className="px-4 py-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
@@ -597,7 +604,7 @@ export default function CommitmentDetailPage() {
           {/* Settlements History */}
           <section className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800">
-              <h2 className="text-base font-extrabold text-slate-900 dark:text-slate-100">
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                 Movimientos registrados ({allSettlements.length})
               </h2>
             </div>
@@ -656,7 +663,7 @@ export default function CommitmentDetailPage() {
         <aside className="lg:col-span-4 space-y-5">
           <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 Datos del compromiso
               </h2>
               {!editingMeta && (
@@ -784,7 +791,7 @@ export default function CommitmentDetailPage() {
           {commitment.initialTransaction && (
             <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-slate-100">
+                <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
                   <FileText className="w-4 h-4 text-indigo-600" />
                   <span>Transacción vinculada</span>
                 </div>
@@ -816,10 +823,10 @@ export default function CommitmentDetailPage() {
 
           {/* Delete commitment card */}
           <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-rose-200/70 dark:border-rose-900/50 shadow-xs space-y-3">
-            <h2 className="text-sm font-extrabold text-rose-700 dark:text-rose-400">
+            <h2 className="text-sm font-bold text-rose-700 dark:text-rose-400">
               Eliminar compromiso
             </h2>
-            {commitment.settledAmount > 0.0001 ? (
+            {commitment.settledAmount > CREDIT_CARD_BALANCE_TOLERANCE ? (
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 No es posible eliminar un compromiso que ya posee movimientos registrados. Eliminá
                 primero los cobros, pagos o condonaciones registrados.

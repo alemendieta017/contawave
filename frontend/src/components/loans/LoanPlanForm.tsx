@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   AccountType,
+  CREDIT_CARD_BALANCE_TOLERANCE,
   LoanCapitalAdjustmentType,
   LoanDto,
   LoanInstallmentStatus,
@@ -24,7 +25,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
+import { cn, formatCurrency, getErrorMessage, type CurrencyInfo } from '../../lib/utils';
 import { api } from '../../services/api';
 import type { AccountOption } from '../../types/account';
 import AccountPickerSheet from '../transactions/AccountPickerSheet';
@@ -895,7 +896,7 @@ export default function LoanPlanForm({
     };
   }, [isEdit, editInit, summaryMetrics, decimals]);
 
-  const hasCapitalDelta = isEdit && Math.abs(editDelta.capDiff) > 0.0001;
+  const hasCapitalDelta = isEdit && Math.abs(editDelta.capDiff) > CREDIT_CARD_BALANCE_TOLERANCE;
   const isCapDecrease = editDelta.capDiff < 0;
 
   // Auto-select appropriate default category when capital delta sign flips
@@ -1060,8 +1061,8 @@ export default function LoanPlanForm({
         });
         router.push(`/loans/${updated.id}`);
       }
-    } catch (err: any) {
-      setError(err.message || 'No se pudo guardar el préstamo.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo guardar el préstamo.'));
     } finally {
       setSubmitting(false);
     }
@@ -1503,6 +1504,7 @@ export default function LoanPlanForm({
               <input
                 id="loan-calc-count"
                 type="number"
+                inputMode="numeric"
                 min={1}
                 max={240}
                 value={calcCountRaw}

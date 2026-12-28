@@ -12,6 +12,7 @@ import {
   DEFAULT_STARTER_ACCOUNTS,
   JournalEntryRequestSchema,
   ONBOARDING_DEFAULT_CATEGORIES,
+  resolveTodayIso,
   roundCreditCardMoney,
   SystemRoleSchema,
   TransactionOriginModuleSchema,
@@ -80,9 +81,10 @@ export class CompleteOnboardingUseCase {
   async execute(
     userId: string,
     dto: CompleteOnboardingRequest,
+    timezoneOffset?: number,
   ): Promise<CompleteOnboardingResponse> {
     const parsed = CompleteOnboardingRequestSchema.parse(dto);
-    const today = new Date().toISOString().substring(0, 10);
+    const today = resolveTodayIso(timezoneOffset);
     const currentYear = Number(today.substring(0, 4));
 
     return this.txManager.runInTransaction(
@@ -144,21 +146,27 @@ export class CompleteOnboardingUseCase {
           );
           const rateToBase = await this.userCurrencyService.getRateToBase(userId, card.currencyId);
 
-          await this.createCreditCardUseCase.createCard(userId, {
-            name: card.name,
-            currencyId: card.currencyId,
-            defaultClosingDay: card.defaultClosingDay,
-            defaultDueDay: card.defaultDueDay,
-            creditLimit: card.creditLimit ?? null,
-            openingMode:
-              normalizedOpeningBalance > 0
-                ? CreditCardOpeningModeSchema.enum.EXISTING
-                : CreditCardOpeningModeSchema.enum.NEW,
-            openingBalance: normalizedOpeningBalance,
-            counterpartType: CreditCardCounterpartTypeSchema.enum.CAPITAL_ADJUSTMENT,
-            counterpartAccountId: null,
-            preexistingInstallments: [],
-          });
+          await this.createCreditCardUseCase.createCard(
+            userId,
+            {
+              name: card.name,
+              currencyId: card.currencyId,
+              defaultClosingDay: card.defaultClosingDay,
+              defaultDueDay: card.defaultDueDay,
+              nextClosingDate: card.nextClosingDate,
+              nextDueDate: card.nextDueDate,
+              creditLimit: card.creditLimit ?? null,
+              openingMode:
+                normalizedOpeningBalance > 0 || (card.preexistingInstallments?.length ?? 0) > 0
+                  ? CreditCardOpeningModeSchema.enum.EXISTING
+                  : CreditCardOpeningModeSchema.enum.NEW,
+              openingBalance: normalizedOpeningBalance,
+              counterpartType: CreditCardCounterpartTypeSchema.enum.CAPITAL_ADJUSTMENT,
+              counterpartAccountId: null,
+              preexistingInstallments: card.preexistingInstallments ?? [],
+            },
+            timezoneOffset,
+          );
 
           initialLiabilitiesBase += roundCreditCardMoney(
             normalizedOpeningBalance * rateToBase,

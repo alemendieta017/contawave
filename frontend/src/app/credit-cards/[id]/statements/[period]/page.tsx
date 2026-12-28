@@ -7,6 +7,7 @@ import { ArrowLeft } from 'lucide-react';
 import { CreditCardDetailResponse } from '@sistema-contable/shared';
 import { api } from '../../../../../services/api';
 import type { AccountOption } from '../../../../../types/account';
+import { getErrorMessage } from '../../../../../lib/utils';
 import { StatementCloseWorkspace } from '../../../../../components/credit-cards/StatementCloseWorkspace';
 
 export default function CreditCardStatementClosePage() {
@@ -35,8 +36,8 @@ export default function CreditCardStatementClosePage() {
         ]);
         setDetail(ccDetail);
         setAccounts(Array.isArray(accRes) ? accRes : accRes?.accounts || []);
-      } catch (err: any) {
-        setError(err?.message || 'No se pudo cargar el extracto.');
+      } catch (err: unknown) {
+        setError(getErrorMessage(err, 'No se pudo cargar el extracto.'));
       } finally {
         setLoading(false);
       }

@@ -4,12 +4,8 @@ import { CommitmentCashFlowAdapter } from '../../commitments/application/commitm
 import { CreditCardCashFlowAdapter } from '../../credit-cards/application/credit-card-cash-flow.adapter';
 import { LoanCashFlowAdapter } from '../../loans/application/loan-cash-flow.adapter';
 import { TransactionManager } from '../../shared/application/ports/transaction-manager.port';
-import { EntityNotFoundException } from '../../shared/domain/exceptions/domain.exception';
-import {
-  ReportAccountRecord,
-  ReportPeriodRecord,
-  ReportsQueryPort,
-} from './ports/reports-query.port';
+import { resolveForecastPeriods } from './forecast-periods.helper';
+import { ReportAccountRecord, ReportsQueryPort } from './ports/reports-query.port';
 
 export type ForecastPeriodStatus = 'REAL' | 'ACTUAL' | 'PROYECTADO';
 
@@ -24,8 +20,6 @@ export interface CashFlowAccountForecast {
   outflowValues: { [periodId: string]: number };
   contactBreakdown?: VirtualContactSubRow[];
 }
-
-type ForecastPeriod = ReportPeriodRecord & { __isSynthetic?: boolean };
 
 @Injectable()
 export class CashFlowStatementForecastUseCase {
@@ -48,148 +42,16 @@ export class CashFlowStatementForecastUseCase {
     monthsCount: number = 12,
   ) {
     return this.txManager.runInTransaction(async () => {
-      let periods: ForecastPeriod[] = [];
-      let fiscalYearName = '';
-
-      if (rolling) {
-        // 1. Find the last CLOSED period for this user
-        const lastClosedPeriod = await this.reportsQuery.findLatestClosedPeriod(userId);
-
-        let startPeriod: ForecastPeriod | null = null;
-
-        if (fiscalYearId && /^\d{4}-(0[1-9]|1[0-2])$/.test(fiscalYearId)) {
-          startPeriod = await this.reportsQuery.findPeriodByIdOrName(userId, fiscalYearId);
-          if (!startPeriod) {
-            const [y, m] = fiscalYearId.split('-').map(Number);
-            const pStart = `${y}-${String(m).padStart(2, '0')}-01`;
-            const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
-            const pEnd = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
-            startPeriod = {
-              id: `p-${fiscalYearId}`,
-              name: fiscalYearId,
-              startDate: pStart,
-              endDate: pEnd,
-              status: 'OPEN',
-              userId,
-              __isSynthetic: true,
-            };
-          }
-        } else if (lastClosedPeriod) {
-          startPeriod = lastClosedPeriod;
-        } else if (fiscalYearId) {
-          const found = await this.reportsQuery.findPeriodByIdOrName(userId, fiscalYearId);
-          if (!found) {
-            throw new EntityNotFoundException('Fiscal year not found');
-          }
-          startPeriod = found;
-          fiscalYearName = found.name || '';
-        } else {
-          const userPeriods = (await this.reportsQuery.findAllPeriodsOrdered(userId)) || [];
-          startPeriod = userPeriods[0] || null;
-          fiscalYearName = startPeriod?.name || '';
-        }
-
-        if (!startPeriod) {
-          const refDate = currentDate || new Date();
-          const currentMonth = `${refDate.getFullYear()}-${String(refDate.getMonth() + 1).padStart(2, '0')}`;
-          const [y, m] = currentMonth.split('-').map(Number);
-          startPeriod = {
-            id: `p-${currentMonth}`,
-            name: currentMonth,
-            startDate: `${currentMonth}-01`,
-            endDate: `${currentMonth}-${new Date(Date.UTC(y, m, 0)).getUTCDate()}`,
-            status: 'OPEN',
-            userId,
-            __isSynthetic: true,
-          };
-        }
-
-        // Generate monthly names starting from startPeriod.startDate
-        let startYear = new Date().getFullYear();
-        let startMonthVal = 1;
-        if (startPeriod.startDate) {
-          const match = startPeriod.startDate.match(/^(\d{4})-(\d{2})/);
-          if (match) {
-            startYear = Number(match[1]);
-            startMonthVal = Number(match[2]);
-          }
-        }
-
-        const rollingPeriods: ForecastPeriod[] = [];
-        for (let i = 0; i < monthsCount; i++) {
-          const y = startYear + Math.floor((startMonthVal - 1 + i) / 12);
-          const m = ((startMonthVal - 1 + i) % 12) + 1;
-          const pName = `${y}-${String(m).padStart(2, '0')}`;
-          const pStart = `${y}-${String(m).padStart(2, '0')}-01`;
-          const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
-          const pEnd = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
-
-          let period: ForecastPeriod | null = await this.reportsQuery.findPeriodByStartOrName(
-            userId,
-            pStart,
-            pName,
-          );
-
-          if (!period && i === 0 && startPeriod) {
-            period = startPeriod;
-          }
-
-          if (!period) {
-            period = {
-              id: `p-${pName}`,
-              name: pName,
-              startDate: pStart,
-              endDate: pEnd,
-              status: 'PLANNING',
-              userId,
-              __isSynthetic: true,
-            };
-          }
-
-          rollingPeriods.push(period);
-        }
-
-        periods = rollingPeriods;
-        if (!fiscalYearName) {
-          fiscalYearName = `Rolling ${monthsCount}M (${startPeriod.name})`;
-        }
-      } else {
-        // Año Calendario: 12 months of the calendar year (YYYY-01 to YYYY-12)
-        let targetYear = new Date().getFullYear();
-
-        if (fiscalYearId) {
-          if (/^\d{4}/.test(fiscalYearId)) {
-            const match = fiscalYearId.match(/^(\d{4})/);
-            if (match) {
-              targetYear = parseInt(match[1], 10);
-            }
-          } else {
-            const found = await this.reportsQuery.findPeriodByIdOrName(userId, fiscalYearId);
-            if (!found) {
-              throw new EntityNotFoundException('Period or fiscal year not found');
-            }
-            if (found.startDate) {
-              const match = found.startDate.match(/^(\d{4})/);
-              if (match) {
-                targetYear = parseInt(match[1], 10);
-              }
-            }
-          }
-        }
-
-        fiscalYearName = `Año Calendario ${targetYear}`;
-        const periodNames = Array.from(
-          { length: 12 },
-          (_, i) => `${targetYear}-${String(i + 1).padStart(2, '0')}`,
-        );
-        periods = await this.reportsQuery.ensureMonthlyPeriods(userId, periodNames);
-      }
-
-      const now = currentDate || new Date();
-      const year = now.getFullYear();
-      const monthStr = String(now.getMonth() + 1).padStart(2, '0');
-      const dayStr = String(now.getDate()).padStart(2, '0');
-      const todayStr = `${year}-${monthStr}-${dayStr}`;
+      const { periods, fiscalYearName, todayStr } = await resolveForecastPeriods(
+        this.reportsQuery,
+        {
+          userId,
+          fiscalYearId,
+          rolling,
+          currentDate,
+          monthsCount,
+        },
+      );
 
       const accountsList = (await this.reportsQuery.findUserAccounts(userId)) || [];
       const eligibleAccounts = accountsList.filter(

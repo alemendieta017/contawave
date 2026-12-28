@@ -1,9 +1,13 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { CommitmentDto, CommitmentInstallmentDto } from '@sistema-contable/shared';
+import {
+  CREDIT_CARD_BALANCE_TOLERANCE,
+  CommitmentDto,
+  CommitmentInstallmentDto,
+} from '@sistema-contable/shared';
 import { X, Banknote, ArrowRight, AlertCircle } from 'lucide-react';
-import { formatCurrency } from '../../lib/utils';
+import { formatCurrency, getErrorMessage, type CurrencyInfo } from '../../lib/utils';
 import { api } from '../../services/api';
 import { getTodayLocalIso, parseNumericInput } from './commitment-ui';
 import { MoneyInput } from '../ui/MoneyInput';
@@ -15,7 +19,7 @@ interface SettleInstallmentModalProps {
   commitment: CommitmentDto;
   installment: CommitmentInstallmentDto;
   cashAccounts: AccountOption[];
-  baseCurrency?: any;
+  baseCurrency?: CurrencyInfo | null;
   onSuccess: (updated: CommitmentDto) => Promise<void> | void;
 }
 
@@ -71,7 +75,8 @@ export default function SettleInstallmentModal({
   if (!isOpen) return null;
 
   const numericAmount = parseNumericInput(amountInput, decimals);
-  const isPartial = numericAmount > 0 && numericAmount < installment.pendingAmount - 0.0001;
+  const isPartial =
+    numericAmount > 0 && numericAmount < installment.pendingAmount - CREDIT_CARD_BALANCE_TOLERANCE;
   const remainder = Math.max(
     0,
     Number((installment.pendingAmount - numericAmount).toFixed(decimals)),
@@ -88,7 +93,10 @@ export default function SettleInstallmentModal({
       setError('Selecciona una cuenta de Caja o Banco.');
       return;
     }
-    if (numericAmount <= 0 || numericAmount > installment.pendingAmount + 0.0001) {
+    if (
+      numericAmount <= 0 ||
+      numericAmount > installment.pendingAmount + CREDIT_CARD_BALANCE_TOLERANCE
+    ) {
       setError('Ingresa un monto mayor a 0 y no superior al saldo pendiente.');
       return;
     }
@@ -108,8 +116,8 @@ export default function SettleInstallmentModal({
       });
       await onSuccess(updated);
       onClose();
-    } catch (err: any) {
-      setError(err.message || `No se pudo registrar el ${actionVerb.toLowerCase()}.`);
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, `No se pudo registrar el ${actionVerb.toLowerCase()}.`));
     } finally {
       setSubmitting(false);
     }

@@ -12,7 +12,7 @@ import { BudgetMatrixGrid } from '../../../components/budgets/BudgetMatrixGrid';
 import { BudgetMobileView } from '../../../components/budgets/BudgetMobileView';
 import { AutofillModal } from '../../../components/budgets/AutofillModal';
 import { useIsMobile } from '../../../hooks/useMediaQuery';
-import { formatCurrency } from '../../../lib/utils';
+import { formatCurrency, getErrorMessage, type CurrencyInfo } from '../../../lib/utils';
 import {
   Filter,
   RefreshCw,
@@ -53,7 +53,7 @@ function getSpanishMonthName(yearMonth: string): string {
 export default function BudgetMatrixPage() {
   const isMobile = useIsMobile();
 
-  const [currencies, setCurrencies] = useState<any[]>([]);
+  const [currencies, setCurrencies] = useState<Array<CurrencyInfo & { isBase?: boolean }>>([]);
   const [currentYearMonth, setCurrentYearMonth] = useState<string>(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -89,7 +89,7 @@ export default function BudgetMatrixPage() {
         amount: number;
         subRowId?: string | null;
         subRowLabel?: string | null;
-        cashFlowDirection?: any;
+        cashFlowDirection?: CashFlowDirection | null;
       }
     >
   >(new Map());
@@ -441,8 +441,8 @@ export default function BudgetMatrixPage() {
       setSaveSuccessMessage('¡Guardado con éxito!');
       setTimeout(() => setSaveSuccessMessage(null), 3000);
       await fetchMatrixData();
-    } catch (err: any) {
-      alert(`Error al guardar cambios: ${err.message || 'Intente nuevamente'}`);
+    } catch (err: unknown) {
+      alert(`Error al guardar cambios: ${getErrorMessage(err, 'Intente nuevamente')}`);
     } finally {
       setIsSaving(false);
     }
@@ -820,7 +820,7 @@ export default function BudgetMatrixPage() {
         ) : displayMatrixData ? (
           isMobile ? (
             <BudgetMobileView
-              matrixData={displayMatrixData as any}
+              matrixData={displayMatrixData}
               summaryTotals={heroSummary}
               activePeriodId={activePeriodId}
               onSelectPeriod={(pId) => {
@@ -845,7 +845,7 @@ export default function BudgetMatrixPage() {
             />
           ) : (
             <BudgetMatrixGrid
-              matrixData={displayMatrixData as any}
+              matrixData={displayMatrixData}
               viewMode={viewMode}
               activePeriodId={activePeriodId}
               baseCurrency={baseCurrency}

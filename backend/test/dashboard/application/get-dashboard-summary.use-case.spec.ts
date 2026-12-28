@@ -396,4 +396,64 @@ describe('GetDashboardSummaryUseCase', () => {
       ['tx-trf', 'TRANSFER', 50000],
     ]);
   });
+
+  it('uses card.nextPaymentDue for upcoming obligations and omits card when nextPaymentDue is null', async () => {
+    const deps = makeDeps();
+    deps.getCreditCardsUseCase.list.mockResolvedValue({
+      cards: [
+        {
+          id: 'cc-unpaid',
+          name: 'Visa Cerrada',
+          status: 'ACTIVE',
+          rateToBase: 1,
+          totalDebt: 1500000,
+          activeStatement: {
+            period: '2027-01',
+            label: 'Enero 2027',
+            dueDate: '2027-02-06',
+            forecastPayable: 1500000,
+          },
+          nextPaymentDue: {
+            period: '2026-12',
+            label: 'Diciembre 2026',
+            dueDate: '2027-01-05',
+            amount: 1500000,
+            amountBase: 1500000,
+            paidAmount: 0,
+            statementTotal: 1500000,
+            minimumPayment: null,
+            closingDate: '2026-12-18',
+            derivedStatus: 'CLOSED',
+            isOverdue: false,
+          },
+        },
+        {
+          id: 'cc-paid',
+          name: 'Mastercard Al Día',
+          status: 'ACTIVE',
+          rateToBase: 1,
+          totalDebt: 500000,
+          activeStatement: {
+            period: '2026-12',
+            label: 'Diciembre 2026',
+            dueDate: '2026-12-28',
+            forecastPayable: 500000,
+          },
+          nextPaymentDue: null,
+        },
+      ],
+    });
+
+    const uc = makeUseCase(deps);
+    const res = await uc.execute(userId, '2026-12', 0);
+
+    expect(res.upcomingObligations).toHaveLength(1);
+    expect(res.upcomingObligations[0]).toMatchObject({
+      source: 'CREDIT_CARD',
+      title: 'Visa Cerrada',
+      subtitle: 'Diciembre 2026',
+      dueDate: '2027-01-05',
+      amount: 1500000,
+    });
+  });
 });

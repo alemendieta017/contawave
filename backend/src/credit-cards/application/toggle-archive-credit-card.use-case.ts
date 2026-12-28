@@ -19,22 +19,26 @@ export class ToggleArchiveCreditCardUseCase {
     private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
-  async archive(
+  private async setCardStatus(
     userId: string,
     cardId: string,
+    status: 'ACTIVE' | 'INACTIVE',
     timezoneOffset?: number,
+    requireArchivable = false,
   ): Promise<CreditCardDetailResponse> {
     await this.txManager.runInTransaction(
       async () => {
-        const detail = await buildCreditCardDetail(this.creditCardRepository, userId, cardId, {
-          timezoneOffset,
-          userCurrencyService: this.userCurrencyService,
-        });
-        if (!detail.card.canArchive) {
-          throw new DomainValidationException(
-            detail.card.archiveBlockReason ||
-              'No se puede archivar la tarjeta mientras tenga deuda o cuotas pendientes.',
-          );
+        if (requireArchivable) {
+          const detail = await buildCreditCardDetail(this.creditCardRepository, userId, cardId, {
+            timezoneOffset,
+            userCurrencyService: this.userCurrencyService,
+          });
+          if (!detail.card.canArchive) {
+            throw new DomainValidationException(
+              detail.card.archiveBlockReason ||
+                'No se puede archivar la tarjeta mientras tenga deuda o cuotas pendientes.',
+            );
+          }
         }
 
         const card = await this.creditCardRepository.findById(cardId, userId);
@@ -53,7 +57,7 @@ export class ToggleArchiveCreditCardUseCase {
           creditLimit: card.creditLimit,
           openingDate: card.openingDate,
           openingTransactionId: card.openingTransactionId,
-          status: 'INACTIVE',
+          status,
         });
 
         const liabilityAccount = await this.accountRepository.findById(
@@ -61,7 +65,7 @@ export class ToggleArchiveCreditCardUseCase {
           userId,
         );
         if (liabilityAccount) {
-          liabilityAccount.status = 'INACTIVE';
+          liabilityAccount.status = status;
           await this.accountRepository.save(liabilityAccount);
         }
       },
@@ -78,51 +82,19 @@ export class ToggleArchiveCreditCardUseCase {
     );
   }
 
+  async archive(
+    userId: string,
+    cardId: string,
+    timezoneOffset?: number,
+  ): Promise<CreditCardDetailResponse> {
+    return this.setCardStatus(userId, cardId, 'INACTIVE', timezoneOffset, true);
+  }
+
   async reactivate(
     userId: string,
     cardId: string,
     timezoneOffset?: number,
   ): Promise<CreditCardDetailResponse> {
-    await this.txManager.runInTransaction(
-      async () => {
-        const card = await this.creditCardRepository.findById(cardId, userId);
-        if (!card) {
-          throw new EntityNotFoundException('Tarjeta de crédito no encontrada');
-        }
-
-        await this.creditCardRepository.saveCard({
-          id: card.id,
-          userId: card.userId,
-          name: card.name,
-          currencyId: card.currencyId,
-          liabilityAccountId: card.liabilityAccountId,
-          defaultClosingDay: card.defaultClosingDay,
-          defaultDueDay: card.defaultDueDay,
-          creditLimit: card.creditLimit,
-          openingDate: card.openingDate,
-          openingTransactionId: card.openingTransactionId,
-          status: 'ACTIVE',
-        });
-
-        const liabilityAccount = await this.accountRepository.findById(
-          card.liabilityAccountId,
-          userId,
-        );
-        if (liabilityAccount) {
-          liabilityAccount.status = 'ACTIVE';
-          await this.accountRepository.save(liabilityAccount);
-        }
-      },
-      { isolation: 'SERIALIZABLE' },
-    );
-
-    return this.txManager.runInTransaction(
-      async () =>
-        buildCreditCardDetail(this.creditCardRepository, userId, cardId, {
-          timezoneOffset,
-          userCurrencyService: this.userCurrencyService,
-        }),
-      { isolation: 'READ COMMITTED' },
-    );
+    return this.setCardStatus(userId, cardId, 'ACTIVE', timezoneOffset, false);
   }
 }

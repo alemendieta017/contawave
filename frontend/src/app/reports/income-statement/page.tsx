@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { api } from '../../../services/api';
-import { formatCurrency } from '../../../lib/utils';
+import { formatCurrency, getErrorMessage, type CurrencyInfo } from '../../../lib/utils';
 import { Calendar, AlertCircle, TrendingUp, TrendingDown, Printer, Sparkles } from 'lucide-react';
 
 type ReportItem = {
@@ -30,7 +30,7 @@ export default function IncomeStatementPage() {
   const [periods, setPeriods] = useState<Period[]>([]);
   const [selectedPeriodId, setSelectedPeriodId] = useState('');
   const [report, setReport] = useState<IncomeStatementData | null>(null);
-  const [currencies, setCurrencies] = useState<any[]>([]);
+  const [currencies, setCurrencies] = useState<Array<CurrencyInfo & { isBase?: boolean }>>([]);
   const [loading, setLoading] = useState(true);
   const [reportLoading, setReportLoading] = useState(false);
   const [error, setError] = useState('');
@@ -48,7 +48,7 @@ export default function IncomeStatementPage() {
         api.currencies.list(),
       ]);
 
-      const sortedPeriods = (periodData || []).sort((a: any, b: any) =>
+      const sortedPeriods = (periodData || []).sort((a: Period, b: Period) =>
         b.name.localeCompare(a.name),
       );
 
@@ -57,14 +57,14 @@ export default function IncomeStatementPage() {
 
       if (sortedPeriods.length > 0) {
         const todayStr = new Date().toISOString().substring(0, 7);
-        const currentPeriod = sortedPeriods.find((p: any) => p.name === todayStr);
-        const pastOrCurrentPeriods = sortedPeriods.filter((p: any) => p.name <= todayStr);
+        const currentPeriod = sortedPeriods.find((p: Period) => p.name === todayStr);
+        const pastOrCurrentPeriods = sortedPeriods.filter((p: Period) => p.name <= todayStr);
         const defaultPeriod = currentPeriod || pastOrCurrentPeriods[0] || sortedPeriods[0];
 
         setSelectedPeriodId(defaultPeriod.id);
       }
-    } catch (err: any) {
-      setError(err.message || 'Error al cargar los períodos contables.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Error al cargar los períodos contables.'));
     } finally {
       setLoading(false);
     }
@@ -84,8 +84,8 @@ export default function IncomeStatementPage() {
       setError('');
       const data = await api.reports.incomeStatement(periodId);
       setReport(data);
-    } catch (err: any) {
-      setError(err.message || 'Error al generar el Estado de Resultados.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Error al generar el Estado de Resultados.'));
       setReport(null);
     } finally {
       setReportLoading(false);
@@ -118,7 +118,7 @@ export default function IncomeStatementPage() {
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 print:hidden">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-800 dark:text-slate-100">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">
             Estado de Resultados
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -218,12 +218,12 @@ export default function IncomeStatementPage() {
               )}
             </div>
 
-            <span className="text-xs font-extrabold uppercase tracking-widest text-white/80 flex items-center gap-1.5">
+            <span className="text-xs font-bold uppercase tracking-widest text-white/80 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" />
               <span>{isProfit ? 'Resultado Neto (Utilidad)' : 'Resultado Neto (Pérdida)'}</span>
             </span>
 
-            <h2 className="text-3xl font-extrabold mt-1 whitespace-nowrap tabular-nums">
+            <h2 className="text-3xl font-bold mt-1 whitespace-nowrap tabular-nums">
               {formatCurrency(report.netProfit, baseCurrency)}
             </h2>
 
@@ -251,7 +251,7 @@ export default function IncomeStatementPage() {
             {/* Income Section */}
             <div className="bg-white dark:bg-slate-800 rounded-3xl border border-slate-100 dark:border-slate-700 shadow-sm p-6 space-y-4 print:border-none print:shadow-none print:p-0">
               <div className="flex justify-between items-center pb-2 border-b border-slate-100 dark:border-slate-700">
-                <h3 className="font-extrabold text-sm text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                <h3 className="font-bold text-sm text-slate-800 dark:text-slate-200 uppercase tracking-wider">
                   Ingresos Operativos
                 </h3>
               </div>
@@ -278,7 +278,7 @@ export default function IncomeStatementPage() {
                 </div>
               )}
 
-              <div className="flex justify-between items-center pt-3 mt-4 border-t border-slate-100 dark:border-slate-700 font-extrabold text-xs">
+              <div className="flex justify-between items-center pt-3 mt-4 border-t border-slate-100 dark:border-slate-700 font-bold text-xs">
                 <span className="text-slate-700 dark:text-slate-300">TOTAL INGRESOS</span>
                 <span className="text-emerald-600 dark:text-emerald-400 text-sm whitespace-nowrap tabular-nums">
                   {formatCurrency(report.totalIncome, baseCurrency)}
@@ -289,7 +289,7 @@ export default function IncomeStatementPage() {
             {/* Expenses Section */}
             <div className="bg-white dark:bg-slate-800 rounded-3xl border border-slate-100 dark:border-slate-700 shadow-sm p-6 space-y-4 print:border-none print:shadow-none print:p-0">
               <div className="flex justify-between items-center pb-2 border-b border-slate-100 dark:border-slate-700">
-                <h3 className="font-extrabold text-sm text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                <h3 className="font-bold text-sm text-slate-800 dark:text-slate-200 uppercase tracking-wider">
                   Gastos / Egresos
                 </h3>
               </div>
@@ -316,7 +316,7 @@ export default function IncomeStatementPage() {
                 </div>
               )}
 
-              <div className="flex justify-between items-center pt-3 mt-4 border-t border-slate-100 dark:border-slate-700 font-extrabold text-xs">
+              <div className="flex justify-between items-center pt-3 mt-4 border-t border-slate-100 dark:border-slate-700 font-bold text-xs">
                 <span className="text-slate-700 dark:text-slate-300">TOTAL GASTOS</span>
                 <span className="text-rose-600 dark:text-rose-400 text-sm whitespace-nowrap tabular-nums">
                   {formatCurrency(report.totalExpenses, baseCurrency)}

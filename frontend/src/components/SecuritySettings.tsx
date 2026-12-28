@@ -6,7 +6,7 @@ import { CheckCircle, ShieldAlert, LogOut } from 'lucide-react';
 import { PASSWORD_COMPLEXITY_MESSAGE, PASSWORD_REGEX } from '@sistema-contable/shared';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/services/api';
-import { cn } from '@/lib/utils';
+import { cn, getErrorMessage } from '@/lib/utils';
 
 export default function SecuritySettings() {
   const router = useRouter();
@@ -49,8 +49,8 @@ export default function SecuritySettings() {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-    } catch (err: any) {
-      setError(err.message || 'No se pudo actualizar la contraseña.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo actualizar la contraseña.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -63,8 +63,8 @@ export default function SecuritySettings() {
     try {
       await logoutAll();
       router.push('/login');
-    } catch (err: any) {
-      setError(err.message || 'No se pudieron cerrar las sesiones activas.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudieron cerrar las sesiones activas.'));
     } finally {
       setIsLoggingOutAll(false);
     }

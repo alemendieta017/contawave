@@ -1,5 +1,6 @@
 import { CreateCreditCardUseCase } from '@/credit-cards/application/create-credit-card.use-case';
 import { CreditCardCashFlowAdapter } from '@/credit-cards/application/credit-card-cash-flow.adapter';
+import { RecordCreditCardPaymentUseCase } from '@/credit-cards/application/record-credit-card-payment.use-case';
 import { UpsertCreditCardPaymentPlanUseCase } from '@/credit-cards/application/upsert-credit-card-payment-plan.use-case';
 import {
   CreateCreditCardRequestSchema,
@@ -104,5 +105,113 @@ describe('CreditCardCashFlowAdapter', () => {
       '2026-12-10',
     );
     expect(items).toEqual([]);
+  });
+
+  it('emits OUTFLOW in Jan 2027 for Dec 19 post-closing onboarding and clears to 0 when paid on Jan 4', async () => {
+    jest.setSystemTime(new Date('2026-12-19T12:00:00Z'));
+    const h = createInMemoryCardHarness();
+    const createUc = new CreateCreditCardUseCase(
+      h.txManager,
+      h.creditCardRepository,
+      h.accountRepository,
+      h.currencyRepository,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+    const payUc = new RecordCreditCardPaymentUseCase(
+      h.txManager,
+      h.creditCardRepository,
+      h.accountRepository,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+    const adapter = new CreditCardCashFlowAdapter(
+      h.creditCardRepository,
+      h.userCurrencyService,
+      h.budgetQuery,
+    );
+
+    const card = await createUc.execute(h.userId, {
+      name: 'Visa Itaú',
+      currencyId: h.pygId,
+      nextClosingDate: '2027-01-18',
+      nextDueDate: '2027-01-06',
+      openingMode: 'EXISTING',
+      openingBalance: 1500000,
+      counterpartType: 'CAPITAL_ADJUSTMENT',
+      preexistingInstallments: [],
+    });
+
+    const items = await adapter.getScheduledCashFlowItems(
+      h.userId,
+      '2026-12-01',
+      '2027-11-30',
+      '2026-12-19',
+    );
+    const janOutflow = items.find((i) => i.sourceId === `${card.card.id}:2027-01:outflow`);
+    const febOutflow = items.find((i) => i.sourceId === `${card.card.id}:2027-02:outflow`);
+    expect(janOutflow?.amount).toBe(1500000);
+    expect(janOutflow?.dueDate).toBe('2027-01-06');
+    expect(febOutflow).toBeUndefined();
+
+    // Pay in full on 2027-01-04
+    jest.setSystemTime(new Date('2027-01-04T12:00:00Z'));
+    const afterPay = await payUc.execute(h.userId, card.card.id, {
+      cashAccountId: h.bankAccId,
+      amount: 1500000,
+      paidAt: '2027-01-04',
+    });
+    expect(afterPay.card.nextPaymentDue).toBeNull();
+
+    const itemsAfterPay = await adapter.getScheduledCashFlowItems(
+      h.userId,
+      '2027-01-01',
+      '2027-12-31',
+      '2027-01-04',
+    );
+    expect(
+      itemsAfterPay.find((i) => i.sourceId === `${card.card.id}:2027-01:outflow`),
+    ).toBeUndefined();
+  });
+
+  it('emits OUTFLOW in Dec 2026 for Dec 3 pre-due onboarding (not Jan 2027)', async () => {
+    jest.setSystemTime(new Date('2026-12-03T12:00:00Z'));
+    const h = createInMemoryCardHarness();
+    const createUc = new CreateCreditCardUseCase(
+      h.txManager,
+      h.creditCardRepository,
+      h.accountRepository,
+      h.currencyRepository,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+    const adapter = new CreditCardCashFlowAdapter(
+      h.creditCardRepository,
+      h.userCurrencyService,
+      h.budgetQuery,
+    );
+
+    const card = await createUc.execute(h.userId, {
+      name: 'Mastercard Ueno',
+      currencyId: h.pygId,
+      nextClosingDate: '2026-12-24',
+      nextDueDate: '2026-12-10',
+      openingMode: 'EXISTING',
+      openingBalance: 1500000,
+      counterpartType: 'CAPITAL_ADJUSTMENT',
+      preexistingInstallments: [],
+    });
+
+    const items = await adapter.getScheduledCashFlowItems(
+      h.userId,
+      '2026-12-01',
+      '2027-11-30',
+      '2026-12-03',
+    );
+    const decOutflow = items.find((i) => i.sourceId === `${card.card.id}:2026-12:outflow`);
+    const janOutflow = items.find((i) => i.sourceId === `${card.card.id}:2027-01:outflow`);
+    expect(decOutflow?.amount).toBe(1500000);
+    expect(decOutflow?.dueDate).toBe('2026-12-10');
+    expect(janOutflow).toBeUndefined();
   });
 });

@@ -22,7 +22,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { api } from '../../../services/api';
-import { formatCurrency } from '../../../lib/utils';
+import { formatCurrency, getErrorMessage, type CurrencyInfo } from '../../../lib/utils';
 import type { AccountOption } from '../../../types/account';
 import {
   addFrequencyDate,
@@ -46,7 +46,7 @@ export default function NewCommitmentPage() {
   const router = useRouter();
   const [contacts, setContacts] = useState<ContactDto[]>([]);
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
-  const [currencies, setCurrencies] = useState<any[]>([]);
+  const [currencies, setCurrencies] = useState<Array<CurrencyInfo & { isBase?: boolean }>>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -97,8 +97,8 @@ export default function NewCommitmentPage() {
       setContacts(cData || []);
       setAccounts(rawAccounts);
       setCurrencies(curData || []);
-    } catch (err: any) {
-      setError(err.message || 'No se pudieron cargar contactos y cuentas.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudieron cargar contactos y cuentas.'));
     } finally {
       setLoading(false);
     }
@@ -271,8 +271,8 @@ export default function NewCommitmentPage() {
         installments: payloadInstallments,
       });
       router.push(`/commitments/${created.id}`);
-    } catch (err: any) {
-      setError(err.message || 'No se pudo guardar el compromiso.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo guardar el compromiso.'));
     } finally {
       setSubmitting(false);
     }
@@ -294,7 +294,7 @@ export default function NewCommitmentPage() {
             <span>/</span>
             <span className="text-slate-700 dark:text-slate-200 font-bold">Nuevo compromiso</span>
           </div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
             Registrar Compromiso
           </h1>
         </div>
@@ -305,7 +305,7 @@ export default function NewCommitmentPage() {
         <button
           type="button"
           onClick={() => handleDirectionChange('INFLOW')}
-          className={`px-4 py-3 min-h-11 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+          className={`px-4 py-3 min-h-11 rounded-xl text-xs font-bold transition cursor-pointer ${
             direction === 'INFLOW'
               ? 'bg-emerald-600 text-white shadow-sm'
               : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-800'
@@ -316,7 +316,7 @@ export default function NewCommitmentPage() {
         <button
           type="button"
           onClick={() => handleDirectionChange('OUTFLOW')}
-          className={`px-4 py-3 min-h-11 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+          className={`px-4 py-3 min-h-11 rounded-xl text-xs font-bold transition cursor-pointer ${
             direction === 'OUTFLOW'
               ? 'bg-rose-600 text-white shadow-sm'
               : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-800'
@@ -345,10 +345,10 @@ export default function NewCommitmentPage() {
             {/* Step 1 */}
             <section className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
               <div className="flex items-center gap-2.5">
-                <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center shrink-0">
+                <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
                   1
                 </span>
-                <h2 className="text-base font-extrabold text-slate-900 dark:text-slate-100">
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                   ¿Quién y por qué concepto?
                 </h2>
               </div>
@@ -423,10 +423,10 @@ export default function NewCommitmentPage() {
             {/* Step 2 */}
             <section className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
               <div className="flex items-center gap-2.5">
-                <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center shrink-0">
+                <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
                   2
                 </span>
-                <h2 className="text-base font-extrabold text-slate-900 dark:text-slate-100">
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                   Importe y plan de vencimientos
                 </h2>
               </div>
@@ -530,6 +530,7 @@ export default function NewCommitmentPage() {
                         </label>
                         <input
                           type="number"
+                          inputMode="numeric"
                           min={2}
                           max={60}
                           value={installmentCount}
@@ -564,7 +565,9 @@ export default function NewCommitmentPage() {
                         </label>
                         <select
                           value={frequency}
-                          onChange={(e) => setFrequency(e.target.value as any)}
+                          onChange={(e) =>
+                            setFrequency(e.target.value as 'MONTHLY' | 'BIWEEKLY' | 'WEEKLY')
+                          }
                           className="w-full px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
                         >
                           <option value="MONTHLY">Mensual</option>
@@ -627,7 +630,7 @@ export default function NewCommitmentPage() {
                         className="p-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 space-y-2.5 text-xs"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-extrabold text-slate-800 dark:text-slate-200">
+                          <span className="font-bold text-slate-800 dark:text-slate-200">
                             Cuota #{row.installmentNumber}
                           </span>
                           <label className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-medium cursor-pointer min-h-11 px-1">
@@ -744,10 +747,10 @@ export default function NewCommitmentPage() {
             {/* Step 3 */}
             <section className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
               <div className="flex items-center gap-2.5">
-                <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center shrink-0">
+                <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
                   3
                 </span>
-                <h2 className="text-base font-extrabold text-slate-900 dark:text-slate-100">
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                   Origen contable
                 </h2>
               </div>
@@ -763,7 +766,7 @@ export default function NewCommitmentPage() {
                   }`}
                 >
                   <Wallet className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-                  <div className="text-xs font-extrabold text-slate-900 dark:text-slate-100">
+                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
                     {direction === 'INFLOW' ? 'Entrega de dinero' : 'Ingreso de dinero'}
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -783,7 +786,7 @@ export default function NewCommitmentPage() {
                   }`}
                 >
                   <Tag className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-                  <div className="text-xs font-extrabold text-slate-900 dark:text-slate-100">
+                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
                     {direction === 'INFLOW' ? 'Venta o servicio' : 'Compra o gasto acordado'}
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -803,7 +806,7 @@ export default function NewCommitmentPage() {
                   }`}
                 >
                   <Landmark className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-                  <div className="text-xs font-extrabold text-slate-900 dark:text-slate-100">
+                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
                     Saldo anterior / Ajuste
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -868,7 +871,7 @@ export default function NewCommitmentPage() {
           {/* Right 30% Sticky Card */}
           <aside className="lg:col-span-4 lg:sticky lg:top-6 space-y-4">
             <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
-              <div className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
+              <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 Transacción vinculada
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -927,7 +930,7 @@ export default function NewCommitmentPage() {
                 <button
                   type="submit"
                   disabled={!canSubmit}
-                  className="w-full py-3 px-4 min-h-11 rounded-xl bg-brand-gradient text-white text-xs font-extrabold shadow-brand-glow-sm hover:opacity-95 disabled:opacity-45 cursor-pointer"
+                  className="w-full py-3 px-4 min-h-11 rounded-xl bg-brand-gradient text-white text-xs font-bold shadow-brand-glow-sm hover:opacity-95 disabled:opacity-45 cursor-pointer"
                 >
                   {submitting ? 'Guardando...' : 'Guardar Compromiso'}
                 </button>
@@ -958,7 +961,7 @@ export default function NewCommitmentPage() {
           initialName={quickCreateAccount.initialName}
           initialType={quickCreateAccount.initialType}
           initialIsCashOrBank={quickCreateAccount.initialIsCashOrBank}
-          parentCandidates={accounts as any}
+          parentCandidates={accounts}
           onClose={() => setQuickCreateAccount(null)}
           onSuccess={(newAccount) => {
             if (newAccount) {

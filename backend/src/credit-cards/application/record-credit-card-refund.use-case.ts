@@ -1,11 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import {
-  buildCreditCardCycleWindows,
   CreditCardDetailResponse,
-  PersistedStatementSnapshot,
   RecordCreditCardRefundRequest,
   RecordCreditCardRefundRequestSchema,
-  resolvePeriodForDate,
   roundCreditCardMoney,
 } from '@sistema-contable/shared';
 import { AccountRepository } from '../../accounts/domain/repositories/account.repository';
@@ -20,6 +17,7 @@ import {
 import { resolveTodayIso } from '../domain/credit-card-calculator';
 import { CreditCardRepository } from '../domain/repositories/credit-card.repository';
 import { buildCreditCardDetail } from './credit-card-mapper';
+import { markClosedStatementForReviewOnDate } from './credit-card-statement-window.helper';
 
 @Injectable()
 export class RecordCreditCardRefundUseCase {
@@ -89,40 +87,12 @@ export class RecordCreditCardRefundUseCase {
           originEntityId: null,
         });
 
-        const persistedSnapshots: PersistedStatementSnapshot[] = (card.statements || []).map(
-          (st) => ({
-            id: st.id,
-            statementPeriod: st.statementPeriod,
-            closingDate: String(st.closingDate),
-            dueDate: String(st.dueDate),
-            nextClosingDate: st.nextClosingDate ? String(st.nextClosingDate) : null,
-            nextDueDate: st.nextDueDate ? String(st.nextDueDate) : null,
-            minimumPayment: st.minimumPayment !== null ? Number(st.minimumPayment) : null,
-            closingCharges: Array.isArray(st.closingChargesJson) ? st.closingChargesJson : [],
-            closingChargesTransactionId: st.closingChargesTransactionId || null,
-            balanceAdjustmentMeta: st.balanceAdjustmentMetaJson || null,
-            balanceAdjustmentTransactionId: st.balanceAdjustmentTransactionId || null,
-            balanceAdjustmentAmount: 0,
-            closedAt: st.closedAt ? new Date(st.closedAt).toISOString() : null,
-            closedByCatchup: Boolean(st.closedByCatchup),
-            needsReview: Boolean(st.needsReview),
-            lastClosedTotal: st.lastClosedTotal !== null ? Number(st.lastClosedTotal) : null,
-          }),
-        );
-        const windows = buildCreditCardCycleWindows({
-          openingDate: String(card.openingDate),
-          defaultClosingDay: card.defaultClosingDay,
-          defaultDueDay: card.defaultDueDay,
+        await markClosedStatementForReviewOnDate(
+          this.creditCardRepository,
+          card,
+          parsed.refundedAt,
           todayIso,
-          persistedStatements: persistedSnapshots,
-          earliestMovementDate: parsed.refundedAt,
-        });
-        const targetPeriod = resolvePeriodForDate(parsed.refundedAt, windows);
-        const affectedSt = (card.statements || []).find((s) => s.statementPeriod === targetPeriod);
-        if (affectedSt && affectedSt.closedAt !== null && !affectedSt.needsReview) {
-          affectedSt.needsReview = true;
-          await this.creditCardRepository.saveStatement(affectedSt);
-        }
+        );
       },
       { isolation: 'SERIALIZABLE' },
     );

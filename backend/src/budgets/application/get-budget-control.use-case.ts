@@ -206,85 +206,58 @@ export class GetBudgetControlUseCase {
         );
       }
 
+      // Helper for balance accounts (ASSET investments and LIABILITY debts)
+      const buildBalanceControlItems = (
+        accountType: 'ASSET' | 'LIABILITY',
+      ): BudgetControlItem[] => {
+        const items: BudgetControlItem[] = [];
+        const filteredBudgets = budgetItems.filter((b) => {
+          const acc = accountMap.get(b.accountId);
+          return acc?.type === accountType;
+        });
+
+        for (const b of filteredBudgets) {
+          const acc = accountMap.get(b.accountId);
+          if (!acc) continue;
+
+          const budgeted = Number(b.amount);
+          const sums = entrySums[acc.id] || { DEBIT: 0, CREDIT: 0 };
+          const direction =
+            b.cashFlowDirection === CashFlowDirection.INGRESO_EFECTIVO
+              ? CashFlowDirection.INGRESO_EFECTIVO
+              : CashFlowDirection.EGRESO_EFECTIVO;
+
+          const executed =
+            direction === CashFlowDirection.INGRESO_EFECTIVO
+              ? Math.max(0, sums.CREDIT)
+              : Math.max(0, sums.DEBIT);
+
+          items.push(
+            createControlItem(
+              acc.id,
+              acc.name,
+              acc.name.substring(0, 10),
+              b.subRowId || null,
+              b.subRowLabel || null,
+              direction,
+              budgeted,
+              executed,
+              consumeCommitted(acc.id, direction),
+              direction === CashFlowDirection.INGRESO_EFECTIVO,
+            ),
+          );
+        }
+
+        return items;
+      };
+
       // 3. AHORRO_INVERSIONES (Balance Asset accounts budgeted on-demand or with ledger activity)
-      const investmentItems: BudgetControlItem[] = [];
-      const assetBudgets = budgetItems.filter((b) => {
-        const acc = accountMap.get(b.accountId);
-        return acc?.type === 'ASSET';
-      });
-
-      for (const b of assetBudgets) {
-        const acc = accountMap.get(b.accountId);
-        if (!acc) continue;
-
-        const budgeted = Number(b.amount);
-        const sums = entrySums[acc.id] || { DEBIT: 0, CREDIT: 0 };
-        const direction =
-          b.cashFlowDirection === CashFlowDirection.INGRESO_EFECTIVO
-            ? CashFlowDirection.INGRESO_EFECTIVO
-            : CashFlowDirection.EGRESO_EFECTIVO;
-
-        // Inversión / Aporte (Salida): debits. Rescate / Desinversión (Entrada): credits.
-        const executed =
-          direction === CashFlowDirection.INGRESO_EFECTIVO
-            ? Math.max(0, sums.CREDIT)
-            : Math.max(0, sums.DEBIT);
-
-        investmentItems.push(
-          createControlItem(
-            acc.id,
-            acc.name,
-            acc.name.substring(0, 10),
-            b.subRowId || null,
-            b.subRowLabel || null,
-            direction,
-            budgeted,
-            executed,
-            consumeCommitted(acc.id, direction),
-            direction === CashFlowDirection.INGRESO_EFECTIVO,
-          ),
-        );
-      }
+      // Inversión / Aporte (Salida): debits. Rescate / Desinversión (Entrada): credits.
+      const investmentItems = buildBalanceControlItems('ASSET');
 
       // 4. DEUDAS_FINANCIACION (Balance Liability/Equity accounts budgeted on-demand or with ledger activity)
-      const debtItems: BudgetControlItem[] = [];
-      const debtBudgets = budgetItems.filter((b) => {
-        const acc = accountMap.get(b.accountId);
-        return acc?.type === 'LIABILITY';
-      });
-
-      for (const b of debtBudgets) {
-        const acc = accountMap.get(b.accountId);
-        if (!acc) continue;
-
-        const budgeted = Number(b.amount);
-        const sums = entrySums[acc.id] || { DEBIT: 0, CREDIT: 0 };
-        const direction =
-          b.cashFlowDirection === CashFlowDirection.INGRESO_EFECTIVO
-            ? CashFlowDirection.INGRESO_EFECTIVO
-            : CashFlowDirection.EGRESO_EFECTIVO;
-
-        // Pago / Amortización (Salida): debits. Préstamo / Financiación (Entrada): credits.
-        const executed =
-          direction === CashFlowDirection.INGRESO_EFECTIVO
-            ? Math.max(0, sums.CREDIT)
-            : Math.max(0, sums.DEBIT);
-
-        debtItems.push(
-          createControlItem(
-            acc.id,
-            acc.name,
-            acc.name.substring(0, 10),
-            b.subRowId || null,
-            b.subRowLabel || null,
-            direction,
-            budgeted,
-            executed,
-            consumeCommitted(acc.id, direction),
-            direction === CashFlowDirection.INGRESO_EFECTIVO,
-          ),
-        );
-      }
+      // Pago / Amortización (Salida): debits. Préstamo / Financiación (Entrada): credits.
+      const debtItems = buildBalanceControlItems('LIABILITY');
 
       // Helper to build section object
       const buildSection = (

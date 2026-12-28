@@ -34,6 +34,8 @@ export class CreditCardMapper {
       closedByCatchup: Boolean(entity.closedByCatchup),
       needsReview: Boolean(entity.needsReview),
       lastClosedTotal: entity.lastClosedTotal !== null ? Number(entity.lastClosedTotal) : null,
+      createdAt: entity.createdAt,
+      updatedAt: entity.updatedAt,
     };
   }
 
@@ -158,6 +160,8 @@ export class CreditCardMapper {
         accountId: e.accountId,
         entryType: e.entryType,
         amount: Number(e.amount ?? 0),
+        amountBase: e.amountBase !== undefined ? Number(e.amountBase) : undefined,
+        rateAtDate: e.rateAtDate !== undefined ? Number(e.rateAtDate) : undefined,
         account: e.account
           ? {
               name: e.account.name,

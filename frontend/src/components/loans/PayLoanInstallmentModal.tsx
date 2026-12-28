@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link';
 import {
   AccountType,
+  CREDIT_CARD_BALANCE_TOLERANCE,
   LOAN_PRINCIPAL_TOLERANCE,
   LoanDto,
   LoanInstallmentDto,
@@ -88,7 +89,7 @@ export default function PayLoanInstallmentModal({
     const rawMap: Record<string, string> = {};
     for (const col of activeChargeColumns) {
       const pending = installment.pendingCharges[col.id] ?? 0;
-      if (pending > 0.0001) {
+      if (pending > CREDIT_CARD_BALANCE_TOLERANCE) {
         included.push(col.id);
         rawMap[col.id] = String(pending);
       } else {
@@ -196,15 +197,16 @@ export default function PayLoanInstallmentModal({
   );
 
   const hasChangesFromPlanned = useMemo(() => {
-    if (Math.abs(principalAmount - installment.pendingPrincipal) > 0.0001) return true;
+    if (Math.abs(principalAmount - installment.pendingPrincipal) > CREDIT_CARD_BALANCE_TOLERANCE)
+      return true;
     if (extraCharges.length > 0) return true;
     for (const col of activeChargeColumns) {
       const pending = installment.pendingCharges[col.id] ?? 0;
       const current = includedChargeSet.has(col.id)
         ? parseNumericInput(chargesRaw[col.id] || '0', decimals)
         : 0;
-      if (Math.abs(current - pending) > 0.0001) return true;
-      if (pending <= 0.0001 && includedChargeSet.has(col.id)) return true;
+      if (Math.abs(current - pending) > CREDIT_CARD_BALANCE_TOLERANCE) return true;
+      if (pending <= CREDIT_CARD_BALANCE_TOLERANCE && includedChargeSet.has(col.id)) return true;
     }
     return false;
   }, [
@@ -228,7 +230,7 @@ export default function PayLoanInstallmentModal({
     setIncludedChargeIds((prev) => (prev.includes(colId) ? prev : [...prev, colId]));
     setChargesRaw((prev) => ({
       ...prev,
-      [colId]: pending > 0.0001 ? String(pending) : '',
+      [colId]: pending > CREDIT_CARD_BALANCE_TOLERANCE ? String(pending) : '',
     }));
     setAddMenuOpen(false);
     setPendingFocusKey(`charge-${colId}`);
@@ -583,7 +585,9 @@ export default function PayLoanInstallmentModal({
 
                     <div className="col-span-6 sm:col-span-2 order-3 sm:order-2 text-left sm:text-right text-xs tabular-nums text-muted-foreground whitespace-nowrap">
                       <span className="sm:hidden">Previsto: </span>
-                      {pending > 0.0001 ? formatCurrency(pending, currencyInfo) : '—'}
+                      {pending > CREDIT_CARD_BALANCE_TOLERANCE
+                        ? formatCurrency(pending, currencyInfo)
+                        : '—'}
                     </div>
 
                     <div className="col-span-6 sm:col-span-3 order-4 sm:order-3">
@@ -803,7 +807,7 @@ export default function PayLoanInstallmentModal({
                 <div className="text-xs font-bold text-foreground">Total a debitar</div>
                 <div className="text-2xs text-muted-foreground truncate">
                   De {selectedPaymentAccount?.name || 'cuenta seleccionada'}
-                  {Math.abs(totalDiffFromPlanned) > 0.0001 && (
+                  {Math.abs(totalDiffFromPlanned) > CREDIT_CARD_BALANCE_TOLERANCE && (
                     <span className="tabular-nums">
                       {' '}
                       · {totalDiffFromPlanned > 0 ? '+' : '-'}

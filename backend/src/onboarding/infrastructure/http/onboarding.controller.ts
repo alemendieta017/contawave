@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -26,6 +27,7 @@ export class OnboardingController {
   async complete(
     @CurrentUser() user: User,
     @Body() body: unknown,
+    @Query('timezoneOffset') timezoneOffset?: string,
   ): Promise<CompleteOnboardingResponse> {
     const parsed = CompleteOnboardingRequestSchema.safeParse(body);
     if (!parsed.success) {
@@ -36,6 +38,13 @@ export class OnboardingController {
       });
     }
 
-    return this.completeOnboardingUseCase.execute(user.id, parsed.data);
+    const parsedTz =
+      timezoneOffset !== undefined &&
+      timezoneOffset !== '' &&
+      Number.isFinite(Number(timezoneOffset))
+        ? Number(timezoneOffset)
+        : undefined;
+
+    return this.completeOnboardingUseCase.execute(user.id, parsed.data, parsedTz);
   }
 }

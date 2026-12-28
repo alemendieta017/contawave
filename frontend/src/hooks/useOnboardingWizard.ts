@@ -12,6 +12,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/services/api';
 import { APP_ROUTES } from '@/lib/routes';
+import { getErrorMessage } from '@/lib/utils';
 import {
   detectRecommendedCurrencyCode,
   parseAmountInput,
@@ -56,8 +57,8 @@ export function useOnboardingWizard() {
       if (match) {
         setSelectedCurrencyId((prev) => prev || match.id);
       }
-    } catch (err: any) {
-      setLoadError(err?.message || 'No pudimos cargar las monedas disponibles.');
+    } catch (err: unknown) {
+      setLoadError(getErrorMessage(err, 'No pudimos cargar las monedas disponibles.'));
     } finally {
       setLoadingCurrencies(false);
     }
@@ -111,13 +112,17 @@ export function useOnboardingWizard() {
         // Hold completedResult locally so Step 4 renders before MainLayout handles redirect.
         setCompletedResult(response);
         setStep(4);
-      } catch (err: any) {
-        if (err?.status === 409 || err?.code === AuthErrorCode.ONBOARDING_ALREADY_COMPLETED) {
+      } catch (err: unknown) {
+        const apiErr =
+          typeof err === 'object' && err !== null
+            ? (err as { status?: number; code?: string })
+            : {};
+        if (apiErr.status === 409 || apiErr.code === AuthErrorCode.ONBOARDING_ALREADY_COMPLETED) {
           await refreshUser();
           router.replace(APP_ROUTES.DASHBOARD);
           return;
         }
-        setSubmitError(err?.message || 'No pudimos completar tu configuración inicial.');
+        setSubmitError(getErrorMessage(err, 'No pudimos completar tu configuración inicial.'));
       } finally {
         setIsSubmitting(false);
       }

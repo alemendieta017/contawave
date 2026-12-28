@@ -1,6 +1,7 @@
 import {
   buildCreditCardCycleWindows,
   comparePeriods,
+  computeCreditCardNextPaymentDue,
   computeCreditCardStatementChain,
   computeCreditCardsPortfolioKpis,
   CREDIT_CARD_BALANCE_TOLERANCE,
@@ -169,6 +170,62 @@ export function buildRawPlans(
   return { rawPlans, dtoPlans };
 }
 
+export function isUntouchedOnboardingStatement(
+  statement: CreditCardStatement,
+  card: CreditCard,
+  openingPeriod: string | undefined,
+  plans: CreditCardInstallmentPlan[],
+): boolean {
+  if (!statement.closedAt) return false;
+  if (statement.closingChargesTransactionId) return false;
+  if (Array.isArray(statement.closingChargesJson) && statement.closingChargesJson.length > 0) {
+    return false;
+  }
+  if (statement.balanceAdjustmentTransactionId) return false;
+  if (statement.balanceAdjustmentMetaJson) return false;
+  if (statement.minimumPayment !== null) return false;
+  if (statement.closedByCatchup) return false;
+  if (statement.needsReview) return false;
+  if (!openingPeriod || statement.statementPeriod !== openingPeriod) return false;
+
+  const hasOnboardingOrigin =
+    Boolean(card.openingTransactionId) || plans.some((p) => p.isPreexisting);
+  if (!hasOnboardingOrigin) return false;
+
+  if (statement.createdAt && statement.updatedAt) {
+    const updatedDiff = Math.abs(
+      new Date(statement.updatedAt).getTime() - new Date(statement.createdAt).getTime(),
+    );
+    if (updatedDiff > 2_000) return false;
+  }
+
+  if (card.createdAt) {
+    const closedDiff = Math.abs(
+      new Date(statement.closedAt).getTime() - new Date(card.createdAt).getTime(),
+    );
+    if (closedDiff > 10_000) return false;
+  }
+
+  return true;
+}
+
+export function computeOpeningBalanceRemaining(
+  card: CreditCard,
+  transactionsById: Map<string, CardLedgerTransactionInput>,
+  decimalPlaces: number,
+): number {
+  if (!card.openingTransactionId) return 0;
+  const openingTx = transactionsById.get(card.openingTransactionId);
+  if (!openingTx) return 0;
+  let netCredit = 0;
+  for (const e of openingTx.entries || []) {
+    if (e.accountId === card.liabilityAccountId) {
+      netCredit += e.entryType === 'CREDIT' ? Number(e.amount || 0) : -Number(e.amount || 0);
+    }
+  }
+  return roundCreditCardMoney(Math.max(0, netCredit), decimalPlaces);
+}
+
 export async function buildCreditCardDetailFromCard(
   creditCardRepository: CreditCardRepository,
   userId: string,
@@ -240,37 +297,17 @@ export async function buildCreditCardDetailFromCard(
     }
   }
 
-  const persistedSnapshots = buildPersistedSnapshots(
+  const { rawPlans, windows, cycles, cycleMap } = computeCardCycleChain({
+    card,
     statements,
-    transactionsById,
-    card.liabilityAccountId,
-    decimalPlaces,
-  );
-
-  const windows = buildCreditCardCycleWindows({
-    openingDate: String(card.openingDate),
-    defaultClosingDay: card.defaultClosingDay,
-    defaultDueDay: card.defaultDueDay,
-    todayIso,
-    persistedStatements: persistedSnapshots,
-    earliestMovementDate,
-    latestRequiredPeriod,
-  });
-
-  const { rawPlans } = buildRawPlans(
     plans,
     transactionsById,
-    card.liabilityAccountId,
-    decimalPlaces,
-  );
-
-  const { cycles, cycleMap } = computeCreditCardStatementChain({
-    windows,
     ledgerMovements,
-    installmentPlans: rawPlans,
     cycleOverrides: cycleOverridesMap,
     todayIso,
     decimalPlaces,
+    earliestMovementDate,
+    latestRequiredPeriod,
   });
 
   const pendingOrReview = cycles.filter(
@@ -326,7 +363,12 @@ export async function buildCreditCardDetailFromCard(
       ? 'La tarjeta debe tener deuda total en 0 antes de archivarse.'
       : 'La tarjeta tiene cuotas futuras programadas.';
 
-  const hasClosedStatements = statements.some((s) => s.closedAt !== null);
+  const openingPeriod =
+    (card.openingTransactionId && cycleOverridesMap.get(card.openingTransactionId)) ||
+    windows[0]?.period;
+  const hasClosedStatements = statements.some(
+    (s) => s.closedAt !== null && !isUntouchedOnboardingStatement(s, card, openingPeriod, plans),
+  );
   const nonPreexistingPlans = plans.some((p) => !p.isPreexisting);
   const postedPlanInterests = plans.some((p) =>
     (p.installments || []).some((i) => Boolean(i.interestTransactionId)),
@@ -343,6 +385,10 @@ export async function buildCreditCardDetailFromCard(
   const deleteBlockReason = canDelete
     ? null
     : 'No se puede eliminar una tarjeta con movimientos o extractos cerrados. Puedes archivarla cuando su saldo sea 0.';
+
+  const closedPeriods = new Set(
+    statements.filter((s) => s.closedAt !== null).map((s) => s.statementPeriod),
+  );
 
   const installmentPlansDto: CreditCardInstallmentPlanDto[] = rawPlans.map((raw) => {
     const scheduled = raw.installments.filter((i) => i.status === 'SCHEDULED');
@@ -391,12 +437,27 @@ export async function buildCreditCardDetailFromCard(
       installments: raw.installments.map((i) => ({
         ...i,
         planId: raw.id,
+        isLocked:
+          i.status !== 'SCHEDULED' ||
+          Boolean(i.interestTransactionId) ||
+          closedPeriods.has(i.targetStatementPeriod),
       })),
       createdAt: raw.createdAt,
     };
   });
 
   const activeSummary = (({ movements: _m, ...rest }) => rest)(activeStatement);
+  const nextPaymentDue = computeCreditCardNextPaymentDue({
+    cycles,
+    todayIso,
+    decimalPlaces,
+    rateToBase,
+  });
+  const openingBalanceRemaining = computeOpeningBalanceRemaining(
+    card,
+    transactionsById,
+    decimalPlaces,
+  );
 
   const cardDto: CreditCardListItemDto = {
     id: card.id,
@@ -413,9 +474,11 @@ export async function buildCreditCardDetailFromCard(
     creditLimit,
     openingDate: String(card.openingDate),
     openingTransactionId: card.openingTransactionId,
+    openingBalanceRemaining,
     status: card.status,
     activePeriod: activeStatement.period,
     activeStatement: activeSummary,
+    nextPaymentDue,
     pendingCloseCount: pendingCloseCycles.length,
     pendingClosePeriods: pendingCloseCycles.map((c) => c.period),
     needsReviewCount,
@@ -440,6 +503,54 @@ export async function buildCreditCardDetailFromCard(
     selectedCycle,
     installmentPlans: installmentPlansDto,
   };
+}
+
+export function computeCardCycleChain(params: {
+  card: CreditCard;
+  statements: CreditCardStatement[];
+  plans: CreditCardInstallmentPlan[];
+  transactionsById: Map<string, CardLedgerTransactionInput>;
+  ledgerMovements: ReturnType<typeof extractLedgerMovementsForCard>;
+  cycleOverrides: Map<string, string>;
+  todayIso: string;
+  decimalPlaces: number;
+  earliestMovementDate: string | null;
+  latestRequiredPeriod: string | null;
+}) {
+  const persistedSnapshots = buildPersistedSnapshots(
+    params.statements,
+    params.transactionsById,
+    params.card.liabilityAccountId,
+    params.decimalPlaces,
+  );
+
+  const windows = buildCreditCardCycleWindows({
+    openingDate: String(params.card.openingDate),
+    defaultClosingDay: params.card.defaultClosingDay,
+    defaultDueDay: params.card.defaultDueDay,
+    todayIso: params.todayIso,
+    persistedStatements: persistedSnapshots,
+    earliestMovementDate: params.earliestMovementDate,
+    latestRequiredPeriod: params.latestRequiredPeriod,
+  });
+
+  const { rawPlans, dtoPlans } = buildRawPlans(
+    params.plans,
+    params.transactionsById,
+    params.card.liabilityAccountId,
+    params.decimalPlaces,
+  );
+
+  const { cycles, cycleMap } = computeCreditCardStatementChain({
+    windows,
+    ledgerMovements: params.ledgerMovements,
+    installmentPlans: rawPlans,
+    cycleOverrides: params.cycleOverrides,
+    todayIso: params.todayIso,
+    decimalPlaces: params.decimalPlaces,
+  });
+
+  return { rawPlans, dtoPlans, windows, cycles, cycleMap };
 }
 
 export async function buildCreditCardDetail(

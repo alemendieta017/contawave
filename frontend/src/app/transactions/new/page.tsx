@@ -21,7 +21,22 @@ import {
   type FreeJournalFormValues,
 } from '../../../components/transactions';
 import AccountModal from '../../../components/AccountModal';
+import { getErrorMessage, type CurrencyInfo } from '../../../lib/utils';
 import { AccountOption as Account } from '../../../types/account';
+
+interface TransactionEntryRecord {
+  id?: string;
+  accountId: string;
+  entryType: 'DEBIT' | 'CREDIT';
+  amount: number | string;
+}
+
+interface TransactionRecord {
+  accountingDate?: Date | string | null;
+  date?: Date | string | null;
+  description?: string | null;
+  entries?: TransactionEntryRecord[];
+}
 
 function toPureDateString(dateInput?: Date | string | null): string {
   if (!dateInput) return '';
@@ -41,7 +56,7 @@ function getTodayString(): string {
 }
 
 function mapTransactionToQuickValues(
-  tx: any,
+  tx: TransactionRecord,
   accounts: Account[],
 ): QuickTransactionFormValues | null {
   if (!tx.entries || tx.entries.length !== 2) return null;
@@ -104,11 +119,11 @@ function mapTransactionToQuickValues(
   return null;
 }
 
-function mapTransactionToFreeValues(tx: any): FreeJournalFormValues {
+function mapTransactionToFreeValues(tx: TransactionRecord): FreeJournalFormValues {
   return {
     accountingDate: toPureDateString(tx.accountingDate || tx.date) || getTodayString(),
     description: tx.description || '',
-    lines: (tx.entries || []).map((e: any, idx: number) => ({
+    lines: (tx.entries || []).map((e: TransactionEntryRecord, idx: number) => ({
       id: e.id || `line-${idx}-${Date.now()}`,
       accountId: e.accountId,
       debitAmount: e.entryType === 'DEBIT' ? Number(e.amount) : '',
@@ -143,7 +158,7 @@ function TransactionPageContent() {
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [currencies, setCurrencies] = useState<any[]>([]);
+  const [currencies, setCurrencies] = useState<Array<CurrencyInfo & { isBase?: boolean }>>([]);
   const [creditCards, setCreditCards] = useState<CreditCardListItemDto[]>([]);
   const [quickInitialValues, setQuickInitialValues] = useState<Partial<QuickTransactionFormValues>>(
     {
@@ -343,8 +358,8 @@ function TransactionPageContent() {
       setTimeout(() => {
         router.push(returnToParam || '/transactions');
       }, 1000);
-    } catch (err: any) {
-      const msg = err?.message || 'Error al procesar la solicitud.';
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, 'Error al procesar la solicitud.');
       if (msg.includes('No accounting period found')) {
         setError(
           'No existe un período contable configurado para la fecha seleccionada. Debe crear el ejercicio fiscal correspondiente en Configuración > Períodos Contables.',
@@ -379,8 +394,8 @@ function TransactionPageContent() {
       setTimeout(() => {
         router.push(returnToParam || `/credit-cards/${creditCardId}`);
       }, 800);
-    } catch (err: any) {
-      setError(err?.message || 'Error al registrar la compra en cuotas.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Error al registrar la compra en cuotas.'));
     } finally {
       setLoading(false);
     }
@@ -431,7 +446,7 @@ function TransactionPageContent() {
                 </span>
               )}
             </div>
-            <h1 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-50 tracking-tight">
+            <h1 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 tracking-tight">
               {isEditMode
                 ? 'Editar Asiento Contable'
                 : isCloneMode

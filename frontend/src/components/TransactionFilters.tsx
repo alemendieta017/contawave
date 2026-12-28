@@ -137,7 +137,7 @@ export function MonthNavigator({
         onClick={resetToFullMonth}
         disabled={!isCustomRangeActive}
         type="button"
-        className={`px-3 py-0.5 font-bold text-center min-w-[110px] text-slate-700 dark:text-slate-200 select-none text-xs tracking-wide cursor-pointer ${
+        className={`px-3 py-0.5 font-bold text-center min-w-28 text-slate-700 dark:text-slate-200 select-none text-xs tracking-wide cursor-pointer ${
           isCustomRangeActive ? 'hover:text-indigo-600 dark:hover:text-indigo-400' : ''
         }`}
         title={isCustomRangeActive ? 'Volver a mes completo' : ''}
@@ -187,7 +187,7 @@ export function FilterDrawer({
     <div className="border-t border-slate-100 dark:border-slate-700/60 p-3 bg-slate-50/20 dark:bg-slate-900/10 flex flex-col md:flex-row gap-4 items-stretch md:items-center justify-between text-xs animate-in slide-in-from-top-1 duration-150 rounded-b-2xl">
       {/* Account Selector Section */}
       <div className="flex-1 flex flex-col gap-1.5">
-        <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest px-1">
+        <span className="text-3xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest px-1">
           Cuenta / Categoría
         </span>
         <div className="relative w-full">
@@ -249,7 +249,7 @@ export function FilterDrawer({
                     if (groupAccs.length === 0) return null;
                     return (
                       <div key={type} className="space-y-0.5">
-                        <div className="text-[9px] font-extrabold text-slate-400 dark:text-slate-500 uppercase tracking-widest px-2 pt-2 pb-0.5">
+                        <div className="text-4xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest px-2 pt-2 pb-0.5">
                           {type === 'ASSET'
                             ? 'ACTIVOS'
                             : type === 'LIABILITY'
@@ -297,7 +297,7 @@ export function FilterDrawer({
       {/* Date Selector Section */}
       {view === 'daily' && (
         <div className="flex-1 flex flex-col gap-1.5">
-          <span className="text-[10px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-widest px-1">
+          <span className="text-3xs font-bold text-slate-400 dark:text-slate-400 uppercase tracking-widest px-1">
             Rango de Fecha Personalizado
           </span>
           <div className="flex items-center gap-2 mt-0.5 animate-in fade-in duration-100">

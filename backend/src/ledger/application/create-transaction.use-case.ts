@@ -4,18 +4,16 @@ import { UserCurrencyService } from '../../currencies/application/user-currency.
 import { BalanceUpdateService } from '../../periods/application/balance-update.service';
 import { EnsurePeriodService } from '../../periods/application/ensure-period.service';
 import { TransactionManager } from '../../shared/application/ports/transaction-manager.port';
-import {
-  DomainValidationException,
-  EntityNotFoundException,
-} from '../../shared/domain/exceptions/domain.exception';
-import { Account, JournalEntry, Transaction } from '../domain/ledger.model';
+import { DomainValidationException } from '../../shared/domain/exceptions/domain.exception';
+import { Transaction } from '../domain/ledger.model';
 import { LedgerRepository } from '../domain/repositories/ledger.repository';
-import {
-  CreditCardStatementTouch,
-  markClosedCreditCardStatementsForReview,
-} from './credit-card-review-trigger';
+import { markClosedCreditCardStatementsForReview } from './credit-card-review-trigger';
 import { CreditCardReviewPort } from './ports/credit-card-review.port';
-import { assertAccountOperableForManualEntry } from './transaction-guards';
+import {
+  buildValidatedJournalEntries,
+  collectCreditCardTouches,
+  formatSavedTransactionResponse,
+} from './transaction-entry.helper';
 
 export type CreateTransactionDto = CreateTransactionRequest;
 
@@ -42,34 +40,8 @@ export class CreateTransactionUseCase {
         await this.ensurePeriodService.ensurePeriod(userId, txDate.substring(0, 7));
 
         const rateMap = await this.userCurrencyService.getRateMapForUser(userId);
-        const journalEntries: JournalEntry[] = [];
-        const loadedAccountsById = new Map<string, Account>();
-
-        for (const entry of dto.entries) {
-          const account = await this.ledgerRepository.findAccountForUpdate(entry.accountId, userId);
-
-          if (!account) {
-            throw new EntityNotFoundException(`Account with ID ${entry.accountId} not found`);
-          }
-
-          loadedAccountsById.set(account.id, account);
-
-          assertAccountOperableForManualEntry(account);
-
-          const rateAtDate = rateMap.get(account.currencyId) ?? 1.0;
-          const amountBase = Number((entry.amount * rateAtDate).toFixed(4));
-
-          journalEntries.push(
-            new JournalEntry(
-              undefined,
-              entry.accountId,
-              entry.entryType,
-              entry.amount,
-              amountBase,
-              rateAtDate,
-            ),
-          );
-        }
+        const { journalEntries, accountsById: loadedAccountsById } =
+          await buildValidatedJournalEntries(this.ledgerRepository, userId, dto.entries, rateMap);
 
         const transactionModel = new Transaction(
           undefined,
@@ -95,32 +67,14 @@ export class CreateTransactionUseCase {
 
         await this.balanceUpdateService.updateBalances(userId, txDate, balanceChanges);
 
-        const cardTouches: CreditCardStatementTouch[] = [];
-        for (const e of savedTx.entries) {
-          const acc = loadedAccountsById.get(e.accountId);
-          if (acc) {
-            cardTouches.push({ account: acc, accountingDate: txDate });
-          }
-        }
+        const cardTouches = collectCreditCardTouches(savedTx.entries, loadedAccountsById, txDate);
         await markClosedCreditCardStatementsForReview(
           this.creditCardReviewPort,
           userId,
           cardTouches,
         );
 
-        return {
-          id: savedTx.id,
-          accountingDate: savedTx.accountingDate,
-          description: savedTx.description,
-          entries: savedTx.entries.map((e) => ({
-            id: e.id,
-            accountId: e.accountId,
-            entryType: e.entryType,
-            amount: Number(e.amount),
-            amountBase: Number(e.amountBase),
-            rateAtDate: Number(e.rateAtDate),
-          })),
-        };
+        return formatSavedTransactionResponse(savedTx);
       },
       { isolation: 'SERIALIZABLE' },
     );

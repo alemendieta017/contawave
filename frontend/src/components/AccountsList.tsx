@@ -51,10 +51,12 @@ export interface AccountsListProps {
   onEdit?: (account: AccountSummary) => void;
   onAddSubaccount?: (parent: AccountSummary) => void;
   onAdjustBalance?: (account: AccountSummary) => void;
+  onEditCreditCardBalance?: (account: AccountSummary) => void;
   onAccountClick?: (account: AccountSummary) => void;
   deletingId?: string | null;
   deactivatingId?: string | null;
   reactivatingId?: string | null;
+  loadingCreditCardId?: string | null;
 }
 
 export default function AccountsList({
@@ -66,10 +68,12 @@ export default function AccountsList({
   onEdit,
   onAddSubaccount,
   onAdjustBalance,
+  onEditCreditCardBalance,
   onAccountClick,
   deletingId,
   deactivatingId,
   reactivatingId,
+  loadingCreditCardId,
 }: AccountsListProps) {
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
   const isCategoryMode = activeTab === 'CATEGORIES';
@@ -355,18 +359,39 @@ export default function AccountsList({
                           )}
 
                           {isCreditCardControl && (
-                            <Link
-                              href={
-                                a.linkedCreditCardId
-                                  ? `/credit-cards/${a.linkedCreditCardId}`
-                                  : '/credit-cards'
-                              }
-                              onClick={() => setActiveMenuId(null)}
-                              className="w-full text-left px-3.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-700/50 flex items-center gap-2 text-slate-700 dark:text-slate-200 transition"
-                            >
-                              <CreditCard className="w-3.5 h-3.5 text-slate-400" />
-                              <span>Ver en Tarjetas de Crédito</span>
-                            </Link>
+                            <>
+                              <Link
+                                href={
+                                  a.linkedCreditCardId
+                                    ? `/credit-cards/${a.linkedCreditCardId}`
+                                    : '/credit-cards'
+                                }
+                                onClick={() => setActiveMenuId(null)}
+                                className="w-full text-left px-3.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-700/50 flex items-center gap-2 text-slate-700 dark:text-slate-200 transition"
+                              >
+                                <CreditCard className="w-3.5 h-3.5 text-slate-400" />
+                                <span>Ver en Tarjetas de Crédito</span>
+                              </Link>
+
+                              {a.linkedCreditCardId && !isInactive && onEditCreditCardBalance && (
+                                <button
+                                  type="button"
+                                  disabled={loadingCreditCardId === a.linkedCreditCardId}
+                                  onClick={() => {
+                                    setActiveMenuId(null);
+                                    onEditCreditCardBalance(a);
+                                  }}
+                                  className="w-full text-left px-3.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-700/50 flex items-center gap-2 text-slate-700 dark:text-slate-200 transition cursor-pointer disabled:opacity-50"
+                                >
+                                  <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" />
+                                  <span>
+                                    {loadingCreditCardId === a.linkedCreditCardId
+                                      ? 'Cargando...'
+                                      : 'Editar saldo'}
+                                  </span>
+                                </button>
+                              )}
+                            </>
                           )}
 
                           {caps.allowManualBalanceAdjustment &&

@@ -1,0 +1,19 @@
+{
+  "threshold": 2,
+  "minLines": 10,
+  "minTokens": 70,
+  "reporters": ["console"],
+  "path": ["shared/src", "backend/src", "frontend/src"],
+  "ignore": [
+    "**/*.spec.ts",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*.e2e-spec.ts",
+    "**/tests/**",
+    "**/migrations/**",
+    "**/seeds/**",
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/.next/**"
+  ]
+}

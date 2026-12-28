@@ -41,7 +41,7 @@ export default function DangerZoneSection({ onSuccess, onError }: DangerZoneSect
         </div>
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <h3 className="text-sm md:text-base font-extrabold text-red-900 dark:text-red-200">
+            <h3 className="text-sm md:text-base font-bold text-red-900 dark:text-red-200">
               Zona de Peligro
             </h3>
             <span className="text-4xs font-bold uppercase tracking-wider px-2 py-0.5 bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 rounded-full border border-red-200 dark:border-red-800/60">

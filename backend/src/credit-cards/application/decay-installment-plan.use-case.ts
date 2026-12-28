@@ -1,11 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import {
-  buildCreditCardCycleWindows,
   comparePeriods,
   CreditCardDetailResponse,
   DecayInstallmentPlanRequest,
   DecayInstallmentPlanRequestSchema,
-  resolvePeriodForDate,
   roundCreditCardMoney,
 } from '@sistema-contable/shared';
 import { Account } from '../../accounts/domain/account.model';
@@ -22,6 +20,7 @@ import { resolveTodayIso } from '../domain/credit-card-calculator';
 import { CreditCardRepository } from '../domain/repositories/credit-card.repository';
 import { getOrCreateDefaultInterestExpenseAccount } from './credit-card-interest-account.helper';
 import { buildCreditCardDetail } from './credit-card-mapper';
+import { resolvePeriodForCardDate } from './credit-card-statement-window.helper';
 
 @Injectable()
 export class DecayInstallmentPlanUseCase {
@@ -68,33 +67,7 @@ export class DecayInstallmentPlanUseCase {
         resolvedRateToBase = rateToBase;
 
         const statements = card.statements || [];
-        const windows = buildCreditCardCycleWindows({
-          openingDate: String(card.openingDate),
-          defaultClosingDay: card.defaultClosingDay,
-          defaultDueDay: card.defaultDueDay,
-          todayIso,
-          persistedStatements: statements.map((st) => ({
-            id: st.id,
-            statementPeriod: st.statementPeriod,
-            closingDate: String(st.closingDate),
-            dueDate: String(st.dueDate),
-            nextClosingDate: st.nextClosingDate ? String(st.nextClosingDate) : null,
-            nextDueDate: st.nextDueDate ? String(st.nextDueDate) : null,
-            minimumPayment: st.minimumPayment !== null ? Number(st.minimumPayment) : null,
-            closingCharges: Array.isArray(st.closingChargesJson) ? st.closingChargesJson : [],
-            closingChargesTransactionId: st.closingChargesTransactionId || null,
-            balanceAdjustmentTransactionId: st.balanceAdjustmentTransactionId || null,
-            balanceAdjustmentAmount: 0,
-            balanceAdjustmentMeta: st.balanceAdjustmentMetaJson || null,
-            closedAt: st.closedAt ? new Date(st.closedAt).toISOString() : null,
-            closedByCatchup: Boolean(st.closedByCatchup),
-            needsReview: Boolean(st.needsReview),
-            lastClosedTotal: st.lastClosedTotal !== null ? Number(st.lastClosedTotal) : null,
-          })),
-          earliestMovementDate: parsed.decayDate,
-        });
-
-        targetPeriod = resolvePeriodForDate(parsed.decayDate, windows);
+        targetPeriod = resolvePeriodForCardDate(card, parsed.decayDate, todayIso);
 
         const futureInstallments = (plan.installments || []).filter(
           (i) =>

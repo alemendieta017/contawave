@@ -55,6 +55,8 @@ export interface CreditCardStatement {
   closedByCatchup: boolean;
   needsReview: boolean;
   lastClosedTotal: number | null;
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 export interface CreditCardInstallment {
@@ -137,6 +139,8 @@ export interface CardLedgerEntryInput {
   accountId: string;
   entryType: 'DEBIT' | 'CREDIT';
   amount: number;
+  amountBase?: number;
+  rateAtDate?: number;
   account?: {
     name?: string | null;
     isCashOrBank?: boolean;

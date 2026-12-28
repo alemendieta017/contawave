@@ -170,6 +170,10 @@ export class TypeOrmCreditCardRepository extends CreditCardRepository {
     return saved.map((e) => CreditCardMapper.statementToDomain(e));
   }
 
+  async deleteStatement(id: string): Promise<void> {
+    await this.txManager.getManager().delete(CreditCardStatementEntity, { id });
+  }
+
   async findInstallmentPlan(
     planId: string,
     creditCardId: string,
@@ -235,6 +239,11 @@ export class TypeOrmCreditCardRepository extends CreditCardRepository {
 
   async deleteInstallmentsByPlan(planId: string): Promise<void> {
     await this.txManager.getManager().delete(CreditCardInstallmentEntity, { planId });
+  }
+
+  async deleteInstallmentsByIds(ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    await this.txManager.getManager().delete(CreditCardInstallmentEntity, { id: In(ids) });
   }
 
   async deleteInstallmentPlan(planId: string): Promise<void> {

@@ -4,17 +4,18 @@ import React, { useState } from 'react';
 import { ArrowLeft, Check, CreditCard, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { CurrencySummary, OnboardingCreditCardInput } from '@sistema-contable/shared';
 import { cn } from '@/lib/utils';
-import { createLocalId, parseAmountInput } from './currency-detection';
-import { CurrencyAmountInput, OnboardingErrorBanner } from './onboarding-ui';
+import {
+  CreditCardOnboardingDraft,
+  CreditCardOnboardingForm,
+  createEmptyCreditCardOnboardingDraft,
+  validateCreditCardOnboardingDraft,
+} from '@/components/credit-cards/CreditCardOnboardingForm';
+import { createLocalId } from './currency-detection';
+import { OnboardingErrorBanner } from './onboarding-ui';
 
-export interface OnboardingCreditCardDraft {
+export type OnboardingCreditCardDraft = CreditCardOnboardingDraft & {
   localId: string;
-  name: string;
-  defaultClosingDay: string;
-  defaultDueDay: string;
-  creditLimit: string;
-  openingBalance: string;
-}
+};
 
 export interface StepCreditCardsProps {
   selectedCurrency: CurrencySummary;
@@ -28,14 +29,10 @@ export interface StepCreditCardsProps {
   onSubmit: (validatedCards: OnboardingCreditCardInput[]) => void;
 }
 
-function createEmptyCardDraft(): OnboardingCreditCardDraft {
+function createEmptyCardDraft(currencyId: string): OnboardingCreditCardDraft {
   return {
+    ...createEmptyCreditCardOnboardingDraft(currencyId, createLocalId('cc')),
     localId: createLocalId('cc'),
-    name: '',
-    defaultClosingDay: '',
-    defaultDueDay: '',
-    creditLimit: '',
-    openingBalance: '',
   };
 }
 
@@ -56,29 +53,24 @@ export default function StepCreditCards({
     setValidationError(null);
     onChangeWantsCreditCards(wants);
     if (wants && creditCards.length === 0) {
-      onChangeCreditCards([createEmptyCardDraft()]);
+      onChangeCreditCards([createEmptyCardDraft(selectedCurrency.id)]);
     }
   };
 
   const handleAddCard = () => {
     setValidationError(null);
-    onChangeCreditCards([...creditCards, createEmptyCardDraft()]);
+    onChangeCreditCards([...creditCards, createEmptyCardDraft(selectedCurrency.id)]);
   };
 
   const handleRemoveCard = (localId: string) => {
     setValidationError(null);
-    const next = creditCards.filter((card) => card.localId !== localId);
-    onChangeCreditCards(next);
+    onChangeCreditCards(creditCards.filter((card) => card.localId !== localId));
   };
 
-  const handleUpdateCard = (
-    localId: string,
-    field: keyof Omit<OnboardingCreditCardDraft, 'localId'>,
-    value: string,
-  ) => {
+  const handleUpdateCard = (localId: string, patch: Partial<CreditCardOnboardingDraft>) => {
     setValidationError(null);
     onChangeCreditCards(
-      creditCards.map((card) => (card.localId === localId ? { ...card, [field]: value } : card)),
+      creditCards.map((card) => (card.localId === localId ? { ...card, ...patch } : card)),
     );
   };
 
@@ -98,57 +90,25 @@ export default function StepCreditCards({
 
     for (let i = 0; i < creditCards.length; i += 1) {
       const card = creditCards[i];
-      const label = card.name.trim() || `Tarjeta #${i + 1}`;
-
-      if (!card.name.trim()) {
-        setValidationError(`Ingresá el nombre de la tarjeta #${i + 1}.`);
+      const fallbackLabel = `Tarjeta #${i + 1}`;
+      const result = validateCreditCardOnboardingDraft(
+        card,
+        selectedCurrency.decimalPlaces,
+        card.name.trim() ? undefined : fallbackLabel,
+      );
+      if (result.error) {
+        setValidationError(result.error);
         return;
-      }
-
-      const closingDay = Number(card.defaultClosingDay);
-      if (
-        !card.defaultClosingDay.trim() ||
-        !Number.isInteger(closingDay) ||
-        closingDay < 1 ||
-        closingDay > 31
-      ) {
-        setValidationError(`El día de cierre de "${label}" debe estar entre 1 y 31.`);
-        return;
-      }
-
-      const dueDay = Number(card.defaultDueDay);
-      if (!card.defaultDueDay.trim() || !Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) {
-        setValidationError(`El día de vencimiento de "${label}" debe estar entre 1 y 31.`);
-        return;
-      }
-
-      let parsedLimit: number | null = null;
-      if (card.creditLimit.trim() !== '') {
-        const limitVal = parseAmountInput(card.creditLimit, selectedCurrency.decimalPlaces);
-        if (Number.isNaN(limitVal) || limitVal <= 0) {
-          setValidationError(`El límite de crédito de "${label}" debe ser mayor a 0.`);
-          return;
-        }
-        parsedLimit = limitVal;
-      }
-
-      let parsedOpeningBalance = 0;
-      if (card.openingBalance.trim() !== '') {
-        const balanceVal = parseAmountInput(card.openingBalance, selectedCurrency.decimalPlaces);
-        if (Number.isNaN(balanceVal) || balanceVal < 0) {
-          setValidationError(`El saldo actual de "${label}" no puede ser negativo.`);
-          return;
-        }
-        parsedOpeningBalance = balanceVal;
       }
 
       validated.push({
         name: card.name.trim(),
         currencyId: selectedCurrency.id,
-        defaultClosingDay: closingDay,
-        defaultDueDay: dueDay,
-        creditLimit: parsedLimit,
-        openingBalance: parsedOpeningBalance,
+        nextClosingDate: card.nextClosingDate,
+        nextDueDate: card.nextDueDate,
+        creditLimit: result.creditLimit,
+        openingBalance: result.totalDebtToday,
+        preexistingInstallments: card.preexistingInstallments ?? [],
       });
     }
 
@@ -171,8 +131,7 @@ export default function StepCreditCards({
           ¿Querés sumar tus tarjetas de crédito?
         </h1>
         <p className="text-sm text-muted-foreground">
-          Podés empezar simple ahora y agregarlas cuando quieras, o registrarlas desde hoy para
-          reflejar su deuda en tu patrimonio neto.
+          Copiá los 4 datos de tu banco o empezá simple y agregalas después.
         </p>
       </div>
 
@@ -232,7 +191,8 @@ export default function StepCreditCards({
             <div className="space-y-0.5">
               <p className="text-sm font-semibold text-foreground">Sí, agregar mis tarjetas</p>
               <p className="text-xs text-muted-foreground">
-                Configurá nombre, cierre, vencimiento y saldo actual en {selectedCurrency.code}.
+                Línea de crédito, deuda total hoy, próximo cierre y próximo vencimiento en{' '}
+                {selectedCurrency.code}.
               </p>
             </div>
           </div>
@@ -271,102 +231,17 @@ export default function StepCreditCards({
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="sm:col-span-2 space-y-1.5">
-                  <label
-                    htmlFor={`card-name-${card.localId}`}
-                    className="block text-xs font-semibold text-foreground"
-                  >
-                    Nombre de la tarjeta
-                  </label>
-                  <input
-                    id={`card-name-${card.localId}`}
-                    type="text"
-                    value={card.name}
-                    onChange={(e) => handleUpdateCard(card.localId, 'name', e.target.value)}
-                    placeholder="Ej. Visa principal, Mastercard..."
-                    className="w-full min-h-11 rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor={`card-closing-${card.localId}`}
-                    className="block text-xs font-semibold text-foreground"
-                  >
-                    Día de cierre (1-31)
-                  </label>
-                  <input
-                    id={`card-closing-${card.localId}`}
-                    type="number"
-                    min={1}
-                    max={31}
-                    inputMode="numeric"
-                    value={card.defaultClosingDay}
-                    onChange={(e) =>
-                      handleUpdateCard(card.localId, 'defaultClosingDay', e.target.value)
-                    }
-                    placeholder="20"
-                    className="w-full min-h-11 rounded-lg border border-input bg-background px-3 py-2 text-right text-sm font-medium tabular-nums text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor={`card-due-${card.localId}`}
-                    className="block text-xs font-semibold text-foreground"
-                  >
-                    Día de vencimiento (1-31)
-                  </label>
-                  <input
-                    id={`card-due-${card.localId}`}
-                    type="number"
-                    min={1}
-                    max={31}
-                    inputMode="numeric"
-                    value={card.defaultDueDay}
-                    onChange={(e) =>
-                      handleUpdateCard(card.localId, 'defaultDueDay', e.target.value)
-                    }
-                    placeholder="5"
-                    className="w-full min-h-11 rounded-lg border border-input bg-background px-3 py-2 text-right text-sm font-medium tabular-nums text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor={`card-limit-${card.localId}`}
-                    className="block text-xs font-semibold text-foreground"
-                  >
-                    Límite de crédito (opcional)
-                  </label>
-                  <CurrencyAmountInput
-                    id={`card-limit-${card.localId}`}
-                    symbol={selectedCurrency.symbol}
-                    decimalPlaces={selectedCurrency.decimalPlaces}
-                    value={card.creditLimit}
-                    onChange={(val) => handleUpdateCard(card.localId, 'creditLimit', val)}
-                    placeholder="Sin límite"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor={`card-balance-${card.localId}`}
-                    className="block text-xs font-semibold text-foreground"
-                  >
-                    Saldo actual (opcional)
-                  </label>
-                  <CurrencyAmountInput
-                    id={`card-balance-${card.localId}`}
-                    symbol={selectedCurrency.symbol}
-                    decimalPlaces={selectedCurrency.decimalPlaces}
-                    value={card.openingBalance}
-                    onChange={(val) => handleUpdateCard(card.localId, 'openingBalance', val)}
-                    placeholder="0"
-                  />
-                </div>
-              </div>
+              <CreditCardOnboardingForm
+                draft={card}
+                onChange={(patch) => handleUpdateCard(card.localId, patch)}
+                selectedCurrency={{
+                  code: selectedCurrency.code,
+                  symbol: selectedCurrency.symbol,
+                  decimalPlaces: selectedCurrency.decimalPlaces,
+                }}
+                showCurrencySelect={false}
+                idPrefix={`card-${card.localId}`}
+              />
             </div>
           ))}
 

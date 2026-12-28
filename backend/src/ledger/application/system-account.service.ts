@@ -16,6 +16,11 @@ import {
 import { Account, JournalEntry, Transaction } from '../domain/ledger.model';
 import { LedgerRepository } from '../domain/repositories/ledger.repository';
 
+export interface DoubleEntryOverride {
+  amount: number;
+  rateAtDate: number;
+}
+
 export interface DoubleEntryPostParams {
   accountingDate: string;
   description: string;
@@ -24,6 +29,10 @@ export interface DoubleEntryPostParams {
   amountBase: number;
   originModule?: TransactionOriginModule;
   originEntityId?: string | null;
+  entryOverrides?: {
+    debit?: DoubleEntryOverride;
+    credit?: DoubleEntryOverride;
+  };
 }
 
 export interface DoubleEntryPostResult {
@@ -121,6 +130,7 @@ export class SystemAccountService {
     accountId: string,
     entryType: 'DEBIT' | 'CREDIT',
     amountBase: number,
+    override?: DoubleEntryOverride,
   ): Promise<JournalEntry> {
     const account = await this.ledgerRepository.findAccountForUpdate(accountId, userId);
     if (!account) {
@@ -131,12 +141,17 @@ export class SystemAccountService {
     }
 
     const decimalPlaces = await this.ledgerRepository.getCurrencyDecimalPlaces(account.currencyId);
-    const rateAtDate = await this.userCurrencyService.getRateToBase(userId, account.currencyId);
+    const rateAtDate =
+      override?.rateAtDate && override.rateAtDate > 0
+        ? override.rateAtDate
+        : await this.userCurrencyService.getRateToBase(userId, account.currencyId);
     const normalizedBase = Number(Number(amountBase).toFixed(4));
     const entryAmount =
-      rateAtDate === 1 || rateAtDate <= 0
-        ? normalizedBase
-        : Number((normalizedBase / rateAtDate).toFixed(decimalPlaces));
+      override?.amount !== undefined
+        ? Number(Number(override.amount).toFixed(decimalPlaces))
+        : rateAtDate === 1 || rateAtDate <= 0
+          ? normalizedBase
+          : Number((normalizedBase / rateAtDate).toFixed(decimalPlaces));
 
     return new JournalEntry(
       undefined,
@@ -167,12 +182,14 @@ export class SystemAccountService {
         params.debitAccountId,
         'DEBIT',
         params.amountBase,
+        params.entryOverrides?.debit,
       );
       const creditPayload = await this.buildJournalEntryPayload(
         userId,
         params.creditAccountId,
         'CREDIT',
         params.amountBase,
+        params.entryOverrides?.credit,
       );
 
       if (Math.abs(debitPayload.amountBase - creditPayload.amountBase) > 0.0001) {

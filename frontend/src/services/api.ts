@@ -47,6 +47,7 @@ import {
   CreateCreditCardRequest,
   UpdateCreditCardRequest,
   CreateCreditCardInstallmentPlanRequest,
+  UpdateCreditCardInstallmentPlanRequest,
   RecordCreditCardPaymentRequest,
   RecordCreditCardRefundRequest,
   SetTransactionCycleOverrideRequest,
@@ -185,6 +186,29 @@ async function authenticate(path: string, body: unknown): Promise<AuthResponse> 
     setAccessToken(result.access_token);
   }
   return result;
+}
+
+type RealVsProjectedOptions =
+  | string
+  | { startPeriod?: string; fiscalYearId?: string; rolling?: boolean; months?: number };
+
+function buildRealVsProjectedUrl(
+  endpoint: string,
+  options?: RealVsProjectedOptions,
+  rolling?: boolean,
+): string {
+  const queryParams = new URLSearchParams();
+  if (typeof options === 'string') {
+    queryParams.append('startPeriod', options);
+    if (rolling !== undefined) queryParams.append('rolling', rolling.toString());
+  } else if (options) {
+    if (options.startPeriod) queryParams.append('startPeriod', options.startPeriod);
+    if (options.fiscalYearId) queryParams.append('fiscalYearId', options.fiscalYearId);
+    if (options.rolling !== undefined) queryParams.append('rolling', options.rolling.toString());
+    if (options.months !== undefined) queryParams.append('months', options.months.toString());
+  }
+  const qs = queryParams.toString();
+  return qs ? `${API_BASE_URL}${endpoint}?${qs}` : `${API_BASE_URL}${endpoint}`;
 }
 
 export const api = {
@@ -495,7 +519,7 @@ export const api = {
       const body =
         typeof dataOrFiscalYear === 'string'
           ? { updates: updates || [] }
-          : Array.isArray((dataOrFiscalYear as any).updates)
+          : 'updates' in dataOrFiscalYear && Array.isArray(dataOrFiscalYear.updates)
             ? dataOrFiscalYear
             : { updates: [] };
       const res = await apiFetch(`${API_BASE_URL}/budgets/matrix/batch-update`, {
@@ -663,20 +687,11 @@ export const api = {
         | { startPeriod?: string; fiscalYearId?: string; rolling?: boolean; months?: number },
       rolling?: boolean,
     ) {
-      let url = `${API_BASE_URL}/reports/income-statement/real-vs-projected`;
-      const queryParams = new URLSearchParams();
-      if (typeof options === 'string') {
-        queryParams.append('startPeriod', options);
-        if (rolling !== undefined) queryParams.append('rolling', rolling.toString());
-      } else if (options) {
-        if (options.startPeriod) queryParams.append('startPeriod', options.startPeriod);
-        if (options.fiscalYearId) queryParams.append('fiscalYearId', options.fiscalYearId);
-        if (options.rolling !== undefined)
-          queryParams.append('rolling', options.rolling.toString());
-        if (options.months !== undefined) queryParams.append('months', options.months.toString());
-      }
-      const qs = queryParams.toString();
-      if (qs) url += `?${qs}`;
+      const url = buildRealVsProjectedUrl(
+        '/reports/income-statement/real-vs-projected',
+        options,
+        rolling,
+      );
       const res = await apiFetch(url, {
         method: 'GET',
       });
@@ -689,20 +704,7 @@ export const api = {
         | { startPeriod?: string; fiscalYearId?: string; rolling?: boolean; months?: number },
       rolling?: boolean,
     ) {
-      let url = `${API_BASE_URL}/reports/cash-flow/real-vs-projected`;
-      const queryParams = new URLSearchParams();
-      if (typeof options === 'string') {
-        queryParams.append('startPeriod', options);
-        if (rolling !== undefined) queryParams.append('rolling', rolling.toString());
-      } else if (options) {
-        if (options.startPeriod) queryParams.append('startPeriod', options.startPeriod);
-        if (options.fiscalYearId) queryParams.append('fiscalYearId', options.fiscalYearId);
-        if (options.rolling !== undefined)
-          queryParams.append('rolling', options.rolling.toString());
-        if (options.months !== undefined) queryParams.append('months', options.months.toString());
-      }
-      const qs = queryParams.toString();
-      if (qs) url += `?${qs}`;
+      const url = buildRealVsProjectedUrl('/reports/cash-flow/real-vs-projected', options, rolling);
       const res = await apiFetch(url, {
         method: 'GET',
       });
@@ -756,7 +758,7 @@ export const api = {
   },
 
   fiscalYears: {
-    async list(): Promise<any[]> {
+    async list(): Promise<Array<{ id: string; name: string; year: number; status: 'OPEN' }>> {
       const periods = await api.periods.list();
       const yearsSet = new Set(periods.map((p) => (p.name ? p.name.substring(0, 4) : '2026')));
       if (yearsSet.size === 0) {
@@ -797,7 +799,7 @@ export const api = {
       return handleResponse(res);
     },
 
-    async import(data: any) {
+    async import(data: Record<string, unknown>) {
       const res = await apiFetch(`${API_BASE_URL}/backup/import`, {
         method: 'POST',
         body: JSON.stringify(data),
@@ -1091,6 +1093,22 @@ export const api = {
       return handleResponse(res);
     },
 
+    async updateInstallmentPlan(
+      id: string,
+      planId: string,
+      data: UpdateCreditCardInstallmentPlanRequest,
+    ): Promise<CreditCardDetailResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await apiFetch(
+        `${API_BASE_URL}/credit-cards/${id}/installment-plans/${planId}?timezoneOffset=${tzOffset}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify(data),
+        },
+      );
+      return handleResponse(res);
+    },
+
     async deleteInstallmentPlan(id: string, planId: string): Promise<CreditCardDetailResponse> {
       const tzOffset = new Date().getTimezoneOffset();
       const res = await apiFetch(
@@ -1252,10 +1270,14 @@ export const api = {
   },
   onboarding: {
     async complete(data: CompleteOnboardingRequest): Promise<CompleteOnboardingResponse> {
-      const res = await apiFetch(`${API_BASE_URL}/v1/onboarding/complete`, {
-        method: 'POST',
-        body: JSON.stringify(data),
-      });
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await apiFetch(
+        `${API_BASE_URL}/v1/onboarding/complete?timezoneOffset=${tzOffset}`,
+        {
+          method: 'POST',
+          body: JSON.stringify(data),
+        },
+      );
       return handleResponse(res);
     },
   },

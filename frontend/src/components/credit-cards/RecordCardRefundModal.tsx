@@ -5,7 +5,7 @@ import { Loader2, RotateCcw, X } from 'lucide-react';
 import { CreditCardDetailResponse, CreditCardListItemDto } from '@sistema-contable/shared';
 import { api } from '../../services/api';
 import type { AccountOption } from '../../types/account';
-import { cn, type CurrencyInfo } from '../../lib/utils';
+import { cn, getErrorMessage, type CurrencyInfo } from '../../lib/utils';
 import { MoneyInput } from '../ui/MoneyInput';
 import AccountPickerSheet from '../transactions/AccountPickerSheet';
 import {
@@ -85,8 +85,8 @@ export function RecordCardRefundModal({
       });
       onSuccess(updated);
       onClose();
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo registrar el reintegro.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo registrar el reintegro.'));
     } finally {
       setSubmitting(false);
     }

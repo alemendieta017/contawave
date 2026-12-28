@@ -46,7 +46,7 @@ export const ModeSelector: React.FC<ModeSelectorProps> = ({
         aria-label="Transacción Rápida"
         disabled={disabled}
         onClick={() => handleSelect(TransactionMode.QUICK)}
-        className={`relative flex-1 sm:flex-initial flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 select-none min-h-[40px] ${
+        className={`relative flex-1 sm:flex-initial flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 select-none min-h-10 ${
           isQuick
             ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm border border-slate-200/80 dark:border-slate-600/60 ring-1 ring-indigo-500/10'
             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/50 dark:hover:bg-slate-700/50'
@@ -76,7 +76,7 @@ export const ModeSelector: React.FC<ModeSelectorProps> = ({
         aria-label="Asiento Libre"
         disabled={disabled}
         onClick={() => handleSelect(TransactionMode.FREE_JOURNAL)}
-        className={`relative flex-1 sm:flex-initial flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 select-none min-h-[40px] ${
+        className={`relative flex-1 sm:flex-initial flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200 select-none min-h-10 ${
           isFree
             ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm border border-slate-200/80 dark:border-slate-600/60 ring-1 ring-indigo-500/10'
             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/50 dark:hover:bg-slate-700/50'

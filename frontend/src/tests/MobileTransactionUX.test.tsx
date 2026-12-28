@@ -111,7 +111,7 @@ describe('User Story 4: Touch-First Mobile Accounting Experience (T021)', () => 
       // Find modal container inside dialog
       const modalContainer = dialog.querySelector('.relative.w-full.max-w-lg');
       expect(modalContainer).toBeInTheDocument();
-      expect(modalContainer?.className).toContain('max-h-[85vh]');
+      expect(modalContainer?.className).toContain('max-h-[var(--sheet-max-h)]');
       expect(modalContainer?.className).toContain('rounded-2xl');
       expect(modalContainer?.className).toContain('z-50');
     });
@@ -251,8 +251,8 @@ describe('User Story 4: Touch-First Mobile Accounting Experience (T021)', () => 
 
       const deleteBtn = screen.getByRole('button', { name: /eliminar fila/i });
       expect(deleteBtn).toBeInTheDocument();
-      expect(deleteBtn.className).toContain('min-h-[44px]');
-      expect(deleteBtn.className).toContain('min-w-[44px]');
+      expect(deleteBtn.className).toContain('min-h-11');
+      expect(deleteBtn.className).toContain('min-w-11');
     });
 
     test('mutual exclusivity on touch input: entering Debe clears Haber and vice versa', () => {

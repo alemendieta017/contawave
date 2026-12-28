@@ -19,7 +19,7 @@ import {
   Trash2,
   Repeat,
 } from 'lucide-react';
-import { formatCurrency, resolveCurrencyInfo } from '../../lib/utils';
+import { formatCurrency, resolveCurrencyInfo, type CurrencyInfo } from '../../lib/utils';
 import { MoneyInput } from '../ui/MoneyInput';
 import { BudgetAccountModal } from './BudgetAccountModal';
 import { CashFlowDirectionBadge } from './CashFlowDirectionBadge';
@@ -28,7 +28,7 @@ export interface BudgetMatrixGridProps {
   matrixData: BudgetMatrixResponse;
   viewMode?: 'monthly' | 'four_months' | 'six_months' | 'annual' | 'quarterly';
   activePeriodId?: string;
-  baseCurrency?: any;
+  baseCurrency?: CurrencyInfo | null;
   onCellChange: (
     accountId: string,
     periodId: string,

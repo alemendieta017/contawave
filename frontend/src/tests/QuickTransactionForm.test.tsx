@@ -1,7 +1,11 @@
 import React from 'react';
 import '@testing-library/jest-dom';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { QuickOperationType, AccountType } from '@sistema-contable/shared';
+import {
+  QuickOperationType,
+  AccountType,
+  type CreditCardListItemDto,
+} from '@sistema-contable/shared';
 import { QuickTransactionForm } from '../components/transactions/QuickTransactionForm';
 import type { AccountOption } from '../types/account';
 
@@ -640,7 +644,7 @@ describe('QuickTransactionForm Component (T007)', () => {
       openingTransactionId: null,
       status: 'ACTIVE' as const,
       activePeriod: '2026-10',
-      activeStatement: {} as any,
+      activeStatement: {} as CreditCardListItemDto['activeStatement'],
       pendingCloseCount: 0,
       pendingClosePeriods: [],
       needsReviewCount: 0,
@@ -693,7 +697,7 @@ describe('QuickTransactionForm Component (T007)', () => {
       // Switch to 3 cuotas with interest (total installment amount 115000)
       fireEvent.click(screen.getByRole('button', { name: '3 cuotas' }));
       fireEvent.click(screen.getByRole('button', { name: 'Con interés' }));
-      const installmentInput = screen.getByLabelText(/Monto total de cada cuota/i);
+      const installmentInput = screen.getByLabelText(/Valor de cuota aprox\./i);
       fireEvent.change(installmentInput, { target: { value: '115000' } });
 
       fireEvent.click(screen.getByRole('button', { name: /guardar transacción/i }));
@@ -704,8 +708,11 @@ describe('QuickTransactionForm Component (T007)', () => {
             installmentsCount: 3,
             totalCapital: 300000,
             withInterest: true,
-            interestInputMode: 'TOTAL_INSTALLMENT_AMOUNT',
-            totalInstallmentAmount: 115000,
+            installments: expect.arrayContaining([
+              expect.objectContaining({ installmentNumber: 1 }),
+              expect.objectContaining({ installmentNumber: 2 }),
+              expect.objectContaining({ installmentNumber: 3 }),
+            ]),
           }),
         );
       });

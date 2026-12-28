@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DomainValidationException } from '../../shared/domain/exceptions/domain.exception';
-import { AccountPeriodBalance, Period } from '../domain/period.model';
+import { AccountPeriodBalance, Period, PeriodAccountType } from '../domain/period.model';
 import { AccountPeriodBalanceRepository } from '../domain/repositories/account-period-balance.repository';
 import { PeriodRepository } from '../domain/repositories/period.repository';
 import { PeriodAccountSummary, PeriodBalanceQueryPort } from './ports/period-balance-query.port';
@@ -135,48 +135,64 @@ export class BalanceUpdateService {
       await this.balanceRepository.save(currentBalance);
 
       // Roll forward to future periods chronologically
-      let previousClosing = Number(currentBalance.closingBalance);
-
-      for (const futurePeriod of futurePeriods) {
-        if (!futurePeriod.id) {
-          continue;
-        }
-        const key = `${accountId}:${futurePeriod.id}`;
-        let futureBalance = futureBalanceMap.get(key);
-
-        const expectedOpening = Period.isTemporaryAccount(account.type)
-          ? 0
-          : Number(previousClosing);
-
-        if (!futureBalance) {
-          futureBalance = new AccountPeriodBalance(
-            undefined,
-            accountId,
-            futurePeriod.id,
-            expectedOpening,
-            0,
-            0,
-            expectedOpening,
-          );
-          futureBalanceMap.set(key, futureBalance);
-        } else {
-          futureBalance.openingBalance = expectedOpening;
-        }
-
-        futureBalance.closingBalance = AccountPeriodBalance.calculateClosing(
-          expectedOpening,
-          futureBalance.totalDebits,
-          futureBalance.totalCredits,
-          account.type,
-        );
-
-        balancesToSave.push(futureBalance);
-        previousClosing = Number(futureBalance.closingBalance);
-      }
+      this.propagateAccountForward(
+        accountId,
+        account.type,
+        Number(currentBalance.closingBalance),
+        futurePeriods,
+        futureBalanceMap,
+        balancesToSave,
+      );
     }
 
     if (balancesToSave.length > 0) {
       await this.balanceRepository.saveMany(balancesToSave);
+    }
+  }
+
+  private propagateAccountForward(
+    accountId: string,
+    accountType: PeriodAccountType,
+    initialClosing: number,
+    futurePeriods: Period[],
+    balanceMap: Map<string, AccountPeriodBalance>,
+    balancesToSave: AccountPeriodBalance[],
+  ): void {
+    let previousClosing = initialClosing;
+
+    for (const futurePeriod of futurePeriods) {
+      if (!futurePeriod.id) {
+        continue;
+      }
+      const key = `${accountId}:${futurePeriod.id}`;
+      let futureBalance = balanceMap.get(key);
+
+      const expectedOpening = Period.isTemporaryAccount(accountType) ? 0 : previousClosing;
+
+      if (!futureBalance) {
+        futureBalance = new AccountPeriodBalance(
+          undefined,
+          accountId,
+          futurePeriod.id,
+          expectedOpening,
+          0,
+          0,
+          expectedOpening,
+        );
+        balanceMap.set(key, futureBalance);
+      } else {
+        futureBalance.openingBalance = expectedOpening;
+      }
+
+      futureBalance.closingBalance = AccountPeriodBalance.calculateClosing(
+        expectedOpening,
+        futureBalance.totalDebits,
+        futureBalance.totalCredits,
+        accountType,
+      );
+
+      balancesToSave.push(futureBalance);
+      previousClosing = Number(futureBalance.closingBalance);
     }
   }
 
@@ -239,42 +255,14 @@ export class BalanceUpdateService {
         continue;
       }
 
-      let previousClosing = Number(currentBalance.closingBalance);
-
-      for (const futurePeriod of futurePeriods) {
-        if (!futurePeriod.id) {
-          continue;
-        }
-        const key = `${accountId}:${futurePeriod.id}`;
-        let futureBalance = balanceMap.get(key);
-
-        const expectedOpening = Period.isTemporaryAccount(account.type) ? 0 : previousClosing;
-
-        if (!futureBalance) {
-          futureBalance = new AccountPeriodBalance(
-            undefined,
-            accountId,
-            futurePeriod.id,
-            expectedOpening,
-            0,
-            0,
-            expectedOpening,
-          );
-          balanceMap.set(key, futureBalance);
-        } else {
-          futureBalance.openingBalance = expectedOpening;
-        }
-
-        futureBalance.closingBalance = AccountPeriodBalance.calculateClosing(
-          expectedOpening,
-          futureBalance.totalDebits,
-          futureBalance.totalCredits,
-          account.type,
-        );
-
-        balancesToSave.push(futureBalance);
-        previousClosing = Number(futureBalance.closingBalance);
-      }
+      this.propagateAccountForward(
+        accountId,
+        account.type,
+        Number(currentBalance.closingBalance),
+        futurePeriods,
+        balanceMap,
+        balancesToSave,
+      );
     }
 
     if (balancesToSave.length > 0) {

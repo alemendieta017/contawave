@@ -8,6 +8,7 @@ import SecuritySettings from '../../components/SecuritySettings';
 import CurrencySettings from '../../components/CurrencySettings';
 import DangerZoneSection from '../../components/settings/DangerZoneSection';
 import { Download, Upload, FileSpreadsheet, ShieldAlert, CheckCircle2 } from 'lucide-react';
+import { getErrorMessage } from '../../lib/utils';
 
 export default function SettingsPage() {
   const [loading, setLoading] = useState(false);
@@ -31,8 +32,8 @@ export default function SettingsPage() {
       window.URL.revokeObjectURL(url);
 
       setSuccess('Reporte Excel descargado con éxito.');
-    } catch (err: any) {
-      setError(err.message || 'Fallo al exportar archivo Excel.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Fallo al exportar archivo Excel.'));
     } finally {
       setLoading(false);
     }
@@ -58,8 +59,8 @@ export default function SettingsPage() {
       window.URL.revokeObjectURL(url);
 
       setSuccess('Copia de seguridad exportada con éxito.');
-    } catch (err: any) {
-      setError(err.message || 'Fallo al exportar copia de seguridad.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Fallo al exportar copia de seguridad.'));
     } finally {
       setLoading(false);
     }
@@ -79,8 +80,8 @@ export default function SettingsPage() {
         const json = JSON.parse(event.target?.result as string);
         await api.backup.import(json);
         setSuccess('Copia de seguridad restaurada con éxito.');
-      } catch (err: any) {
-        setError(err.message || 'Fallo al importar respaldo. Verifique el formato JSON.');
+      } catch (err: unknown) {
+        setError(getErrorMessage(err, 'Fallo al importar respaldo. Verifique el formato JSON.'));
       } finally {
         setLoading(false);
       }
@@ -92,7 +93,7 @@ export default function SettingsPage() {
     <div className="space-y-6 max-w-3xl mx-auto">
       {/* Top Header */}
       <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-slate-800 dark:text-slate-100">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">
           Ajustes del Sistema
         </h1>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">

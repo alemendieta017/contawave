@@ -11,7 +11,7 @@ import {
   roundCreditCardMoney,
 } from '@sistema-contable/shared';
 import { api } from '../../services/api';
-import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
+import { cn, formatCurrency, getErrorMessage, type CurrencyInfo } from '../../lib/utils';
 import { MoneyInput } from '../ui/MoneyInput';
 import { CC_BTN_PRIMARY, CC_BTN_SECONDARY } from './credit-card-ui';
 
@@ -65,8 +65,8 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
       const res = await api.creditCards.getPaymentPlan(card.id, 12);
       setPlan(res);
       syncDraftsFromResponse(res);
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo cargar la planificación de pagos.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo cargar la planificación de pagos.'));
     } finally {
       setLoading(false);
     }
@@ -205,8 +205,8 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
       setPlan(updated);
       syncDraftsFromResponse(updated);
       setSaveMessage('Planificación guardada y actualizada en tu Caja Proyectada.');
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo guardar la planificación.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo guardar la planificación.'));
     } finally {
       setSaving(false);
     }
@@ -224,8 +224,8 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
       setPlan(updated);
       syncDraftsFromResponse(updated);
       setSaveMessage('Planificación restablecida a pago total cada mes.');
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo restablecer la planificación.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo restablecer la planificación.'));
     } finally {
       setSaving(false);
     }

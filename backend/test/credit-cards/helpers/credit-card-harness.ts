@@ -205,17 +205,34 @@ export function createInMemoryCardHarness() {
     }),
     saveStatement: jest.fn(async (st: SaveCreditCardStatementInput) => {
       const id = st.id || nextUuid();
-      const saved: CreditCardStatement = { ...st, id };
+      const existing = statements.get(id);
+      const now = new Date();
+      const saved: CreditCardStatement = {
+        ...st,
+        id,
+        createdAt: existing?.createdAt ?? st.createdAt ?? now,
+        updatedAt: existing ? now : (st.updatedAt ?? now),
+      };
       statements.set(id, saved);
       return { ...saved };
     }),
     saveStatements: jest.fn(async (sts: SaveCreditCardStatementInput[]) => {
       return sts.map((st) => {
         const id = st.id || nextUuid();
-        const saved: CreditCardStatement = { ...st, id };
+        const existing = statements.get(id);
+        const now = new Date();
+        const saved: CreditCardStatement = {
+          ...st,
+          id,
+          createdAt: existing?.createdAt ?? st.createdAt ?? now,
+          updatedAt: existing ? now : (st.updatedAt ?? now),
+        };
         statements.set(id, saved);
         return { ...saved };
       });
+    }),
+    deleteStatement: jest.fn(async (id: string) => {
+      statements.delete(id);
     }),
     findInstallmentPlan: jest.fn(async (planId: string, creditCardId: string) => {
       const p = plans.get(planId);
@@ -249,6 +266,12 @@ export function createInMemoryCardHarness() {
     deleteInstallmentsByPlan: jest.fn(async (planId: string) => {
       for (const [k, v] of installments.entries()) {
         if (v.planId === planId) installments.delete(k);
+      }
+    }),
+    deleteInstallmentsByIds: jest.fn(async (ids: string[]) => {
+      const idSet = new Set(ids);
+      for (const [k] of installments.entries()) {
+        if (idSet.has(k)) installments.delete(k);
       }
     }),
     deleteInstallmentPlan: jest.fn(async (planId: string) => {
@@ -429,24 +452,43 @@ export function createInMemoryCardHarness() {
     getOrCreateSystemAccount: jest.fn(async () => accounts.get(capitalAccId)!),
     postDoubleEntry: jest.fn(async (_u: string, params: any) => {
       const txId = nextUuid();
+      const buildEntry = (
+        accountId: string,
+        entryType: 'DEBIT' | 'CREDIT',
+        override?: { amount: number; rateAtDate: number },
+      ) => {
+        const acc = accounts.get(accountId);
+        const curr = acc ? currencies.get(acc.currencyId) : undefined;
+        const rate = override?.rateAtDate ?? Number(curr?.rateToBase ?? 1);
+        const decimals = curr?.decimalPlaces ?? 0;
+        const normalizedBase = Number(Number(params.amountBase).toFixed(4));
+        const nativeAmount =
+          override?.amount !== undefined
+            ? Number(override.amount.toFixed(decimals))
+            : rate === 1 || rate <= 0
+              ? normalizedBase
+              : Number((normalizedBase / rate).toFixed(decimals));
+        return {
+          accountId,
+          entryType,
+          amount: nativeAmount,
+          amountBase: normalizedBase,
+          rateAtDate: rate,
+        };
+      };
+      const debitEntry = buildEntry(params.debitAccountId, 'DEBIT', params.entryOverrides?.debit);
+      const creditEntry = buildEntry(
+        params.creditAccountId,
+        'CREDIT',
+        params.entryOverrides?.credit,
+      );
       const tx: CardLedgerTransactionInput = {
         id: txId,
         userId,
         accountingDate: params.accountingDate,
         description: params.description,
         originModule: params.originModule || 'MANUAL',
-        entries: [
-          {
-            accountId: params.debitAccountId,
-            entryType: 'DEBIT',
-            amount: params.amountBase,
-          },
-          {
-            accountId: params.creditAccountId,
-            entryType: 'CREDIT',
-            amount: params.amountBase,
-          },
-        ],
+        entries: [debitEntry, creditEntry],
       };
       transactions.set(txId, tx);
       return {
@@ -460,23 +502,37 @@ export function createInMemoryCardHarness() {
           params.originModule || 'MANUAL',
           params.originEntityId ?? null,
         ),
-        debitEntry: tx.entries[0],
-        creditEntry: tx.entries[1],
+        debitEntry,
+        creditEntry,
       };
     }),
     postMultiEntry: jest.fn(async (_u: string, params: any) => {
       const txId = nextUuid();
+      const entries = params.entries.map((e: any) => {
+        const acc = accounts.get(e.accountId);
+        const curr = acc ? currencies.get(acc.currencyId) : undefined;
+        const rate = Number(curr?.rateToBase ?? 1);
+        const decimals = curr?.decimalPlaces ?? 0;
+        const normalizedBase = Number(Number(e.amountBase).toFixed(4));
+        const nativeAmount =
+          rate === 1 || rate <= 0
+            ? normalizedBase
+            : Number((normalizedBase / rate).toFixed(decimals));
+        return {
+          accountId: e.accountId,
+          entryType: e.entryType,
+          amount: nativeAmount,
+          amountBase: normalizedBase,
+          rateAtDate: rate,
+        };
+      });
       const tx: CardLedgerTransactionInput = {
         id: txId,
         userId,
         accountingDate: params.accountingDate,
         description: params.description,
         originModule: params.originModule || 'MANUAL',
-        entries: params.entries.map((e: any) => ({
-          accountId: e.accountId,
-          entryType: e.entryType,
-          amount: e.amountBase,
-        })),
+        entries,
       };
       transactions.set(txId, tx);
       return {
@@ -490,7 +546,7 @@ export function createInMemoryCardHarness() {
           params.originModule || 'MANUAL',
           params.originEntityId ?? null,
         ),
-        entries: tx.entries,
+        entries,
       };
     }),
     deleteTransactionWithBalances: jest.fn(async (_u: string, txId: string) => {

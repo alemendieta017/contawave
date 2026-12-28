@@ -8,7 +8,7 @@ import {
   BudgetMatrixSectionKey,
   CashFlowDirection,
 } from '@sistema-contable/shared';
-import { formatCurrency, resolveCurrencyInfo } from '../../lib/utils';
+import { formatCurrency, resolveCurrencyInfo, type CurrencyInfo } from '../../lib/utils';
 import { MoneyInput } from '../ui/MoneyInput';
 import { BudgetAccountModal } from './BudgetAccountModal';
 import { CashFlowDirectionBadge } from './CashFlowDirectionBadge';
@@ -40,7 +40,7 @@ export interface BudgetMobileViewProps {
   };
   activePeriodId: string;
   onSelectPeriod: (periodId: string) => void;
-  baseCurrency?: any;
+  baseCurrency?: CurrencyInfo | null;
   onCellChange: (
     accountId: string,
     periodId: string,
@@ -318,12 +318,12 @@ export const BudgetMobileView: React.FC<BudgetMobileViewProps> = ({
               </span>
             </div>
             {isClosed ? (
-              <span className="flex items-center space-x-1 text-[10px] font-semibold text-rose-500 bg-rose-500/10 px-2 py-0.5 rounded-md shrink-0">
+              <span className="flex items-center space-x-1 text-3xs font-semibold text-rose-500 bg-rose-500/10 px-2 py-0.5 rounded-md shrink-0">
                 <Lock className="w-3 h-3" />
                 <span>Cerrado</span>
               </span>
             ) : (
-              <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded-md shrink-0">
+              <span className="text-3xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded-md shrink-0">
                 Presupuesto
               </span>
             )}
@@ -333,7 +333,7 @@ export const BudgetMobileView: React.FC<BudgetMobileViewProps> = ({
           <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100 dark:border-slate-800 text-xs">
             {/* Ingresos */}
             <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
-              <span className="text-[11px] text-slate-500">Ingresos</span>
+              <span className="text-2xs text-slate-500">Ingresos</span>
               <p className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums text-xs sm:text-sm truncate">
                 {formatCurrency(activeTotals.ingresos, baseCurrency)}
               </p>
@@ -341,7 +341,7 @@ export const BudgetMobileView: React.FC<BudgetMobileViewProps> = ({
 
             {/* Egresos */}
             <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
-              <span className="text-[11px] text-slate-500">Egresos</span>
+              <span className="text-2xs text-slate-500">Egresos</span>
               <p className="font-bold text-slate-800 dark:text-slate-200 tabular-nums text-xs sm:text-sm truncate">
                 {formatCurrency(activeTotals.egresos, baseCurrency)}
               </p>
@@ -349,7 +349,7 @@ export const BudgetMobileView: React.FC<BudgetMobileViewProps> = ({
 
             {/* = Resultado */}
             <div className="p-2 bg-indigo-50/60 dark:bg-indigo-950/30 rounded-xl">
-              <span className="text-[11px] text-indigo-700 dark:text-indigo-300 font-semibold">
+              <span className="text-2xs text-indigo-700 dark:text-indigo-300 font-semibold">
                 = Resultado
               </span>
               <p
@@ -365,7 +365,7 @@ export const BudgetMobileView: React.FC<BudgetMobileViewProps> = ({
 
             {/* Ahorros e Inversiones */}
             <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
-              <span className="text-[11px] text-slate-500">Ahorros e Inversiones</span>
+              <span className="text-2xs text-slate-500">Ahorros e Inversiones</span>
               <p className="font-bold text-blue-600 dark:text-blue-400 tabular-nums text-xs sm:text-sm truncate">
                 {formatCurrency(activeTotals.ahorros, baseCurrency)}
               </p>
@@ -373,7 +373,7 @@ export const BudgetMobileView: React.FC<BudgetMobileViewProps> = ({
 
             {/* Deudas y Financiación */}
             <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
-              <span className="text-[11px] text-slate-500">Deudas y Financiación</span>
+              <span className="text-2xs text-slate-500">Deudas y Financiación</span>
               <p className="font-bold text-purple-600 dark:text-purple-400 tabular-nums text-xs sm:text-sm truncate">
                 {formatCurrency(activeTotals.deudas, baseCurrency)}
               </p>
@@ -381,7 +381,7 @@ export const BudgetMobileView: React.FC<BudgetMobileViewProps> = ({
 
             {/* = Margen Libre */}
             <div className="p-2 bg-emerald-50/60 dark:bg-emerald-950/30 rounded-xl">
-              <span className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold">
+              <span className="text-2xs text-emerald-700 dark:text-emerald-300 font-semibold">
                 = Margen Libre
               </span>
               <p

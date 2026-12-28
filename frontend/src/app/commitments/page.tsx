@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import {
+  CREDIT_CARD_BALANCE_TOLERANCE,
   CommitmentDto,
   CommitmentInstallmentDto,
   CommitmentKpiSummary,
@@ -30,7 +31,7 @@ import {
   Layers,
 } from 'lucide-react';
 import { api } from '../../services/api';
-import { formatCurrency } from '../../lib/utils';
+import { formatCurrency, getErrorMessage, type CurrencyInfo } from '../../lib/utils';
 import { KpiCard } from '../../components/ui/KpiCard';
 import {
   formatCommitmentDate,
@@ -66,7 +67,7 @@ export default function CommitmentsPage() {
   const [kpis, setKpis] = useState<CommitmentKpiSummary>(DEFAULT_KPIS);
   const [contacts, setContacts] = useState<ContactDto[]>([]);
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
-  const [currencies, setCurrencies] = useState<any[]>([]);
+  const [currencies, setCurrencies] = useState<Array<CurrencyInfo & { isBase?: boolean }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -109,8 +110,8 @@ export default function CommitmentsPage() {
       setContacts(contactsRes || []);
       setAccounts(accountsRes || []);
       setCurrencies(currenciesRes || []);
-    } catch (err: any) {
-      setError(err.message || 'Error al cargar Pagos y Cobros.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Error al cargar Pagos y Cobros.'));
     } finally {
       setLoading(false);
     }
@@ -225,7 +226,7 @@ export default function CommitmentsPage() {
   }, [agendaInstallments.scheduled, safeAgendaPage]);
 
   const getNextPendingInstallment = (c: CommitmentDto): CommitmentInstallmentDto | null => {
-    return c.installments.find((i) => i.pendingAmount > 0.0001) || null;
+    return c.installments.find((i) => i.pendingAmount > CREDIT_CARD_BALANCE_TOLERANCE) || null;
   };
 
   const toggleExpandCard = (id: string) => {
@@ -237,7 +238,7 @@ export default function CommitmentsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
             Pagos y Cobros
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
@@ -857,7 +858,7 @@ export default function CommitmentsPage() {
             <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-indigo-600" />
-                <h2 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   Vencimientos programados ({agendaInstallments.scheduled.length})
                 </h2>
               </div>
@@ -1059,7 +1060,7 @@ export default function CommitmentsPage() {
             <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <CalendarOff className="w-4 h-4 text-slate-500" />
-                <h2 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   Sin fecha / Abiertos ({agendaInstallments.unscheduled.length})
                 </h2>
               </div>

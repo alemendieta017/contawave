@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { api } from '../../../services/api';
-import { formatCurrency } from '../../../lib/utils';
+import { formatCurrency, getErrorMessage, type CurrencyInfo } from '../../../lib/utils';
 import {
   Calendar,
   AlertCircle,
@@ -71,7 +71,7 @@ export default function BalanceSheetPage() {
   const [mode, setMode] = useState<'period' | 'date' | 'comparative'>('period');
 
   const [report, setReport] = useState<BalanceSheetData | null>(null);
-  const [currencies, setCurrencies] = useState<any[]>([]);
+  const [currencies, setCurrencies] = useState<Array<CurrencyInfo & { isBase?: boolean }>>([]);
   const [loading, setLoading] = useState(true);
   const [reportLoading, setReportLoading] = useState(false);
   const [error, setError] = useState('');
@@ -93,7 +93,7 @@ export default function BalanceSheetPage() {
         api.currencies.list(),
       ]);
 
-      const sortedPeriods = (periodData || []).sort((a: any, b: any) =>
+      const sortedPeriods = (periodData || []).sort((a: Period, b: Period) =>
         b.name.localeCompare(a.name),
       );
 
@@ -102,18 +102,18 @@ export default function BalanceSheetPage() {
 
       if (sortedPeriods.length > 0) {
         const todayStr = getLocalYearMonth();
-        const currentPeriod = sortedPeriods.find((p: any) => p.name === todayStr);
-        const pastOrCurrentPeriods = sortedPeriods.filter((p: any) => p.name <= todayStr);
+        const currentPeriod = sortedPeriods.find((p: Period) => p.name === todayStr);
+        const pastOrCurrentPeriods = sortedPeriods.filter((p: Period) => p.name <= todayStr);
         const defaultPeriod = currentPeriod || pastOrCurrentPeriods[0] || sortedPeriods[0];
 
         setSelectedPeriodId(defaultPeriod.id);
-        const defaultIndex = sortedPeriods.findIndex((p: any) => p.id === defaultPeriod.id);
+        const defaultIndex = sortedPeriods.findIndex((p: Period) => p.id === defaultPeriod.id);
         const secondPeriod =
           sortedPeriods[defaultIndex + 1] || sortedPeriods[defaultIndex - 1] || defaultPeriod;
         setSelectedPeriodIds([defaultPeriod.id, secondPeriod.id]);
       }
-    } catch (err: any) {
-      setError(err.message || 'Error al cargar los períodos contables.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Error al cargar los períodos contables.'));
     } finally {
       setLoading(false);
     }
@@ -136,7 +136,13 @@ export default function BalanceSheetPage() {
       setReportLoading(true);
       setError('');
 
-      const options: any = {
+      const options: {
+        mode: 'period' | 'date' | 'comparative';
+        depth: number;
+        periodId?: string;
+        date?: string;
+        periodIds?: string[];
+      } = {
         mode,
         depth,
       };
@@ -151,8 +157,8 @@ export default function BalanceSheetPage() {
 
       const data = await api.reports.balanceSheet(options);
       setReport(data);
-    } catch (err: any) {
-      setError(err.message || 'Error al generar el Balance General.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Error al generar el Balance General.'));
       setReport(null);
     } finally {
       setReportLoading(false);
@@ -314,7 +320,7 @@ export default function BalanceSheetPage() {
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 print:hidden">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-800 dark:text-slate-100">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">
             Balance General
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -526,7 +532,7 @@ export default function BalanceSheetPage() {
             {/* Left Column: Assets */}
             <div className="bg-white dark:bg-slate-800 rounded-3xl border border-slate-100 dark:border-slate-700 shadow-sm p-6 space-y-4 print:border-none print:shadow-none print:p-0">
               <div className="flex justify-between items-center pb-2 border-b border-slate-100 dark:border-slate-700">
-                <h3 className="font-extrabold text-sm text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                <h3 className="font-bold text-sm text-slate-800 dark:text-slate-200 uppercase tracking-wider">
                   1. Activos
                 </h3>
                 {isComparative && report.periods && (
@@ -561,7 +567,7 @@ export default function BalanceSheetPage() {
               {/* Liabilities Card */}
               <div className="bg-white dark:bg-slate-800 rounded-3xl border border-slate-100 dark:border-slate-700 shadow-sm p-6 space-y-4 print:border-none print:shadow-none print:p-0">
                 <div className="flex justify-between items-center pb-2 border-b border-slate-100 dark:border-slate-700">
-                  <h3 className="font-extrabold text-sm text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                  <h3 className="font-bold text-sm text-slate-800 dark:text-slate-200 uppercase tracking-wider">
                     2. Pasivos
                   </h3>
                   {isComparative && report.periods && (
@@ -599,7 +605,7 @@ export default function BalanceSheetPage() {
               <div className="bg-white dark:bg-slate-800 rounded-3xl border border-slate-100 dark:border-slate-700 shadow-sm p-6 space-y-4 print:border-none print:shadow-none print:p-0">
                 <div className="flex justify-between items-center pb-2 border-b border-slate-100 dark:border-slate-700">
                   <div>
-                    <h3 className="font-extrabold text-sm text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                    <h3 className="font-bold text-sm text-slate-800 dark:text-slate-200 uppercase tracking-wider">
                       3. Patrimonio Neto
                     </h3>
                     <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5 font-medium">
@@ -748,7 +754,7 @@ export default function BalanceSheetPage() {
           <div className="bg-white dark:bg-slate-800 rounded-3xl p-6 flex flex-col items-center max-w-xs shadow-xl border border-slate-100 dark:border-slate-700 text-center space-y-4">
             <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
             <div>
-              <p className="font-extrabold text-slate-800 dark:text-slate-200 text-sm">
+              <p className="font-bold text-slate-800 dark:text-slate-200 text-sm">
                 Actualizando saldos históricos...
               </p>
               <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 font-semibold">
