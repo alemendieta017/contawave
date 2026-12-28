@@ -56,6 +56,7 @@ export interface AccountsListProps {
   deletingId?: string | null;
   deactivatingId?: string | null;
   reactivatingId?: string | null;
+  loadingCreditCardId?: string | null;
 }
 
 export default function AccountsList({
@@ -72,6 +73,7 @@ export default function AccountsList({
   deletingId,
   deactivatingId,
   reactivatingId,
+  loadingCreditCardId,
 }: AccountsListProps) {
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
   const isCategoryMode = activeTab === 'CATEGORIES';
@@ -374,14 +376,19 @@ export default function AccountsList({
                               {a.linkedCreditCardId && !isInactive && onEditCreditCardBalance && (
                                 <button
                                   type="button"
+                                  disabled={loadingCreditCardId === a.linkedCreditCardId}
                                   onClick={() => {
                                     setActiveMenuId(null);
                                     onEditCreditCardBalance(a);
                                   }}
-                                  className="w-full text-left px-3.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-700/50 flex items-center gap-2 text-slate-700 dark:text-slate-200 transition cursor-pointer"
+                                  className="w-full text-left px-3.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-700/50 flex items-center gap-2 text-slate-700 dark:text-slate-200 transition cursor-pointer disabled:opacity-50"
                                 >
                                   <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" />
-                                  <span>Editar saldo</span>
+                                  <span>
+                                    {loadingCreditCardId === a.linkedCreditCardId
+                                      ? 'Cargando...'
+                                      : 'Editar saldo'}
+                                  </span>
                                 </button>
                               )}
                             </>

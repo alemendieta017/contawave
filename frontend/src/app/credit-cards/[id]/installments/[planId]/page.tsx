@@ -7,8 +7,8 @@ import { ArrowLeft } from 'lucide-react';
 import { CreditCardDetailResponse } from '@sistema-contable/shared';
 import { api } from '../../../../../services/api';
 import type { AccountOption } from '../../../../../types/account';
+import { getErrorMessage } from '../../../../../lib/utils';
 import { InstallmentPlanDetailWorkspace } from '../../../../../components/credit-cards/InstallmentPlanDetailWorkspace';
-import { getCreditCardErrorMessage } from '../../../../../components/credit-cards/credit-card-ui';
 
 export default function InstallmentPlanDetailPage() {
   const params = useParams<{ id: string; planId: string }>();
@@ -32,7 +32,7 @@ export default function InstallmentPlanDetailPage() {
       setDetail(ccDetail);
       setAccounts(Array.isArray(accRes) ? accRes : accRes?.accounts || []);
     } catch (err: unknown) {
-      setError(getCreditCardErrorMessage(err, 'No se pudo cargar el plan de cuotas.'));
+      setError(getErrorMessage(err, 'No se pudo cargar el plan de cuotas.'));
     } finally {
       setLoading(false);
     }
@@ -63,7 +63,7 @@ export default function InstallmentPlanDetailPage() {
       <div className="max-w-4xl mx-auto p-6 space-y-4">
         <Link
           href={cardId ? `/credit-cards/${cardId}?tab=installments` : '/credit-cards'}
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Volver a Cuotas</span>

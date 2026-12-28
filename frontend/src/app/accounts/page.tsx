@@ -48,6 +48,7 @@ export default function AccountsPage() {
   const [deletingId, setDeletingId] = useState('');
   const [reactivatingId, setReactivatingId] = useState('');
   const [deactivatingId, setDeactivatingId] = useState('');
+  const [loadingCreditCardId, setLoadingCreditCardId] = useState<string | null>(null);
 
   useEffect(() => {
     void loadSummary();
@@ -142,8 +143,9 @@ export default function AccountsPage() {
   };
 
   const handleEditCreditCardBalance = async (acc: AccountSummary) => {
-    if (!acc.linkedCreditCardId) return;
+    if (!acc.linkedCreditCardId || loadingCreditCardId) return;
     setError('');
+    setLoadingCreditCardId(acc.linkedCreditCardId);
     try {
       const detail = await api.creditCards.get(acc.linkedCreditCardId);
       setCreditCardToEdit(detail);
@@ -151,6 +153,8 @@ export default function AccountsPage() {
       const message =
         err instanceof Error ? err.message : 'No pudimos cargar la tarjeta de crédito.';
       setError(message);
+    } finally {
+      setLoadingCreditCardId(null);
     }
   };
 
@@ -376,6 +380,7 @@ export default function AccountsPage() {
               onEditCreditCardBalance={(acc) => {
                 void handleEditCreditCardBalance(acc);
               }}
+              loadingCreditCardId={loadingCreditCardId}
               onAddSubaccount={(parent) => {
                 setSubaccountParent(parent);
                 setShowAddModal(true);
@@ -443,6 +448,9 @@ export default function AccountsPage() {
           openCycle={creditCardToEdit.cycles.find((c) => c.derivedStatus === 'OPEN') || null}
           accounts={summary?.accounts || []}
           initialFocus="balance"
+          onAccountsChanged={() => {
+            void loadSummary();
+          }}
           onUpdated={() => {
             setCreditCardToEdit(null);
             void loadSummary();

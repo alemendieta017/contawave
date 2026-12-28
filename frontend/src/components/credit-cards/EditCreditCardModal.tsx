@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Archive, Loader2, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
 import {
+  AccountType,
   CREDIT_CARD_BALANCE_TOLERANCE,
   CreditCardCounterpartType,
   CreditCardDetailResponse,
@@ -12,8 +13,9 @@ import {
   UpdateCreditCardRequest,
 } from '@sistema-contable/shared';
 import { api } from '../../services/api';
-import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
+import { cn, formatCurrency, getErrorMessage, type CurrencyInfo } from '../../lib/utils';
 import type { AccountOption } from '../../types/account';
+import AccountModal from '../AccountModal';
 import AccountPickerSheet from '../transactions/AccountPickerSheet';
 import { MoneyInput } from '../ui/MoneyInput';
 import {
@@ -26,7 +28,6 @@ import {
   CC_MODAL_OVERLAY,
   CC_TILE_ACTIVE,
   CC_TILE_INACTIVE,
-  getCreditCardErrorMessage,
 } from './credit-card-ui';
 
 export interface EditCreditCardModalProps {
@@ -38,6 +39,7 @@ export interface EditCreditCardModalProps {
   initialFocus?: 'name' | 'balance' | 'dates';
   onUpdated: (detail: CreditCardDetailResponse) => void;
   onDeleted: () => void;
+  onAccountsChanged?: (accounts: AccountOption[]) => void;
 }
 
 export function EditCreditCardModal({
@@ -49,6 +51,7 @@ export function EditCreditCardModal({
   initialFocus = 'name',
   onUpdated,
   onDeleted,
+  onAccountsChanged,
 }: EditCreditCardModalProps) {
   const decimals = card.decimalPlaces ?? 0;
   const cardCurrency: CurrencyInfo = useMemo(
@@ -81,6 +84,16 @@ export function EditCreditCardModal({
   const [submitting, setSubmitting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
+  const [localAccounts, setLocalAccounts] = useState<AccountOption[]>(accounts);
+  const [quickCreateState, setQuickCreateState] = useState<{
+    initialName: string;
+    initialType: AccountType;
+    isCashOrBank?: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    setLocalAccounts(accounts);
+  }, [accounts]);
 
   useEffect(() => {
     if (isOpen) {
@@ -220,7 +233,7 @@ export function EditCreditCardModal({
       onUpdated(updated);
       onClose();
     } catch (err: unknown) {
-      setError(getCreditCardErrorMessage(err, 'No se pudo actualizar la tarjeta.'));
+      setError(getErrorMessage(err, 'No se pudo actualizar la tarjeta.'));
     } finally {
       setSubmitting(false);
     }
@@ -237,7 +250,7 @@ export function EditCreditCardModal({
       onUpdated(updated);
       onClose();
     } catch (err: unknown) {
-      setError(getCreditCardErrorMessage(err, 'No se pudo cambiar el estado de la tarjeta.'));
+      setError(getErrorMessage(err, 'No se pudo cambiar el estado de la tarjeta.'));
     } finally {
       setSubmitting(false);
     }
@@ -251,7 +264,7 @@ export function EditCreditCardModal({
       onDeleted();
       onClose();
     } catch (err: unknown) {
-      setError(getCreditCardErrorMessage(err, 'No se pudo eliminar la tarjeta.'));
+      setError(getErrorMessage(err, 'No se pudo eliminar la tarjeta.'));
     } finally {
       setSubmitting(false);
     }
@@ -549,25 +562,39 @@ export function EditCreditCardModal({
 
               {counterpartType === 'CATEGORY' && (
                 <AccountPickerSheet
-                  accounts={accounts}
+                  accounts={localAccounts}
                   selectedAccountId={counterpartAccountId}
                   onSelect={(acc) => setCounterpartAccountId(acc.id)}
                   filterMode={isIncrease ? 'EXPENSES' : 'INCOMES'}
                   label={isIncrease ? 'Categoría de Gasto' : 'Categoría de Ingreso'}
                   placeholder="Seleccionar categoría..."
                   baseCurrency={cardCurrency}
+                  onQuickCreateAccount={(initialName, suggestedType) =>
+                    setQuickCreateState({
+                      initialName,
+                      initialType:
+                        suggestedType ?? (isIncrease ? AccountType.EXPENSE : AccountType.INCOME),
+                    })
+                  }
                 />
               )}
 
               {counterpartType === 'CASH_TRANSFER' && (
                 <AccountPickerSheet
-                  accounts={accounts}
+                  accounts={localAccounts}
                   selectedAccountId={counterpartAccountId}
                   onSelect={(acc) => setCounterpartAccountId(acc.id)}
                   filterMode="CASH_BANK"
                   label={isIncrease ? 'Cuenta donde ingresó' : 'Cuenta desde la que pagaste'}
                   placeholder="Seleccionar cuenta..."
                   baseCurrency={cardCurrency}
+                  onQuickCreateAccount={(initialName) =>
+                    setQuickCreateState({
+                      initialName,
+                      initialType: AccountType.ASSET,
+                      isCashOrBank: true,
+                    })
+                  }
                 />
               )}
 
@@ -667,6 +694,32 @@ export function EditCreditCardModal({
           </div>
         </form>
       </div>
+
+      {quickCreateState && (
+        <AccountModal
+          onClose={() => setQuickCreateState(null)}
+          initialName={quickCreateState.initialName}
+          initialType={quickCreateState.initialType}
+          initialIsCashOrBank={quickCreateState.isCashOrBank}
+          parentCandidates={localAccounts}
+          onSuccess={async (created) => {
+            try {
+              const summaryRes = await api.accounts.summary();
+              const fresh = Array.isArray(summaryRes)
+                ? summaryRes
+                : summaryRes?.accounts || localAccounts;
+              setLocalAccounts(fresh);
+              onAccountsChanged?.(fresh);
+            } catch {
+              // ignore refresh failure
+            }
+            if (created?.id) {
+              setCounterpartAccountId(created.id);
+            }
+            setQuickCreateState(null);
+          }}
+        />
+      )}
     </div>
   );
 }

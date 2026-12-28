@@ -35,7 +35,6 @@ import {
   CC_MODAL_CARD,
   CC_MODAL_OVERLAY,
   formatCardDateShort,
-  getCreditCardErrorMessage,
   getStatementPrimaryCtaLabel,
   getTodayLocalIso,
 } from '../../../components/credit-cards/credit-card-ui';
@@ -144,7 +143,7 @@ export default function CreditCardDetailPage() {
       setDetail(updated);
       setInstallmentWizardMode(null);
     } catch (err: unknown) {
-      setWizardError(getCreditCardErrorMessage(err, 'No se pudo guardar el plan de cuotas.'));
+      setWizardError(getErrorMessage(err, 'No se pudo guardar el plan de cuotas.'));
     } finally {
       setWizardSubmitting(false);
     }
@@ -490,6 +489,7 @@ export default function CreditCardDetailPage() {
         openCycle={cycles.find((c) => c.derivedStatus === 'OPEN') || null}
         accounts={accounts}
         initialFocus={editModalFocus || 'name'}
+        onAccountsChanged={setAccounts}
         onUpdated={(updated) => setDetail(updated)}
         onDeleted={() => router.push('/credit-cards')}
       />

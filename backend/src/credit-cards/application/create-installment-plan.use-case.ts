@@ -26,7 +26,11 @@ import {
   resolveInterestExpenseAccountId,
   validateAscendingUniqueInstallmentPeriods,
 } from './credit-card-installment.helper';
-import { buildCreditCardDetail, isUntouchedOnboardingStatement } from './credit-card-mapper';
+import {
+  buildCreditCardDetail,
+  computeOpeningBalanceRemaining,
+  isUntouchedOnboardingStatement,
+} from './credit-card-mapper';
 
 @Injectable()
 export class CreateInstallmentPlanUseCase {
@@ -214,11 +218,9 @@ export class CreateInstallmentPlanUseCase {
             (e) => e.accountId !== card.liabilityAccountId,
           );
 
-          const openingBalanceRemaining = roundCreditCardMoney(
-            liabEntries.reduce(
-              (s, e) => s + (e.entryType === 'CREDIT' ? Number(e.amount) : -Number(e.amount)),
-              0,
-            ),
+          const openingBalanceRemaining = computeOpeningBalanceRemaining(
+            card,
+            new Map([[originalOpeningTx.id, originalOpeningTx]]),
             decimals,
           );
 

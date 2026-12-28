@@ -5,7 +5,7 @@ import { CreditCard, Loader2, X } from 'lucide-react';
 import { CreateCreditCardRequest, CreditCardDetailResponse } from '@sistema-contable/shared';
 import { api } from '../../services/api';
 import type { AccountOption } from '../../types/account';
-import { cn, type CurrencyInfo } from '../../lib/utils';
+import { cn, getErrorMessage, type CurrencyInfo } from '../../lib/utils';
 import {
   CreditCardOnboardingDraft,
   CreditCardOnboardingForm,
@@ -18,7 +18,6 @@ import {
   CC_ICON_BADGE,
   CC_MODAL_CARD,
   CC_MODAL_OVERLAY,
-  getCreditCardErrorMessage,
 } from './credit-card-ui';
 
 export interface CurrencyItem {
@@ -125,7 +124,7 @@ export function NewCreditCardModal({
       onCreated(created);
       onClose();
     } catch (err: unknown) {
-      setError(getCreditCardErrorMessage(err, 'No se pudo crear la tarjeta de crédito.'));
+      setError(getErrorMessage(err, 'No se pudo crear la tarjeta de crédito.'));
     } finally {
       setSubmitting(false);
     }

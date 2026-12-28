@@ -13,6 +13,11 @@ import { StatementCloseWorkspace } from '../components/credit-cards/StatementClo
 import { DecayInstallmentModal } from '../components/credit-cards/DecayInstallmentModal';
 import { RefundInstallmentModal } from '../components/credit-cards/RefundInstallmentModal';
 import { CreditCardInstallmentWizard } from '../components/credit-cards/CreditCardInstallmentWizard';
+import {
+  CreditCardOnboardingForm,
+  validateCreditCardOnboardingDraft,
+  type CreditCardOnboardingDraft,
+} from '../components/credit-cards/CreditCardOnboardingForm';
 import { InstallmentPlanDetailWorkspace } from '../components/credit-cards/InstallmentPlanDetailWorkspace';
 import { EditCreditCardModal } from '../components/credit-cards/EditCreditCardModal';
 import { PaymentPlanningTab } from '../components/credit-cards/PaymentPlanningTab';
@@ -905,5 +910,115 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Ver preview de cuotas/i }));
     expect(screen.getByText('Extracto (Vence)')).toBeInTheDocument();
     expect(screen.getByText(/Diciembre 2026 \(06\/01\)/i)).toBeInTheDocument();
+  });
+
+  it('clears hidden preexistingInstallments when totalDebtToday goes back to 0', () => {
+    function OnboardingHarness() {
+      const [draft, setDraft] = React.useState<CreditCardOnboardingDraft>({
+        name: 'Visa Oro',
+        currencyId: 'cur-pyg',
+        creditLimit: '',
+        totalDebtToday: '1000000',
+        nextClosingDate: '2026-11-20',
+        nextDueDate: '2026-12-05',
+        hasInstallments: true,
+        preexistingInstallments: [
+          {
+            description: 'TV',
+            startInstallmentNumber: 1,
+            installmentsCount: 2,
+            withInterest: false,
+            interestPerInstallment: 0,
+            firstStatementPeriod: '2026-11',
+            installments: [
+              {
+                installmentNumber: 1,
+                targetStatementPeriod: '2026-11',
+                principalAmount: 500000,
+                interestAmount: 0,
+              },
+              {
+                installmentNumber: 2,
+                targetStatementPeriod: '2026-12',
+                principalAmount: 500000,
+                interestAmount: 0,
+              },
+            ],
+          },
+        ],
+      });
+      const validation = validateCreditCardOnboardingDraft(draft, 0);
+      return (
+        <div>
+          <CreditCardOnboardingForm
+            draft={draft}
+            onChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))}
+            selectedCurrency={{ code: 'PYG', symbol: '₲', decimalPlaces: 0 }}
+          />
+          <div data-testid="validation-error">{validation.error ?? 'VALID'}</div>
+          <div data-testid="plans-count">{draft.preexistingInstallments?.length ?? 0}</div>
+        </div>
+      );
+    }
+
+    render(<OnboardingHarness />);
+    expect(screen.getByTestId('plans-count')).toHaveTextContent('1');
+    expect(screen.getByTestId('validation-error')).toHaveTextContent('VALID');
+
+    // Return totalDebtToday to 0 -> preexistingInstallments must be cleared and draft stays valid
+    fireEvent.change(screen.getByLabelText(/Deuda total hoy/i), { target: { value: '0' } });
+    expect(screen.getByTestId('plans-count')).toHaveTextContent('0');
+    expect(screen.getByTestId('validation-error')).toHaveTextContent('VALID');
+  });
+
+  it('preserves manually editedRows when advancing to preview without changing Step 1, and resets when a Step 1 parameter changes', () => {
+    render(
+      <CreditCardInstallmentWizard
+        mode="PREEXISTING"
+        currency={{ code: 'PYG', symbol: '₲', decimalPlaces: 0 }}
+        defaultClosingDay={20}
+        defaultDueDay={5}
+        openCyclePeriod="2026-11"
+        initialValue={{
+          description: 'Aire acondicionado',
+          remainingCount: 2,
+          startInstallmentNumber: 1,
+          firstStatementPeriod: '2026-11',
+          withInterest: false,
+          baseInput: 'PMT',
+          installmentAmount: 500000,
+          editedRows: [
+            {
+              installmentNumber: 1,
+              targetStatementPeriod: '2026-11',
+              principalAmount: 650000,
+              interestAmount: 0,
+            },
+            {
+              installmentNumber: 2,
+              targetStatementPeriod: '2026-12',
+              principalAmount: 350000,
+              interestAmount: 0,
+            },
+          ],
+        }}
+        onCancel={jest.fn()}
+        onConfirm={jest.fn()}
+      />,
+    );
+
+    // Go to Step 2 without touching Step 1 -> custom rows must be preserved
+    fireEvent.click(screen.getByRole('button', { name: /Ver preview de cuotas/i }));
+    expect(screen.getByLabelText(/Capital cuota 1/i)).toHaveValue('650.000');
+    expect(screen.getByLabelText(/Capital cuota 2/i)).toHaveValue('350.000');
+
+    // Go back to Step 1 and change startInstallmentNumber -> preview must recalculate
+    fireEvent.click(screen.getByRole('button', { name: /Volver a datos/i }));
+    fireEvent.change(screen.getByLabelText(/Número de la próxima cuota/i), {
+      target: { value: '2' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Ver preview de cuotas/i }));
+    expect(screen.getByLabelText(/Capital cuota 2/i)).toHaveValue('500.000');
+    expect(screen.getByLabelText(/Capital cuota 3/i)).toHaveValue('500.000');
   });
 });

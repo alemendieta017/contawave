@@ -28,7 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../../services/api';
-import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
+import { cn, formatCurrency, getErrorMessage, type CurrencyInfo } from '../../lib/utils';
 import type { AccountOption } from '../../types/account';
 import { KpiCard } from '../ui/KpiCard';
 import { MoneyInput } from '../ui/MoneyInput';
@@ -43,7 +43,6 @@ import {
   CC_CHIP_INACTIVE,
   CC_INPUT_CLASS,
   formatCardDateShort,
-  getCreditCardErrorMessage,
   getInstallmentPlanStatusBadgeMeta,
 } from './credit-card-ui';
 
@@ -252,7 +251,7 @@ export function InstallmentPlanDetailWorkspace({
       setSavedNotice('Cambios guardados.');
       setTimeout(() => setSavedNotice(''), 3000);
     } catch (err: unknown) {
-      setError(getCreditCardErrorMessage(err, 'No se pudieron guardar los cambios del plan.'));
+      setError(getErrorMessage(err, 'No se pudieron guardar los cambios del plan.'));
     } finally {
       setSaving(false);
     }
@@ -351,7 +350,7 @@ export function InstallmentPlanDetailWorkspace({
       await api.creditCards.deleteInstallmentPlan(card.id, plan.id);
       onDeleted();
     } catch (err: unknown) {
-      setError(getCreditCardErrorMessage(err, 'No se pudo eliminar el plan.'));
+      setError(getErrorMessage(err, 'No se pudo eliminar el plan.'));
       setSaving(false);
     }
   };
@@ -362,7 +361,7 @@ export function InstallmentPlanDetailWorkspace({
       const updated = await api.creditCards.undoInstallmentPlanTermination(card.id, plan.id);
       onUpdated(updated);
     } catch (err: unknown) {
-      setError(getCreditCardErrorMessage(err, 'No se pudo deshacer la acción.'));
+      setError(getErrorMessage(err, 'No se pudo deshacer la acción.'));
     } finally {
       setSaving(false);
     }
@@ -402,7 +401,7 @@ export function InstallmentPlanDetailWorkspace({
                 aria-label="Descripción del plan"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="text-2xl font-bold tracking-tight text-foreground bg-transparent border-b border-transparent hover:border-border focus:border-indigo-500 outline-none max-w-full"
+                className="text-2xl font-bold tracking-tight text-foreground bg-transparent border-b border-transparent hover:border-border focus:border-primary outline-none max-w-full"
               />
             ) : (
               <h1 className="text-2xl font-bold tracking-tight text-foreground">
@@ -576,7 +575,7 @@ export function InstallmentPlanDetailWorkspace({
             className="w-full px-4 py-3 flex items-center justify-between gap-2 text-xs font-semibold text-foreground hover:bg-muted/40 transition cursor-pointer"
           >
             <span className="inline-flex items-center gap-2">
-              <Calculator className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <Calculator className="w-4 h-4 text-primary" />
               <span>Recalcular cuotas pendientes</span>
             </span>
             {showHelper ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -636,7 +635,7 @@ export function InstallmentPlanDetailWorkspace({
                       <button
                         type="button"
                         onClick={() => setHelperMode((m) => (m === 'RATE' ? 'PMT' : 'RATE'))}
-                        className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                        className="font-semibold text-primary hover:underline cursor-pointer"
                       >
                         {helperMode === 'RATE' ? 'Usar cuota' : 'Usar tasa'}
                       </button>
@@ -818,7 +817,7 @@ export function InstallmentPlanDetailWorkspace({
                     <td
                       className={cn(
                         'py-2.5 px-4 whitespace-nowrap transition-colors',
-                        isPeriodDirty && 'bg-indigo-50/70 dark:bg-indigo-950/30',
+                        isPeriodDirty && 'bg-primary/10',
                       )}
                     >
                       {canEdit ? (
@@ -834,9 +833,7 @@ export function InstallmentPlanDetailWorkspace({
                           }
                           className={cn(
                             'min-h-9 rounded-lg border bg-background px-2 py-1 text-xs font-medium text-foreground',
-                            isPeriodDirty
-                              ? 'border-indigo-300 dark:border-indigo-700'
-                              : 'border-border',
+                            isPeriodDirty ? 'border-primary/40' : 'border-border',
                           )}
                         >
                           {openPeriodOptions.map((p) => (
@@ -852,7 +849,7 @@ export function InstallmentPlanDetailWorkspace({
                     <td
                       className={cn(
                         'py-2.5 px-4 text-right transition-colors',
-                        isPrincipalDirty && 'bg-indigo-50/70 dark:bg-indigo-950/30',
+                        isPrincipalDirty && 'bg-primary/10',
                       )}
                     >
                       {canEdit ? (
@@ -875,7 +872,7 @@ export function InstallmentPlanDetailWorkspace({
                             row.principalAmount <= 0
                               ? 'border-rose-500'
                               : isPrincipalDirty
-                                ? 'border-indigo-300 dark:border-indigo-700'
+                                ? 'border-primary/40'
                                 : 'border-border',
                           )}
                         />
@@ -888,7 +885,7 @@ export function InstallmentPlanDetailWorkspace({
                     <td
                       className={cn(
                         'py-2.5 px-4 text-right transition-colors',
-                        isInterestDirty && 'bg-indigo-50/70 dark:bg-indigo-950/30',
+                        isInterestDirty && 'bg-primary/10',
                       )}
                     >
                       {canEdit ? (
@@ -908,9 +905,7 @@ export function InstallmentPlanDetailWorkspace({
                           }}
                           className={cn(
                             'w-28 ml-auto min-h-9 rounded-lg border bg-background px-2 text-right text-xs tabular-nums',
-                            isInterestDirty
-                              ? 'border-indigo-300 dark:border-indigo-700'
-                              : 'border-border',
+                            isInterestDirty ? 'border-primary/40' : 'border-border',
                           )}
                         />
                       ) : (
@@ -987,7 +982,7 @@ export function InstallmentPlanDetailWorkspace({
                         disabled={rows.length <= 1}
                         aria-label={`Quitar cuota móvil ${baseNumber + idx + 1}`}
                         onClick={() => handleRemoveRow(idx)}
-                        className="min-h-9 min-w-9 flex items-center justify-center rounded-lg text-muted-foreground hover:text-rose-600 disabled:opacity-30 cursor-pointer"
+                        className="min-h-11 min-w-11 flex items-center justify-center rounded-lg text-muted-foreground hover:text-rose-600 disabled:opacity-30 cursor-pointer"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -1009,8 +1004,7 @@ export function InstallmentPlanDetailWorkspace({
                       }
                       className={cn(
                         CC_INPUT_CLASS,
-                        isPeriodDirty &&
-                          'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-300 dark:border-indigo-700',
+                        isPeriodDirty && 'bg-primary/10 border-primary/40',
                       )}
                     >
                       {openPeriodOptions.map((p) => (
@@ -1048,8 +1042,7 @@ export function InstallmentPlanDetailWorkspace({
                             'text-right font-semibold',
                             row.principalAmount <= 0
                               ? 'border-rose-500'
-                              : isPrincipalDirty &&
-                                  'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-300 dark:border-indigo-700',
+                              : isPrincipalDirty && 'bg-primary/10 border-primary/40',
                           )}
                         />
                       ) : (
@@ -1078,8 +1071,7 @@ export function InstallmentPlanDetailWorkspace({
                           className={cn(
                             CC_INPUT_CLASS,
                             'text-right',
-                            isInterestDirty &&
-                              'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-300 dark:border-indigo-700',
+                            isInterestDirty && 'bg-primary/10 border-primary/40',
                           )}
                         />
                       ) : (

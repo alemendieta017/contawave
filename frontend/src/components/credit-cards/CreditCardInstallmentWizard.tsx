@@ -150,6 +150,25 @@ export function CreditCardInstallmentWizard({
       ? closedOpeningStatement.dueDate
       : null;
 
+  const scheduleParamsKey = JSON.stringify({
+    remainingCount,
+    startInstallmentNumber,
+    baseInput,
+    pmtStr,
+    capitalStr,
+    hasInterest,
+    extraKnowledge: hasInterest ? extraKnowledge : undefined,
+    annualRateStr: hasInterest ? annualRateStr : '',
+    firstStatementPeriod,
+    defaultClosingDay,
+    defaultDueDay,
+    firstCycleDueDateOverride,
+    decimals,
+  });
+  const [editedRowsSourceKey, setEditedRowsSourceKey] = useState<string | null>(
+    initialValue?.editedRows ? scheduleParamsKey : null,
+  );
+
   const periodOptions = useMemo(() => {
     const start = closedOpeningStatement ? closedOpeningStatement.period : openCyclePeriod;
     return Array.from({ length: 12 }, (_, idx) => {
@@ -213,6 +232,7 @@ export function CreditCardInstallmentWizard({
 
   const toggleBaseInput = () => {
     setEditedRows(null);
+    setEditedRowsSourceKey(null);
     if (baseInput === 'PMT') {
       setBaseInput('CAPITAL');
       setExtraKnowledge('PMT');
@@ -316,7 +336,10 @@ export function CreditCardInstallmentWizard({
 
   const handleGoToPreview = () => {
     if (!validateStep1()) return;
-    setEditedRows(null);
+    if (editedRows && editedRowsSourceKey !== scheduleParamsKey) {
+      setEditedRows(null);
+      setEditedRowsSourceKey(null);
+    }
     setStep(2);
   };
 
@@ -805,7 +828,10 @@ export function CreditCardInstallmentWizard({
             {editedRows && (
               <button
                 type="button"
-                onClick={() => setEditedRows(null)}
+                onClick={() => {
+                  setEditedRows(null);
+                  setEditedRowsSourceKey(null);
+                }}
                 className={cn(CC_BTN_SECONDARY, 'sm:min-h-9')}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -858,6 +884,7 @@ export function CreditCardInstallmentWizard({
                               : r,
                           );
                           setEditedRows(copy);
+                          setEditedRowsSourceKey(scheduleParamsKey);
                         }}
                         className="w-28 ml-auto min-h-9 rounded-lg border border-border bg-background px-2 text-right text-xs font-semibold tabular-nums"
                       />
@@ -876,6 +903,7 @@ export function CreditCardInstallmentWizard({
                                 : r,
                             );
                             setEditedRows(copy);
+                            setEditedRowsSourceKey(scheduleParamsKey);
                           }}
                           className="w-28 ml-auto min-h-9 rounded-lg border border-border bg-background px-2 text-right text-xs tabular-nums"
                         />

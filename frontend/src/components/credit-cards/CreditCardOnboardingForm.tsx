@@ -422,7 +422,20 @@ export function CreditCardOnboardingForm({
               id={debtId}
               decimalPlaces={decimals}
               value={draft.totalDebtToday}
-              onValueChange={(raw) => onChange({ totalDebtToday: raw })}
+              onValueChange={(raw) => {
+                const trimmed = raw.trim();
+                const parsed = trimmed === '' ? 0 : Number(trimmed);
+                if (!Number.isFinite(parsed) || parsed <= 0) {
+                  setPlanMetaByIndex({});
+                  onChange({
+                    totalDebtToday: raw,
+                    hasInstallments: false,
+                    preexistingInstallments: [],
+                  });
+                } else {
+                  onChange({ totalDebtToday: raw });
+                }
+              }}
               placeholder={decimals === 0 ? '0' : '0,00'}
               className={cn(CC_INPUT_CLASS, 'pl-10 font-semibold')}
             />
@@ -485,7 +498,7 @@ export function CreditCardOnboardingForm({
                   ...(checked ? {} : { preexistingInstallments: [] }),
                 });
               }}
-              className="w-4 h-4 rounded border-border accent-indigo-600"
+              className="w-4 h-4 rounded border-border accent-primary"
             />
             <span>Una parte de esta deuda está en cuotas</span>
             <span className="text-muted-foreground font-normal">(Opcional)</span>
