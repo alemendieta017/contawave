@@ -47,6 +47,19 @@ export function formatCardDateShort(iso: string | null | undefined): string {
   return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
+export function getCreditCardErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  if (typeof err === 'object' && err !== null && 'message' in err) {
+    const msg = (err as { message?: unknown }).message;
+    if (typeof msg === 'string' && msg.trim().length > 0) {
+      return msg;
+    }
+  }
+  return fallback;
+}
+
 export function formatCardDateDayMonth(iso: string | null | undefined): string {
   if (!iso) return '—';
   const match = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);

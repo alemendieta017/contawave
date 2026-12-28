@@ -280,4 +280,62 @@ describe('CreateInstallmentPlanUseCase', () => {
     expect(afterFull.cycles.find((c) => c.period === '2026-12')).toBeUndefined();
     expect(afterFull.card.openingTransactionId).toBeNull();
   });
+
+  it('resolves openingPeriod via cycle windows when no cycleOverride exists (Branch B2 closed manually)', async () => {
+    const h = createInMemoryCardHarness();
+    const createUc = new CreateCreditCardUseCase(
+      h.txManager,
+      h.creditCardRepository,
+      h.accountRepository,
+      h.currencyRepository,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+    const planUc = new CreateInstallmentPlanUseCase(
+      h.txManager,
+      h.creditCardRepository,
+      h.accountRepository,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
+
+    // Branch B2: nextClosingDate 2027-01-18 >= today (2026-12-28) and <= nextDueDate (2027-02-06)
+    const cardRes = await createUc.execute(h.userId, {
+      name: 'Visa B2',
+      currencyId: h.pygId,
+      nextClosingDate: '2027-01-18',
+      nextDueDate: '2027-02-06',
+      openingMode: 'EXISTING',
+      openingBalance: 1000000,
+      counterpartType: 'CAPITAL_ADJUSTMENT',
+      preexistingInstallments: [],
+    });
+
+    // Simulate manual close of cycle 2027-01 (which owns opening date 2026-12-28) with a custom total
+    const janSt = await h.creditCardRepository.findStatement(cardRes.card.id, '2027-01');
+    expect(janSt).not.toBeNull();
+    janSt!.closedAt = new Date('2027-01-18T15:00:00Z');
+    janSt!.lastClosedTotal = 1234567;
+    await h.creditCardRepository.saveStatement(janSt!);
+
+    // Partial reclassification without cycleOverride on opening tx
+    await planUc.execute(
+      h.userId,
+      cardRes.card.id,
+      CreateCreditCardInstallmentPlanRequestSchema.parse({
+        description: 'Cuota reclasificada',
+        purchaseDate: '2027-01-20',
+        totalCapital: 400000,
+        startInstallmentNumber: 1,
+        installmentsCount: 1,
+        firstStatementPeriod: '2027-02',
+        isPreexisting: true,
+        reclassifyFromOpeningBalance: true,
+      }),
+    );
+
+    // Because 2026-12-28 belongs to cycle 2027-01 (closed manually), 2027-01 must be flagged needsReview
+    const updatedJanSt = await h.creditCardRepository.findStatement(cardRes.card.id, '2027-01');
+    expect(updatedJanSt?.needsReview).toBe(true);
+  });
 });

@@ -35,6 +35,7 @@ import {
   CC_MODAL_CARD,
   CC_MODAL_OVERLAY,
   formatCardDateShort,
+  getCreditCardErrorMessage,
   getStatementPrimaryCtaLabel,
   getTodayLocalIso,
 } from '../../../components/credit-cards/credit-card-ui';
@@ -142,8 +143,8 @@ export default function CreditCardDetailPage() {
       });
       setDetail(updated);
       setInstallmentWizardMode(null);
-    } catch (err: any) {
-      setWizardError(err?.message || 'No se pudo guardar el plan de cuotas.');
+    } catch (err: unknown) {
+      setWizardError(getCreditCardErrorMessage(err, 'No se pudo guardar el plan de cuotas.'));
     } finally {
       setWizardSubmitting(false);
     }
@@ -531,9 +532,10 @@ export default function CreditCardDetailPage() {
                       : 'Nueva compra en cuotas'}
                   </h2>
                   <p className="text-xs text-muted-foreground">
-                    {installmentWizardMode === 'PREEXISTING' &&
-                    (card.openingBalanceRemaining ?? 0) > 0
-                      ? `Se descontará de tu saldo inicial (${formatCurrency(card.openingBalanceRemaining ?? 0, cardCurrency)} disponible).`
+                    {installmentWizardMode === 'PREEXISTING'
+                      ? (card.openingBalanceRemaining ?? 0) > 0
+                        ? `Se descontará de tu saldo inicial (${formatCurrency(card.openingBalanceRemaining ?? 0, cardCurrency)} disponible).`
+                        : 'No queda saldo inicial por reclasificar; este plan se sumará como deuda adicional.'
                       : `${card.name} · ${card.currencyCode}`}
                   </p>
                 </div>
@@ -548,6 +550,16 @@ export default function CreditCardDetailPage() {
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {installmentWizardMode === 'PREEXISTING' &&
+                (card.openingBalanceRemaining ?? 0) <= 0 && (
+                  <div
+                    role="status"
+                    className="rounded-lg border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200"
+                  >
+                    No queda saldo inicial disponible para reclasificar. Las cuotas que agregues se
+                    registrarán como deuda adicional en tu tarjeta.
+                  </div>
+                )}
               {wizardError && (
                 <div
                   role="alert"

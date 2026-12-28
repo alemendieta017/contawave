@@ -18,6 +18,7 @@ import {
   CC_ICON_BADGE,
   CC_MODAL_CARD,
   CC_MODAL_OVERLAY,
+  getCreditCardErrorMessage,
 } from './credit-card-ui';
 
 export interface CurrencyItem {
@@ -123,8 +124,8 @@ export function NewCreditCardModal({
       const created = await api.creditCards.create(payload);
       onCreated(created);
       onClose();
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo crear la tarjeta de crédito.');
+    } catch (err: unknown) {
+      setError(getCreditCardErrorMessage(err, 'No se pudo crear la tarjeta de crédito.'));
     } finally {
       setSubmitting(false);
     }

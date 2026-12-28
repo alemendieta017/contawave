@@ -8,6 +8,7 @@ import {
   addMonthsToPeriod,
   buildCreditCardInstallmentSchedule,
   computeCycleDatesForPeriod,
+  CREDIT_CARD_BALANCE_TOLERANCE,
   formatStatementPeriodLabel,
   roundCreditCardMoney,
   type CreateCreditCardInstallmentPlanRequest,
@@ -380,7 +381,7 @@ export function QuickTransactionForm({
           const avgCap = numericAmount / installmentsCount;
           if (!totalInstallmentAmount || isNaN(totInst) || totInst <= 0) {
             newErrors.installmentInterest = 'Ingresa el valor de cuota aprox.';
-          } else if (numericAmount > 0 && totInst + 0.0001 < avgCap) {
+          } else if (numericAmount > 0 && totInst + CREDIT_CARD_BALANCE_TOLERANCE < avgCap) {
             newErrors.installmentInterest =
               'La cuota con interés no puede ser menor al capital por cuota';
           }
@@ -1147,6 +1148,7 @@ export function QuickTransactionForm({
                           <input
                             id="cc-annual-rate"
                             type="number"
+                            inputMode="decimal"
                             min={0}
                             step="0.01"
                             value={annualRateInput}

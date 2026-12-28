@@ -108,6 +108,17 @@ export class UpdateCreditCardUseCase {
             rateToBase,
           });
         }
+        const openCycle = preDetail
+          ? (preDetail.cycles.find((c) => c.derivedStatus === 'OPEN') ??
+            preDetail.cycles[preDetail.cycles.length - 1])
+          : null;
+        const latestClosedClosingDate = preDetail
+          ? (card.statements || [])
+              .filter((s) => s.closedAt !== null)
+              .reduce<
+                string | null
+              >((max, s) => (!max || String(s.closingDate) > max ? String(s.closingDate) : max), null)
+          : null;
 
         // 1. Evaluate balanceAdjustment BEFORE mutating cycle dates/days
         if (parsed.balanceAdjustment) {
@@ -125,15 +136,6 @@ export class UpdateCreditCardUseCase {
           const delta = roundCreditCardMoney(targetTotalDebt - currentTotalDebt, decimals);
 
           if (Math.abs(delta) >= CREDIT_CARD_BALANCE_TOLERANCE) {
-            const openCycle =
-              preDetail!.cycles.find((c) => c.derivedStatus === 'OPEN') ??
-              preDetail!.cycles[preDetail!.cycles.length - 1];
-            const closedStatements = (card.statements || []).filter((s) => s.closedAt !== null);
-            const latestClosedClosingDate = closedStatements.reduce<string | null>(
-              (max, s) => (!max || String(s.closingDate) > max ? String(s.closingDate) : max),
-              null,
-            );
-
             const hasExplicitDate = Boolean(parsed.balanceAdjustment.adjustmentDate);
             const adjustmentDate = parsed.balanceAdjustment.adjustmentDate || todayIso;
 
@@ -241,21 +243,12 @@ export class UpdateCreditCardUseCase {
         });
 
         // 3. Upsert openCycleDates without closing the statement
-        if (parsed.openCycleDates) {
+        if (parsed.openCycleDates && openCycle) {
           if (card.status !== 'ACTIVE') {
             throw new DomainValidationException(
               'No se pueden editar fechas de una tarjeta archivada.',
             );
           }
-
-          const openCycle =
-            preDetail!.cycles.find((c) => c.derivedStatus === 'OPEN') ??
-            preDetail!.cycles[preDetail!.cycles.length - 1];
-          const closedStatements = (card.statements || []).filter((s) => s.closedAt !== null);
-          const latestClosedClosingDate = closedStatements.reduce<string | null>(
-            (max, s) => (!max || String(s.closingDate) > max ? String(s.closingDate) : max),
-            null,
-          );
 
           if (
             latestClosedClosingDate &&

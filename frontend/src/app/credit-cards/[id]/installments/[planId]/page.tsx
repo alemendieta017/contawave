@@ -8,6 +8,7 @@ import { CreditCardDetailResponse } from '@sistema-contable/shared';
 import { api } from '../../../../../services/api';
 import type { AccountOption } from '../../../../../types/account';
 import { InstallmentPlanDetailWorkspace } from '../../../../../components/credit-cards/InstallmentPlanDetailWorkspace';
+import { getCreditCardErrorMessage } from '../../../../../components/credit-cards/credit-card-ui';
 
 export default function InstallmentPlanDetailPage() {
   const params = useParams<{ id: string; planId: string }>();
@@ -30,8 +31,8 @@ export default function InstallmentPlanDetailPage() {
       ]);
       setDetail(ccDetail);
       setAccounts(Array.isArray(accRes) ? accRes : accRes?.accounts || []);
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo cargar el plan de cuotas.');
+    } catch (err: unknown) {
+      setError(getCreditCardErrorMessage(err, 'No se pudo cargar el plan de cuotas.'));
     } finally {
       setLoading(false);
     }

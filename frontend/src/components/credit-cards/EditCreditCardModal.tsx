@@ -26,6 +26,7 @@ import {
   CC_MODAL_OVERLAY,
   CC_TILE_ACTIVE,
   CC_TILE_INACTIVE,
+  getCreditCardErrorMessage,
 } from './credit-card-ui';
 
 export interface EditCreditCardModalProps {
@@ -218,8 +219,8 @@ export function EditCreditCardModal({
       const updated = await api.creditCards.update(card.id, payload);
       onUpdated(updated);
       onClose();
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo actualizar la tarjeta.');
+    } catch (err: unknown) {
+      setError(getCreditCardErrorMessage(err, 'No se pudo actualizar la tarjeta.'));
     } finally {
       setSubmitting(false);
     }
@@ -235,8 +236,8 @@ export function EditCreditCardModal({
           : await api.creditCards.reactivate(card.id);
       onUpdated(updated);
       onClose();
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo cambiar el estado de la tarjeta.');
+    } catch (err: unknown) {
+      setError(getCreditCardErrorMessage(err, 'No se pudo cambiar el estado de la tarjeta.'));
     } finally {
       setSubmitting(false);
     }
@@ -249,8 +250,8 @@ export function EditCreditCardModal({
       await api.creditCards.delete(card.id);
       onDeleted();
       onClose();
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo eliminar la tarjeta.');
+    } catch (err: unknown) {
+      setError(getCreditCardErrorMessage(err, 'No se pudo eliminar la tarjeta.'));
     } finally {
       setSubmitting(false);
     }
@@ -411,6 +412,7 @@ export function EditCreditCardModal({
                 <input
                   id="edit-cc-closing-day"
                   type="number"
+                  inputMode="numeric"
                   min={1}
                   max={31}
                   value={defaultClosingDay}
@@ -428,6 +430,7 @@ export function EditCreditCardModal({
                 <input
                   id="edit-cc-due-day"
                   type="number"
+                  inputMode="numeric"
                   min={1}
                   max={31}
                   value={defaultDueDay}
@@ -459,7 +462,7 @@ export function EditCreditCardModal({
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-xs font-semibold text-foreground">
+                  <h3 className="text-xs font-semibold text-foreground tabular-nums">
                     La deuda cambió en {debtDelta < 0 ? '−' : '+'}{' '}
                     {formatCurrency(Math.abs(debtDelta), cardCurrency)}
                   </h3>

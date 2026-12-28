@@ -386,7 +386,7 @@ export class CreateCreditCardUseCase {
               needsReview: false,
               lastClosedTotal: closedOpeningTotal,
             });
-          } else if (schedule.shouldPersistOpenStatementDates) {
+          } else if (schedule.shouldPersistOpenStatementDates || hasRealDates) {
             await this.creditCardRepository.saveStatement({
               creditCardId: card.id,
               statementPeriod: schedule.openCyclePeriod,

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PreexistingInstallmentInputSchema } from './credit-cards';
+import { PreexistingInstallmentInputSchema, validateCreditCardScheduleDates } from './credit-cards';
 
 export enum AuthErrorCode {
   EMAIL_ALREADY_EXISTS = 'AUTH_EMAIL_ALREADY_EXISTS',
@@ -721,36 +721,7 @@ export const OnboardingCreditCardInputSchema = z
     preexistingInstallments: z.array(PreexistingInstallmentInputSchema).optional(),
   })
   .superRefine((data, ctx) => {
-    const hasClosingDate = Boolean(data.nextClosingDate);
-    const hasDueDate = Boolean(data.nextDueDate);
-
-    if (hasClosingDate !== hasDueDate) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'Debes indicar tanto la fecha de próximo cierre como la de próximo vencimiento',
-        path: [hasClosingDate ? 'nextDueDate' : 'nextClosingDate'],
-      });
-    } else if (hasClosingDate && hasDueDate) {
-      const [ay, am, ad] = data.nextClosingDate!.split('-').map(Number);
-      const [by, bm, bd] = data.nextDueDate!.split('-').map(Number);
-      const distance = Math.abs(
-        Math.round((Date.UTC(ay, am - 1, ad) - Date.UTC(by, bm - 1, bd)) / 86_400_000),
-      );
-      if (distance > 45) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message:
-            'Las fechas de cierre y vencimiento no pueden estar separadas por más de 45 días',
-          path: ['nextDueDate'],
-        });
-      }
-    } else if (data.defaultClosingDay === undefined || data.defaultDueDay === undefined) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'Debes indicar las fechas de próximo cierre y vencimiento',
-        path: [data.defaultClosingDay === undefined ? 'nextClosingDate' : 'nextDueDate'],
-      });
-    }
+    validateCreditCardScheduleDates(data, ctx);
   });
 
 export type OnboardingCreditCardInput = z.infer<typeof OnboardingCreditCardInputSchema>;

@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import {
+  AccountType,
   addMonthsToPeriod,
   buildCreditCardInstallmentSchedule,
   computeCycleDatesForPeriod,
@@ -77,27 +78,6 @@ export interface CreditCardInstallmentWizardProps {
   submitting?: boolean;
 }
 
-const SHORT_MONTHS = [
-  'Ene',
-  'Feb',
-  'Mar',
-  'Abr',
-  'May',
-  'Jun',
-  'Jul',
-  'Ago',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dic',
-];
-
-function formatShortPeriod(period: string): string {
-  const m = period.match(/^(\d{4})-(\d{2})$/);
-  if (!m) return period;
-  return `${SHORT_MONTHS[Number(m[2]) - 1] || m[2]} ${m[1]}`;
-}
-
 export function CreditCardInstallmentWizard({
   mode,
   currency,
@@ -114,6 +94,16 @@ export function CreditCardInstallmentWizard({
 }: CreditCardInstallmentWizardProps) {
   const decimals = currency.decimalPlaces ?? 0;
   const isPreexisting = mode === 'PREEXISTING';
+  const eligibleCategoryAccounts = useMemo(
+    () =>
+      accounts.filter(
+        (a) =>
+          (a.type === AccountType.EXPENSE || a.type === AccountType.ASSET) &&
+          !a.isCashOrBank &&
+          !a.isControlAccount,
+      ),
+    [accounts],
+  );
 
   const [step, setStep] = useState<1 | 2>(1);
   const [description, setDescription] = useState(initialValue?.description || '');
@@ -406,6 +396,7 @@ export function CreditCardInstallmentWizard({
               <input
                 id="wiz-count"
                 type="number"
+                inputMode="numeric"
                 min={isPreexisting ? 1 : 2}
                 max={60}
                 value={remainingCountStr}
@@ -469,6 +460,7 @@ export function CreditCardInstallmentWizard({
               <input
                 id="wiz-start-num"
                 type="number"
+                inputMode="numeric"
                 min={1}
                 max={60}
                 value={startInstallmentStr}
@@ -478,12 +470,12 @@ export function CreditCardInstallmentWizard({
             </div>
           )}
 
-          {!isPreexisting && accounts.length > 0 && (
+          {!isPreexisting && eligibleCategoryAccounts.length > 0 && (
             <AccountPickerSheet
-              accounts={accounts}
+              accounts={eligibleCategoryAccounts}
               selectedAccountId={categoryAccountId}
               onSelect={(acc) => setCategoryAccountId(acc.id)}
-              filterMode="EXPENSES"
+              allowedTypes={[AccountType.EXPENSE, AccountType.ASSET]}
               label="Categoría"
               placeholder="Seleccionar categoría..."
               baseCurrency={currency}
@@ -599,6 +591,7 @@ export function CreditCardInstallmentWizard({
                   <input
                     id="wiz-rate"
                     type="number"
+                    inputMode="decimal"
                     min={0}
                     step="0.01"
                     value={annualRateStr}
@@ -683,7 +676,8 @@ export function CreditCardInstallmentWizard({
                         Vence {formatCardDateDayMonth(closedOpeningStatement.dueDate)}
                       </div>
                       <div className="text-xs opacity-80">
-                        Extracto {formatShortPeriod(closedOpeningStatement.period)} (ya cerró)
+                        Extracto {formatStatementPeriodLabel(closedOpeningStatement.period)} (ya
+                        cerró)
                       </div>
                     </div>
                   </button>
@@ -702,7 +696,7 @@ export function CreditCardInstallmentWizard({
                         Vence {formatCardDateDayMonth(openCycleDueDate)}
                       </div>
                       <div className="text-xs opacity-80">
-                        Extracto {formatShortPeriod(openCyclePeriod)} (próximo cierre)
+                        Extracto {formatStatementPeriodLabel(openCyclePeriod)} (próximo cierre)
                       </div>
                     </div>
                   </button>
@@ -750,8 +744,8 @@ export function CreditCardInstallmentWizard({
               <Calendar className="w-3.5 h-3.5 shrink-0" />
               <span>
                 Se proyectarán {remainingCount} {remainingCount === 1 ? 'pago' : 'pagos'}:{' '}
-                {formatShortPeriod(firstPaymentMonth)}
-                {remainingCount > 1 ? ` → ${formatShortPeriod(lastPaymentMonth)}` : ''}
+                {formatStatementPeriodLabel(firstPaymentMonth)}
+                {remainingCount > 1 ? ` → ${formatStatementPeriodLabel(lastPaymentMonth)}` : ''}
               </span>
             </p>
           </div>
@@ -838,7 +832,7 @@ export function CreditCardInstallmentWizard({
                       #{row.installmentNumber} / {totalInstallmentsCount}
                     </td>
                     <td className="py-2 px-3 whitespace-nowrap text-muted-foreground tabular-nums">
-                      {formatShortPeriod(row.targetStatementPeriod)} (
+                      {formatStatementPeriodLabel(row.targetStatementPeriod)} (
                       {formatCardDateDayMonth(
                         closedOpeningStatement &&
                           row.targetStatementPeriod === closedOpeningStatement.period

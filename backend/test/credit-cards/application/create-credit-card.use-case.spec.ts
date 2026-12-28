@@ -285,6 +285,14 @@ describe('CreateCreditCardUseCase', () => {
     });
     expect(allInOpen.card.openingTransactionId).toBeNull();
     expect(allInOpen.cycles.find((c) => c.period === '2026-12')).toBeUndefined();
+    const persistedOpenSt = await h.creditCardRepository.findStatement(
+      allInOpen.card.id,
+      '2027-01',
+    );
+    expect(persistedOpenSt).not.toBeNull();
+    expect(persistedOpenSt?.closedAt).toBeNull();
+    expect(persistedOpenSt?.closingDate).toBe('2027-01-18');
+    expect(persistedOpenSt?.dueDate).toBe('2027-02-06');
 
     // Excess capital > Deuda total hoy rejected
     await expect(

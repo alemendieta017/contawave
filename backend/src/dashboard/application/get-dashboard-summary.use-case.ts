@@ -14,6 +14,7 @@ import {
   DashboardRecentTransactionKind,
   DashboardSummaryResponse,
   DashboardUpcomingObligation,
+  resolveCreditCardNextPaymentDue,
 } from '@sistema-contable/shared';
 import { GetAccountsSummaryUseCase } from '../../accounts/application/get-accounts-summary.use-case';
 import { GetBudgetControlUseCase } from '../../budgets/application/get-budget-control.use-case';
@@ -341,20 +342,9 @@ export class GetDashboardSummaryUseCase {
     for (const card of cards) {
       if (card.status !== 'ACTIVE') continue;
 
-      const due =
-        card.nextPaymentDue !== undefined
-          ? card.nextPaymentDue
-          : card.activeStatement && card.activeStatement.dueDate
-            ? {
-                period: card.activeStatement.period,
-                label: card.activeStatement.label || card.activeStatement.period,
-                dueDate: card.activeStatement.dueDate,
-                amount:
-                  card.activeStatement.forecastPayable > 0
-                    ? card.activeStatement.forecastPayable
-                    : card.totalDebt,
-              }
-            : null;
+      const due = resolveCreditCardNextPaymentDue(card, todayIso, {
+        fallbackToTotalDebt: true,
+      });
 
       if (!due || !due.dueDate || due.amount <= 0) continue;
 

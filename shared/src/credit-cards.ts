@@ -120,6 +120,42 @@ export const PreexistingInstallmentInputSchema = z
   });
 export type PreexistingInstallmentInput = z.infer<typeof PreexistingInstallmentInputSchema>;
 
+export function validateCreditCardScheduleDates(
+  data: {
+    nextClosingDate?: string;
+    nextDueDate?: string;
+    defaultClosingDay?: number;
+    defaultDueDay?: number;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  const hasClosingDate = Boolean(data.nextClosingDate);
+  const hasDueDate = Boolean(data.nextDueDate);
+
+  if (hasClosingDate !== hasDueDate) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Debes indicar tanto la fecha de próximo cierre como la de próximo vencimiento',
+      path: [hasClosingDate ? 'nextDueDate' : 'nextClosingDate'],
+    });
+  } else if (hasClosingDate && hasDueDate) {
+    const distance = Math.abs(diffDaysBetweenIsoDates(data.nextClosingDate!, data.nextDueDate!));
+    if (distance > 45) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Las fechas de cierre y vencimiento no pueden estar separadas por más de 45 días',
+        path: ['nextDueDate'],
+      });
+    }
+  } else if (data.defaultClosingDay === undefined || data.defaultDueDay === undefined) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Debes indicar las fechas de próximo cierre y vencimiento',
+      path: [data.defaultClosingDay === undefined ? 'nextClosingDate' : 'nextDueDate'],
+    });
+  }
+}
+
 export const CreateCreditCardRequestSchema = z
   .object({
     name: z.string().trim().min(1, 'El nombre de la tarjeta es obligatorio').max(100),
@@ -145,32 +181,7 @@ export const CreateCreditCardRequestSchema = z
     preexistingInstallments: z.array(PreexistingInstallmentInputSchema).optional().default([]),
   })
   .superRefine((data, ctx) => {
-    const hasClosingDate = Boolean(data.nextClosingDate);
-    const hasDueDate = Boolean(data.nextDueDate);
-
-    if (hasClosingDate !== hasDueDate) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'Debes indicar tanto la fecha de próximo cierre como la de próximo vencimiento',
-        path: [hasClosingDate ? 'nextDueDate' : 'nextClosingDate'],
-      });
-    } else if (hasClosingDate && hasDueDate) {
-      const distance = Math.abs(diffDaysBetweenIsoDates(data.nextClosingDate!, data.nextDueDate!));
-      if (distance > 45) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message:
-            'Las fechas de cierre y vencimiento no pueden estar separadas por más de 45 días',
-          path: ['nextDueDate'],
-        });
-      }
-    } else if (data.defaultClosingDay === undefined || data.defaultDueDay === undefined) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'Debes indicar las fechas de próximo cierre y vencimiento',
-        path: [data.defaultClosingDay === undefined ? 'nextClosingDate' : 'nextDueDate'],
-      });
-    }
+    validateCreditCardScheduleDates(data, ctx);
 
     const hasInitialValue =
       (data.openingBalance ?? 0) > 0 || (data.preexistingInstallments?.length ?? 0) > 0;
@@ -1890,6 +1901,62 @@ export function computeCreditCardStatementChain(params: {
   return { cycles, cycleMap };
 }
 
+export interface ResolvedCreditCardNextPaymentDue {
+  period: string;
+  label: string;
+  dueDate: string;
+  amount: number;
+  amountBase: number;
+  isOverdue: boolean;
+}
+
+export function resolveCreditCardNextPaymentDue(
+  card: Pick<
+    CreditCardListItemDto,
+    'nextPaymentDue' | 'activeStatement' | 'rateToBase' | 'totalDebt'
+  >,
+  todayIso: string,
+  options?: { fallbackToTotalDebt?: boolean },
+): ResolvedCreditCardNextPaymentDue | null {
+  const rate = card.rateToBase > 0 ? card.rateToBase : 1;
+  if (card.nextPaymentDue !== undefined) {
+    if (!card.nextPaymentDue) return null;
+    return {
+      period: card.nextPaymentDue.period,
+      label: card.nextPaymentDue.label || card.nextPaymentDue.period,
+      dueDate: card.nextPaymentDue.dueDate,
+      amount: card.nextPaymentDue.amount,
+      amountBase:
+        card.nextPaymentDue.amountBase !== undefined
+          ? card.nextPaymentDue.amountBase
+          : roundCreditCardMoney(card.nextPaymentDue.amount * rate, 4),
+      isOverdue: card.nextPaymentDue.isOverdue ?? card.nextPaymentDue.dueDate < todayIso,
+    };
+  }
+
+  if (!card.activeStatement || !card.activeStatement.dueDate) {
+    return null;
+  }
+
+  const amount =
+    card.activeStatement.forecastPayable > 0
+      ? card.activeStatement.forecastPayable
+      : options?.fallbackToTotalDebt
+        ? card.totalDebt
+        : 0;
+
+  if (amount <= 0) return null;
+
+  return {
+    period: card.activeStatement.period,
+    label: card.activeStatement.label || card.activeStatement.period,
+    dueDate: card.activeStatement.dueDate,
+    amount,
+    amountBase: roundCreditCardMoney(amount * rate, 4),
+    isOverdue: card.activeStatement.dueDate < todayIso,
+  };
+}
+
 export function computeCreditCardsPortfolioKpis(
   cards: CreditCardListItemDto[],
   archivedCardsCount: number,
@@ -1921,25 +1988,11 @@ export function computeCreditCardsPortfolioKpis(
       totalAvailableCreditSum += availBase;
     }
 
-    const dueSource =
-      card.nextPaymentDue !== undefined
-        ? card.nextPaymentDue
-        : card.activeStatement.forecastPayable > 0
-          ? {
-              period: card.activeStatement.period,
-              dueDate: card.activeStatement.dueDate,
-              amount: card.activeStatement.forecastPayable,
-              amountBase: roundCreditCardMoney(card.activeStatement.forecastPayable * rate, 4),
-              isOverdue: card.activeStatement.dueDate < todayIso,
-            }
-          : null;
+    const dueSource = resolveCreditCardNextPaymentDue(card, todayIso);
 
     if (dueSource && dueSource.amount > 0) {
       const candidateDueDate = dueSource.dueDate;
-      const candidateAmountBase =
-        dueSource.amountBase !== undefined
-          ? dueSource.amountBase
-          : roundCreditCardMoney(dueSource.amount * rate, 4);
+      const candidateAmountBase = dueSource.amountBase;
       if (
         !nextDue ||
         candidateDueDate < nextDue.dueDate ||
@@ -1955,7 +2008,7 @@ export function computeCreditCardsPortfolioKpis(
           currencyCode: card.currencyCode,
           currencySymbol: card.currencySymbol,
           decimalPlaces: card.decimalPlaces,
-          isOverdue: dueSource.isOverdue ?? candidateDueDate < todayIso,
+          isOverdue: dueSource.isOverdue,
         };
       }
     }

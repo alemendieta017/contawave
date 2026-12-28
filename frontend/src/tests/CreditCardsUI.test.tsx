@@ -894,10 +894,12 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
       />,
     );
 
-    expect(screen.getByText(/Se proyectarán 3 pagos: Ene 2027 → Mar 2027/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Se proyectarán 3 pagos: Enero 2027 → Marzo 2027/i),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Ver preview de cuotas/i }));
     expect(screen.getByText('Extracto (Vence)')).toBeInTheDocument();
-    expect(screen.getByText(/Dic 2026 \(06\/01\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Diciembre 2026 \(06\/01\)/i)).toBeInTheDocument();
   });
 });

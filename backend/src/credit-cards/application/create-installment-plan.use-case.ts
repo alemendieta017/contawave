@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import {
   addMonthsToPeriod,
   buildCreditCardCycleWindows,
-  comparePeriods,
   CREDIT_CARD_BALANCE_TOLERANCE,
   CreateCreditCardInstallmentPlanRequest,
   CreateCreditCardInstallmentPlanRequestSchema,
@@ -22,7 +21,11 @@ import {
 } from '../../shared/domain/exceptions/domain.exception';
 import { distributeInstallmentPrincipals } from '../domain/credit-card-calculator';
 import { CreditCardRepository } from '../domain/repositories/credit-card.repository';
-import { getOrCreateDefaultInterestExpenseAccount } from './credit-card-interest-account.helper';
+import {
+  assertInstallmentCapitalMatchesTotal,
+  resolveInterestExpenseAccountId,
+  validateAscendingUniqueInstallmentPeriods,
+} from './credit-card-installment.helper';
 import { buildCreditCardDetail, isUntouchedOnboardingStatement } from './credit-card-mapper';
 
 @Injectable()
@@ -72,34 +75,8 @@ export class CreateInstallmentPlanUseCase {
 
         if (hasExplicitRows) {
           const explicit = parsed.installments!;
-          const seenPeriods = new Set<string>();
-          for (let i = 0; i < explicit.length; i++) {
-            const row = explicit[i];
-            if (seenPeriods.has(row.targetStatementPeriod)) {
-              throw new DomainValidationException(
-                'Cada cuota debe tener un período de extracto único.',
-              );
-            }
-            if (
-              i > 0 &&
-              comparePeriods(row.targetStatementPeriod, explicit[i - 1].targetStatementPeriod) <= 0
-            ) {
-              throw new DomainValidationException(
-                'Los períodos de las cuotas deben estar en orden ascendente.',
-              );
-            }
-            seenPeriods.add(row.targetStatementPeriod);
-          }
-
-          const rowsCapitalSum = roundCreditCardMoney(
-            explicit.reduce((s, r) => s + roundCreditCardMoney(r.principalAmount, decimals), 0),
-            decimals,
-          );
-          if (Math.abs(rowsCapitalSum - totalCapital) >= CREDIT_CARD_BALANCE_TOLERANCE) {
-            throw new DomainValidationException(
-              'La suma de capital de las cuotas debe coincidir con el capital total del plan.',
-            );
-          }
+          validateAscendingUniqueInstallmentPeriods(explicit);
+          assertInstallmentCapitalMatchesTotal(explicit, totalCapital, decimals);
 
           preparedRows = explicit.map((r, idx) => ({
             installmentNumber: parsed.startInstallmentNumber + idx,
@@ -126,7 +103,7 @@ export class CreateInstallmentPlanUseCase {
               throw new DomainValidationException('Debe indicar el monto de cada cuota.');
             }
             const avgPrincipal = totalCapital / remainingCount;
-            if (parsed.totalInstallmentAmount + 0.0001 < avgPrincipal) {
+            if (parsed.totalInstallmentAmount + CREDIT_CARD_BALANCE_TOLERANCE < avgPrincipal) {
               throw new DomainValidationException(
                 'El monto de cuota con interés no puede ser menor al capital por cuota.',
               );
@@ -191,35 +168,15 @@ export class CreateInstallmentPlanUseCase {
           categoryAccount = found;
         }
 
-        let interestExpenseAccountId: string | null = null;
-        if (effectiveWithInterest) {
-          if (parsed.interestExpenseAccountId) {
-            const intAcc = await this.accountRepository.findById(
-              parsed.interestExpenseAccountId,
+        const interestExpenseAccountId = effectiveWithInterest
+          ? await resolveInterestExpenseAccountId({
+              accountRepository: this.accountRepository,
+              userCurrencyService: this.userCurrencyService,
               userId,
-            );
-            if (
-              !intAcc ||
-              intAcc.status === 'INACTIVE' ||
-              intAcc.type !== 'EXPENSE' ||
-              intAcc.isCashOrBank ||
-              isControlAccount(intAcc)
-            ) {
-              throw new DomainValidationException(
-                'La cuenta de gasto de interés debe ser un gasto operable.',
-              );
-            }
-            interestExpenseAccountId = intAcc.id!;
-          } else {
-            const userBaseCurrency = await this.userCurrencyService.getUserBaseCurrency(userId);
-            const defaultInt = await getOrCreateDefaultInterestExpenseAccount(
-              this.accountRepository,
-              userId,
-              userBaseCurrency.id,
-            );
-            interestExpenseAccountId = defaultInt.id!;
-          }
-        }
+              requestedAccountId: parsed.interestExpenseAccountId,
+              requireAccount: true,
+            })
+          : null;
 
         let purchaseAccountingDate = parsed.purchaseDate;
         let purchaseAmountBase = roundCreditCardMoney(totalCapital * rateToBase, 4);
@@ -312,8 +269,33 @@ export class CreateInstallmentPlanUseCase {
             card.id,
             card.openingTransactionId,
           );
+          const windows = buildCreditCardCycleWindows({
+            openingDate: String(card.openingDate),
+            defaultClosingDay: card.defaultClosingDay,
+            defaultDueDay: card.defaultDueDay,
+            todayIso: originalAccountingDate,
+            persistedStatements: (card.statements || []).map((st) => ({
+              id: st.id,
+              statementPeriod: st.statementPeriod,
+              closingDate: String(st.closingDate),
+              dueDate: String(st.dueDate),
+              nextClosingDate: st.nextClosingDate ? String(st.nextClosingDate) : null,
+              nextDueDate: st.nextDueDate ? String(st.nextDueDate) : null,
+              minimumPayment: st.minimumPayment !== null ? Number(st.minimumPayment) : null,
+              closingCharges: Array.isArray(st.closingChargesJson) ? st.closingChargesJson : [],
+              closingChargesTransactionId: st.closingChargesTransactionId || null,
+              balanceAdjustmentMeta: st.balanceAdjustmentMetaJson || null,
+              balanceAdjustmentTransactionId: st.balanceAdjustmentTransactionId || null,
+              balanceAdjustmentAmount: 0,
+              closedAt: st.closedAt ? new Date(st.closedAt).toISOString() : null,
+              closedByCatchup: Boolean(st.closedByCatchup),
+              needsReview: Boolean(st.needsReview),
+              lastClosedTotal: st.lastClosedTotal !== null ? Number(st.lastClosedTotal) : null,
+            })),
+          });
           const openingPeriod =
-            existingOverride?.targetStatementPeriod || originalAccountingDate.substring(0, 7);
+            existingOverride?.targetStatementPeriod ||
+            resolvePeriodForDate(originalAccountingDate, windows);
           const openingSt = await this.creditCardRepository.findStatement(card.id, openingPeriod);
           if (openingSt?.closedAt) {
             closedReclassPeriod = openingPeriod;
@@ -424,30 +406,6 @@ export class CreateInstallmentPlanUseCase {
                 card.liabilityAccountId,
               );
               const overrides = await this.creditCardRepository.loadCycleOverridesForCard(card.id);
-              const windows = buildCreditCardCycleWindows({
-                openingDate: String(card.openingDate),
-                defaultClosingDay: card.defaultClosingDay,
-                defaultDueDay: card.defaultDueDay,
-                todayIso: String(openingSt.closingDate),
-                persistedStatements: (card.statements || []).map((st) => ({
-                  id: st.id,
-                  statementPeriod: st.statementPeriod,
-                  closingDate: String(st.closingDate),
-                  dueDate: String(st.dueDate),
-                  nextClosingDate: st.nextClosingDate ? String(st.nextClosingDate) : null,
-                  nextDueDate: st.nextDueDate ? String(st.nextDueDate) : null,
-                  minimumPayment: st.minimumPayment !== null ? Number(st.minimumPayment) : null,
-                  closingCharges: Array.isArray(st.closingChargesJson) ? st.closingChargesJson : [],
-                  closingChargesTransactionId: st.closingChargesTransactionId || null,
-                  balanceAdjustmentMeta: st.balanceAdjustmentMetaJson || null,
-                  balanceAdjustmentTransactionId: st.balanceAdjustmentTransactionId || null,
-                  balanceAdjustmentAmount: 0,
-                  closedAt: st.closedAt ? new Date(st.closedAt).toISOString() : null,
-                  closedByCatchup: Boolean(st.closedByCatchup),
-                  needsReview: Boolean(st.needsReview),
-                  lastClosedTotal: st.lastClosedTotal !== null ? Number(st.lastClosedTotal) : null,
-                })),
-              });
               const hasOtherTx = allCardTxs.some((t) => {
                 const effectivePeriod =
                   overrides.get(t.id) || resolvePeriodForDate(String(t.accountingDate), windows);

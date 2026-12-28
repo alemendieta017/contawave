@@ -6,6 +6,7 @@ import {
   addMonthsToPeriod,
   buildCreditCardInstallmentSchedule,
   comparePeriods,
+  computeCycleDatesForPeriod,
   CREDIT_CARD_BALANCE_TOLERANCE,
   CreditCardDetailResponse,
   CreditCardInstallmentPlanDto,
@@ -42,6 +43,7 @@ import {
   CC_CHIP_INACTIVE,
   CC_INPUT_CLASS,
   formatCardDateShort,
+  getCreditCardErrorMessage,
   getInstallmentPlanStatusBadgeMeta,
 } from './credit-card-ui';
 
@@ -249,8 +251,8 @@ export function InstallmentPlanDetailWorkspace({
       onUpdated(updated);
       setSavedNotice('Cambios guardados.');
       setTimeout(() => setSavedNotice(''), 3000);
-    } catch (err: any) {
-      setError(err?.message || 'No se pudieron guardar los cambios del plan.');
+    } catch (err: unknown) {
+      setError(getCreditCardErrorMessage(err, 'No se pudieron guardar los cambios del plan.'));
     } finally {
       setSaving(false);
     }
@@ -348,8 +350,8 @@ export function InstallmentPlanDetailWorkspace({
     try {
       await api.creditCards.deleteInstallmentPlan(card.id, plan.id);
       onDeleted();
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo eliminar el plan.');
+    } catch (err: unknown) {
+      setError(getCreditCardErrorMessage(err, 'No se pudo eliminar el plan.'));
       setSaving(false);
     }
   };
@@ -359,8 +361,8 @@ export function InstallmentPlanDetailWorkspace({
     try {
       const updated = await api.creditCards.undoInstallmentPlanTermination(card.id, plan.id);
       onUpdated(updated);
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo deshacer la acción.');
+    } catch (err: unknown) {
+      setError(getCreditCardErrorMessage(err, 'No se pudo deshacer la acción.'));
     } finally {
       setSaving(false);
     }
@@ -368,6 +370,16 @@ export function InstallmentPlanDetailWorkspace({
 
   const statusMeta = getInstallmentPlanStatusBadgeMeta(plan.status);
   const nextRow = rows[0] || null;
+  const nextRowDueDate = useMemo(() => {
+    if (!nextRow) return null;
+    const matchedCycle = cycles.find((c) => c.period === nextRow.targetStatementPeriod);
+    if (matchedCycle?.dueDate) return matchedCycle.dueDate;
+    return computeCycleDatesForPeriod(
+      nextRow.targetStatementPeriod,
+      card.defaultClosingDay,
+      card.defaultDueDay,
+    ).dueDate;
+  }, [nextRow, cycles, card.defaultClosingDay, card.defaultDueDay]);
   const totalDisplayCount = baseNumber + rows.length;
 
   return (
@@ -548,7 +560,7 @@ export function InstallmentPlanDetailWorkspace({
           footer={
             <p className="text-xs text-muted-foreground tabular-nums">
               {nextRow
-                ? formatStatementPeriodLabel(nextRow.targetStatementPeriod)
+                ? `${formatStatementPeriodLabel(nextRow.targetStatementPeriod)}${nextRowDueDate ? ` · Vence ${formatCardDateShort(nextRowDueDate)}` : ''}`
                 : 'Sin cuotas pendientes'}
             </p>
           }
@@ -580,6 +592,7 @@ export function InstallmentPlanDetailWorkspace({
                   <input
                     id="hlp-count"
                     type="number"
+                    inputMode="numeric"
                     min={1}
                     max={60}
                     value={helperCount}
@@ -631,6 +644,7 @@ export function InstallmentPlanDetailWorkspace({
                     {helperMode === 'RATE' ? (
                       <input
                         type="number"
+                        inputMode="decimal"
                         min={0}
                         step="0.01"
                         value={helperRate}
@@ -788,104 +802,142 @@ export function InstallmentPlanDetailWorkspace({
                   </tr>
                 ))}
 
-              {rows.map((row, idx) => (
-                <tr key={row.key}>
-                  <td className="py-2.5 px-4 font-semibold tabular-nums whitespace-nowrap">
-                    #{baseNumber + idx + 1} / {totalDisplayCount}
-                  </td>
-                  <td className="py-2.5 px-4 whitespace-nowrap">
-                    {canEdit ? (
-                      <select
-                        aria-label={`Extracto cuota ${baseNumber + idx + 1}`}
-                        value={row.targetStatementPeriod}
-                        onChange={(e) =>
-                          setRows((prev) =>
-                            prev.map((r, i) =>
-                              i === idx ? { ...r, targetStatementPeriod: e.target.value } : r,
-                            ),
-                          )
-                        }
-                        className="min-h-9 rounded-lg border border-border bg-background px-2 py-1 text-xs font-medium text-foreground"
-                      >
-                        {openPeriodOptions.map((p) => (
-                          <option key={p} value={p}>
-                            {formatStatementPeriodLabel(p)}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      formatStatementPeriodLabel(row.targetStatementPeriod)
-                    )}
-                  </td>
-                  <td className="py-2.5 px-4 text-right">
-                    {canEdit ? (
-                      <MoneyInput
-                        aria-label={`Capital cuota ${baseNumber + idx + 1}`}
-                        decimalPlaces={decimals}
-                        value={String(row.principalAmount)}
-                        onValueChange={(raw) => {
-                          const next = Math.max(0, Number(raw || 0));
-                          setRows((prev) =>
-                            prev.map((r, i) =>
-                              i === idx
-                                ? { ...r, principalAmount: roundCreditCardMoney(next, decimals) }
-                                : r,
-                            ),
-                          );
-                        }}
-                        className={cn(
-                          'w-28 ml-auto min-h-9 rounded-lg border bg-background px-2 text-right text-xs font-semibold tabular-nums',
-                          row.principalAmount <= 0 ? 'border-rose-500' : 'border-border',
-                        )}
-                      />
-                    ) : (
-                      <span className="font-semibold tabular-nums">
-                        {formatCurrency(row.principalAmount, currency)}
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-2.5 px-4 text-right">
-                    {canEdit ? (
-                      <MoneyInput
-                        aria-label={`Interés cuota ${baseNumber + idx + 1}`}
-                        decimalPlaces={decimals}
-                        value={String(row.interestAmount)}
-                        onValueChange={(raw) => {
-                          const next = Math.max(0, Number(raw || 0));
-                          setRows((prev) =>
-                            prev.map((r, i) =>
-                              i === idx
-                                ? { ...r, interestAmount: roundCreditCardMoney(next, decimals) }
-                                : r,
-                            ),
-                          );
-                        }}
-                        className="w-28 ml-auto min-h-9 rounded-lg border border-border bg-background px-2 text-right text-xs tabular-nums"
-                      />
-                    ) : (
-                      <span className="tabular-nums text-muted-foreground">
-                        {formatCurrency(row.interestAmount, currency)}
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-2.5 px-4 text-right font-bold tracking-tight tabular-nums whitespace-nowrap">
-                    {formatCurrency(row.principalAmount + row.interestAmount, currency)}
-                  </td>
-                  {canEdit && (
-                    <td className="py-2.5 px-3 text-right">
-                      <button
-                        type="button"
-                        disabled={rows.length <= 1}
-                        aria-label={`Quitar cuota ${baseNumber + idx + 1}`}
-                        onClick={() => handleRemoveRow(idx)}
-                        className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-600 disabled:opacity-30 cursor-pointer"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
+              {rows.map((row, idx) => {
+                const isPeriodDirty = row.targetStatementPeriod !== row.originalPeriod;
+                const isPrincipalDirty =
+                  Math.abs(row.principalAmount - row.originalPrincipal) >=
+                  CREDIT_CARD_BALANCE_TOLERANCE;
+                const isInterestDirty =
+                  Math.abs(row.interestAmount - row.originalInterest) >=
+                  CREDIT_CARD_BALANCE_TOLERANCE;
+                return (
+                  <tr key={row.key}>
+                    <td className="py-2.5 px-4 font-semibold tabular-nums whitespace-nowrap">
+                      #{baseNumber + idx + 1} / {totalDisplayCount}
                     </td>
-                  )}
-                </tr>
-              ))}
+                    <td
+                      className={cn(
+                        'py-2.5 px-4 whitespace-nowrap transition-colors',
+                        isPeriodDirty && 'bg-indigo-50/70 dark:bg-indigo-950/30',
+                      )}
+                    >
+                      {canEdit ? (
+                        <select
+                          aria-label={`Extracto cuota ${baseNumber + idx + 1}`}
+                          value={row.targetStatementPeriod}
+                          onChange={(e) =>
+                            setRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx ? { ...r, targetStatementPeriod: e.target.value } : r,
+                              ),
+                            )
+                          }
+                          className={cn(
+                            'min-h-9 rounded-lg border bg-background px-2 py-1 text-xs font-medium text-foreground',
+                            isPeriodDirty
+                              ? 'border-indigo-300 dark:border-indigo-700'
+                              : 'border-border',
+                          )}
+                        >
+                          {openPeriodOptions.map((p) => (
+                            <option key={p} value={p}>
+                              {formatStatementPeriodLabel(p)}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        formatStatementPeriodLabel(row.targetStatementPeriod)
+                      )}
+                    </td>
+                    <td
+                      className={cn(
+                        'py-2.5 px-4 text-right transition-colors',
+                        isPrincipalDirty && 'bg-indigo-50/70 dark:bg-indigo-950/30',
+                      )}
+                    >
+                      {canEdit ? (
+                        <MoneyInput
+                          aria-label={`Capital cuota ${baseNumber + idx + 1}`}
+                          decimalPlaces={decimals}
+                          value={String(row.principalAmount)}
+                          onValueChange={(raw) => {
+                            const next = Math.max(0, Number(raw || 0));
+                            setRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx
+                                  ? { ...r, principalAmount: roundCreditCardMoney(next, decimals) }
+                                  : r,
+                              ),
+                            );
+                          }}
+                          className={cn(
+                            'w-28 ml-auto min-h-9 rounded-lg border bg-background px-2 text-right text-xs font-semibold tabular-nums',
+                            row.principalAmount <= 0
+                              ? 'border-rose-500'
+                              : isPrincipalDirty
+                                ? 'border-indigo-300 dark:border-indigo-700'
+                                : 'border-border',
+                          )}
+                        />
+                      ) : (
+                        <span className="font-semibold tabular-nums">
+                          {formatCurrency(row.principalAmount, currency)}
+                        </span>
+                      )}
+                    </td>
+                    <td
+                      className={cn(
+                        'py-2.5 px-4 text-right transition-colors',
+                        isInterestDirty && 'bg-indigo-50/70 dark:bg-indigo-950/30',
+                      )}
+                    >
+                      {canEdit ? (
+                        <MoneyInput
+                          aria-label={`Interés cuota ${baseNumber + idx + 1}`}
+                          decimalPlaces={decimals}
+                          value={String(row.interestAmount)}
+                          onValueChange={(raw) => {
+                            const next = Math.max(0, Number(raw || 0));
+                            setRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx
+                                  ? { ...r, interestAmount: roundCreditCardMoney(next, decimals) }
+                                  : r,
+                              ),
+                            );
+                          }}
+                          className={cn(
+                            'w-28 ml-auto min-h-9 rounded-lg border bg-background px-2 text-right text-xs tabular-nums',
+                            isInterestDirty
+                              ? 'border-indigo-300 dark:border-indigo-700'
+                              : 'border-border',
+                          )}
+                        />
+                      ) : (
+                        <span className="tabular-nums text-muted-foreground">
+                          {formatCurrency(row.interestAmount, currency)}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-4 text-right font-bold tracking-tight tabular-nums whitespace-nowrap">
+                      {formatCurrency(row.principalAmount + row.interestAmount, currency)}
+                    </td>
+                    {canEdit && (
+                      <td className="py-2.5 px-3 text-right">
+                        <button
+                          type="button"
+                          disabled={rows.length <= 1}
+                          aria-label={`Quitar cuota ${baseNumber + idx + 1}`}
+                          onClick={() => handleRemoveRow(idx)}
+                          className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-600 disabled:opacity-30 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -912,115 +964,135 @@ export function InstallmentPlanDetailWorkspace({
               </div>
             ))}
 
-          {rows.map((row, idx) => (
-            <div key={`m-${row.key}`} className="p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold tabular-nums text-foreground">
-                  Cuota #{baseNumber + idx + 1} / {totalDisplayCount}
-                </span>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold tracking-tight tabular-nums text-foreground">
-                    {formatCurrency(row.principalAmount + row.interestAmount, currency)}
+          {rows.map((row, idx) => {
+            const isPeriodDirty = row.targetStatementPeriod !== row.originalPeriod;
+            const isPrincipalDirty =
+              Math.abs(row.principalAmount - row.originalPrincipal) >=
+              CREDIT_CARD_BALANCE_TOLERANCE;
+            const isInterestDirty =
+              Math.abs(row.interestAmount - row.originalInterest) >= CREDIT_CARD_BALANCE_TOLERANCE;
+            return (
+              <div key={`m-${row.key}`} className="p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold tabular-nums text-foreground">
+                    Cuota #{baseNumber + idx + 1} / {totalDisplayCount}
                   </span>
-                  {canEdit && (
-                    <button
-                      type="button"
-                      disabled={rows.length <= 1}
-                      aria-label={`Quitar cuota móvil ${baseNumber + idx + 1}`}
-                      onClick={() => handleRemoveRow(idx)}
-                      className="min-h-9 min-w-9 flex items-center justify-center rounded-lg text-muted-foreground hover:text-rose-600 disabled:opacity-30 cursor-pointer"
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold tracking-tight tabular-nums text-foreground">
+                      {formatCurrency(row.principalAmount + row.interestAmount, currency)}
+                    </span>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        disabled={rows.length <= 1}
+                        aria-label={`Quitar cuota móvil ${baseNumber + idx + 1}`}
+                        onClick={() => handleRemoveRow(idx)}
+                        className="min-h-9 min-w-9 flex items-center justify-center rounded-lg text-muted-foreground hover:text-rose-600 disabled:opacity-30 cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2">
+                  {canEdit ? (
+                    <select
+                      aria-label={`Extracto móvil cuota ${baseNumber + idx + 1}`}
+                      value={row.targetStatementPeriod}
+                      onChange={(e) =>
+                        setRows((prev) =>
+                          prev.map((r, i) =>
+                            i === idx ? { ...r, targetStatementPeriod: e.target.value } : r,
+                          ),
+                        )
+                      }
+                      className={cn(
+                        CC_INPUT_CLASS,
+                        isPeriodDirty &&
+                          'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-300 dark:border-indigo-700',
+                      )}
                     >
-                      <X className="w-4 h-4" />
-                    </button>
+                      {openPeriodOptions.map((p) => (
+                        <option key={p} value={p}>
+                          {formatStatementPeriodLabel(p)}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">
+                      {formatStatementPeriodLabel(row.targetStatementPeriod)}
+                    </span>
                   )}
-                </div>
-              </div>
 
-              <div className="grid grid-cols-1 gap-2">
-                {canEdit ? (
-                  <select
-                    aria-label={`Extracto móvil cuota ${baseNumber + idx + 1}`}
-                    value={row.targetStatementPeriod}
-                    onChange={(e) =>
-                      setRows((prev) =>
-                        prev.map((r, i) =>
-                          i === idx ? { ...r, targetStatementPeriod: e.target.value } : r,
-                        ),
-                      )
-                    }
-                    className={CC_INPUT_CLASS}
-                  >
-                    {openPeriodOptions.map((p) => (
-                      <option key={p} value={p}>
-                        {formatStatementPeriodLabel(p)}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <span className="text-xs text-muted-foreground">
-                    {formatStatementPeriodLabel(row.targetStatementPeriod)}
-                  </span>
-                )}
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <span className="block text-xs text-muted-foreground">Capital</span>
-                    {canEdit ? (
-                      <MoneyInput
-                        aria-label={`Capital móvil cuota ${baseNumber + idx + 1}`}
-                        decimalPlaces={decimals}
-                        value={String(row.principalAmount)}
-                        onValueChange={(raw) => {
-                          const next = Math.max(0, Number(raw || 0));
-                          setRows((prev) =>
-                            prev.map((r, i) =>
-                              i === idx
-                                ? { ...r, principalAmount: roundCreditCardMoney(next, decimals) }
-                                : r,
-                            ),
-                          );
-                        }}
-                        className={cn(
-                          CC_INPUT_CLASS,
-                          'text-right font-semibold',
-                          row.principalAmount <= 0 && 'border-rose-500',
-                        )}
-                      />
-                    ) : (
-                      <span className="block text-right text-xs font-semibold tabular-nums">
-                        {formatCurrency(row.principalAmount, currency)}
-                      </span>
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <span className="block text-xs text-muted-foreground">Interés est.</span>
-                    {canEdit ? (
-                      <MoneyInput
-                        aria-label={`Interés móvil cuota ${baseNumber + idx + 1}`}
-                        decimalPlaces={decimals}
-                        value={String(row.interestAmount)}
-                        onValueChange={(raw) => {
-                          const next = Math.max(0, Number(raw || 0));
-                          setRows((prev) =>
-                            prev.map((r, i) =>
-                              i === idx
-                                ? { ...r, interestAmount: roundCreditCardMoney(next, decimals) }
-                                : r,
-                            ),
-                          );
-                        }}
-                        className={cn(CC_INPUT_CLASS, 'text-right')}
-                      />
-                    ) : (
-                      <span className="block text-right text-xs tabular-nums text-muted-foreground">
-                        {formatCurrency(row.interestAmount, currency)}
-                      </span>
-                    )}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <span className="block text-xs text-muted-foreground">Capital</span>
+                      {canEdit ? (
+                        <MoneyInput
+                          aria-label={`Capital móvil cuota ${baseNumber + idx + 1}`}
+                          decimalPlaces={decimals}
+                          value={String(row.principalAmount)}
+                          onValueChange={(raw) => {
+                            const next = Math.max(0, Number(raw || 0));
+                            setRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx
+                                  ? { ...r, principalAmount: roundCreditCardMoney(next, decimals) }
+                                  : r,
+                              ),
+                            );
+                          }}
+                          className={cn(
+                            CC_INPUT_CLASS,
+                            'text-right font-semibold',
+                            row.principalAmount <= 0
+                              ? 'border-rose-500'
+                              : isPrincipalDirty &&
+                                  'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-300 dark:border-indigo-700',
+                          )}
+                        />
+                      ) : (
+                        <span className="block text-right text-xs font-semibold tabular-nums">
+                          {formatCurrency(row.principalAmount, currency)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="space-y-1">
+                      <span className="block text-xs text-muted-foreground">Interés est.</span>
+                      {canEdit ? (
+                        <MoneyInput
+                          aria-label={`Interés móvil cuota ${baseNumber + idx + 1}`}
+                          decimalPlaces={decimals}
+                          value={String(row.interestAmount)}
+                          onValueChange={(raw) => {
+                            const next = Math.max(0, Number(raw || 0));
+                            setRows((prev) =>
+                              prev.map((r, i) =>
+                                i === idx
+                                  ? { ...r, interestAmount: roundCreditCardMoney(next, decimals) }
+                                  : r,
+                              ),
+                            );
+                          }}
+                          className={cn(
+                            CC_INPUT_CLASS,
+                            'text-right',
+                            isInterestDirty &&
+                              'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-300 dark:border-indigo-700',
+                          )}
+                        />
+                      ) : (
+                        <span className="block text-right text-xs tabular-nums text-muted-foreground">
+                          {formatCurrency(row.interestAmount, currency)}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
