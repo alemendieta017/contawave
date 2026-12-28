@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { ContactDto } from '@sistema-contable/shared';
 import { X, Plus, Pencil, Trash2, Check, Users, Search } from 'lucide-react';
 import { api } from '../../services/api';
+import { getErrorMessage } from '../../lib/utils';
 
 function getContactInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -75,8 +76,8 @@ export default function ContactsModal({
         onSelectContact(created);
         onClose();
       }
-    } catch (err: any) {
-      setError(err.message || 'No se pudo crear el contacto.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo crear el contacto.'));
     } finally {
       setSaving(false);
     }
@@ -103,8 +104,8 @@ export default function ContactsModal({
       });
       setEditingId(null);
       await onUpdated();
-    } catch (err: any) {
-      setError(err.message || 'No se pudo actualizar el contacto.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo actualizar el contacto.'));
     } finally {
       setSaving(false);
     }
@@ -116,9 +117,12 @@ export default function ContactsModal({
       setError('');
       await api.contacts.delete(c.id);
       await onUpdated();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(
-        err.message || 'No se pudo eliminar el contacto (puede tener compromisos asociados).',
+        getErrorMessage(
+          err,
+          'No se pudo eliminar el contacto (puede tener compromisos asociados).',
+        ),
       );
     } finally {
       setSaving(false);

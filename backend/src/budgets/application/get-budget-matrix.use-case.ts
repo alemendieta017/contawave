@@ -4,6 +4,7 @@ import {
   BudgetMatrixRow,
   BudgetMatrixSection,
   BudgetMatrixSectionKey,
+  BudgetMatrixSummary,
   CashFlowDirection,
   FlowIntention,
   RollingBudgetMatrixResponse,
@@ -72,8 +73,8 @@ export class GetBudgetMatrixUseCase {
       fiscalYearId?: string;
       fiscalYearName?: string;
       rows?: BudgetMatrixRow[];
-      summary?: any;
-      categoryTotals?: any;
+      summary?: BudgetMatrixSummary;
+      categoryTotals?: Record<string, Record<string, number> & { total: number }>;
     }
   > {
     const startPeriod = startPeriodOrFiscalYear;
@@ -181,6 +182,16 @@ export class GetBudgetMatrixUseCase {
       }
 
       const accountRowsMap = new Map<string, BudgetMatrixRow[]>();
+      const accumulateCategoryTotal = (accountType: string, periodId: string, val: number) => {
+        if (!categoryTotals[accountType]) {
+          categoryTotals[accountType] = { total: 0 };
+        }
+        if (!categoryTotals[accountType][periodId]) {
+          categoryTotals[accountType][periodId] = 0;
+        }
+        categoryTotals[accountType][periodId] += val;
+        categoryTotals[accountType].total += val;
+      };
 
       for (const account of accounts) {
         const isParent = parentAccountIdSet.has(account.id);
@@ -190,7 +201,7 @@ export class GetBudgetMatrixUseCase {
           const accountSubRows: BudgetMatrixRow[] = [];
           for (const [subRowId, subRowMeta] of subRowsMap.entries()) {
             const amounts: Record<string, number> = {};
-            const flowIntentions: Record<string, any> = {};
+            const flowIntentions: Record<string, FlowIntention | null> = {};
             let rowTotal = 0;
 
             for (const period of formattedPeriods) {
@@ -204,14 +215,7 @@ export class GetBudgetMatrixUseCase {
               rowTotal += val;
 
               if (!isParent) {
-                if (!categoryTotals[account.type]) {
-                  categoryTotals[account.type] = { total: 0 };
-                }
-                if (!categoryTotals[account.type][period.id]) {
-                  categoryTotals[account.type][period.id] = 0;
-                }
-                categoryTotals[account.type][period.id] += val;
-                categoryTotals[account.type].total += val;
+                accumulateCategoryTotal(account.type, period.id, val);
               }
             }
 
@@ -235,7 +239,7 @@ export class GetBudgetMatrixUseCase {
         } else {
           // Standard single row for account
           const amounts: Record<string, number> = {};
-          const flowIntentions: Record<string, any> = {};
+          const flowIntentions: Record<string, FlowIntention | null> = {};
           let rowTotal = 0;
           let rowCashFlowDirection: CashFlowDirection | null = null;
 
@@ -253,14 +257,7 @@ export class GetBudgetMatrixUseCase {
             rowTotal += val;
 
             if (!isParent) {
-              if (!categoryTotals[account.type]) {
-                categoryTotals[account.type] = { total: 0 };
-              }
-              if (!categoryTotals[account.type][period.id]) {
-                categoryTotals[account.type][period.id] = 0;
-              }
-              categoryTotals[account.type][period.id] += val;
-              categoryTotals[account.type].total += val;
+              accumulateCategoryTotal(account.type, period.id, val);
             }
           }
 

@@ -5,7 +5,6 @@ import { AccountRepository } from '../../accounts/domain/repositories/account.re
 import { UserCurrencyService } from '../../currencies/application/user-currency.service';
 import { CurrencyRepository } from '../../currencies/domain/repositories/currency.repository';
 import { SystemAccountService } from '../../ledger/application/system-account.service';
-import { isControlAccount } from '../../ledger/application/transaction-guards';
 import { TransactionManager } from '../../shared/application/ports/transaction-manager.port';
 import {
   DomainValidationException,
@@ -14,6 +13,10 @@ import {
 import { roundMoney } from '../domain/loan-calculator';
 import { LoanRepository } from '../domain/repositories/loan.repository';
 import { GetLoansUseCase } from './get-loans.use-case';
+import {
+  validateExpenseLoanAccount,
+  validateLiquidLoanAccount,
+} from './loan-account-validator.helper';
 
 @Injectable()
 export class CreateLoanUseCase {
@@ -27,40 +30,16 @@ export class CreateLoanUseCase {
     private readonly userCurrencyService: UserCurrencyService,
   ) {}
 
-  private async validateLiquidAccount(
+  private validateLiquidAccount(
     userId: string,
     accountId: string,
     label: string,
   ): Promise<Account> {
-    const account = await this.accountRepository.findById(accountId, userId);
-    if (!account) {
-      throw new EntityNotFoundException(`${label} no encontrada`);
-    }
-    if (account.status === 'INACTIVE') {
-      throw new DomainValidationException(`La cuenta "${account.name}" está inactiva`);
-    }
-    if (isControlAccount(account) || !account.isCashOrBank) {
-      throw new DomainValidationException(
-        `La cuenta "${account.name}" debe ser una cuenta líquida (efectivo o banco)`,
-      );
-    }
-    return account;
+    return validateLiquidLoanAccount(this.accountRepository, userId, accountId, label);
   }
 
-  private async validateExpenseAccount(userId: string, accountId: string): Promise<Account> {
-    const account = await this.accountRepository.findById(accountId, userId);
-    if (!account) {
-      throw new EntityNotFoundException(`Categoría de gasto con ID ${accountId} no encontrada`);
-    }
-    if (account.status === 'INACTIVE') {
-      throw new DomainValidationException(`La categoría "${account.name}" está inactiva`);
-    }
-    if (account.type !== 'EXPENSE' || account.isCashOrBank || isControlAccount(account)) {
-      throw new DomainValidationException(
-        `La cuenta "${account.name}" debe ser una categoría de Gasto operable`,
-      );
-    }
-    return account;
+  private validateExpenseAccount(userId: string, accountId: string): Promise<Account> {
+    return validateExpenseLoanAccount(this.accountRepository, userId, accountId);
   }
 
   async execute(userId: string, dto: CreateLoanRequest): Promise<LoanDto> {

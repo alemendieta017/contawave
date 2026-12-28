@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { api } from '../../services/api';
 import { PeriodResponse } from '@sistema-contable/shared';
+import { getErrorMessage } from '../../lib/utils';
 import {
   Plus,
   Calendar,
@@ -106,8 +107,8 @@ export default function PeriodsPage() {
       setError('');
       const data = await api.periods.list();
       setPeriods(data || []);
-    } catch (err: any) {
-      setError(err.message || 'Error al cargar la información de períodos.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Error al cargar la información de períodos.'));
     } finally {
       if (isInitial) setLoading(false);
     }
@@ -134,8 +135,8 @@ export default function PeriodsPage() {
       setExpandedYears((prev) => ({ ...prev, [year]: true }));
 
       await loadData(false);
-    } catch (err: any) {
-      setError(err.message || 'Error al asegurar el período contable.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Error al asegurar el período contable.'));
     } finally {
       setActionLoading(false);
     }
@@ -157,8 +158,8 @@ export default function PeriodsPage() {
       await api.reports.reconstructBalances();
       setSuccess('Saldos contables continuos reconstruidos con éxito.');
       await loadData(false);
-    } catch (err: any) {
-      setError(err.message || 'Error al reconstruir saldos.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Error al reconstruir saldos.'));
     } finally {
       setActionLoading(false);
     }
@@ -178,7 +179,7 @@ export default function PeriodsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-800 dark:text-slate-100">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">
             Períodos Contables
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -272,7 +273,7 @@ export default function PeriodsPage() {
                     </div>
                     <div>
                       <div className="flex items-center gap-2.5">
-                        <h3 className="font-extrabold text-slate-800 dark:text-slate-200 text-base">
+                        <h3 className="font-bold text-slate-800 dark:text-slate-200 text-base">
                           Año {year}
                         </h3>
                         <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 tabular-nums">
@@ -297,7 +298,7 @@ export default function PeriodsPage() {
                           </div>
                           <div>
                             <div className="flex items-center gap-2">
-                              <p className="font-extrabold text-xs text-slate-800 dark:text-slate-200">
+                              <p className="font-bold text-xs text-slate-800 dark:text-slate-200">
                                 {formatPeriodLabel(period.name)}
                               </p>
                               <span className="text-xs text-slate-400 dark:text-slate-500 font-medium tabular-nums">
@@ -331,7 +332,7 @@ export default function PeriodsPage() {
           <div className="bg-white dark:bg-slate-800 rounded-3xl p-6 w-full max-w-md shadow-xl border border-slate-100 dark:border-slate-700 animate-in zoom-in-95 duration-200">
             <div className="flex items-center gap-2.5 mb-2">
               <ShieldCheck className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-              <h3 className="font-extrabold text-slate-800 dark:text-slate-200 text-base">
+              <h3 className="font-bold text-slate-800 dark:text-slate-200 text-base">
                 Asegurar Período Contable
               </h3>
             </div>
@@ -382,7 +383,7 @@ export default function PeriodsPage() {
           <div className="bg-white dark:bg-slate-800 rounded-3xl p-6 flex flex-col items-center max-w-xs shadow-xl border border-slate-100 dark:border-slate-700 text-center space-y-4">
             <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
             <div>
-              <p className="font-extrabold text-slate-800 dark:text-slate-200 text-sm">
+              <p className="font-bold text-slate-800 dark:text-slate-200 text-sm">
                 Procesando períodos contables...
               </p>
               <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 font-semibold">

@@ -23,7 +23,32 @@ import {
   Plus,
   SlidersHorizontal,
 } from 'lucide-react';
-import { formatCurrency } from '../../lib/utils';
+import type { TransactionOriginModule } from '@sistema-contable/shared';
+import { formatCurrency, getErrorMessage, type CurrencyInfo } from '../../lib/utils';
+
+type TransactionEntryRecord = {
+  id: string;
+  accountId: string;
+  entryType: 'DEBIT' | 'CREDIT';
+  amount: number;
+  amountBase?: number;
+  account: {
+    id: string;
+    name: string;
+    type: string;
+    currency?: CurrencyInfo;
+  };
+};
+
+type TransactionRecord = {
+  id: string;
+  accountingDate: string;
+  createdAt?: string;
+  description: string;
+  originModule?: TransactionOriginModule;
+  originEntityId?: string | null;
+  entries: TransactionEntryRecord[];
+};
 
 type Account = {
   id: string;
@@ -81,8 +106,8 @@ function TransactionsPageContent() {
   }, [urlAccountId]);
 
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [currencies, setCurrencies] = useState<any[]>([]);
-  const [transactions, setTransactions] = useState<any[]>([]);
+  const [currencies, setCurrencies] = useState<Array<CurrencyInfo & { isBase?: boolean }>>([]);
+  const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -121,8 +146,8 @@ function TransactionsPageContent() {
       setAccounts(accs || []);
       setCurrencies(curs || []);
       setTransactions(txs || []);
-    } catch (err: any) {
-      setError(err.message || 'Error al cargar registros contables.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Error al cargar registros contables.'));
     } finally {
       setLoading(false);
     }
@@ -141,8 +166,8 @@ function TransactionsPageContent() {
       await api.transactions.delete(id);
       setSuccess('Asiento contable eliminado con éxito.');
       fetchData();
-    } catch (err: any) {
-      setError(err.message || 'Error al eliminar transacción.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Error al eliminar transacción.'));
     } finally {
       setLoading(false);
     }
@@ -152,7 +177,7 @@ function TransactionsPageContent() {
   const filteredTransactions = transactions.filter((tx) => {
     // 1. Account Filter
     if (selectedAccountId) {
-      const containsAccount = tx.entries.some((e: any) => e.accountId === selectedAccountId);
+      const containsAccount = tx.entries.some((e) => e.accountId === selectedAccountId);
       if (!containsAccount) return false;
     }
 
@@ -160,7 +185,7 @@ function TransactionsPageContent() {
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       const matchDesc = tx.description.toLowerCase().includes(q);
-      const matchAccount = tx.entries.some((e: any) => e.account?.name.toLowerCase().includes(q));
+      const matchAccount = tx.entries.some((e) => e.account?.name.toLowerCase().includes(q));
       if (!matchDesc && !matchAccount) return false;
     }
 
@@ -179,7 +204,7 @@ function TransactionsPageContent() {
   let totalExpense = 0;
 
   filteredTransactions.forEach((tx) => {
-    tx.entries.forEach((entry: any) => {
+    tx.entries.forEach((entry) => {
       if (entry.entryType === 'CREDIT' && entry.account?.type === 'INCOME') {
         totalIncome += Number(entry.amountBase || entry.amount);
       }
@@ -272,27 +297,27 @@ function TransactionsPageContent() {
         {/* Counters Row */}
         <div className="grid grid-cols-3 divide-x divide-slate-200 dark:divide-slate-700/60 py-2.5 bg-slate-50/30 dark:bg-slate-900/10">
           <div className="text-center px-1 min-w-0">
-            <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block">
+            <span className="text-3xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block">
               Ingresos
             </span>
-            <span className="text-xs font-extrabold text-green-500 block mt-0.5 whitespace-nowrap overflow-x-auto no-scrollbar">
+            <span className="text-xs font-bold text-green-500 block mt-0.5 whitespace-nowrap overflow-x-auto no-scrollbar">
               {formatCurrency(totalIncome, baseCurrency)}
             </span>
           </div>
           <div className="text-center px-1 min-w-0">
-            <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block">
+            <span className="text-3xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block">
               Egresos
             </span>
-            <span className="text-xs font-extrabold text-red-500 block mt-0.5 whitespace-nowrap overflow-x-auto no-scrollbar">
+            <span className="text-xs font-bold text-red-500 block mt-0.5 whitespace-nowrap overflow-x-auto no-scrollbar">
               {formatCurrency(totalExpense, baseCurrency)}
             </span>
           </div>
           <div className="text-center px-1 min-w-0">
-            <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block">
+            <span className="text-3xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block">
               Neto
             </span>
             <span
-              className={`text-xs font-extrabold block mt-0.5 whitespace-nowrap overflow-x-auto no-scrollbar ${
+              className={`text-xs font-bold block mt-0.5 whitespace-nowrap overflow-x-auto no-scrollbar ${
                 netBalance >= 0 ? 'text-indigo-500' : 'text-red-500'
               }`}
             >
@@ -403,7 +428,7 @@ function TransactionsPageContent() {
               <p className="text-4xs font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider truncate">
                 Ingresos
               </p>
-              <h4 className="text-sm sm:text-base font-extrabold text-green-500 mt-0.5 truncate">
+              <h4 className="text-sm sm:text-base font-bold text-green-500 mt-0.5 truncate">
                 {formatCurrency(totalIncome, baseCurrency)}
               </h4>
             </div>
@@ -417,7 +442,7 @@ function TransactionsPageContent() {
               <p className="text-4xs font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider truncate">
                 Egresos
               </p>
-              <h4 className="text-sm sm:text-base font-extrabold text-red-500 mt-0.5 truncate">
+              <h4 className="text-sm sm:text-base font-bold text-red-500 mt-0.5 truncate">
                 {formatCurrency(totalExpense, baseCurrency)}
               </h4>
             </div>
@@ -432,7 +457,7 @@ function TransactionsPageContent() {
                 Saldo Neto
               </p>
               <h4
-                className={`text-sm sm:text-base font-extrabold mt-0.5 truncate ${
+                className={`text-sm sm:text-base font-bold mt-0.5 truncate ${
                   netBalance >= 0 ? 'text-indigo-500' : 'text-red-500'
                 }`}
               >

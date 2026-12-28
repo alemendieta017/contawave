@@ -2,7 +2,12 @@
 
 import React, { useState, useEffect } from 'react';
 import { api } from '../../services/api';
-import { formatCurrency, resolveCurrencyInfo } from '../../lib/utils';
+import {
+  formatCurrency,
+  getErrorMessage,
+  resolveCurrencyInfo,
+  type CurrencyInfo,
+} from '../../lib/utils';
 import { MoneyInput } from '../ui/MoneyInput';
 import {
   BudgetControlSection,
@@ -20,7 +25,7 @@ interface BudgetTransferModalProps {
   onClose: () => void;
   onSuccess: () => void;
   initialSourceAccountId?: string;
-  baseCurrency?: any;
+  baseCurrency?: CurrencyInfo | null;
 }
 
 export const BudgetTransferModal: React.FC<BudgetTransferModalProps> = ({
@@ -158,8 +163,8 @@ export const BudgetTransferModal: React.FC<BudgetTransferModalProps> = ({
         reason: reason.trim() || undefined,
       });
       onSuccess();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Error al reasignar presupuesto.');
+    } catch (err: unknown) {
+      setErrorMsg(getErrorMessage(err, 'Error al reasignar presupuesto.'));
     } finally {
       setIsLoading(false);
     }
@@ -176,7 +181,7 @@ export const BudgetTransferModal: React.FC<BudgetTransferModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full sm:max-w-lg bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] sm:max-h-[90vh] animate-in slide-in-from-bottom-full sm:slide-in-from-none sm:zoom-in-95 duration-200">
+      <div className="w-full sm:max-w-lg bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[var(--modal-max-h)] sm:max-h-[var(--modal-max-h-sm)] animate-in slide-in-from-bottom-full sm:slide-in-from-none sm:zoom-in-95 duration-200">
         {/* Mobile Pull Handle Indicator */}
         <div className="w-12 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto my-2.5 sm:hidden shrink-0" />
 
@@ -197,7 +202,7 @@ export const BudgetTransferModal: React.FC<BudgetTransferModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 flex items-center justify-center"
             title="Cerrar ventana"
           >
             <X className="w-5 h-5" />
@@ -250,7 +255,7 @@ export const BudgetTransferModal: React.FC<BudgetTransferModalProps> = ({
             <select
               value={sourceAccountId}
               onChange={(e) => setSourceAccountId(e.target.value)}
-              className="w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-medium focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none min-h-[44px]"
+              className="w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-medium focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none min-h-11"
             >
               <option value="">Seleccione cuenta origen...</option>
               {eligibleSourceItems.map((item) => (
@@ -260,7 +265,7 @@ export const BudgetTransferModal: React.FC<BudgetTransferModalProps> = ({
               ))}
             </select>
             {selectedSourceItem && (
-              <p className="text-[11px] text-indigo-600 dark:text-indigo-400 mt-1.5 tabular-nums font-semibold">
+              <p className="text-2xs text-indigo-600 dark:text-indigo-400 mt-1.5 tabular-nums font-semibold">
                 Saldo disponible transferible:{' '}
                 {formatCurrency(selectedSourceItem.available, baseCurrency)}
               </p>
@@ -276,7 +281,7 @@ export const BudgetTransferModal: React.FC<BudgetTransferModalProps> = ({
               value={targetAccountId}
               onChange={(e) => setTargetAccountId(e.target.value)}
               disabled={eligibleTargetItems.length === 0}
-              className="w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-medium focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none disabled:opacity-50 min-h-[44px]"
+              className="w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-medium focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none disabled:opacity-50 min-h-11"
             >
               <option value="">
                 {eligibleTargetItems.length === 0
@@ -304,7 +309,7 @@ export const BudgetTransferModal: React.FC<BudgetTransferModalProps> = ({
               value={amount}
               onValueChange={(raw) => setAmount(raw)}
               placeholder="Ej: 150000"
-              className="w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-bold focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none min-h-[44px]"
+              className="w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-bold focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none min-h-11"
             />
           </div>
 
@@ -318,7 +323,7 @@ export const BudgetTransferModal: React.FC<BudgetTransferModalProps> = ({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Ej: Reasignación de remanente de suministros para reforzar inversión en fondos..."
-              className="w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-xs focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none resize-none min-h-[50px]"
+              className="w-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2.5 text-xs focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none resize-none min-h-12"
             />
           </div>
 
@@ -327,14 +332,14 @@ export const BudgetTransferModal: React.FC<BudgetTransferModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold transition-colors cursor-pointer min-h-[44px]"
+              className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold transition-colors cursor-pointer min-h-11"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={isLoading || !sourceAccountId || !targetAccountId}
-              className="flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition-all cursor-pointer min-h-[44px]"
+              className="flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition-all cursor-pointer min-h-11"
             >
               <ArrowLeftRight className="w-3.5 h-3.5" />
               <span>{isLoading ? 'Procesando...' : 'Confirmar Transferencia'}</span>

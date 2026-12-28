@@ -199,9 +199,10 @@ describe('DangerZone Components', () => {
     });
 
     test('displays error message when password is wrong', async () => {
-      const error = new Error('Unauthorized') as any;
-      error.status = 401;
-      error.code = AuthErrorCode.INVALID_CURRENT_PASSWORD;
+      const error = Object.assign(new Error('Unauthorized'), {
+        status: 401,
+        code: AuthErrorCode.INVALID_CURRENT_PASSWORD,
+      });
       (api.dangerZone.resetData as jest.Mock).mockRejectedValue(error);
 
       render(<FactoryResetModal isOpen={true} onClose={jest.fn()} onSuccess={jest.fn()} />);
@@ -306,9 +307,10 @@ describe('DangerZone Components', () => {
     });
 
     test('displays error message when password fails in DeleteAccountModal', async () => {
-      const error = new Error('Unauthorized') as any;
-      error.status = 401;
-      error.code = AuthErrorCode.INVALID_CURRENT_PASSWORD;
+      const error = Object.assign(new Error('Unauthorized'), {
+        status: 401,
+        code: AuthErrorCode.INVALID_CURRENT_PASSWORD,
+      });
       (api.dangerZone.deleteAccount as jest.Mock).mockRejectedValue(error);
 
       render(<DeleteAccountModal isOpen={true} onClose={jest.fn()} />);

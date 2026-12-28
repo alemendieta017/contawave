@@ -22,7 +22,7 @@ import {
 } from '@sistema-contable/shared';
 import { api } from '../../services/api';
 import type { AccountOption } from '../../types/account';
-import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
+import { cn, formatCurrency, getErrorMessage, type CurrencyInfo } from '../../lib/utils';
 import { KpiCard } from '../../components/ui/KpiCard';
 import { CurrencyItem, NewCreditCardModal } from '../../components/credit-cards/NewCreditCardModal';
 import { RecordCardPaymentModal } from '../../components/credit-cards/RecordCardPaymentModal';
@@ -99,8 +99,8 @@ export default function CreditCardsPage() {
       setKpis(ccRes?.kpis || DEFAULT_KPIS);
       setAccounts(Array.isArray(accRes) ? accRes : accRes?.accounts || []);
       setCurrencies(Array.isArray(curRes) ? curRes : []);
-    } catch (err: any) {
-      setError(err?.message || 'No se pudieron cargar las tarjetas de crédito.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudieron cargar las tarjetas de crédito.'));
     } finally {
       setLoading(false);
     }
@@ -122,8 +122,8 @@ export default function CreditCardsPage() {
     try {
       await api.creditCards.reactivate(cardId);
       await loadData();
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo reactivar la tarjeta.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo reactivar la tarjeta.'));
     } finally {
       setReactivatingId(null);
     }

@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { CREDIT_CARD_BALANCE_TOLERANCE } from '@sistema-contable/shared';
 import { api } from '../services/api';
+import { getErrorMessage } from '../lib/utils';
 import { Save } from 'lucide-react';
 
 interface Currency {
@@ -50,8 +52,8 @@ export default function CurrencySettings() {
       await api.currencies.updateRate(id, rate);
       setSuccess('Tasa de cambio actualizada con éxito.');
       loadCurrencies();
-    } catch (err: any) {
-      setError(err.message || 'Error al actualizar tasa.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Error al actualizar tasa.'));
     } finally {
       setLoading(false);
     }
@@ -88,17 +90,18 @@ export default function CurrencySettings() {
               className="flex items-center justify-between gap-3 p-3 bg-slate-50 dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800"
             >
               <div className="text-xs">
-                <p className="font-extrabold text-slate-800 dark:text-slate-200">{c.code}</p>
+                <p className="font-bold text-slate-800 dark:text-slate-200">{c.code}</p>
                 <p className="text-4xs text-slate-400 font-semibold mt-0.5">{c.name}</p>
               </div>
 
               <div className="flex items-center gap-2">
                 <input
                   type="number"
-                  step="0.0001"
+                  inputMode="decimal"
+                  step={String(CREDIT_CARD_BALANCE_TOLERANCE)}
                   value={rates[c.id] || ''}
                   onChange={(e) => setRates({ ...rates, [c.id]: e.target.value })}
-                  className="w-28 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2 text-xs outline-none text-right font-extrabold text-slate-800 dark:text-slate-100"
+                  className="w-28 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2 text-xs outline-none text-right font-bold text-slate-800 dark:text-slate-100"
                 />
                 <button
                   onClick={() => handleUpdateRate(c.id, Number(rates[c.id]))}

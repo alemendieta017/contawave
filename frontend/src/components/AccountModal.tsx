@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useId } from 'react';
 import { X, AlertCircle, ChevronDown, Check } from 'lucide-react';
 import { api } from '../services/api';
-import { resolveCurrencyInfo } from '../lib/utils';
+import { getErrorMessage, resolveCurrencyInfo } from '../lib/utils';
 import { AccountType } from '@sistema-contable/shared';
 import { MoneyInput } from './ui/MoneyInput';
 
@@ -159,8 +159,8 @@ export default function AccountModal({
         onSuccess(created);
       }
       onClose();
-    } catch (err: any) {
-      setError(err.message || 'Error al guardar la cuenta.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Error al guardar la cuenta.'));
     } finally {
       setLoading(false);
     }

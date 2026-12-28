@@ -880,7 +880,7 @@ export interface RecurringScheduleDto {
   accountName?: string;
   categoryName?: string;
   isActive: boolean;
-  metadata?: Record<string, any> | null;
+  metadata?: Record<string, unknown> | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -1229,6 +1229,39 @@ export const LoanInstallmentInputSchema = z.object({
 });
 export type LoanInstallmentInput = z.infer<typeof LoanInstallmentInputSchema>;
 
+const validateUniqueLoanColumnsAndInstallments = (
+  data: {
+    chargeColumns?: Array<{ clientKey: string }>;
+    installments: Array<{ installmentNumber: number }>;
+  },
+  ctx: z.RefinementCtx,
+) => {
+  const seenKeys = new Set<string>();
+  for (const col of data.chargeColumns || []) {
+    if (seenKeys.has(col.clientKey)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `Columna duplicada: ${col.clientKey}`,
+        path: ['chargeColumns'],
+      });
+      break;
+    }
+    seenKeys.add(col.clientKey);
+  }
+  const seenNumbers = new Set<number>();
+  for (const inst of data.installments) {
+    if (seenNumbers.has(inst.installmentNumber)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `Número de cuota duplicado: #${inst.installmentNumber}`,
+        path: ['installments'],
+      });
+      break;
+    }
+    seenNumbers.add(inst.installmentNumber);
+  }
+};
+
 export const CreateLoanRequestSchema = z
   .object({
     name: z.string().trim().min(1, 'El nombre del préstamo es obligatorio').max(120),
@@ -1260,30 +1293,7 @@ export const CreateLoanRequestSchema = z
         path: ['disbursementAccountId'],
       });
     }
-    const seenKeys = new Set<string>();
-    for (const col of data.chargeColumns || []) {
-      if (seenKeys.has(col.clientKey)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: `Columna duplicada: ${col.clientKey}`,
-          path: ['chargeColumns'],
-        });
-        break;
-      }
-      seenKeys.add(col.clientKey);
-    }
-    const seenNumbers = new Set<number>();
-    for (const inst of data.installments) {
-      if (seenNumbers.has(inst.installmentNumber)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: `Número de cuota duplicado: #${inst.installmentNumber}`,
-          path: ['installments'],
-        });
-        break;
-      }
-      seenNumbers.add(inst.installmentNumber);
-    }
+    validateUniqueLoanColumnsAndInstallments(data, ctx);
   });
 export type CreateLoanRequest = z.infer<typeof CreateLoanRequestSchema>;
 
@@ -1367,30 +1377,7 @@ export const UpdateLoanPlanRequestSchema = z
     capitalAdjustment: LoanCapitalAdjustmentInputSchema.nullable().optional(),
   })
   .superRefine((data, ctx) => {
-    const seenKeys = new Set<string>();
-    for (const col of data.chargeColumns || []) {
-      if (seenKeys.has(col.clientKey)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: `Columna duplicada: ${col.clientKey}`,
-          path: ['chargeColumns'],
-        });
-        break;
-      }
-      seenKeys.add(col.clientKey);
-    }
-    const seenNumbers = new Set<number>();
-    for (const inst of data.installments) {
-      if (seenNumbers.has(inst.installmentNumber)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: `Número de cuota duplicado: #${inst.installmentNumber}`,
-          path: ['installments'],
-        });
-        break;
-      }
-      seenNumbers.add(inst.installmentNumber);
-    }
+    validateUniqueLoanColumnsAndInstallments(data, ctx);
   });
 export type UpdateLoanPlanRequest = z.infer<typeof UpdateLoanPlanRequestSchema>;
 

@@ -276,7 +276,7 @@ export function FreeJournalEntryGrid({
           <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
             <span>Datos del Comprobante de Diario</span>
           </span>
-          <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">
+          <span className="text-3xs text-slate-400 dark:text-slate-500 font-medium">
             Partida Doble Multilínea
           </span>
         </div>
@@ -311,7 +311,7 @@ export function FreeJournalEntryGrid({
               )}
             />
             {errors.accountingDate && (
-              <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+              <p className="text-2xs font-medium text-rose-600 dark:text-rose-400">
                 {errors.accountingDate}
               </p>
             )}
@@ -345,7 +345,7 @@ export function FreeJournalEntryGrid({
               )}
             />
             {errors.description && (
-              <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+              <p className="text-2xs font-medium text-rose-600 dark:text-rose-400">
                 {errors.description}
               </p>
             )}
@@ -358,7 +358,7 @@ export function FreeJournalEntryGrid({
         {/* Desktop Table Header */}
         <div
           data-testid="grid-header"
-          className="hidden sm:flex items-center gap-3 px-4 py-2 bg-slate-100/70 dark:bg-slate-800/60 rounded-xl text-[11px] font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider border border-slate-200/50 dark:border-slate-700/50"
+          className="hidden sm:flex items-center gap-3 px-4 py-2 bg-slate-100/70 dark:bg-slate-800/60 rounded-xl text-2xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider border border-slate-200/50 dark:border-slate-700/50"
         >
           <span className="w-7 text-center">#</span>
           <span className="flex-1">Cuenta Contable</span>
@@ -403,18 +403,18 @@ export function FreeJournalEntryGrid({
             type="button"
             onClick={handleAddLine}
             disabled={loading || isSubmitting}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 transition shadow-2xs active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="flex items-center justify-center gap-2 px-4 py-2.5 min-h-11 rounded-xl text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 transition shadow-2xs active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Agregar Apunte</span>
             {difference > 0 && (
-              <span className="hidden sm:inline text-[10px] font-medium text-amber-600 dark:text-amber-400 ml-1">
+              <span className="hidden sm:inline text-3xs font-medium text-amber-600 dark:text-amber-400 ml-1">
                 (Diferencia: {formatCurrency(difference, baseCurrency)})
               </span>
             )}
           </button>
 
-          <span className="text-[11px] text-slate-400 dark:text-slate-500 font-medium text-center sm:text-right">
+          <span className="text-2xs text-slate-400 dark:text-slate-500 font-medium text-center sm:text-right">
             Mínimo 2 apuntes contables
           </span>
         </div>
@@ -428,7 +428,7 @@ export function FreeJournalEntryGrid({
           className="grid grid-cols-3 sm:flex items-center gap-3 sm:gap-6 text-xs"
         >
           <div data-testid="total-debit-container" className="flex flex-col">
-            <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
+            <span className="text-3xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
               Total Debe
             </span>
             <span
@@ -440,7 +440,7 @@ export function FreeJournalEntryGrid({
           </div>
 
           <div data-testid="total-credit-container" className="flex flex-col">
-            <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
+            <span className="text-3xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
               Total Haber
             </span>
             <span
@@ -452,7 +452,7 @@ export function FreeJournalEntryGrid({
           </div>
 
           <div data-testid="difference-container" className="flex flex-col">
-            <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
+            <span className="text-3xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
               Diferencia
             </span>
             <span
@@ -509,12 +509,12 @@ export function FreeJournalEntryGrid({
 
       {/* 5. Single Consolidated Action Bar */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-        <div className="hidden sm:flex items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500 font-medium">
-          <kbd className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[10px]">
+        <div className="hidden sm:flex items-center gap-2 text-2xs text-slate-400 dark:text-slate-500 font-medium">
+          <kbd className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-3xs">
             Ctrl
           </kbd>
           <span>+</span>
-          <kbd className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[10px]">
+          <kbd className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-3xs">
             Enter
           </kbd>
           <span>para guardar</span>
@@ -525,7 +525,7 @@ export function FreeJournalEntryGrid({
             type="button"
             onClick={onCancel}
             disabled={loading || isSubmitting}
-            className="flex-1 sm:flex-initial px-4 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex-1 sm:flex-initial px-4 py-2.5 min-h-11 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Cancelar
           </button>
@@ -533,7 +533,7 @@ export function FreeJournalEntryGrid({
           <button
             type="submit"
             disabled={loading || isSubmitting}
-            className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-6 py-2.5 min-h-[44px] text-xs font-bold rounded-xl text-white bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] transition-all shadow-md shadow-indigo-500/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-6 py-2.5 min-h-11 text-xs font-bold rounded-xl text-white bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] transition-all shadow-md shadow-indigo-500/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             {(loading || isSubmitting) && <Loader2 className="w-4 h-4 animate-spin" />}
             <span>{loading || isSubmitting ? 'Guardando...' : 'Guardar Asiento'}</span>

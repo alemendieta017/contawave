@@ -5,7 +5,7 @@ import { Banknote, Loader2, X } from 'lucide-react';
 import { CreditCardDetailResponse, CreditCardListItemDto } from '@sistema-contable/shared';
 import { api } from '../../services/api';
 import type { AccountOption } from '../../types/account';
-import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
+import { cn, formatCurrency, getErrorMessage, type CurrencyInfo } from '../../lib/utils';
 import { MoneyInput } from '../ui/MoneyInput';
 import AccountPickerSheet from '../transactions/AccountPickerSheet';
 import {
@@ -111,8 +111,8 @@ export function RecordCardPaymentModal({
       });
       onSuccess(updated);
       onClose();
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo registrar el pago.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo registrar el pago.'));
     } finally {
       setSubmitting(false);
     }

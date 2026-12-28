@@ -89,10 +89,10 @@ export function FreeJournalEntryRow({
       {/* Mobile Row Header Bar */}
       <div className="flex sm:hidden items-center justify-between gap-2 pb-1.5 border-b border-slate-100 dark:border-slate-800/80">
         <div className="flex items-center gap-2">
-          <span className="flex items-center justify-center w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-400">
+          <span className="flex items-center justify-center w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 text-3xs font-bold text-slate-600 dark:text-slate-400">
             {index + 1}
           </span>
-          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+          <span className="text-2xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
             Línea #{index + 1}
           </span>
         </div>
@@ -130,7 +130,7 @@ export function FreeJournalEntryRow({
         <div className="flex flex-col sm:w-32 md:w-36 shrink-0 gap-1">
           <label
             htmlFor={`debit-${line.id}`}
-            className="text-[11px] font-bold text-slate-600 dark:text-slate-400 sm:hidden flex items-center justify-between"
+            className="text-2xs font-bold text-slate-600 dark:text-slate-400 sm:hidden flex items-center justify-between"
           >
             <span>Debe ({currencySymbol})</span>
           </label>
@@ -165,7 +165,7 @@ export function FreeJournalEntryRow({
         <div className="flex flex-col sm:w-32 md:w-36 shrink-0 gap-1">
           <label
             htmlFor={`credit-${line.id}`}
-            className="text-[11px] font-bold text-slate-600 dark:text-slate-400 sm:hidden flex items-center justify-between"
+            className="text-2xs font-bold text-slate-600 dark:text-slate-400 sm:hidden flex items-center justify-between"
           >
             <span>Haber ({currencySymbol})</span>
           </label>
@@ -206,7 +206,7 @@ export function FreeJournalEntryRow({
           disabled={!canRemove || disabled}
           onClick={onRemove}
           className={cn(
-            'min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] sm:w-8 sm:h-8 flex items-center justify-center gap-1.5 px-3 sm:px-0 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer text-xs font-semibold',
+            'min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 sm:w-8 sm:h-8 flex items-center justify-center gap-1.5 px-3 sm:px-0 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer text-xs font-semibold',
             (!canRemove || disabled) &&
               'opacity-20 cursor-not-allowed hover:bg-transparent hover:text-slate-400 pointer-events-none',
           )}

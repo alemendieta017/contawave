@@ -297,37 +297,17 @@ export async function buildCreditCardDetailFromCard(
     }
   }
 
-  const persistedSnapshots = buildPersistedSnapshots(
+  const { rawPlans, windows, cycles, cycleMap } = computeCardCycleChain({
+    card,
     statements,
-    transactionsById,
-    card.liabilityAccountId,
-    decimalPlaces,
-  );
-
-  const windows = buildCreditCardCycleWindows({
-    openingDate: String(card.openingDate),
-    defaultClosingDay: card.defaultClosingDay,
-    defaultDueDay: card.defaultDueDay,
-    todayIso,
-    persistedStatements: persistedSnapshots,
-    earliestMovementDate,
-    latestRequiredPeriod,
-  });
-
-  const { rawPlans } = buildRawPlans(
     plans,
     transactionsById,
-    card.liabilityAccountId,
-    decimalPlaces,
-  );
-
-  const { cycles, cycleMap } = computeCreditCardStatementChain({
-    windows,
     ledgerMovements,
-    installmentPlans: rawPlans,
     cycleOverrides: cycleOverridesMap,
     todayIso,
     decimalPlaces,
+    earliestMovementDate,
+    latestRequiredPeriod,
   });
 
   const pendingOrReview = cycles.filter(
@@ -523,6 +503,54 @@ export async function buildCreditCardDetailFromCard(
     selectedCycle,
     installmentPlans: installmentPlansDto,
   };
+}
+
+export function computeCardCycleChain(params: {
+  card: CreditCard;
+  statements: CreditCardStatement[];
+  plans: CreditCardInstallmentPlan[];
+  transactionsById: Map<string, CardLedgerTransactionInput>;
+  ledgerMovements: ReturnType<typeof extractLedgerMovementsForCard>;
+  cycleOverrides: Map<string, string>;
+  todayIso: string;
+  decimalPlaces: number;
+  earliestMovementDate: string | null;
+  latestRequiredPeriod: string | null;
+}) {
+  const persistedSnapshots = buildPersistedSnapshots(
+    params.statements,
+    params.transactionsById,
+    params.card.liabilityAccountId,
+    params.decimalPlaces,
+  );
+
+  const windows = buildCreditCardCycleWindows({
+    openingDate: String(params.card.openingDate),
+    defaultClosingDay: params.card.defaultClosingDay,
+    defaultDueDay: params.card.defaultDueDay,
+    todayIso: params.todayIso,
+    persistedStatements: persistedSnapshots,
+    earliestMovementDate: params.earliestMovementDate,
+    latestRequiredPeriod: params.latestRequiredPeriod,
+  });
+
+  const { rawPlans, dtoPlans } = buildRawPlans(
+    params.plans,
+    params.transactionsById,
+    params.card.liabilityAccountId,
+    params.decimalPlaces,
+  );
+
+  const { cycles, cycleMap } = computeCreditCardStatementChain({
+    windows,
+    ledgerMovements: params.ledgerMovements,
+    installmentPlans: rawPlans,
+    cycleOverrides: params.cycleOverrides,
+    todayIso: params.todayIso,
+    decimalPlaces: params.decimalPlaces,
+  });
+
+  return { rawPlans, dtoPlans, windows, cycles, cycleMap };
 }
 
 export async function buildCreditCardDetail(

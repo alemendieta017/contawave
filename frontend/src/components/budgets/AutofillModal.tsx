@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { api } from '../../services/api';
-import { formatCurrency } from '../../lib/utils';
+import { formatCurrency, getErrorMessage, type CurrencyInfo } from '../../lib/utils';
 import { BudgetDriverType, BudgetMatrixPeriod, BudgetMatrixRow } from '@sistema-contable/shared';
 import { useIsMobile } from '../../hooks/useMediaQuery';
 import { X, AlertCircle, FastForward, History, Trash2, Check, Calendar } from 'lucide-react';
@@ -11,7 +11,7 @@ export interface AutofillModalProps {
   fiscalYearId?: string;
   account: BudgetMatrixRow;
   periods: BudgetMatrixPeriod[];
-  baseCurrency?: any;
+  baseCurrency?: CurrencyInfo | null;
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
@@ -77,8 +77,8 @@ export const AutofillModal: React.FC<AutofillModalProps> = ({
         });
       }
       onSuccess();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Error al aplicar cambios.');
+    } catch (err: unknown) {
+      setErrorMsg(getErrorMessage(err, 'Error al aplicar cambios.'));
     } finally {
       setIsLoading(false);
     }
@@ -89,7 +89,7 @@ export const AutofillModal: React.FC<AutofillModalProps> = ({
       <div className="absolute inset-0" onClick={onClose} aria-hidden="true" />
 
       <div
-        className="relative w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden animate-in slide-in-from-bottom sm:zoom-in-95 duration-200 flex flex-col max-h-[90vh] z-10"
+        className="relative w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden animate-in slide-in-from-bottom sm:zoom-in-95 duration-200 flex flex-col max-h-[var(--modal-max-h-sm)] z-10"
         style={{
           paddingBottom: isMobile ? 'max(1.25rem, env(safe-area-inset-bottom))' : undefined,
         }}

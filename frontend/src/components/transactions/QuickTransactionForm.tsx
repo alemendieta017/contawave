@@ -681,7 +681,7 @@ export function QuickTransactionForm({
             disabled={loading}
             onClick={() => handleOperationTypeChange(QuickOperationType.EXPENSE)}
             className={cn(
-              'group relative flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-2 sm:gap-2.5 py-2.5 px-3 rounded-xl border text-xs transition-all duration-200 select-none min-h-[44px] text-left cursor-pointer active:scale-[0.98]',
+              'group relative flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-2 sm:gap-2.5 py-2.5 px-3 rounded-xl border text-xs transition-all duration-200 select-none min-h-11 text-left cursor-pointer active:scale-[0.98]',
               operationType === QuickOperationType.EXPENSE
                 ? 'bg-rose-50/80 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-300 dark:border-rose-800/60 shadow-2xs font-semibold'
                 : 'bg-white dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/70 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 font-medium',
@@ -710,7 +710,7 @@ export function QuickTransactionForm({
             disabled={loading}
             onClick={() => handleOperationTypeChange(QuickOperationType.INCOME)}
             className={cn(
-              'group relative flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-2 sm:gap-2.5 py-2.5 px-3 rounded-xl border text-xs transition-all duration-200 select-none min-h-[44px] text-left cursor-pointer active:scale-[0.98]',
+              'group relative flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-2 sm:gap-2.5 py-2.5 px-3 rounded-xl border text-xs transition-all duration-200 select-none min-h-11 text-left cursor-pointer active:scale-[0.98]',
               operationType === QuickOperationType.INCOME
                 ? 'bg-emerald-50/80 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-800/60 shadow-2xs font-semibold'
                 : 'bg-white dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/70 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 font-medium',
@@ -739,7 +739,7 @@ export function QuickTransactionForm({
             disabled={loading}
             onClick={() => handleOperationTypeChange(QuickOperationType.TRANSFER)}
             className={cn(
-              'group relative flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-2 sm:gap-2.5 py-2.5 px-3 rounded-xl border text-xs transition-all duration-200 select-none min-h-[44px] text-left cursor-pointer active:scale-[0.98]',
+              'group relative flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-2 sm:gap-2.5 py-2.5 px-3 rounded-xl border text-xs transition-all duration-200 select-none min-h-11 text-left cursor-pointer active:scale-[0.98]',
               operationType === QuickOperationType.TRANSFER
                 ? 'bg-indigo-50/80 text-indigo-700 border-indigo-200 dark:bg-indigo-950/30 dark:text-indigo-300 dark:border-indigo-800/60 shadow-2xs font-semibold'
                 : 'bg-white dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/70 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 font-medium',
@@ -793,7 +793,7 @@ export function QuickTransactionForm({
             )}
           />
           {errors.accountingDate && (
-            <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+            <p className="text-2xs font-medium text-rose-600 dark:text-rose-400">
               {errors.accountingDate}
             </p>
           )}
@@ -910,9 +910,7 @@ export function QuickTransactionForm({
             </p>
           )}
           {errors.amount && (
-            <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
-              {errors.amount}
-            </p>
+            <p className="text-2xs font-medium text-rose-600 dark:text-rose-400">{errors.amount}</p>
           )}
         </div>
 
@@ -944,7 +942,7 @@ export function QuickTransactionForm({
             )}
           />
           {errors.description && (
-            <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+            <p className="text-2xs font-medium text-rose-600 dark:text-rose-400">
               {errors.description}
             </p>
           )}
@@ -999,6 +997,7 @@ export function QuickTransactionForm({
                 <div className="flex items-center gap-1.5">
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={1}
                     max={60}
                     aria-label="Cantidad personalizada de cuotas"
@@ -1227,12 +1226,12 @@ export function QuickTransactionForm({
 
       {/* 3. Consolidated Action Bar */}
       <div className="pt-3 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-100 dark:border-slate-800">
-        <div className="hidden sm:flex items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500 font-medium">
-          <kbd className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[10px]">
+        <div className="hidden sm:flex items-center gap-2 text-2xs text-slate-400 dark:text-slate-500 font-medium">
+          <kbd className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-3xs">
             Ctrl
           </kbd>
           <span>+</span>
-          <kbd className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[10px]">
+          <kbd className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-3xs">
             Enter
           </kbd>
           <span>para guardar rápidamente</span>
@@ -1243,14 +1242,14 @@ export function QuickTransactionForm({
             type="button"
             disabled={loading || isSubmitting}
             onClick={onCancel}
-            className="flex-1 sm:flex-initial px-4 py-2.5 min-h-[44px] text-xs font-bold rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="flex-1 sm:flex-initial px-4 py-2.5 min-h-11 text-xs font-bold rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             Cancelar
           </button>
           <button
             type="submit"
             disabled={loading || isSubmitting}
-            className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-6 py-2.5 min-h-[44px] text-xs font-bold rounded-xl text-white bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] transition-all shadow-md shadow-indigo-500/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-6 py-2.5 min-h-11 text-xs font-bold rounded-xl text-white bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] transition-all shadow-md shadow-indigo-500/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             {(loading || isSubmitting) && (
               <Loader2 data-testid="loader-icon" className="w-4 h-4 animate-spin" />

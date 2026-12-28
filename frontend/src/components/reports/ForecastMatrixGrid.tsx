@@ -11,74 +11,116 @@ import {
   Building2,
   ShieldCheck,
 } from 'lucide-react';
-import type { VirtualContactSubRow } from '@sistema-contable/shared';
-import { formatCurrency } from '../../lib/utils';
+import { formatCurrency, type CurrencyInfo } from '../../lib/utils';
+import {
+  formatMonthHeader,
+  getAccountDepth,
+  getContactSubRows,
+  getPeriodBadgeMeta,
+  getSubtreeValue,
+  hasAccountChildren,
+  type AccountForecastItem,
+  type ForecastFlowFilter,
+  type ForecastReportType,
+  type MonthForecastItem,
+} from './forecast-helpers';
 
-export interface AccountForecastItem {
-  accountId: string;
-  accountName: string;
-  accountType: 'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'EXPENSE';
-  systemRole?: string | null;
-  parentId: string | null;
-  values: { [periodId: string]: number };
-  inflowValues?: { [periodId: string]: number };
-  outflowValues?: { [periodId: string]: number };
-  contactBreakdown?: VirtualContactSubRow[];
-}
-
-export interface MonthForecastItem {
-  periodId: string;
-  periodName: string;
-  status?: string;
-  isReal: boolean;
-  isCurrent?: boolean;
-  periodStatus?: 'REAL' | 'ACTUAL' | 'PROYECTADO';
-  // Cash flow fields
-  initialCash?: number;
-  ingresosOperativos?: number;
-  entradasActivoPasivo?: number;
-  totalEntradas?: number;
-  egresosOperativos?: number;
-  salidasActivoPasivo?: number;
-  totalSalidas?: number;
-  netFlow?: number;
-  finalCash?: number;
-  // Income statement fields
-  income?: number;
-  expense?: number;
-  netProfit?: number;
-}
+export type { AccountForecastItem, MonthForecastItem };
 
 export interface ForecastMatrixGridProps {
-  type: 'CASH_FLOW' | 'INCOME_STATEMENT';
+  type: ForecastReportType;
   months: MonthForecastItem[];
   accounts: AccountForecastItem[];
-  baseCurrency?: any;
+  baseCurrency?: CurrencyInfo | null;
 }
 
-const SPANISH_MONTHS_SHORT = [
-  'Ene',
-  'Feb',
-  'Mar',
-  'Abr',
-  'May',
-  'Jun',
-  'Jul',
-  'Ago',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dic',
-];
-
-function formatMonthHeader(periodName: string): { label: string; year: string } {
-  const match = periodName.match(/^(\d{4})-(\d{2})/);
-  if (!match) return { label: periodName, year: '' };
-  const year = match[1];
-  const monthIdx = parseInt(match[2], 10) - 1;
-  const label = SPANISH_MONTHS_SHORT[monthIdx] || periodName;
-  return { label, year };
+interface SectionHeaderRowProps {
+  colSpan: number;
+  label: string;
+  badgeClass: string;
+  isCollapsed: boolean;
+  onToggle: () => void;
 }
+
+const SectionHeaderRow: React.FC<SectionHeaderRowProps> = ({
+  colSpan,
+  label,
+  badgeClass,
+  isCollapsed,
+  onToggle,
+}) => (
+  <tr className="bg-slate-100/70 dark:bg-slate-950 font-bold border-t border-b border-slate-200 dark:border-slate-800">
+    <td
+      colSpan={colSpan}
+      onClick={onToggle}
+      className="p-0 font-sans bg-slate-100/90 dark:bg-slate-950 cursor-pointer select-none"
+    >
+      <div className="sticky left-0 px-4 py-2.5 flex items-center space-x-2 w-max">
+        <span className={`px-2 py-0.5 rounded-lg text-xs font-bold border ${badgeClass}`}>
+          {label}
+        </span>
+        <span className="text-slate-400">
+          {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+        </span>
+      </div>
+    </td>
+  </tr>
+);
+
+interface SubtotalRowProps {
+  label: string;
+  icon: React.ReactNode;
+  months: MonthForecastItem[];
+  getValue: (m: MonthForecastItem) => number;
+  baseCurrency?: CurrencyInfo | null;
+  tone: 'emerald' | 'rose';
+}
+
+const SubtotalRow: React.FC<SubtotalRowProps> = ({
+  label,
+  icon,
+  months,
+  getValue,
+  baseCurrency,
+  tone,
+}) => {
+  const isEmerald = tone === 'emerald';
+  const rowBg = isEmerald
+    ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200/60 dark:border-emerald-900/60'
+    : 'bg-rose-50/40 dark:bg-rose-950/20 border-rose-200/60 dark:border-rose-900/60';
+  const stickyCell = isEmerald
+    ? 'border-emerald-200/60 dark:border-emerald-900/60 text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-slate-950'
+    : 'border-rose-200/60 dark:border-rose-900/60 text-rose-800 dark:text-rose-300 bg-rose-50 dark:bg-slate-950';
+  const valueCell = isEmerald
+    ? 'border-emerald-200/60 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300'
+    : 'border-rose-200/60 dark:border-rose-900/60 text-rose-700 dark:text-rose-300';
+  const totalCell = isEmerald
+    ? 'text-emerald-800 dark:text-emerald-200 bg-emerald-100/40 dark:bg-slate-900'
+    : 'text-rose-800 dark:text-rose-200 bg-rose-100/40 dark:bg-slate-900';
+  const total = months.reduce((acc, m) => acc + getValue(m), 0);
+
+  return (
+    <tr className={`${rowBg} font-bold border-t border-b h-9`}>
+      <td className={`px-3 py-2 border-r font-sans sticky left-0 truncate ${stickyCell}`}>
+        <div className="flex items-center space-x-1.5">
+          {icon}
+          <span>{label}</span>
+        </div>
+      </td>
+      {months.map((m) => (
+        <td
+          key={m.periodId}
+          className={`p-2 text-right border-r tabular-nums whitespace-nowrap ${valueCell}`}
+        >
+          {formatCurrency(getValue(m), baseCurrency)}
+        </td>
+      ))}
+      <td className={`p-2 text-right tabular-nums font-bold tracking-tight truncate ${totalCell}`}>
+        {formatCurrency(total, baseCurrency)}
+      </td>
+    </tr>
+  );
+};
 
 export const ForecastMatrixGrid: React.FC<ForecastMatrixGridProps> = ({
   type,
@@ -86,7 +128,6 @@ export const ForecastMatrixGrid: React.FC<ForecastMatrixGridProps> = ({
   accounts,
   baseCurrency,
 }) => {
-  // Collapsible section state
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({
     income: false,
     expenses: false,
@@ -94,8 +135,8 @@ export const ForecastMatrixGrid: React.FC<ForecastMatrixGridProps> = ({
     assetOutflow: false,
   });
 
-  // Account tree node expansion state
   const [expandedAccounts, setExpandedAccounts] = useState<Record<string, boolean>>({});
+  const periodIds = months.map((m) => m.periodId);
 
   const toggleSection = (sectionKey: string) => {
     setCollapsedSections((prev) => ({
@@ -111,10 +152,6 @@ export const ForecastMatrixGrid: React.FC<ForecastMatrixGridProps> = ({
     }));
   };
 
-  const hasChildren = (accId: string) => {
-    return accounts.some((a) => a.parentId === accId);
-  };
-
   const isAccountVisible = (acc: AccountForecastItem) => {
     let parentId = acc.parentId;
     while (parentId) {
@@ -127,99 +164,27 @@ export const ForecastMatrixGrid: React.FC<ForecastMatrixGridProps> = ({
     return true;
   };
 
-  const getAccountDepth = (acc: AccountForecastItem) => {
-    let depth = 0;
-    let parentId = acc.parentId;
-    while (parentId) {
-      depth++;
-      const parent = accounts.find((a) => a.accountId === parentId);
-      parentId = parent ? parent.parentId : null;
-    }
-    return depth;
+  const hasNonZeroFlow = (accId: string, flowFilter: ForecastFlowFilter): boolean => {
+    return months.some((m) => getSubtreeValue(accounts, accId, m.periodId, flowFilter) !== 0);
   };
 
-  const getContactSubRows = (
-    acc: AccountForecastItem,
-    flowFilter: 'CASH_IN' | 'CASH_OUT' | 'DEFAULT',
-  ) => {
-    const raw = acc.contactBreakdown ?? [];
-    if (raw.length === 0) return [];
-    if (flowFilter === 'CASH_IN' && acc.systemRole === 'ACCOUNTS_PAYABLE') return [];
-    if (flowFilter === 'CASH_OUT' && acc.systemRole === 'ACCOUNTS_RECEIVABLE') return [];
-    return raw.filter((sub) => {
-      if (sub.valuesByPeriod) {
-        return months.some((m) => Math.abs(sub.valuesByPeriod?.[m.periodId] ?? 0) !== 0);
-      }
-      return Math.abs(sub.amount ?? 0) !== 0;
-    });
+  const getSubtreeRowTotal = (accId: string, flowFilter: ForecastFlowFilter): number => {
+    return months.reduce(
+      (acc, m) => acc + getSubtreeValue(accounts, accId, m.periodId, flowFilter),
+      0,
+    );
   };
 
-  // Roll-up values recursively for trees
-  const getSubtreeValue = (
-    accId: string,
-    periodId: string,
-    flowFilter: 'CASH_IN' | 'CASH_OUT' | 'DEFAULT',
-  ): number => {
-    const acc = accounts.find((a) => a.accountId === accId);
-    if (!acc) return 0;
-
-    let val = acc.values[periodId] || 0;
-
-    if (flowFilter === 'CASH_IN') {
-      if (acc.systemRole === 'ACCOUNTS_PAYABLE') return 0;
-      if (acc.accountType === 'ASSET' || acc.accountType === 'LIABILITY') {
-        val = acc.inflowValues !== undefined ? acc.inflowValues[periodId] || 0 : val > 0 ? val : 0;
-      }
-    } else if (flowFilter === 'CASH_OUT') {
-      if (acc.systemRole === 'ACCOUNTS_RECEIVABLE') return 0;
-      if (acc.accountType === 'ASSET' || acc.accountType === 'LIABILITY') {
-        val =
-          acc.outflowValues !== undefined
-            ? Math.abs(acc.outflowValues[periodId] || 0)
-            : val < 0
-              ? Math.abs(val)
-              : 0;
-      }
-    }
-
-    const children = accounts.filter((a) => a.parentId === accId);
-    let childrenSum = 0;
-    children.forEach((child) => {
-      childrenSum += getSubtreeValue(child.accountId, periodId, flowFilter);
-    });
-
-    return val + childrenSum;
-  };
-
-  const hasNonZeroFlow = (
-    accId: string,
-    flowFilter: 'CASH_IN' | 'CASH_OUT' | 'DEFAULT',
-  ): boolean => {
-    return months.some((m) => getSubtreeValue(accId, m.periodId, flowFilter) !== 0);
-  };
-
-  const getSubtreeRowTotal = (
-    accId: string,
-    flowFilter: 'CASH_IN' | 'CASH_OUT' | 'DEFAULT',
-  ): number => {
-    return months.reduce((acc, m) => acc + getSubtreeValue(accId, m.periodId, flowFilter), 0);
-  };
-
-  // Render Account Row
-  const renderAccountRow = (
-    acc: AccountForecastItem,
-    flowFilter: 'CASH_IN' | 'CASH_OUT' | 'DEFAULT',
-  ) => {
+  const renderAccountRow = (acc: AccountForecastItem, flowFilter: ForecastFlowFilter) => {
     if (!isAccountVisible(acc)) return null;
 
-    const depth = getAccountDepth(acc);
-    const childrenPresent = hasChildren(acc.accountId);
-    const contactSubRows = getContactSubRows(acc, flowFilter);
+    const depth = getAccountDepth(accounts, acc);
+    const childrenPresent = hasAccountChildren(accounts, acc.accountId);
+    const contactSubRows = getContactSubRows(acc, flowFilter, periodIds);
     const expandable = childrenPresent || contactSubRows.length > 0;
     const isExpanded = expandedAccounts[acc.accountId];
     const rowTotal = getSubtreeRowTotal(acc.accountId, flowFilter);
 
-    // Recursively render child accounts if expanded
     const directChildren = accounts
       .filter((a) => a.parentId === acc.accountId)
       .filter((child) =>
@@ -267,7 +232,7 @@ export const ForecastMatrixGrid: React.FC<ForecastMatrixGridProps> = ({
 
           {/* Month Columns */}
           {months.map((m) => {
-            const rawVal = getSubtreeValue(acc.accountId, m.periodId, flowFilter);
+            const rawVal = getSubtreeValue(accounts, acc.accountId, m.periodId, flowFilter);
             const val =
               acc.accountType === 'EXPENSE' || flowFilter === 'CASH_OUT'
                 ? Math.abs(rawVal)
@@ -348,6 +313,8 @@ export const ForecastMatrixGrid: React.FC<ForecastMatrixGridProps> = ({
     );
   };
 
+  const colSpan = months.length + 2;
+
   return (
     <div className="flex flex-col h-full w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden">
       <div className="flex-1 overflow-auto">
@@ -360,16 +327,7 @@ export const ForecastMatrixGrid: React.FC<ForecastMatrixGridProps> = ({
               </th>
               {months.map((m) => {
                 const { label, year } = formatMonthHeader(m.periodName);
-                const status =
-                  m.periodStatus ?? (m.isReal ? 'REAL' : m.isCurrent ? 'ACTUAL' : 'PROYECTADO');
-                const badgeClass =
-                  status === 'REAL'
-                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-                    : status === 'ACTUAL'
-                      ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
-                      : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30';
-                const badgeLabel =
-                  status === 'REAL' ? 'Real' : status === 'ACTUAL' ? 'Actual' : 'Proyectado';
+                const { badgeClass, badgeLabel } = getPeriodBadgeMeta(m);
                 return (
                   <th
                     key={m.periodId}
@@ -399,9 +357,6 @@ export const ForecastMatrixGrid: React.FC<ForecastMatrixGridProps> = ({
 
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
             {type === 'CASH_FLOW' ? (
-              /* ========================================================================= */
-              /* --- FLUXO DE CAJA PROYECTADO --- */
-              /* ========================================================================= */
               <>
                 {/* 1. Saldo Inicial de Caja */}
                 <tr className="bg-slate-50/50 dark:bg-slate-950/60 font-bold border-b border-slate-200 dark:border-slate-800 h-9">
@@ -424,57 +379,27 @@ export const ForecastMatrixGrid: React.FC<ForecastMatrixGridProps> = ({
                   </td>
                 </tr>
 
-                {/* 2. Sección: Ingresos */}
-                <tr className="bg-slate-100/70 dark:bg-slate-950 font-bold border-t border-b border-slate-200 dark:border-slate-800">
-                  <td
-                    colSpan={months.length + 2}
-                    onClick={() => toggleSection('income')}
-                    className="p-0 font-sans bg-slate-100/90 dark:bg-slate-950 cursor-pointer select-none"
-                  >
-                    <div className="sticky left-0 px-4 py-2.5 flex items-center space-x-2 w-max">
-                      <span className="px-2 py-0.5 rounded-lg text-xs font-bold border bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30">
-                        Ingresos
-                      </span>
-                      <span className="text-slate-400">
-                        {collapsedSections.income ? (
-                          <ChevronRight className="w-4 h-4" />
-                        ) : (
-                          <ChevronDown className="w-4 h-4" />
-                        )}
-                      </span>
-                    </div>
-                  </td>
-                </tr>
-
-                {/* Sub-árbol de Ingresos */}
+                {/* 2. Ingresos */}
+                <SectionHeaderRow
+                  colSpan={colSpan}
+                  label="Ingresos"
+                  badgeClass="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                  isCollapsed={Boolean(collapsedSections.income)}
+                  onToggle={() => toggleSection('income')}
+                />
                 {!collapsedSections.income &&
                   accounts
                     .filter((a) => a.accountType === 'INCOME' && a.parentId === null)
                     .map((acc) => renderAccountRow(acc, 'DEFAULT'))}
 
-                {/* 3. Sección: Entradas de Activo / Pasivo */}
-                <tr className="bg-slate-100/70 dark:bg-slate-950 font-bold border-t border-b border-slate-200 dark:border-slate-800">
-                  <td
-                    colSpan={months.length + 2}
-                    onClick={() => toggleSection('assetInflow')}
-                    className="p-0 font-sans bg-slate-100/90 dark:bg-slate-950 cursor-pointer select-none"
-                  >
-                    <div className="sticky left-0 px-4 py-2.5 flex items-center space-x-2 w-max">
-                      <span className="px-2 py-0.5 rounded-lg text-xs font-bold border bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30">
-                        Entradas Activo / Pasivo
-                      </span>
-                      <span className="text-slate-400">
-                        {collapsedSections.assetInflow ? (
-                          <ChevronRight className="w-4 h-4" />
-                        ) : (
-                          <ChevronDown className="w-4 h-4" />
-                        )}
-                      </span>
-                    </div>
-                  </td>
-                </tr>
-
-                {/* Sub-árbol de Entradas Activo/Pasivo */}
+                {/* 3. Entradas de Activo / Pasivo */}
+                <SectionHeaderRow
+                  colSpan={colSpan}
+                  label="Entradas Activo / Pasivo"
+                  badgeClass="bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
+                  isCollapsed={Boolean(collapsedSections.assetInflow)}
+                  onToggle={() => toggleSection('assetInflow')}
+                />
                 {!collapsedSections.assetInflow &&
                   accounts
                     .filter(
@@ -485,81 +410,37 @@ export const ForecastMatrixGrid: React.FC<ForecastMatrixGridProps> = ({
                     )
                     .map((acc) => renderAccountRow(acc, 'CASH_IN'))}
 
-                {/* 4. Subtotal: Total Entradas */}
-                <tr className="bg-emerald-50/40 dark:bg-emerald-950/20 font-bold border-t border-b border-emerald-200/60 dark:border-emerald-900/60 h-9">
-                  <td className="px-3 py-2 border-r border-emerald-200/60 dark:border-emerald-900/60 font-sans text-emerald-800 dark:text-emerald-300 sticky left-0 bg-emerald-50 dark:bg-slate-950 truncate">
-                    <div className="flex items-center space-x-1.5">
-                      <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Total Entradas</span>
-                    </div>
-                  </td>
-                  {months.map((m) => (
-                    <td
-                      key={m.periodId}
-                      className="p-2 text-right border-r border-emerald-200/60 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300 tabular-nums whitespace-nowrap"
-                    >
-                      {formatCurrency(m.totalEntradas || 0, baseCurrency)}
-                    </td>
-                  ))}
-                  <td className="p-2 text-right text-emerald-800 dark:text-emerald-200 bg-emerald-100/40 dark:bg-slate-900 tabular-nums font-bold tracking-tight truncate">
-                    {formatCurrency(
-                      months.reduce((acc, m) => acc + (m.totalEntradas || 0), 0),
-                      baseCurrency,
-                    )}
-                  </td>
-                </tr>
+                {/* 4. Total Entradas */}
+                <SubtotalRow
+                  label="Total Entradas"
+                  icon={<TrendingUp className="w-3.5 h-3.5 text-emerald-600" />}
+                  months={months}
+                  getValue={(m) => m.totalEntradas || 0}
+                  baseCurrency={baseCurrency}
+                  tone="emerald"
+                />
 
-                {/* 5. Sección: Egresos */}
-                <tr className="bg-slate-100/70 dark:bg-slate-950 font-bold border-t border-b border-slate-200 dark:border-slate-800">
-                  <td
-                    colSpan={months.length + 2}
-                    onClick={() => toggleSection('expenses')}
-                    className="p-0 font-sans bg-slate-100/90 dark:bg-slate-950 cursor-pointer select-none"
-                  >
-                    <div className="sticky left-0 px-4 py-2.5 flex items-center space-x-2 w-max">
-                      <span className="px-2 py-0.5 rounded-lg text-xs font-bold border bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30">
-                        Egresos
-                      </span>
-                      <span className="text-slate-400">
-                        {collapsedSections.expenses ? (
-                          <ChevronRight className="w-4 h-4" />
-                        ) : (
-                          <ChevronDown className="w-4 h-4" />
-                        )}
-                      </span>
-                    </div>
-                  </td>
-                </tr>
-
-                {/* Sub-árbol de Gastos */}
+                {/* 5. Egresos */}
+                <SectionHeaderRow
+                  colSpan={colSpan}
+                  label="Egresos"
+                  badgeClass="bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30"
+                  isCollapsed={Boolean(collapsedSections.expenses)}
+                  onToggle={() => toggleSection('expenses')}
+                />
                 {!collapsedSections.expenses &&
                   accounts
                     .filter((a) => a.accountType === 'EXPENSE' && a.parentId === null)
                     .map((acc) => renderAccountRow(acc, 'DEFAULT'))}
 
-                {/* 6. Sección: Salidas de Activo / Pasivo */}
-                <tr className="bg-slate-100/70 dark:bg-slate-950 font-bold border-t border-b border-slate-200 dark:border-slate-800">
-                  <td
-                    colSpan={months.length + 2}
-                    onClick={() => toggleSection('assetOutflow')}
-                    className="p-0 font-sans bg-slate-100/90 dark:bg-slate-950 cursor-pointer select-none"
-                  >
-                    <div className="sticky left-0 px-4 py-2.5 flex items-center space-x-2 w-max">
-                      <span className="px-2 py-0.5 rounded-lg text-xs font-bold border bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30">
-                        Salidas Activo / Pasivo
-                      </span>
-                      <span className="text-slate-400">
-                        {collapsedSections.assetOutflow ? (
-                          <ChevronRight className="w-4 h-4" />
-                        ) : (
-                          <ChevronDown className="w-4 h-4" />
-                        )}
-                      </span>
-                    </div>
-                  </td>
-                </tr>
-
-                {/* Sub-árbol de Salidas Activo/Pasivo */}
+                {/* 6. Salidas de Activo / Pasivo */}
+                <SectionHeaderRow
+                  colSpan={colSpan}
+                  label="Salidas Activo / Pasivo"
+                  badgeClass="bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30"
+                  isCollapsed={Boolean(collapsedSections.assetOutflow)}
+                  onToggle={() => toggleSection('assetOutflow')}
+                />
                 {!collapsedSections.assetOutflow &&
                   accounts
                     .filter(
@@ -570,29 +451,15 @@ export const ForecastMatrixGrid: React.FC<ForecastMatrixGridProps> = ({
                     )
                     .map((acc) => renderAccountRow(acc, 'CASH_OUT'))}
 
-                {/* 7. Subtotal: Total Salidas */}
-                <tr className="bg-rose-50/40 dark:bg-rose-950/20 font-bold border-t border-b border-rose-200/60 dark:border-rose-900/60 h-9">
-                  <td className="px-3 py-2 border-r border-rose-200/60 dark:border-rose-900/60 font-sans text-rose-800 dark:text-rose-300 sticky left-0 bg-rose-50 dark:bg-slate-950 truncate">
-                    <div className="flex items-center space-x-1.5">
-                      <TrendingDown className="w-3.5 h-3.5 text-rose-600" />
-                      <span>Total Salidas</span>
-                    </div>
-                  </td>
-                  {months.map((m) => (
-                    <td
-                      key={m.periodId}
-                      className="p-2 text-right border-r border-rose-200/60 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 tabular-nums whitespace-nowrap"
-                    >
-                      {formatCurrency(Math.abs(m.totalSalidas || 0), baseCurrency)}
-                    </td>
-                  ))}
-                  <td className="p-2 text-right text-rose-800 dark:text-rose-200 bg-rose-100/40 dark:bg-slate-900 tabular-nums font-bold tracking-tight truncate">
-                    {formatCurrency(
-                      Math.abs(months.reduce((acc, m) => acc + (m.totalSalidas || 0), 0)),
-                      baseCurrency,
-                    )}
-                  </td>
-                </tr>
+                {/* 7. Total Salidas */}
+                <SubtotalRow
+                  label="Total Salidas"
+                  icon={<TrendingDown className="w-3.5 h-3.5 text-rose-600" />}
+                  months={months}
+                  getValue={(m) => Math.abs(m.totalSalidas || 0)}
+                  baseCurrency={baseCurrency}
+                  tone="rose"
+                />
 
                 {/* 8. Flujo Neto del Período */}
                 <tr className="bg-slate-100/60 dark:bg-slate-950/70 font-bold border-t border-b border-slate-300 dark:border-slate-700 h-9">
@@ -657,113 +524,52 @@ export const ForecastMatrixGrid: React.FC<ForecastMatrixGridProps> = ({
                 </tr>
               </>
             ) : (
-              /* ========================================================================= */
-              /* --- ESTADO DE RESULTADOS (P&L) PROYECTADO --- */
-              /* ========================================================================= */
               <>
-                {/* 1. Sección: Ingresos */}
-                <tr className="bg-slate-100/70 dark:bg-slate-950 font-bold border-t border-b border-slate-200 dark:border-slate-800">
-                  <td
-                    colSpan={months.length + 2}
-                    onClick={() => toggleSection('income')}
-                    className="p-0 font-sans bg-slate-100/90 dark:bg-slate-950 cursor-pointer select-none"
-                  >
-                    <div className="sticky left-0 px-4 py-2.5 flex items-center space-x-2 w-max">
-                      <span className="px-2 py-0.5 rounded-lg text-xs font-bold border bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30">
-                        Ingresos
-                      </span>
-                      <span className="text-slate-400">
-                        {collapsedSections.income ? (
-                          <ChevronRight className="w-4 h-4" />
-                        ) : (
-                          <ChevronDown className="w-4 h-4" />
-                        )}
-                      </span>
-                    </div>
-                  </td>
-                </tr>
-
-                {/* Sub-árbol de Ingresos */}
+                {/* 1. Ingresos */}
+                <SectionHeaderRow
+                  colSpan={colSpan}
+                  label="Ingresos"
+                  badgeClass="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                  isCollapsed={Boolean(collapsedSections.income)}
+                  onToggle={() => toggleSection('income')}
+                />
                 {!collapsedSections.income &&
                   accounts
                     .filter((a) => a.accountType === 'INCOME' && a.parentId === null)
                     .map((acc) => renderAccountRow(acc, 'DEFAULT'))}
 
                 {/* Subtotal Ingresos */}
-                <tr className="bg-emerald-50/40 dark:bg-emerald-950/20 font-bold border-t border-b border-emerald-200/60 dark:border-emerald-900/60 h-9">
-                  <td className="px-3 py-2 border-r border-emerald-200/60 dark:border-emerald-900/60 font-sans text-emerald-800 dark:text-emerald-300 sticky left-0 bg-emerald-50 dark:bg-slate-950 truncate">
-                    <div className="flex items-center space-x-1.5">
-                      <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Total Ingresos</span>
-                    </div>
-                  </td>
-                  {months.map((m) => (
-                    <td
-                      key={m.periodId}
-                      className="p-2 text-right border-r border-emerald-200/60 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300 tabular-nums whitespace-nowrap"
-                    >
-                      {formatCurrency(m.income || 0, baseCurrency)}
-                    </td>
-                  ))}
-                  <td className="p-2 text-right text-emerald-800 dark:text-emerald-200 bg-emerald-100/40 dark:bg-slate-900 tabular-nums font-bold tracking-tight truncate">
-                    {formatCurrency(
-                      months.reduce((acc, m) => acc + (m.income || 0), 0),
-                      baseCurrency,
-                    )}
-                  </td>
-                </tr>
+                <SubtotalRow
+                  label="Total Ingresos"
+                  icon={<TrendingUp className="w-3.5 h-3.5 text-emerald-600" />}
+                  months={months}
+                  getValue={(m) => m.income || 0}
+                  baseCurrency={baseCurrency}
+                  tone="emerald"
+                />
 
-                {/* 2. Sección: Gastos */}
-                <tr className="bg-slate-100/70 dark:bg-slate-950 font-bold border-t border-b border-slate-200 dark:border-slate-800">
-                  <td
-                    colSpan={months.length + 2}
-                    onClick={() => toggleSection('expenses')}
-                    className="p-0 font-sans bg-slate-100/90 dark:bg-slate-950 cursor-pointer select-none"
-                  >
-                    <div className="sticky left-0 px-4 py-2.5 flex items-center space-x-2 w-max">
-                      <span className="px-2 py-0.5 rounded-lg text-xs font-bold border bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30">
-                        Gastos
-                      </span>
-                      <span className="text-slate-400">
-                        {collapsedSections.expenses ? (
-                          <ChevronRight className="w-4 h-4" />
-                        ) : (
-                          <ChevronDown className="w-4 h-4" />
-                        )}
-                      </span>
-                    </div>
-                  </td>
-                </tr>
-
-                {/* Sub-árbol de Gastos */}
+                {/* 2. Gastos */}
+                <SectionHeaderRow
+                  colSpan={colSpan}
+                  label="Gastos"
+                  badgeClass="bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30"
+                  isCollapsed={Boolean(collapsedSections.expenses)}
+                  onToggle={() => toggleSection('expenses')}
+                />
                 {!collapsedSections.expenses &&
                   accounts
                     .filter((a) => a.accountType === 'EXPENSE' && a.parentId === null)
                     .map((acc) => renderAccountRow(acc, 'DEFAULT'))}
 
                 {/* Subtotal Gastos */}
-                <tr className="bg-rose-50/40 dark:bg-rose-950/20 font-bold border-t border-b border-rose-200/60 dark:border-rose-900/60 h-9">
-                  <td className="px-3 py-2 border-r border-rose-200/60 dark:border-rose-900/60 font-sans text-rose-800 dark:text-rose-300 sticky left-0 bg-rose-50 dark:bg-slate-950 truncate">
-                    <div className="flex items-center space-x-1.5">
-                      <TrendingDown className="w-3.5 h-3.5 text-rose-600" />
-                      <span>Total Gastos</span>
-                    </div>
-                  </td>
-                  {months.map((m) => (
-                    <td
-                      key={m.periodId}
-                      className="p-2 text-right border-r border-rose-200/60 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 tabular-nums whitespace-nowrap"
-                    >
-                      {formatCurrency(Math.abs(m.expense || 0), baseCurrency)}
-                    </td>
-                  ))}
-                  <td className="p-2 text-right text-rose-800 dark:text-rose-200 bg-rose-100/40 dark:bg-slate-900 tabular-nums font-bold tracking-tight truncate">
-                    {formatCurrency(
-                      Math.abs(months.reduce((acc, m) => acc + (m.expense || 0), 0)),
-                      baseCurrency,
-                    )}
-                  </td>
-                </tr>
+                <SubtotalRow
+                  label="Total Gastos"
+                  icon={<TrendingDown className="w-3.5 h-3.5 text-rose-600" />}
+                  months={months}
+                  getValue={(m) => Math.abs(m.expense || 0)}
+                  baseCurrency={baseCurrency}
+                  tone="rose"
+                />
 
                 {/* 3. RESULTADO NETO (P&L) */}
                 <tr className="bg-indigo-50/70 dark:bg-indigo-950/40 font-bold border-t-2 border-indigo-200 dark:border-indigo-800 h-10">

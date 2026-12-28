@@ -8,7 +8,7 @@ import {
   CreditCardListItemDto,
   parseMoneyNumber,
 } from '@sistema-contable/shared';
-import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
+import { cn, formatCurrency, getErrorMessage, type CurrencyInfo } from '../../lib/utils';
 import { MoneyInput } from '../ui/MoneyInput';
 import type { AccountOption } from '../../types/account';
 import AccountPickerSheet from '../transactions/AccountPickerSheet';
@@ -74,8 +74,8 @@ export function DecayInstallmentModal({
         feeExpenseAccountId: feeExpenseAccountId || null,
       });
       onClose();
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo adelantar las cuotas.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo adelantar las cuotas.'));
     } finally {
       setSubmitting(false);
     }

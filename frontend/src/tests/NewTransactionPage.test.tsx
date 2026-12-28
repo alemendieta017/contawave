@@ -41,7 +41,7 @@ jest.mock('lucide-react', () => {
     {
       get: (_target, prop) => {
         if (typeof prop === 'string') {
-          return (props: any) => (
+          return (props: Record<string, unknown>) => (
             <span data-testid={`icon-${prop.toLowerCase()}`} {...props}>
               {prop}
             </span>

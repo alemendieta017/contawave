@@ -1,7 +1,11 @@
 import React from 'react';
 import '@testing-library/jest-dom';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { QuickOperationType, AccountType } from '@sistema-contable/shared';
+import {
+  QuickOperationType,
+  AccountType,
+  type CreditCardListItemDto,
+} from '@sistema-contable/shared';
 import { QuickTransactionForm } from '../components/transactions/QuickTransactionForm';
 import type { AccountOption } from '../types/account';
 
@@ -640,7 +644,7 @@ describe('QuickTransactionForm Component (T007)', () => {
       openingTransactionId: null,
       status: 'ACTIVE' as const,
       activePeriod: '2026-10',
-      activeStatement: {} as any,
+      activeStatement: {} as CreditCardListItemDto['activeStatement'],
       pendingCloseCount: 0,
       pendingClosePeriods: [],
       needsReviewCount: 0,

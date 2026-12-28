@@ -24,23 +24,33 @@ export function buildDangerZoneReauthPayload<T extends string>(
     : { confirmationPhrase, currentPassword };
 }
 
-export function resolveDangerZoneErrorMessage(err: any, fallbackMessage: string): string {
+export function resolveDangerZoneErrorMessage(err: unknown, fallbackMessage: string): string {
+  const apiErr =
+    typeof err === 'object' && err !== null
+      ? (err as { code?: unknown; status?: unknown; message?: unknown })
+      : {};
+  const msg =
+    err instanceof Error
+      ? err.message
+      : typeof apiErr.message === 'string'
+        ? apiErr.message
+        : undefined;
   if (
-    err?.code === AuthErrorCode.INVALID_CURRENT_PASSWORD ||
-    (typeof err?.message === 'string' &&
-      (err.message.includes(AuthErrorCode.INVALID_CURRENT_PASSWORD) ||
-        err.message.toLowerCase().includes('contraseña actual incorrecta') ||
-        err.message.toLowerCase().includes('invalid current password')))
+    apiErr.code === AuthErrorCode.INVALID_CURRENT_PASSWORD ||
+    (msg &&
+      (msg.includes(AuthErrorCode.INVALID_CURRENT_PASSWORD) ||
+        msg.toLowerCase().includes('contraseña actual incorrecta') ||
+        msg.toLowerCase().includes('invalid current password')))
   ) {
     return 'Contraseña actual incorrecta';
   }
-  if (err?.code === AuthErrorCode.GOOGLE_TOKEN_INVALID) {
-    return err.message || 'Se requiere reautenticación válida con Google';
+  if (apiErr.code === AuthErrorCode.GOOGLE_TOKEN_INVALID) {
+    return msg || 'Se requiere reautenticación válida con Google';
   }
-  if (err?.status === 401) {
-    return err.message || 'Contraseña actual incorrecta';
+  if (apiErr.status === 401) {
+    return msg || 'Contraseña actual incorrecta';
   }
-  return err?.message || fallbackMessage;
+  return msg || fallbackMessage;
 }
 
 interface DangerZoneReauthFieldProps {

@@ -1,7 +1,11 @@
 import React from 'react';
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { CreditCardsListResponse, CreditCardDetailResponse } from '@sistema-contable/shared';
+import {
+  AccountType,
+  CreditCardsListResponse,
+  CreditCardDetailResponse,
+} from '@sistema-contable/shared';
 import CreditCardsPage from '../app/credit-cards/page';
 import CreditCardDetailPage from '../app/credit-cards/[id]/page';
 import { StatementCompactBar } from '../components/credit-cards/StatementCompactBar';
@@ -268,14 +272,14 @@ describe('Credit Cards UI (Sub-Spec 02)', () => {
     {
       id: 'exp-int',
       name: 'Intereses y Cargos Financieros',
-      type: 'EXPENSE' as any,
+      type: AccountType.EXPENSE,
       status: 'ACTIVE' as const,
       isCashOrBank: false,
     },
     {
       id: 'bank-1',
       name: 'Banco Itaú',
-      type: 'ASSET' as any,
+      type: AccountType.ASSET,
       status: 'ACTIVE' as const,
       isCashOrBank: true,
     },

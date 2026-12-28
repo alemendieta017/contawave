@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CommitmentDto, CommitmentInstallmentDto } from '@sistema-contable/shared';
 import { X, ShieldAlert, AlertTriangle } from 'lucide-react';
-import { formatCurrency } from '../../lib/utils';
+import { formatCurrency, getErrorMessage, type CurrencyInfo } from '../../lib/utils';
 import { api } from '../../services/api';
 import { getTodayLocalIso } from './commitment-ui';
 import type { AccountOption } from '../../types/account';
@@ -14,7 +14,7 @@ interface ForgiveInstallmentModalProps {
   commitment: CommitmentDto;
   installment: CommitmentInstallmentDto;
   accounts: AccountOption[];
-  baseCurrency?: any;
+  baseCurrency?: CurrencyInfo | null;
   onSuccess: (updated: CommitmentDto) => Promise<void> | void;
 }
 
@@ -88,8 +88,8 @@ export default function ForgiveInstallmentModal({
       });
       await onSuccess(updated);
       onClose();
-    } catch (err: any) {
-      setError(err.message || 'No se pudo condonar el saldo.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo condonar el saldo.'));
     } finally {
       setSubmitting(false);
     }

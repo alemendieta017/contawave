@@ -74,7 +74,7 @@ describe('DailyView Sorting Order', () => {
 describe('DailyView Transaction Ownership Guards', () => {
   const baseCurrency = { code: 'PYG', symbol: '₲', decimalPlaces: 0 };
 
-  const makeTx = (overrides: Record<string, any> = {}) => ({
+  const makeTx = (overrides: Record<string, unknown> = {}) => ({
     id: 'tx-1',
     accountingDate: '2026-11-16',
     createdAt: '2026-11-16T10:00:00Z',

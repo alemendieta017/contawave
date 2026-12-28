@@ -8,17 +8,16 @@ import {
   DomainValidationException,
   EntityNotFoundException,
 } from '../../shared/domain/exceptions/domain.exception';
-import { Account, JournalEntry, Transaction } from '../domain/ledger.model';
+import { Account, Transaction } from '../domain/ledger.model';
 import { LedgerRepository } from '../domain/repositories/ledger.repository';
-import {
-  CreditCardStatementTouch,
-  markClosedCreditCardStatementsForReview,
-} from './credit-card-review-trigger';
+import { markClosedCreditCardStatementsForReview } from './credit-card-review-trigger';
 import { CreditCardReviewPort } from './ports/credit-card-review.port';
 import {
-  assertAccountOperableForManualEntry,
-  assertTransactionMutationAllowed,
-} from './transaction-guards';
+  buildValidatedJournalEntries,
+  collectCreditCardTouches,
+  formatSavedTransactionResponse,
+} from './transaction-entry.helper';
+import { assertTransactionMutationAllowed } from './transaction-guards';
 
 @Injectable()
 export class UpdateTransactionUseCase {
@@ -76,34 +75,8 @@ export class UpdateTransactionUseCase {
         await this.balanceUpdateService.updateBalances(userId, oldTxDate, oldBalanceChanges);
 
         const rateMap = await this.userCurrencyService.getRateMapForUser(userId);
-        const journalEntries: JournalEntry[] = [];
-        const newAccountsById = new Map<string, Account>();
-
-        for (const entry of dto.entries) {
-          const account = await this.ledgerRepository.findAccountForUpdate(entry.accountId, userId);
-
-          if (!account) {
-            throw new EntityNotFoundException(`Account with ID ${entry.accountId} not found`);
-          }
-
-          newAccountsById.set(account.id, account);
-
-          assertAccountOperableForManualEntry(account);
-
-          const rateAtDate = rateMap.get(account.currencyId) ?? 1.0;
-          const amountBase = Number((entry.amount * rateAtDate).toFixed(4));
-
-          journalEntries.push(
-            new JournalEntry(
-              undefined,
-              entry.accountId,
-              entry.entryType,
-              entry.amount,
-              amountBase,
-              rateAtDate,
-            ),
-          );
-        }
+        const { journalEntries, accountsById: newAccountsById } =
+          await buildValidatedJournalEntries(this.ledgerRepository, userId, dto.entries, rateMap);
 
         const transactionModel = new Transaction(
           originalTx.id,
@@ -135,46 +108,22 @@ export class UpdateTransactionUseCase {
 
         await this.balanceUpdateService.updateBalances(userId, newTxDate, newBalanceChanges);
 
-        const cardTouches: CreditCardStatementTouch[] = [];
-        for (const e of originalTx.entries) {
-          const acc = oldAccountsById.get(e.accountId);
-          if (acc) {
-            cardTouches.push({
-              account: acc,
-              accountingDate: oldTxDate,
-              overridePeriod,
-            });
-          }
-        }
-        for (const e of savedTx.entries) {
-          const acc = newAccountsById.get(e.accountId);
-          if (acc) {
-            cardTouches.push({
-              account: acc,
-              accountingDate: newTxDate,
-              overridePeriod,
-            });
-          }
-        }
+        const cardTouches = [
+          ...collectCreditCardTouches(
+            originalTx.entries,
+            oldAccountsById,
+            oldTxDate,
+            overridePeriod,
+          ),
+          ...collectCreditCardTouches(savedTx.entries, newAccountsById, newTxDate, overridePeriod),
+        ];
         await markClosedCreditCardStatementsForReview(
           this.creditCardReviewPort,
           userId,
           cardTouches,
         );
 
-        return {
-          id: savedTx.id,
-          accountingDate: savedTx.accountingDate,
-          description: savedTx.description,
-          entries: savedTx.entries.map((e) => ({
-            id: e.id,
-            accountId: e.accountId,
-            entryType: e.entryType,
-            amount: Number(e.amount),
-            amountBase: Number(e.amountBase),
-            rateAtDate: Number(e.rateAtDate),
-          })),
-        };
+        return formatSavedTransactionResponse(savedTx);
       },
       { isolation: 'SERIALIZABLE' },
     );

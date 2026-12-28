@@ -387,42 +387,10 @@ export class CreateCreditCardUseCase {
               lastClosedTotal: closedOpeningTotal,
             });
           } else if (schedule.shouldPersistOpenStatementDates || hasRealDates) {
-            await this.creditCardRepository.saveStatement({
-              creditCardId: card.id,
-              statementPeriod: schedule.openCyclePeriod,
-              closingDate: schedule.openCycleClosingDate,
-              dueDate: schedule.openCycleDueDate,
-              nextClosingDate: null,
-              nextDueDate: null,
-              minimumPayment: null,
-              closingChargesJson: [],
-              closingChargesTransactionId: null,
-              balanceAdjustmentMetaJson: null,
-              balanceAdjustmentTransactionId: null,
-              closedAt: null,
-              closedByCatchup: false,
-              needsReview: false,
-              lastClosedTotal: null,
-            });
+            await this.persistOpenStatement(card.id, schedule);
           }
         } else if (schedule.shouldPersistOpenStatementDates) {
-          await this.creditCardRepository.saveStatement({
-            creditCardId: card.id,
-            statementPeriod: schedule.openCyclePeriod,
-            closingDate: schedule.openCycleClosingDate,
-            dueDate: schedule.openCycleDueDate,
-            nextClosingDate: null,
-            nextDueDate: null,
-            minimumPayment: null,
-            closingChargesJson: [],
-            closingChargesTransactionId: null,
-            balanceAdjustmentMetaJson: null,
-            balanceAdjustmentTransactionId: null,
-            closedAt: null,
-            closedByCatchup: false,
-            needsReview: false,
-            lastClosedTotal: null,
-          });
+          await this.persistOpenStatement(card.id, schedule);
         }
 
         if (card.openingTransactionId) {
@@ -436,6 +404,33 @@ export class CreateCreditCardUseCase {
       },
       { isolation: 'SERIALIZABLE' },
     );
+  }
+
+  private persistOpenStatement(
+    creditCardId: string,
+    schedule: {
+      openCyclePeriod: string;
+      openCycleClosingDate: string;
+      openCycleDueDate: string;
+    },
+  ) {
+    return this.creditCardRepository.saveStatement({
+      creditCardId,
+      statementPeriod: schedule.openCyclePeriod,
+      closingDate: schedule.openCycleClosingDate,
+      dueDate: schedule.openCycleDueDate,
+      nextClosingDate: null,
+      nextDueDate: null,
+      minimumPayment: null,
+      closingChargesJson: [],
+      closingChargesTransactionId: null,
+      balanceAdjustmentMetaJson: null,
+      balanceAdjustmentTransactionId: null,
+      closedAt: null,
+      closedByCatchup: false,
+      needsReview: false,
+      lastClosedTotal: null,
+    });
   }
 
   async execute(

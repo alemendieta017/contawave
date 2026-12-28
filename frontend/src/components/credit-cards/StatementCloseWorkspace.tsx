@@ -29,7 +29,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api } from '../../services/api';
-import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
+import { cn, formatCurrency, getErrorMessage, type CurrencyInfo } from '../../lib/utils';
 import { MoneyInput } from '../ui/MoneyInput';
 import type { AccountOption } from '../../types/account';
 import AccountPickerSheet from '../transactions/AccountPickerSheet';
@@ -351,8 +351,8 @@ export function StatementCloseWorkspace({
         period,
       );
       await onReload(period);
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo reasignar el movimiento de ciclo.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo reasignar el movimiento de ciclo.'));
     } finally {
       setBusyOverrideTxId(null);
     }
@@ -408,8 +408,8 @@ export function StatementCloseWorkspace({
       });
       setEditingTxId(null);
       await onReload(period);
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo actualizar el movimiento.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo actualizar el movimiento.'));
     } finally {
       setSavingTxEdit(false);
     }
@@ -465,8 +465,8 @@ export function StatementCloseWorkspace({
       setMissingAmountStr('');
       setShowMissingForm(false);
       await onReload(period);
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo registrar el movimiento faltante.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo registrar el movimiento faltante.'));
     } finally {
       setSavingMissing(false);
     }
@@ -560,8 +560,8 @@ export function StatementCloseWorkspace({
         } else {
           onExitToCard();
         }
-      } catch (err: any) {
-        setError(err?.message || 'No se pudo guardar el cierre del extracto.');
+      } catch (err: unknown) {
+        setError(getErrorMessage(err, 'No se pudo guardar el cierre del extracto.'));
       } finally {
         setSubmitting(false);
       }

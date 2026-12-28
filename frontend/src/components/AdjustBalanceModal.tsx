@@ -2,7 +2,11 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { getAccountCapabilities, type AccountCapabilities } from '@sistema-contable/shared';
+import {
+  CREDIT_CARD_BALANCE_TOLERANCE,
+  getAccountCapabilities,
+  type AccountCapabilities,
+} from '@sistema-contable/shared';
 import {
   X,
   AlertCircle,
@@ -13,7 +17,12 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { api } from '../services/api';
-import { formatCurrency, resolveCurrencyInfo, type CurrencyInfo } from '../lib/utils';
+import {
+  formatCurrency,
+  getErrorMessage,
+  resolveCurrencyInfo,
+  type CurrencyInfo,
+} from '../lib/utils';
 import { MoneyInput } from './ui/MoneyInput';
 import type { AccountOption } from '../types/account';
 import AccountPickerSheet from './transactions/AccountPickerSheet';
@@ -86,7 +95,7 @@ export default function AdjustBalanceModal({
   const numTargetBalance =
     rawTargetBalance === '' || rawTargetBalance === '-' ? 0 : Number(rawTargetBalance);
   const delta = Number((numTargetBalance - currentBalance).toFixed(4));
-  const hasDelta = Math.abs(delta) >= 0.0001;
+  const hasDelta = Math.abs(delta) >= CREDIT_CARD_BALANCE_TOLERANCE;
 
   const resolvedCurrency = resolveCurrencyInfo({
     code: account.currencyCode || 'PYG',
@@ -171,8 +180,8 @@ export default function AdjustBalanceModal({
       });
       onSuccess();
       onClose();
-    } catch (err: any) {
-      setError(err.message || 'Error al procesar la modificación de saldo.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Error al procesar la modificación de saldo.'));
     } finally {
       setLoading(false);
     }
@@ -185,7 +194,7 @@ export default function AdjustBalanceModal({
       }}
       className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
     >
-      <div className="bg-white dark:bg-slate-800 rounded-2xl sm:rounded-3xl w-full max-w-lg shadow-2xl border border-slate-100 dark:border-slate-700 animate-in zoom-in-95 duration-200 max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="bg-white dark:bg-slate-800 rounded-2xl sm:rounded-3xl w-full max-w-lg shadow-2xl border border-slate-100 dark:border-slate-700 animate-in zoom-in-95 duration-200 max-h-[var(--modal-max-h)] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex justify-between items-center px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-700 shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3">

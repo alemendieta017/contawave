@@ -13,39 +13,86 @@ import {
   ShieldCheck,
   Percent,
 } from 'lucide-react';
-import { formatCurrency } from '../../lib/utils';
-import { AccountForecastItem, MonthForecastItem } from './ForecastMatrixGrid';
+import { formatCurrency, type CurrencyInfo } from '../../lib/utils';
+import {
+  getAccountDepth,
+  getContactSubRows,
+  getPeriodBadgeMeta,
+  getSpanishMonthName,
+  getSubtreeValue,
+  hasAccountChildren,
+  type AccountForecastItem,
+  type ForecastFlowFilter,
+  type ForecastReportType,
+  type MonthForecastItem,
+} from './forecast-helpers';
 
 export interface ForecastMobileViewProps {
-  type: 'CASH_FLOW' | 'INCOME_STATEMENT';
+  type: ForecastReportType;
   months: MonthForecastItem[];
   accounts: AccountForecastItem[];
   activePeriodName: string;
-  baseCurrency?: any;
+  baseCurrency?: CurrencyInfo | null;
 }
 
-const SPANISH_MONTHS = [
-  'Enero',
-  'Febrero',
-  'Marzo',
-  'Abril',
-  'Mayo',
-  'Junio',
-  'Julio',
-  'Agosto',
-  'Septiembre',
-  'Octubre',
-  'Noviembre',
-  'Diciembre',
-];
-
-function getSpanishMonthName(yearMonth: string): string {
-  const match = yearMonth.match(/^(\d{4})-(\d{2})/);
-  if (!match) return yearMonth;
-  const year = match[1];
-  const monthIdx = parseInt(match[2], 10) - 1;
-  return `${SPANISH_MONTHS[monthIdx] || ''} ${year}`;
+interface MobileAccordionSectionProps {
+  label: string;
+  badgeClass: string;
+  count: number;
+  amount: number;
+  baseCurrency?: CurrencyInfo | null;
+  isExpanded: boolean;
+  onToggle: () => void;
+  emptyText: string;
+  children: React.ReactNode;
 }
+
+const MobileAccordionSection: React.FC<MobileAccordionSectionProps> = ({
+  label,
+  badgeClass,
+  count,
+  amount,
+  baseCurrency,
+  isExpanded,
+  onToggle,
+  emptyText,
+  children,
+}) => (
+  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
+    <div
+      onClick={onToggle}
+      className="flex items-center justify-between p-3.5 cursor-pointer select-none bg-slate-50/60 dark:bg-slate-800/30"
+    >
+      <div className="flex items-center space-x-2.5">
+        <span className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${badgeClass}`}>
+          {label}
+        </span>
+        <span className="text-xs text-slate-400">({count})</span>
+      </div>
+
+      <div className="flex items-center space-x-2 tabular-nums">
+        <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+          {formatCurrency(amount, baseCurrency)}
+        </span>
+        {isExpanded ? (
+          <ChevronUp className="w-4 h-4 text-slate-400" />
+        ) : (
+          <ChevronDown className="w-4 h-4 text-slate-400" />
+        )}
+      </div>
+    </div>
+
+    {isExpanded && (
+      <div className="divide-y divide-slate-100 dark:divide-slate-800/50">
+        {count === 0 ? (
+          <div className="p-4 text-center text-xs text-slate-400">{emptyText}</div>
+        ) : (
+          children
+        )}
+      </div>
+    )}
+  </div>
+);
 
 export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
   type,
@@ -54,16 +101,13 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
   activePeriodName,
   baseCurrency,
 }) => {
-  // Find active month or default to first
   const activeMonth = months.find((m) => m.periodName === activePeriodName) || months[0];
   const activePeriodId = activeMonth?.periodId || '';
 
-  // Accordion expanded sections
   const [expandedSections, setExpandedSections] = useState<Set<string>>(
     () => new Set(['income', 'expenses', 'assetInflow', 'assetOutflow']),
   );
 
-  // Account tree node expansion state
   const [expandedAccounts, setExpandedAccounts] = useState<Record<string, boolean>>({});
 
   const toggleSection = (sectionKey: string) => {
@@ -85,86 +129,13 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
     }));
   };
 
-  const hasChildren = (accId: string) => {
-    return accounts.some((a) => a.parentId === accId);
-  };
-
-  const getAccountDepth = (acc: AccountForecastItem) => {
-    let depth = 0;
-    let parentId = acc.parentId;
-    while (parentId) {
-      depth++;
-      const parent = accounts.find((a) => a.accountId === parentId);
-      parentId = parent ? parent.parentId : null;
-    }
-    return depth;
-  };
-
-  const getContactSubRows = (
-    acc: AccountForecastItem,
-    flowFilter: 'CASH_IN' | 'CASH_OUT' | 'DEFAULT',
-  ) => {
-    const raw = acc.contactBreakdown ?? [];
-    if (raw.length === 0) return [];
-    if (flowFilter === 'CASH_IN' && acc.systemRole === 'ACCOUNTS_PAYABLE') return [];
-    if (flowFilter === 'CASH_OUT' && acc.systemRole === 'ACCOUNTS_RECEIVABLE') return [];
-    return raw.filter((sub) => {
-      if (sub.valuesByPeriod) {
-        return Math.abs(sub.valuesByPeriod[activePeriodId] ?? 0) !== 0;
-      }
-      return Math.abs(sub.amount ?? 0) !== 0;
-    });
-  };
-
-  // Roll-up values recursively for trees
-  const getSubtreeValue = (
-    accId: string,
-    periodId: string,
-    flowFilter: 'CASH_IN' | 'CASH_OUT' | 'DEFAULT',
-  ): number => {
-    const acc = accounts.find((a) => a.accountId === accId);
-    if (!acc) return 0;
-
-    let val = acc.values[periodId] || 0;
-
-    if (flowFilter === 'CASH_IN') {
-      if (acc.systemRole === 'ACCOUNTS_PAYABLE') return 0;
-      if (acc.accountType === 'ASSET' || acc.accountType === 'LIABILITY') {
-        val = acc.inflowValues !== undefined ? acc.inflowValues[periodId] || 0 : val > 0 ? val : 0;
-      }
-    } else if (flowFilter === 'CASH_OUT') {
-      if (acc.systemRole === 'ACCOUNTS_RECEIVABLE') return 0;
-      if (acc.accountType === 'ASSET' || acc.accountType === 'LIABILITY') {
-        val =
-          acc.outflowValues !== undefined
-            ? Math.abs(acc.outflowValues[periodId] || 0)
-            : val < 0
-              ? Math.abs(val)
-              : 0;
-      }
-    }
-
-    const children = accounts.filter((a) => a.parentId === accId);
-    let childrenSum = 0;
-    children.forEach((child) => {
-      childrenSum += getSubtreeValue(child.accountId, periodId, flowFilter);
-    });
-
-    return val + childrenSum;
-  };
-
-  // Render individual account row
-  const renderAccountNode = (
-    acc: AccountForecastItem,
-    flowFilter: 'CASH_IN' | 'CASH_OUT' | 'DEFAULT',
-  ) => {
-    const depth = getAccountDepth(acc);
-    const childrenPresent = hasChildren(acc.accountId);
-    const contactSubRows = getContactSubRows(acc, flowFilter);
+  const renderAccountNode = (acc: AccountForecastItem, flowFilter: ForecastFlowFilter) => {
+    const depth = getAccountDepth(accounts, acc);
+    const childrenPresent = hasAccountChildren(accounts, acc.accountId);
+    const contactSubRows = getContactSubRows(acc, flowFilter, [activePeriodId]);
     const isExpandable = childrenPresent || contactSubRows.length > 0;
     const isExpanded = expandedAccounts[acc.accountId];
-    const rawVal = getSubtreeValue(acc.accountId, activePeriodId, flowFilter);
-    // Egresos, Gastos y Salidas se presentan como importes positivos
+    const rawVal = getSubtreeValue(accounts, acc.accountId, activePeriodId, flowFilter);
     const val =
       acc.accountType === 'EXPENSE' || flowFilter === 'CASH_OUT' ? Math.abs(rawVal) : rawVal;
     const directChildren = accounts
@@ -172,7 +143,7 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
       .filter((child) =>
         flowFilter === 'DEFAULT'
           ? true
-          : getSubtreeValue(child.accountId, activePeriodId, flowFilter) !== 0,
+          : getSubtreeValue(accounts, child.accountId, activePeriodId, flowFilter) !== 0,
       );
 
     return (
@@ -270,23 +241,18 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
 
   const monthLabel = activeMonth ? getSpanishMonthName(activeMonth.periodName) : '';
 
-  // KPI calculations for Income Statement (valores de gastos siempre positivos)
   const incomeVal = activeMonth?.income || 0;
   const expenseVal = Math.abs(activeMonth?.expense || 0);
   const netProfitVal = activeMonth?.netProfit || incomeVal - expenseVal;
   const marginPct = incomeVal > 0 ? (netProfitVal / incomeVal) * 100 : 0;
 
-  const hasActiveOrAnyFlow = (
-    accId: string,
-    flowFilter: 'CASH_IN' | 'CASH_OUT' | 'DEFAULT',
-  ): boolean => {
+  const hasActiveOrAnyFlow = (accId: string, flowFilter: ForecastFlowFilter): boolean => {
     if (activePeriodId) {
-      return getSubtreeValue(accId, activePeriodId, flowFilter) !== 0;
+      return getSubtreeValue(accounts, accId, activePeriodId, flowFilter) !== 0;
     }
-    return months.some((m) => getSubtreeValue(accId, m.periodId, flowFilter) !== 0);
+    return months.some((m) => getSubtreeValue(accounts, accId, m.periodId, flowFilter) !== 0);
   };
 
-  // Root account lists
   const rootIncomeAccounts = accounts.filter(
     (a) => a.accountType === 'INCOME' && a.parentId === null,
   );
@@ -306,17 +272,8 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
       hasActiveOrAnyFlow(a.accountId, 'CASH_OUT'),
   );
 
-  const periodStatus =
-    activeMonth?.periodStatus ??
-    (activeMonth?.isReal ? 'REAL' : activeMonth?.isCurrent ? 'ACTUAL' : 'PROYECTADO');
-  const periodBadgeClass =
-    periodStatus === 'REAL'
-      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-      : periodStatus === 'ACTUAL'
-        ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
-        : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30';
-  const periodBadgeLabel =
-    periodStatus === 'REAL' ? 'Real' : periodStatus === 'ACTUAL' ? 'Actual' : 'Proyectado';
+  const { badgeClass: periodBadgeClass, badgeLabel: periodBadgeLabel } =
+    getPeriodBadgeMeta(activeMonth);
 
   return (
     <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-slate-950 overflow-y-auto font-sans">
@@ -340,10 +297,8 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
             </span>
           </div>
 
-          {/* Key Metrics Grid */}
           {type === 'INCOME_STATEMENT' ? (
             <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100 dark:border-slate-800 text-xs">
-              {/* Ingresos */}
               <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
                 <div className="flex items-center justify-between text-slate-500">
                   <span className="text-xs">Ingresos</span>
@@ -354,7 +309,6 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
                 </p>
               </div>
 
-              {/* Gastos */}
               <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
                 <div className="flex items-center justify-between text-slate-500">
                   <span className="text-xs">Gastos</span>
@@ -365,7 +319,6 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
                 </p>
               </div>
 
-              {/* Resultado Neto */}
               <div className="p-2 bg-indigo-50/60 dark:bg-indigo-950/30 rounded-xl">
                 <div className="flex items-center justify-between text-indigo-700 dark:text-indigo-300">
                   <span className="text-xs font-semibold">Resultado</span>
@@ -382,7 +335,6 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
                 </p>
               </div>
 
-              {/* Margen Neto % */}
               <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
                 <div className="flex items-center justify-between text-slate-500">
                   <span className="text-xs">Margen</span>
@@ -401,7 +353,6 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100 dark:border-slate-800 text-xs">
-              {/* Saldo Inicial */}
               <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
                 <div className="flex items-center justify-between text-slate-500">
                   <span className="text-xs">Saldo Inicial</span>
@@ -412,7 +363,6 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
                 </p>
               </div>
 
-              {/* Entradas */}
               <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
                 <div className="flex items-center justify-between text-slate-500">
                   <span className="text-xs">Entradas</span>
@@ -423,7 +373,6 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
                 </p>
               </div>
 
-              {/* Salidas (siempre positivo) */}
               <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
                 <div className="flex items-center justify-between text-slate-500">
                   <span className="text-xs">Salidas</span>
@@ -434,7 +383,6 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
                 </p>
               </div>
 
-              {/* Flujo Neto */}
               <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
                 <div className="flex items-center justify-between text-slate-500">
                   <span className="text-xs">Flujo Neto</span>
@@ -452,7 +400,6 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
                 </p>
               </div>
 
-              {/* Saldo Final de Caja */}
               <div className="col-span-2 p-2.5 bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-900/60 rounded-xl flex items-center justify-between">
                 <div className="flex items-center space-x-1.5 text-indigo-700 dark:text-indigo-300 font-semibold">
                   <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
@@ -477,83 +424,32 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
       <div className="px-3 space-y-3">
         {type === 'INCOME_STATEMENT' ? (
           <>
-            {/* Seccion 1: Ingresos */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
-              <div
-                onClick={() => toggleSection('income')}
-                className="flex items-center justify-between p-3.5 cursor-pointer select-none bg-slate-50/60 dark:bg-slate-800/30"
-              >
-                <div className="flex items-center space-x-2.5">
-                  <span className="px-2.5 py-1 rounded-lg text-xs font-bold border bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20">
-                    Ingresos
-                  </span>
-                  <span className="text-xs text-slate-400">({rootIncomeAccounts.length})</span>
-                </div>
+            <MobileAccordionSection
+              label="Ingresos"
+              badgeClass="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+              count={rootIncomeAccounts.length}
+              amount={incomeVal}
+              baseCurrency={baseCurrency}
+              isExpanded={expandedSections.has('income')}
+              onToggle={() => toggleSection('income')}
+              emptyText="No hay cuentas de ingresos."
+            >
+              {rootIncomeAccounts.map((acc) => renderAccountNode(acc, 'DEFAULT'))}
+            </MobileAccordionSection>
 
-                <div className="flex items-center space-x-2 tabular-nums">
-                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    {formatCurrency(incomeVal, baseCurrency)}
-                  </span>
-                  {expandedSections.has('income') ? (
-                    <ChevronUp className="w-4 h-4 text-slate-400" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 text-slate-400" />
-                  )}
-                </div>
-              </div>
+            <MobileAccordionSection
+              label="Gastos"
+              badgeClass="bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20"
+              count={rootExpenseAccounts.length}
+              amount={expenseVal}
+              baseCurrency={baseCurrency}
+              isExpanded={expandedSections.has('expenses')}
+              onToggle={() => toggleSection('expenses')}
+              emptyText="No hay cuentas de gastos."
+            >
+              {rootExpenseAccounts.map((acc) => renderAccountNode(acc, 'DEFAULT'))}
+            </MobileAccordionSection>
 
-              {expandedSections.has('income') && (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800/50">
-                  {rootIncomeAccounts.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-slate-400">
-                      No hay cuentas de ingresos.
-                    </div>
-                  ) : (
-                    rootIncomeAccounts.map((acc) => renderAccountNode(acc, 'DEFAULT'))
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Seccion 2: Gastos */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
-              <div
-                onClick={() => toggleSection('expenses')}
-                className="flex items-center justify-between p-3.5 cursor-pointer select-none bg-slate-50/60 dark:bg-slate-800/30"
-              >
-                <div className="flex items-center space-x-2.5">
-                  <span className="px-2.5 py-1 rounded-lg text-xs font-bold border bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20">
-                    Gastos
-                  </span>
-                  <span className="text-xs text-slate-400">({rootExpenseAccounts.length})</span>
-                </div>
-
-                <div className="flex items-center space-x-2 tabular-nums">
-                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    {formatCurrency(expenseVal, baseCurrency)}
-                  </span>
-                  {expandedSections.has('expenses') ? (
-                    <ChevronUp className="w-4 h-4 text-slate-400" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 text-slate-400" />
-                  )}
-                </div>
-              </div>
-
-              {expandedSections.has('expenses') && (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800/50">
-                  {rootExpenseAccounts.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-slate-400">
-                      No hay cuentas de gastos.
-                    </div>
-                  ) : (
-                    rootExpenseAccounts.map((acc) => renderAccountNode(acc, 'DEFAULT'))
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Tarjeta Subtotal: Resultado Neto (P&L) */}
             <div className="bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900/60 rounded-2xl p-4 shadow-xs flex items-center justify-between">
               <div className="flex items-center space-x-2">
                 <Wallet className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
@@ -574,83 +470,32 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
           </>
         ) : (
           <>
-            {/* Caja Proyectada Seccion 1: Ingresos */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
-              <div
-                onClick={() => toggleSection('income')}
-                className="flex items-center justify-between p-3.5 cursor-pointer select-none bg-slate-50/60 dark:bg-slate-800/30"
-              >
-                <div className="flex items-center space-x-2.5">
-                  <span className="px-2.5 py-1 rounded-lg text-xs font-bold border bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20">
-                    Ingresos
-                  </span>
-                  <span className="text-xs text-slate-400">({rootIncomeAccounts.length})</span>
-                </div>
+            <MobileAccordionSection
+              label="Ingresos"
+              badgeClass="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+              count={rootIncomeAccounts.length}
+              amount={activeMonth?.ingresosOperativos || 0}
+              baseCurrency={baseCurrency}
+              isExpanded={expandedSections.has('income')}
+              onToggle={() => toggleSection('income')}
+              emptyText="No hay ingresos."
+            >
+              {rootIncomeAccounts.map((acc) => renderAccountNode(acc, 'DEFAULT'))}
+            </MobileAccordionSection>
 
-                <div className="flex items-center space-x-2 tabular-nums">
-                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    {formatCurrency(activeMonth?.ingresosOperativos || 0, baseCurrency)}
-                  </span>
-                  {expandedSections.has('income') ? (
-                    <ChevronUp className="w-4 h-4 text-slate-400" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 text-slate-400" />
-                  )}
-                </div>
-              </div>
+            <MobileAccordionSection
+              label="Entradas Activo / Pasivo"
+              badgeClass="bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20"
+              count={rootAssetLiabilityInflow.length}
+              amount={activeMonth?.entradasActivoPasivo || 0}
+              baseCurrency={baseCurrency}
+              isExpanded={expandedSections.has('assetInflow')}
+              onToggle={() => toggleSection('assetInflow')}
+              emptyText="No hay entradas de balance."
+            >
+              {rootAssetLiabilityInflow.map((acc) => renderAccountNode(acc, 'CASH_IN'))}
+            </MobileAccordionSection>
 
-              {expandedSections.has('income') && (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800/50">
-                  {rootIncomeAccounts.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-slate-400">No hay ingresos.</div>
-                  ) : (
-                    rootIncomeAccounts.map((acc) => renderAccountNode(acc, 'DEFAULT'))
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Caja Proyectada Seccion 2: Entradas Activo / Pasivo */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
-              <div
-                onClick={() => toggleSection('assetInflow')}
-                className="flex items-center justify-between p-3.5 cursor-pointer select-none bg-slate-50/60 dark:bg-slate-800/30"
-              >
-                <div className="flex items-center space-x-2.5">
-                  <span className="px-2.5 py-1 rounded-lg text-xs font-bold border bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20">
-                    Entradas Activo / Pasivo
-                  </span>
-                  <span className="text-xs text-slate-400">
-                    ({rootAssetLiabilityInflow.length})
-                  </span>
-                </div>
-
-                <div className="flex items-center space-x-2 tabular-nums">
-                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    {formatCurrency(activeMonth?.entradasActivoPasivo || 0, baseCurrency)}
-                  </span>
-                  {expandedSections.has('assetInflow') ? (
-                    <ChevronUp className="w-4 h-4 text-slate-400" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 text-slate-400" />
-                  )}
-                </div>
-              </div>
-
-              {expandedSections.has('assetInflow') && (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800/50">
-                  {rootAssetLiabilityInflow.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-slate-400">
-                      No hay entradas de balance.
-                    </div>
-                  ) : (
-                    rootAssetLiabilityInflow.map((acc) => renderAccountNode(acc, 'CASH_IN'))
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Subtotal: Total Entradas */}
             <div className="bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60 rounded-2xl p-3.5 shadow-xs flex items-center justify-between">
               <div className="flex items-center space-x-2">
                 <TrendingUp className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -663,83 +508,32 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
               </span>
             </div>
 
-            {/* Caja Proyectada Seccion 3: Egresos */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
-              <div
-                onClick={() => toggleSection('expenses')}
-                className="flex items-center justify-between p-3.5 cursor-pointer select-none bg-slate-50/60 dark:bg-slate-800/30"
-              >
-                <div className="flex items-center space-x-2.5">
-                  <span className="px-2.5 py-1 rounded-lg text-xs font-bold border bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20">
-                    Egresos
-                  </span>
-                  <span className="text-xs text-slate-400">({rootExpenseAccounts.length})</span>
-                </div>
+            <MobileAccordionSection
+              label="Egresos"
+              badgeClass="bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20"
+              count={rootExpenseAccounts.length}
+              amount={Math.abs(activeMonth?.egresosOperativos || 0)}
+              baseCurrency={baseCurrency}
+              isExpanded={expandedSections.has('expenses')}
+              onToggle={() => toggleSection('expenses')}
+              emptyText="No hay egresos."
+            >
+              {rootExpenseAccounts.map((acc) => renderAccountNode(acc, 'DEFAULT'))}
+            </MobileAccordionSection>
 
-                <div className="flex items-center space-x-2 tabular-nums">
-                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    {formatCurrency(Math.abs(activeMonth?.egresosOperativos || 0), baseCurrency)}
-                  </span>
-                  {expandedSections.has('expenses') ? (
-                    <ChevronUp className="w-4 h-4 text-slate-400" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 text-slate-400" />
-                  )}
-                </div>
-              </div>
+            <MobileAccordionSection
+              label="Salidas Activo / Pasivo"
+              badgeClass="bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20"
+              count={rootAssetLiabilityOutflow.length}
+              amount={Math.abs(activeMonth?.salidasActivoPasivo || 0)}
+              baseCurrency={baseCurrency}
+              isExpanded={expandedSections.has('assetOutflow')}
+              onToggle={() => toggleSection('assetOutflow')}
+              emptyText="No hay salidas de balance."
+            >
+              {rootAssetLiabilityOutflow.map((acc) => renderAccountNode(acc, 'CASH_OUT'))}
+            </MobileAccordionSection>
 
-              {expandedSections.has('expenses') && (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800/50">
-                  {rootExpenseAccounts.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-slate-400">No hay egresos.</div>
-                  ) : (
-                    rootExpenseAccounts.map((acc) => renderAccountNode(acc, 'DEFAULT'))
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Caja Proyectada Seccion 4: Salidas Activo / Pasivo */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
-              <div
-                onClick={() => toggleSection('assetOutflow')}
-                className="flex items-center justify-between p-3.5 cursor-pointer select-none bg-slate-50/60 dark:bg-slate-800/30"
-              >
-                <div className="flex items-center space-x-2.5">
-                  <span className="px-2.5 py-1 rounded-lg text-xs font-bold border bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20">
-                    Salidas Activo / Pasivo
-                  </span>
-                  <span className="text-xs text-slate-400">
-                    ({rootAssetLiabilityOutflow.length})
-                  </span>
-                </div>
-
-                <div className="flex items-center space-x-2 tabular-nums">
-                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    {formatCurrency(Math.abs(activeMonth?.salidasActivoPasivo || 0), baseCurrency)}
-                  </span>
-                  {expandedSections.has('assetOutflow') ? (
-                    <ChevronUp className="w-4 h-4 text-slate-400" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 text-slate-400" />
-                  )}
-                </div>
-              </div>
-
-              {expandedSections.has('assetOutflow') && (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800/50">
-                  {rootAssetLiabilityOutflow.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-slate-400">
-                      No hay salidas de balance.
-                    </div>
-                  ) : (
-                    rootAssetLiabilityOutflow.map((acc) => renderAccountNode(acc, 'CASH_OUT'))
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Subtotal: Total Salidas */}
             <div className="bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-900/60 rounded-2xl p-3.5 shadow-xs flex items-center justify-between">
               <div className="flex items-center space-x-2">
                 <TrendingDown className="w-4 h-4 text-rose-600 dark:text-rose-400" />
@@ -752,7 +546,6 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
               </span>
             </div>
 
-            {/* Subtotal: Flujo Neto */}
             <div className="bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 shadow-xs flex items-center justify-between">
               <div className="flex items-center space-x-2">
                 <Wallet className="w-4 h-4 text-indigo-500" />
@@ -772,7 +565,6 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
               </span>
             </div>
 
-            {/* Destacado: Saldo Final de Caja */}
             <div className="bg-indigo-50/90 dark:bg-indigo-950/50 border-2 border-indigo-300/80 dark:border-indigo-800/80 rounded-2xl p-4 shadow-xs flex items-center justify-between">
               <div className="flex items-center space-x-1.5">
                 <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />

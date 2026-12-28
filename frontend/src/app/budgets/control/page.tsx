@@ -2,12 +2,13 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../../../services/api';
-import { formatCurrency } from '../../../lib/utils';
+import { formatCurrency, type CurrencyInfo } from '../../../lib/utils';
 import {
   BudgetControlResponse,
   BudgetGaugeStatus,
   BudgetMatrixSectionKey,
   CashFlowDirection,
+  PeriodResponse,
 } from '@sistema-contable/shared';
 import { BudgetTransferModal } from '../../../components/budgets/BudgetTransferModal';
 import {
@@ -57,8 +58,8 @@ function getSpanishFriendlyPeriodName(name: string): string {
 }
 
 export default function BudgetControlPage() {
-  const [periods, setPeriods] = useState<any[]>([]);
-  const [currencies, setCurrencies] = useState<any[]>([]);
+  const [periods, setPeriods] = useState<PeriodResponse[]>([]);
+  const [currencies, setCurrencies] = useState<Array<CurrencyInfo & { isBase?: boolean }>>([]);
   const [selectedPeriodId, setSelectedPeriodId] = useState<string>('');
   const [controlData, setControlData] = useState<BudgetControlResponse | null>(null);
 
@@ -76,14 +77,14 @@ export default function BudgetControlPage() {
           api.periods.list(),
           api.currencies.list(),
         ]);
-        const list: any[] = Array.isArray(periodList) ? periodList : [];
+        const list: PeriodResponse[] = Array.isArray(periodList) ? periodList : [];
         setPeriods(list);
         setCurrencies(curList || []);
         if (list && list.length > 0) {
           const currentMonthStr = new Date().toISOString().substring(0, 7);
           const activeP =
-            list.find((p: any) => p.name === currentMonthStr) ||
-            list.find((p: any) => p.status === 'OPEN') ||
+            list.find((p) => p.name === currentMonthStr) ||
+            list.find((p) => p.status === 'OPEN') ||
             list[0];
           setSelectedPeriodId(activeP.id);
         } else {

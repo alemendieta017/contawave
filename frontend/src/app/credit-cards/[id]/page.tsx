@@ -15,7 +15,7 @@ import {
 import { CREDIT_CARD_BALANCE_TOLERANCE, CreditCardDetailResponse } from '@sistema-contable/shared';
 import { api } from '../../../services/api';
 import type { AccountOption } from '../../../types/account';
-import { cn, formatCurrency, type CurrencyInfo } from '../../../lib/utils';
+import { cn, formatCurrency, getErrorMessage, type CurrencyInfo } from '../../../lib/utils';
 import { KpiCard } from '../../../components/ui/KpiCard';
 import { EditCreditCardModal } from '../../../components/credit-cards/EditCreditCardModal';
 import { RecordCardPaymentModal } from '../../../components/credit-cards/RecordCardPaymentModal';
@@ -92,8 +92,8 @@ export default function CreditCardDetailPage() {
           setSelectedPeriod(ccDetail.selectedCycle.period);
         }
         setAccounts(Array.isArray(accRes) ? accRes : accRes?.accounts || []);
-      } catch (err: any) {
-        setError(err?.message || 'No se pudo cargar la tarjeta de crédito.');
+      } catch (err: unknown) {
+        setError(getErrorMessage(err, 'No se pudo cargar la tarjeta de crédito.'));
       } finally {
         setLoading(false);
       }

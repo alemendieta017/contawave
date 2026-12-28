@@ -12,7 +12,7 @@ import {
   formatStatementPeriodLabel,
   resolvePeriodForDate,
 } from '@sistema-contable/shared';
-import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
+import { cn, formatCurrency, getErrorMessage, type CurrencyInfo } from '../../lib/utils';
 import type { AccountOption } from '../../types/account';
 import AccountPickerSheet from '../transactions/AccountPickerSheet';
 import {
@@ -111,8 +111,8 @@ export function RefundInstallmentModal({
         counterpartAccountId: counterpartAccountId || null,
       });
       onClose();
-    } catch (err: any) {
-      setError(err?.message || 'No se pudo anular la compra en cuotas.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo anular la compra en cuotas.'));
     } finally {
       setSubmitting(false);
     }

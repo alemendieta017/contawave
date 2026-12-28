@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { CommitmentDto, CommitmentInstallmentDto } from '@sistema-contable/shared';
 import { X, Calendar, CalendarOff, AlertCircle } from 'lucide-react';
-import { formatCurrency } from '../../lib/utils';
+import { formatCurrency, getErrorMessage, type CurrencyInfo } from '../../lib/utils';
 import { api } from '../../services/api';
 import { getTodayLocalIso } from './commitment-ui';
 
@@ -12,7 +12,7 @@ interface RescheduleInstallmentModalProps {
   onClose: () => void;
   commitment: CommitmentDto;
   installment: CommitmentInstallmentDto;
-  baseCurrency?: any;
+  baseCurrency?: CurrencyInfo | null;
   onSuccess: (updated: CommitmentDto) => Promise<void> | void;
 }
 
@@ -63,8 +63,8 @@ export default function RescheduleInstallmentModal({
       });
       await onSuccess(updated);
       onClose();
-    } catch (err: any) {
-      setError(err.message || 'No se pudo actualizar la fecha.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'No se pudo actualizar la fecha.'));
     } finally {
       setSubmitting(false);
     }

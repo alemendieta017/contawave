@@ -1,8 +1,7 @@
 import {
   addMonthsToPeriod,
-  buildCreditCardCycleWindows,
   computeCreditCardPaymentPlan,
-  computeCreditCardStatementChain,
+  CREDIT_CARD_BALANCE_TOLERANCE,
   CreditCardPaymentPlanResponse,
   roundCreditCardMoney,
 } from '@sistema-contable/shared';
@@ -11,11 +10,7 @@ import { EntityNotFoundException } from '../../shared/domain/exceptions/domain.e
 import { extractLedgerMovementsForCard, resolveTodayIso } from '../domain/credit-card-calculator';
 import { CreditCard } from '../domain/credit-card.model';
 import { CreditCardRepository } from '../domain/repositories/credit-card.repository';
-import {
-  buildPersistedSnapshots,
-  buildRawPlans,
-  resolveCardRateToBase,
-} from './credit-card-mapper';
+import { computeCardCycleChain, resolveCardRateToBase } from './credit-card-mapper';
 import { CreditCardBudgetQueryPort } from './ports/credit-card-budget-query.port';
 
 export interface BuildPaymentPlanOptions {
@@ -110,37 +105,17 @@ export async function buildCreditCardPaymentPlanForCard(
     }
   }
 
-  const persistedSnapshots = buildPersistedSnapshots(
+  const { rawPlans, cycles } = computeCardCycleChain({
+    card,
     statements,
-    transactionsById,
-    card.liabilityAccountId,
-    decimalPlaces,
-  );
-
-  const windows = buildCreditCardCycleWindows({
-    openingDate: String(card.openingDate),
-    defaultClosingDay: card.defaultClosingDay,
-    defaultDueDay: card.defaultDueDay,
-    todayIso,
-    persistedStatements: persistedSnapshots,
-    earliestMovementDate,
-    latestRequiredPeriod,
-  });
-
-  const { rawPlans } = buildRawPlans(
     plans,
     transactionsById,
-    card.liabilityAccountId,
-    decimalPlaces,
-  );
-
-  const { cycles } = computeCreditCardStatementChain({
-    windows,
     ledgerMovements,
-    installmentPlans: rawPlans,
     cycleOverrides,
     todayIso,
     decimalPlaces,
+    earliestMovementDate,
+    latestRequiredPeriod,
   });
 
   const cashPayments = ledgerMovements
@@ -164,7 +139,7 @@ export async function buildCreditCardPaymentPlanForCard(
         netCredit += e.entryType === 'CREDIT' ? Number(e.amount || 0) : -Number(e.amount || 0);
       }
     }
-    if (Math.abs(netCredit) > 0.0001) {
+    if (Math.abs(netCredit) > CREDIT_CARD_BALANCE_TOLERANCE) {
       const m = tx.accountingDate.substring(0, 7);
       calendarMonthNetPurchases[m] = roundCreditCardMoney(
         (calendarMonthNetPurchases[m] || 0) + netCredit,

@@ -1148,6 +1148,32 @@ export function buildCreditCardInstallmentSchedule(
   let rows: ComputedCreditCardInstallmentRow[] = [];
   let impliedAnnualRate: number | null = null;
 
+  const resolveCapitalAndPmtRows = (): {
+    rows: ComputedCreditCardInstallmentRow[];
+    impliedAnnualRate: number;
+  } => {
+    if (n === 1) {
+      const principal = roundCreditCardMoney(capVal, decimals);
+      const interest = roundCreditCardMoney(Math.max(0, pmtVal - principal), decimals);
+      return {
+        rows: [buildRow(0, principal, interest)],
+        impliedAnnualRate:
+          principal > 0 ? roundCreditCardMoney((interest / principal) * 1200, 2) : 0,
+      };
+    }
+    if (pmtVal * n <= capVal + CREDIT_CARD_BALANCE_TOLERANCE) {
+      return {
+        rows: buildEqualCapitalRows(capVal),
+        impliedAnnualRate: 0,
+      };
+    }
+    const monthlyRate = solveImpliedMonthlyRate(capVal, pmtVal, n);
+    return {
+      rows: buildFrenchRows(capVal, monthlyRate),
+      impliedAnnualRate: roundCreditCardMoney(monthlyRate * 1200, 2),
+    };
+  };
+
   if (!input.hasInterest) {
     if (input.baseInput === 'PMT') {
       const perInst = roundCreditCardMoney(pmtVal, decimals);
@@ -1173,20 +1199,9 @@ export function buildCreditCardInstallmentSchedule(
         impliedAnnualRate = rateVal;
       }
     } else if (knowledge === 'CAPITAL') {
-      if (n === 1) {
-        const principal = roundCreditCardMoney(capVal, decimals);
-        const interest = roundCreditCardMoney(Math.max(0, pmtVal - principal), decimals);
-        rows = [buildRow(0, principal, interest)];
-        impliedAnnualRate =
-          principal > 0 ? roundCreditCardMoney((interest / principal) * 1200, 2) : 0;
-      } else if (pmtVal * n <= capVal + CREDIT_CARD_BALANCE_TOLERANCE) {
-        rows = buildEqualCapitalRows(capVal);
-        impliedAnnualRate = 0;
-      } else {
-        const monthlyRate = solveImpliedMonthlyRate(capVal, pmtVal, n);
-        rows = buildFrenchRows(capVal, monthlyRate);
-        impliedAnnualRate = roundCreditCardMoney(monthlyRate * 1200, 2);
-      }
+      const resolved = resolveCapitalAndPmtRows();
+      rows = resolved.rows;
+      impliedAnnualRate = resolved.impliedAnnualRate;
     } else {
       // ONLY_PMT
       const perInst = roundCreditCardMoney(pmtVal, decimals);
@@ -1197,20 +1212,9 @@ export function buildCreditCardInstallmentSchedule(
     // baseInput === 'CAPITAL'
     const knowledge = input.extraKnowledge ?? 'RATE';
     if (knowledge === 'PMT') {
-      if (n === 1) {
-        const principal = roundCreditCardMoney(capVal, decimals);
-        const interest = roundCreditCardMoney(Math.max(0, pmtVal - principal), decimals);
-        rows = [buildRow(0, principal, interest)];
-        impliedAnnualRate =
-          principal > 0 ? roundCreditCardMoney((interest / principal) * 1200, 2) : 0;
-      } else if (pmtVal * n <= capVal + CREDIT_CARD_BALANCE_TOLERANCE) {
-        rows = buildEqualCapitalRows(capVal);
-        impliedAnnualRate = 0;
-      } else {
-        const monthlyRate = solveImpliedMonthlyRate(capVal, pmtVal, n);
-        rows = buildFrenchRows(capVal, monthlyRate);
-        impliedAnnualRate = roundCreditCardMoney(monthlyRate * 1200, 2);
-      }
+      const resolved = resolveCapitalAndPmtRows();
+      rows = resolved.rows;
+      impliedAnnualRate = resolved.impliedAnnualRate;
     } else if (rateVal <= 0) {
       rows = buildEqualCapitalRows(capVal);
       impliedAnnualRate = 0;
@@ -2207,27 +2211,8 @@ export function computeCreditCardPaymentPlan(
           rawBaseDue = roundCreditCardMoney(desc.cycle.totalStatement, decimals);
         }
       }
-    } else if (desc.index === 1) {
-      // Only newly posted activity in P_1 (never double-count previousClosingBalance!)
-      if (desc.cycle) {
-        rawBaseDue = roundCreditCardMoney(
-          Math.max(
-            0,
-            desc.cycle.netPurchasesAndInstallments +
-              desc.cycle.financialCharges +
-              desc.cycle.balanceAdjustment,
-          ),
-          decimals,
-        );
-      } else {
-        rawBaseDue = roundCreditCardMoney(
-          activeScheduledInstallments
-            .filter((inst) => inst.targetStatementPeriod === desc.statementPeriod)
-            .reduce((s, inst) => s + inst.principalAmount + inst.interestAmount, 0),
-          decimals,
-        );
-      }
     } else {
+      // For P_1 and subsequent periods, only newly posted activity (never double-count previousClosingBalance!)
       if (desc.cycle) {
         rawBaseDue = roundCreditCardMoney(
           Math.max(

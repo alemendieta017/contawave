@@ -600,7 +600,7 @@ export default function AccountPickerSheet({
           />
 
           {/* Modal Container */}
-          <div className="relative w-full max-w-lg max-h-[85vh] rounded-2xl z-50 bg-white dark:bg-slate-900 shadow-2xl flex flex-col border border-slate-100 dark:border-slate-800 animate-in zoom-in-95 duration-200 overflow-hidden">
+          <div className="relative w-full max-w-lg max-h-[var(--sheet-max-h)] rounded-2xl z-50 bg-white dark:bg-slate-900 shadow-2xl flex flex-col border border-slate-100 dark:border-slate-800 animate-in zoom-in-95 duration-200 overflow-hidden">
             {/* Header */}
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 shrink-0">
               <div>

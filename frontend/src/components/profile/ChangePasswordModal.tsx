@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { PASSWORD_COMPLEXITY_MESSAGE, PASSWORD_REGEX } from '@sistema-contable/shared';
 import { authService } from '@/services/auth.service';
 import { useAuth } from '@/context/AuthContext';
+import { getErrorMessage } from '@/lib/utils';
 
 interface ChangePasswordModalProps {
   onClose: () => void;
@@ -49,8 +50,8 @@ export default function ChangePasswordModal({ onClose }: ChangePasswordModalProp
       setTimeout(() => {
         onClose();
       }, 1500);
-    } catch (err: any) {
-      setError(err.message || 'Failed to update password.');
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, 'Failed to update password.'));
     } finally {
       setIsLoading(false);
     }
