@@ -15,8 +15,6 @@ import {
   formatSavedTransactionResponse,
 } from './transaction-entry.helper';
 
-export type CreateTransactionDto = CreateTransactionRequest;
-
 @Injectable()
 export class CreateTransactionUseCase {
   constructor(

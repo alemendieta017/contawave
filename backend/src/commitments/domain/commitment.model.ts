@@ -40,7 +40,7 @@ export class CommitmentInstallment {
   ) {}
 }
 
-export interface CommitmentTransactionEntrySummary {
+interface CommitmentTransactionEntrySummary {
   accountId: string;
   accountName: string;
   entryType: 'DEBIT' | 'CREDIT';

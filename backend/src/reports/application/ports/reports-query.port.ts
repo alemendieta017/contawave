@@ -82,7 +82,7 @@ export interface ReportBudgetItemRecord {
   };
 }
 
-export interface ReportTransactionEntryRecord {
+interface ReportTransactionEntryRecord {
   accountId: string;
   entryType: 'DEBIT' | 'CREDIT';
   amountBase: number;

@@ -3,7 +3,7 @@ import { DomainValidationException } from '../../shared/domain/exceptions/domain
 import { Account, Transaction } from '../domain/ledger.model';
 import { LedgerRepository } from '../domain/repositories/ledger.repository';
 
-export function getOriginModuleLabel(originModule?: TransactionOriginModule | null): string {
+function getOriginModuleLabel(originModule?: TransactionOriginModule | null): string {
   switch (originModule) {
     case 'COMMITMENT':
       return 'Pagos y Cobros';

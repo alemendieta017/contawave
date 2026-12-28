@@ -1,7 +1,7 @@
 import React from 'react';
 import { cn } from '../../lib/utils';
 
-export type KpiCardVariant = 'hero' | 'default' | 'emerald' | 'rose';
+type KpiCardVariant = 'hero' | 'default' | 'emerald' | 'rose';
 
 export interface KpiCardProps {
   label: string;

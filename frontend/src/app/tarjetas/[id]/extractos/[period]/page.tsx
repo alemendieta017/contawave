@@ -10,7 +10,8 @@ export default function TarjetasExtractosRedirectPage() {
 
   useEffect(() => {
     const query = searchParams.toString();
-    const target = `/credit-cards/${params.id}/statements/${params.period}${query ? `?${query}` : ''}`;
+    const querySuffix = query ? `?${query}` : '';
+    const target = `/credit-cards/${params.id}/statements/${params.period}${querySuffix}`;
     router.replace(target);
   }, [params, router, searchParams]);
 

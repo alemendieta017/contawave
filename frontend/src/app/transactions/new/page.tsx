@@ -31,14 +31,16 @@ interface TransactionEntryRecord {
   amount: number | string;
 }
 
+type DateInput = Date | string | null;
+
 interface TransactionRecord {
-  accountingDate?: Date | string | null;
-  date?: Date | string | null;
+  accountingDate?: DateInput;
+  date?: DateInput;
   description?: string | null;
   entries?: TransactionEntryRecord[];
 }
 
-function toPureDateString(dateInput?: Date | string | null): string {
+function toPureDateString(dateInput?: DateInput): string {
   if (!dateInput) return '';
   if (typeof dateInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateInput)) {
     return dateInput;

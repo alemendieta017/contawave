@@ -104,10 +104,11 @@ describe('Currency Endpoints Contract Tests', () => {
     });
 
     it('should throw 400 if rateToBase is invalid', async () => {
-      await request(app.getHttpServer())
+      const res = await request(app.getHttpServer())
         .put(`/api/currencies/${usdId}/rate`)
         .send({ rateToBase: -50 })
         .expect(400);
+      expect(res.status).toBe(400);
     });
   });
 });

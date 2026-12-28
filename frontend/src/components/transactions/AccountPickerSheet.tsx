@@ -6,7 +6,7 @@ import { formatCurrency, cn, type CurrencyInfo } from '../../lib/utils';
 import type { AccountOption } from '../../types/account';
 import { AccountType, getAccountCapabilities } from '@sistema-contable/shared';
 
-export type AccountPickerFilterMode =
+type AccountPickerFilterMode =
   | 'ALL'
   | 'PAYMENT_ACCOUNTS'
   | 'CASH_BANK'

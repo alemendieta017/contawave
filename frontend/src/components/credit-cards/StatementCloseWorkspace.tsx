@@ -63,8 +63,11 @@ export interface StatementCloseWorkspaceProps {
   onExitToCard: () => void;
 }
 
+let tempIdCounter = 0;
+
 function makeTempId(): string {
-  return `tmp-${Math.random().toString(36).slice(2, 10)}`;
+  tempIdCounter += 1;
+  return `tmp-${Date.now()}-${tempIdCounter}`;
 }
 
 export function StatementCloseWorkspace({

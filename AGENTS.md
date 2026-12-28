@@ -125,13 +125,21 @@ Cualquier cambio estructural en la base de datos (entidades TypeORM `@Entity` ub
 
 Ninguna tarea se considera completa ni entregable si no supera el 100% de estas verificaciones:
 
-1. **ESLint:** `0 errors` y `0 warnings` con `npm run lint`. Prohibido `eslint-disable` sin justificación crítica documentada.
+1. **ESLint + SonarJS:** `0 errors` y `0 warnings` con `npm run lint` (`eslint --max-warnings=0 .`). Incluye `eslint-plugin-sonarjs` (reglas activas en código nuevo y ratchet explícito de archivos heredados en `.eslintrc.json`). Prohibido `eslint-disable` sin justificación crítica documentada.
 2. **Prettier:** Código 100% formateado con `npm run format:check` (corregir con `npm run format`).
 3. **Type-Check:** Cero errores de tipos en todos los workspaces con `npm run type-check`. Cero uso de `any` injustificado.
-4. **Tests en Verde y Espejo 1:1 en `backend/test/`:**
-   - Suite completa en verde con `npm test` (y granulares en backend: `npm run test:unit --workspace=backend`, `npm run test:integration --workspace=backend`, `npm run test:e2e --workspace=backend`). Cobertura obligatoria del 100% en motores de cálculo financiero y balance contable.
+4. **Guardrails de Diseño, Duplicación y Código Muerto:**
+   - `npm run check:guardrails` (`scripts/check-guardrails.mjs`): sistema de diseño UI y `next-env.d.ts`.
+   - `npm run check:duplication` (`jscpd`, `.jscpd.json`): duplicación de código controlada bajo umbral.
+   - `npm run check:dead-code` (`knip`, `knip.json`): cero archivos, exports, tipos o dependencias muertas.
+5. **Tests en Verde, `coverageThreshold` y Espejo 1:1 en `backend/test/`:**
+   - Suite completa en verde con `npm test` (y granulares en backend: `npm run test:unit --workspace=backend`, `npm run test:integration --workspace=backend`, `npm run test:e2e --workspace=backend`).
+   - `backend/jest.config.js` aplica `coverageThreshold` automático al correr con `--coverage` (piso global, `domain/` y umbrales estrictos en calculadoras financieras y `balance-update.service.ts`).
    - **Regla Espejo 1:1:** todos los tests del backend viven en `backend/test/` espejando exactamente la estructura `backend/src/<contexto>/` (unitarios 1:1 `.spec.ts` para cada archivo con lógica/comportamiento + carpetas `<contexto>/integration/` y `<contexto>/e2e/`). Está **prohibido** colocar archivos `*.spec.ts` o `*.e2e-spec.ts` dentro de `backend/src/`.
-5. **Migraciones y Seeds:** Si hubo cambios en entidades o esquema, migración TypeORM creada y aplicada con `npm run migration:run --workspace=backend` (sin ejecutar `db:reset` salvo pedido explícito).
+6. **Git Hooks (`.husky/`):**
+   - `pre-commit` (rápido): `npx lint-staged && npm run type-check && npm run check:guardrails`.
+   - `pre-push`: `npm run check:duplication && npm run check:dead-code && npm run test:unit --workspace=backend -- --coverage && npm test --workspace=frontend`.
+7. **Migraciones y Seeds:** Si hubo cambios en entidades o esquema, migración TypeORM creada y aplicada con `npm run migration:run --workspace=backend` (sin ejecutar `db:reset` salvo pedido explícito).
 
 ---
 
@@ -143,7 +151,7 @@ Antes de reportar una tarea como completada, ejecutar obligatoriamente:
 npm run validate
 ```
 
-_(Ejecuta: `npm run type-check && npm run lint && npm test`)_.
+_(Ejecuta: `npm run type-check && npm run lint && npm run check:guardrails && npm run check:duplication && npm run check:dead-code && npm run test:unit --workspace=backend -- --coverage && npm run test:integration --workspace=backend && npm run test:e2e --workspace=backend && npm test --workspace=frontend`)_.
 
 ---
 

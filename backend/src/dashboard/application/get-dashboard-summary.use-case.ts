@@ -426,7 +426,7 @@ export class GetDashboardSummaryUseCase {
 
       let kind: DashboardRecentTransactionKind = 'TRANSFER';
       let primaryAccountName = entries[0]?.account?.name ?? 'Movimiento';
-      let counterpartyAccountName: string | null = entries[1]?.account?.name ?? null;
+      let counterpartyAccountName: string | null;
       let amountBase = 0;
 
       if (expenseEntry) {

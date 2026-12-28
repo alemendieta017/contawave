@@ -53,5 +53,3 @@ export function useMediaQuery(query: string): boolean {
 export function useIsMobile(breakpoint: number = 768): boolean {
   return useMediaQuery(`(max-width: ${breakpoint - 1}px)`);
 }
-
-export default useMediaQuery;

@@ -247,5 +247,3 @@ export const MoneyInput = React.forwardRef<HTMLInputElement, MoneyInputProps>(fu
 
   return inputElement;
 });
-
-export default MoneyInput;

@@ -190,5 +190,3 @@ export function useCurrencyInput(options: UseCurrencyInputOptions = {}): UseCurr
     },
   };
 }
-
-export default useCurrencyInput;

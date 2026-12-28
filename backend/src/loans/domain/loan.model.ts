@@ -1,6 +1,6 @@
-import { LoanInstallmentStatus, LoanStatus } from '@sistema-contable/shared';
+import { LoanStatus } from '@sistema-contable/shared';
 
-export type { LoanInstallmentStatus, LoanStatus };
+export type { LoanStatus };
 
 export interface LoanExtraCharge {
   label: string;
@@ -51,21 +51,21 @@ export interface LoanInstallment {
   createdAt?: Date | string;
 }
 
-export interface LoanTransactionEntryView {
+interface LoanTransactionEntryView {
   accountId: string;
   accountName: string;
   entryType: 'DEBIT' | 'CREDIT';
   amount: number;
 }
 
-export interface LoanTransactionView {
+interface LoanTransactionView {
   id: string;
   accountingDate: string;
   description: string;
   entries: LoanTransactionEntryView[];
 }
 
-export interface LoanCurrencyView {
+interface LoanCurrencyView {
   id: string;
   code: string;
   symbol: string;

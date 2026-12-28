@@ -1,0 +1,1 @@
+npm run check:duplication && npm run check:dead-code && npm run test:unit --workspace=backend -- --coverage && npm test --workspace=frontend

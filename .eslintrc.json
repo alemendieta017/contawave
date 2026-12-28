@@ -1,14 +1,23 @@
 {
   "root": true,
   "parser": "@typescript-eslint/parser",
-  "plugins": ["@typescript-eslint"],
-  "extends": ["eslint:recommended", "plugin:@typescript-eslint/recommended"],
+  "plugins": ["@typescript-eslint", "sonarjs"],
+  "extends": [
+    "eslint:recommended",
+    "plugin:@typescript-eslint/recommended",
+    "plugin:sonarjs/recommended-legacy"
+  ],
   "env": {
     "node": true,
     "es2022": true
   },
   "rules": {
-    "@typescript-eslint/no-unused-vars": ["warn", { "argsIgnorePattern": "^_" }],
+    "@typescript-eslint/no-unused-vars": [
+      "warn",
+      {
+        "argsIgnorePattern": "^_"
+      }
+    ],
     "@typescript-eslint/no-explicit-any": "off"
   },
   "overrides": [
@@ -167,6 +176,208 @@
             "message": "Use CREDIT_CARD_BALANCE_TOLERANCE from @sistema-contable/shared instead of hardcoded 0.0001."
           }
         ]
+      }
+    },
+    {
+      "files": [
+        "**/*.spec.ts",
+        "**/*.e2e-spec.ts",
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "backend/test/**/*.ts",
+        "frontend/src/tests/**/*.ts",
+        "frontend/src/tests/**/*.tsx"
+      ],
+      "rules": {
+        "sonarjs/no-hardcoded-passwords": "off",
+        "sonarjs/no-hardcoded-ip": "off",
+        "sonarjs/pseudo-random": "off",
+        "sonarjs/no-nested-conditional": "off",
+        "sonarjs/no-nested-functions": "off",
+        "sonarjs/cognitive-complexity": "off"
+      }
+    },
+    {
+      "files": [
+        "backend/src/shared/infrastructure/database/seeds/**/*.ts",
+        "backend/src/shared/infrastructure/database/migrations/**/*.ts"
+      ],
+      "rules": {
+        "sonarjs/cognitive-complexity": "off",
+        "sonarjs/no-nested-conditional": "off",
+        "sonarjs/no-hardcoded-passwords": "off"
+      }
+    },
+    {
+      "files": ["frontend/next.config.js"],
+      "rules": {
+        "sonarjs/no-hardcoded-ip": "off"
+      }
+    },
+    {
+      "files": ["frontend/src/lib/routes.ts", "shared/src/index.ts"],
+      "rules": {
+        "sonarjs/no-hardcoded-passwords": "off"
+      }
+    },
+    {
+      "files": [
+        "backend/src/accounts/application/adjust-account-balance.use-case.ts",
+        "backend/src/accounts/application/create-account.use-case.ts",
+        "backend/src/accounts/infrastructure/persistence/queries/typeorm-accounts-summary.query.ts",
+        "backend/src/backup/infrastructure/persistence/queries/typeorm-workspace-backup.adapter.ts",
+        "backend/src/budgets/application/apply-budget-driver.use-case.ts",
+        "backend/src/budgets/application/extend-budget-matrix.use-case.ts",
+        "backend/src/budgets/application/get-budget-control.use-case.ts",
+        "backend/src/budgets/application/get-budget-matrix.use-case.ts",
+        "backend/src/budgets/application/get-prior-year-actuals.use-case.ts",
+        "backend/src/budgets/application/replicate-budget-item.use-case.ts",
+        "backend/src/budgets/application/transfer-budget-funds.use-case.ts",
+        "backend/src/budgets/application/update-budget-items.use-case.ts",
+        "backend/src/budgets/application/update-budget-matrix.use-case.ts",
+        "backend/src/commitments/application/commitment-mapper.ts",
+        "backend/src/commitments/application/create-commitment.use-case.ts",
+        "backend/src/commitments/application/update-commitment.use-case.ts",
+        "backend/src/credit-cards/application/close-or-adjust-statement.use-case.ts",
+        "backend/src/credit-cards/application/create-credit-card.use-case.ts",
+        "backend/src/credit-cards/application/create-installment-plan.use-case.ts",
+        "backend/src/credit-cards/application/credit-card-cash-flow.adapter.ts",
+        "backend/src/credit-cards/application/credit-card-mapper.ts",
+        "backend/src/credit-cards/application/credit-card-payment-plan-builder.ts",
+        "backend/src/credit-cards/application/decay-installment-plan.use-case.ts",
+        "backend/src/credit-cards/application/delete-installment-plan.use-case.ts",
+        "backend/src/credit-cards/application/set-transaction-cycle-override.use-case.ts",
+        "backend/src/credit-cards/application/undo-installment-plan-termination.use-case.ts",
+        "backend/src/credit-cards/application/update-credit-card.use-case.ts",
+        "backend/src/credit-cards/application/upsert-credit-card-payment-plan.use-case.ts",
+        "backend/src/credit-cards/domain/credit-card-calculator.ts",
+        "backend/src/currencies/application/currency-catalog.helper.ts",
+        "backend/src/dashboard/application/get-dashboard-summary.use-case.ts",
+        "backend/src/ledger/application/credit-card-review-trigger.ts",
+        "backend/src/loans/application/loan-cash-flow.adapter.ts",
+        "backend/src/loans/application/pay-loan-installment.use-case.ts",
+        "backend/src/loans/application/update-loan-plan.use-case.ts",
+        "backend/src/loans/domain/loan-calculator.ts",
+        "backend/src/onboarding/application/complete-onboarding.use-case.ts",
+        "backend/src/periods/application/balance-update.service.ts",
+        "backend/src/periods/application/ensure-period.service.ts",
+        "backend/src/reports/application/balance-sheet.use-case.ts",
+        "backend/src/reports/application/cash-flow-statement.use-case.ts",
+        "backend/src/reports/application/forecast-periods.helper.ts",
+        "backend/src/reports/application/income-statement-forecast.use-case.ts",
+        "backend/src/reports/application/income-statement.use-case.ts",
+        "backend/src/reports/application/reconstruct-balances.use-case.ts",
+        "backend/src/reports/infrastructure/persistence/queries/typeorm-reports.query.ts",
+        "frontend/src/app/budgets/control/page.tsx",
+        "frontend/src/app/budgets/matrix/page.tsx",
+        "frontend/src/app/commitments/new/page.tsx",
+        "frontend/src/app/commitments/page.tsx",
+        "frontend/src/app/credit-cards/\\[id\\]/page.tsx",
+        "frontend/src/app/loans/page.tsx",
+        "frontend/src/app/reports/balance-sheet/page.tsx",
+        "frontend/src/app/transactions/new/page.tsx",
+        "frontend/src/app/transactions/page.tsx",
+        "frontend/src/components/AccountModal.tsx",
+        "frontend/src/components/AccountsList.tsx",
+        "frontend/src/components/AdjustBalanceModal.tsx",
+        "frontend/src/components/CalendarView.tsx",
+        "frontend/src/components/budgets/BudgetAccountModal.tsx",
+        "frontend/src/components/budgets/BudgetMatrixGrid.tsx",
+        "frontend/src/components/budgets/BudgetMobileView.tsx",
+        "frontend/src/components/credit-cards/CreditCardInstallmentWizard.tsx",
+        "frontend/src/components/credit-cards/CreditCardOnboardingForm.tsx",
+        "frontend/src/components/credit-cards/CreditCardOriginTiles.tsx",
+        "frontend/src/components/credit-cards/EditCreditCardModal.tsx",
+        "frontend/src/components/credit-cards/InstallmentPlanDetailWorkspace.tsx",
+        "frontend/src/components/credit-cards/StatementCloseWorkspace.tsx",
+        "frontend/src/components/loans/LoanColumnDrawer.tsx",
+        "frontend/src/components/loans/LoanPlanForm.tsx",
+        "frontend/src/components/reports/ForecastMobileView.tsx",
+        "frontend/src/components/reports/forecast-helpers.ts",
+        "frontend/src/components/transactions/AccountPickerSheet.tsx",
+        "frontend/src/components/transactions/QuickTransactionForm.tsx",
+        "frontend/src/components/ui/MoneyInput.tsx",
+        "shared/src/credit-cards.ts",
+        "shared/src/money-input.ts"
+      ],
+      "rules": {
+        "sonarjs/cognitive-complexity": "off"
+      }
+    },
+    {
+      "files": [
+        "backend/src/accounts/application/adjust-account-balance.use-case.ts",
+        "backend/src/budgets/application/get-budget-control.use-case.ts",
+        "backend/src/credit-cards/application/credit-card-mapper.ts",
+        "backend/src/dashboard/application/get-dashboard-summary.use-case.ts",
+        "backend/src/ledger/application/system-account.service.ts",
+        "backend/src/reports/application/cash-flow-statement.use-case.ts",
+        "frontend/src/app/accounts/page.tsx",
+        "frontend/src/app/budgets/control/page.tsx",
+        "frontend/src/app/budgets/matrix/page.tsx",
+        "frontend/src/app/categories/page.tsx",
+        "frontend/src/app/commitments/\\[id\\]/page.tsx",
+        "frontend/src/app/commitments/new/page.tsx",
+        "frontend/src/app/commitments/page.tsx",
+        "frontend/src/app/credit-cards/\\[id\\]/page.tsx",
+        "frontend/src/app/credit-cards/page.tsx",
+        "frontend/src/app/loans/\\[id\\]/page.tsx",
+        "frontend/src/app/loans/page.tsx",
+        "frontend/src/app/reports/balance-sheet/page.tsx",
+        "frontend/src/app/transactions/new/page.tsx",
+        "frontend/src/app/transactions/page.tsx",
+        "frontend/src/components/AccountModal.tsx",
+        "frontend/src/components/AccountsList.tsx",
+        "frontend/src/components/AdjustBalanceModal.tsx",
+        "frontend/src/components/DailyView.tsx",
+        "frontend/src/components/SecuritySettings.tsx",
+        "frontend/src/components/Sidebar.tsx",
+        "frontend/src/components/TransactionFilters.tsx",
+        "frontend/src/components/budgets/BudgetAccountModal.tsx",
+        "frontend/src/components/budgets/BudgetMatrixGrid.tsx",
+        "frontend/src/components/budgets/BudgetMobileView.tsx",
+        "frontend/src/components/commitments/SettleInstallmentModal.tsx",
+        "frontend/src/components/credit-cards/CreditCardInstallmentWizard.tsx",
+        "frontend/src/components/credit-cards/CreditCardOriginTiles.tsx",
+        "frontend/src/components/credit-cards/EditCreditCardModal.tsx",
+        "frontend/src/components/credit-cards/InstallmentPlanDetailWorkspace.tsx",
+        "frontend/src/components/credit-cards/PaymentPlanningTab.tsx",
+        "frontend/src/components/credit-cards/RecordCardPaymentModal.tsx",
+        "frontend/src/components/credit-cards/StatementCloseWorkspace.tsx",
+        "frontend/src/components/dashboard/BudgetExecutionCard.tsx",
+        "frontend/src/components/dashboard/CashFlowForecastCard.tsx",
+        "frontend/src/components/dashboard/DashboardBentoView.tsx",
+        "frontend/src/components/loans/DeleteLoanModal.tsx",
+        "frontend/src/components/loans/LoanColumnDrawer.tsx",
+        "frontend/src/components/loans/LoanPlanForm.tsx",
+        "frontend/src/components/onboarding/OnboardingWizard.tsx",
+        "frontend/src/components/profile/ChangePasswordModal.tsx",
+        "frontend/src/components/reports/ForecastReportWorkspace.tsx",
+        "frontend/src/components/reports/forecast-helpers.ts",
+        "frontend/src/components/settings/DangerZoneReauthField.tsx",
+        "frontend/src/components/transactions/AccountPickerSheet.tsx",
+        "frontend/src/components/transactions/FreeJournalEntryGrid.tsx",
+        "frontend/src/components/transactions/QuickTransactionForm.tsx",
+        "frontend/src/hooks/useCurrencyInput.ts",
+        "frontend/src/services/api.ts",
+        "shared/src/credit-cards.ts"
+      ],
+      "rules": {
+        "sonarjs/no-nested-conditional": "off"
+      }
+    },
+    {
+      "files": [
+        "backend/src/loans/application/loan-mapper.ts",
+        "backend/src/reports/application/balance-sheet.use-case.ts",
+        "frontend/src/app/budgets/matrix/page.tsx",
+        "frontend/src/components/budgets/BudgetMatrixGrid.tsx",
+        "frontend/src/components/credit-cards/InstallmentPlanDetailWorkspace.tsx",
+        "frontend/src/components/credit-cards/StatementCloseWorkspace.tsx",
+        "frontend/src/components/loans/PayLoanInstallmentModal.tsx"
+      ],
+      "rules": {
+        "sonarjs/no-nested-functions": "off"
       }
     }
   ]

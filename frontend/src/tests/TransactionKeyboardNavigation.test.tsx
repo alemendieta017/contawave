@@ -1,8 +1,8 @@
 import React from 'react';
 import '@testing-library/jest-dom';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import QuickTransactionForm from '../components/transactions/QuickTransactionForm';
-import FreeJournalEntryGrid from '../components/transactions/FreeJournalEntryGrid';
+import { QuickTransactionForm } from '../components/transactions/QuickTransactionForm';
+import { FreeJournalEntryGrid } from '../components/transactions/FreeJournalEntryGrid';
 import AccountPickerSheet from '../components/transactions/AccountPickerSheet';
 import { QuickOperationType } from '@sistema-contable/shared';
 import type { AccountOption } from '../types/account';

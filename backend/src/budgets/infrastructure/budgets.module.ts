@@ -84,4 +84,3 @@ import { TypeOrmBudgetRepository } from './persistence/repositories/typeorm-budg
   ],
 })
 export class BudgetsModule {}
-export { BudgetsModule as BudgetModule };

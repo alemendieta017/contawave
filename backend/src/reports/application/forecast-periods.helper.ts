@@ -1,7 +1,7 @@
 import { EntityNotFoundException } from '../../shared/domain/exceptions/domain.exception';
 import { ReportPeriodRecord, ReportsQueryPort } from './ports/reports-query.port';
 
-export type ForecastPeriod = ReportPeriodRecord & { __isSynthetic?: boolean };
+type ForecastPeriod = ReportPeriodRecord & { __isSynthetic?: boolean };
 
 export interface ResolveForecastPeriodsOptions {
   userId: string;

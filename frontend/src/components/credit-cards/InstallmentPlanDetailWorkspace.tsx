@@ -558,9 +558,13 @@ export function InstallmentPlanDetailWorkspace({
           valueClassName="whitespace-normal break-words text-lg sm:text-xl xl:text-2xl"
           footer={
             <p className="text-xs text-muted-foreground tabular-nums">
-              {nextRow
-                ? `${formatStatementPeriodLabel(nextRow.targetStatementPeriod)}${nextRowDueDate ? ` · Vence ${formatCardDateShort(nextRowDueDate)}` : ''}`
-                : 'Sin cuotas pendientes'}
+              {(() => {
+                if (!nextRow) return 'Sin cuotas pendientes';
+                const dueLabel = nextRowDueDate
+                  ? ` · Vence ${formatCardDateShort(nextRowDueDate)}`
+                  : '';
+                return `${formatStatementPeriodLabel(nextRow.targetStatementPeriod)}${dueLabel}`;
+              })()}
             </p>
           }
         />

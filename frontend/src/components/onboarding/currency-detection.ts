@@ -70,10 +70,9 @@ export function parseAmountInput(value: string, decimalPlaces?: number): number 
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
-export function createLocalId(prefix: string): string {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
+let localIdCounter = 0;
 
-export function getCurrencyInputMode(decimalPlaces: number): 'numeric' | 'decimal' {
-  return decimalPlaces === 0 ? 'numeric' : 'decimal';
+export function createLocalId(prefix: string): string {
+  localIdCounter += 1;
+  return `${prefix}-${Date.now()}-${localIdCounter}`;
 }

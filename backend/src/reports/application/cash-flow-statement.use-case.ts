@@ -7,8 +7,9 @@ import { TransactionManager } from '../../shared/application/ports/transaction-m
 import { resolveForecastPeriods } from './forecast-periods.helper';
 import { ReportAccountRecord, ReportsQueryPort } from './ports/reports-query.port';
 
-export type ForecastPeriodStatus = 'REAL' | 'ACTUAL' | 'PROYECTADO';
+type ForecastPeriodStatus = 'REAL' | 'ACTUAL' | 'PROYECTADO';
 
+/** @public */
 export interface CashFlowAccountForecast {
   accountId: string;
   accountName: string;
@@ -424,24 +425,18 @@ export class CashFlowStatementForecastUseCase {
               item.account.type === 'LIABILITY' ||
               item.account.type === 'EQUITY'
             ) {
-              if (item.cashFlowDirection === 'INGRESO_EFECTIVO') {
-                isInflow = true;
-              } else if (item.cashFlowDirection === 'EGRESO_EFECTIVO') {
+              if (item.cashFlowDirection === 'EGRESO_EFECTIVO') {
                 isInflow = false;
-              } else if (item.account.type === 'ASSET') {
-                if (item.flowIntention === 'DIVEST') {
-                  isInflow = true;
-                } else if (item.flowIntention === 'INVEST' || item.flowIntention === 'SAVE') {
-                  isInflow = false;
-                } else {
-                  isInflow = amount >= 0;
-                }
-              } else {
-                if (item.flowIntention === 'RECEIVE') {
-                  isInflow = true;
+              } else if (item.cashFlowDirection !== 'INGRESO_EFECTIVO') {
+                if (item.account.type === 'ASSET') {
+                  if (item.flowIntention === 'INVEST' || item.flowIntention === 'SAVE') {
+                    isInflow = false;
+                  } else if (item.flowIntention !== 'DIVEST') {
+                    isInflow = amount >= 0;
+                  }
                 } else if (item.flowIntention === 'PAY') {
                   isInflow = false;
-                } else {
+                } else if (item.flowIntention !== 'RECEIVE') {
                   isInflow = amount >= 0;
                 }
               }
@@ -628,5 +623,3 @@ export class CashFlowStatementForecastUseCase {
     });
   }
 }
-
-export { CashFlowStatementForecastUseCase as CashFlowStatementUseCase };

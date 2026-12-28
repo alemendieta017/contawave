@@ -223,7 +223,7 @@ export class PayLoanInstallmentUseCase {
           paidAt: parsed.paidAt,
         });
 
-        // Recalcular si todo el capital del préstamo quedó en 0 -> SETTLED
+        // Recalcular si el capital pendiente del préstamo quedó en 0 -> SETTLED
         let totalPendingPrincipal = 0;
         for (const item of derivedWithInstallment) {
           const inst = item.entity;

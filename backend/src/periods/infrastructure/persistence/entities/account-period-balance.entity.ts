@@ -9,7 +9,7 @@ import {
 } from 'typeorm';
 import { PeriodEntity } from './period.entity';
 
-export class ColumnNumericTransformer {
+class ColumnNumericTransformer {
   to(data: number | null | undefined): number | null {
     if (data === null || data === undefined || isNaN(data)) return 0;
     return data;

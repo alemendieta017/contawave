@@ -1,5 +1,5 @@
-export type BudgetPeriodStatus = 'OPEN' | 'CLOSED' | 'PLANNING';
-export type BudgetAccountType = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'EXPENSE';
+type BudgetPeriodStatus = 'OPEN' | 'CLOSED' | 'PLANNING';
+type BudgetAccountType = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'EXPENSE';
 
 export interface BudgetPeriodSummary {
   id: string;

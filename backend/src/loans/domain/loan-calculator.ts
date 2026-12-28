@@ -7,7 +7,7 @@ import {
   LoanStatus,
 } from '@sistema-contable/shared';
 
-export interface LoanAllocationRecordLike {
+interface LoanAllocationRecordLike {
   id: string;
   installmentId: string;
   transactionId: string;

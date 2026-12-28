@@ -7,14 +7,7 @@ import {
   TransactionOriginModule,
 } from '@sistema-contable/shared';
 
-export type {
-  CreditCardBalanceAdjustmentMetaDto,
-  CreditCardClosingChargeItemDto,
-  CreditCardInstallmentPlanStatus,
-  CreditCardInstallmentStatus,
-  CreditCardStatus,
-  TransactionOriginModule,
-};
+export type { CreditCardStatus };
 
 export interface InstallmentTerminationSnapshot {
   affectedInstallments: Array<{
@@ -24,7 +17,7 @@ export interface InstallmentTerminationSnapshot {
   }>;
 }
 
-export interface CreditCardCurrencyRef {
+interface CreditCardCurrencyRef {
   id: string;
   code: string;
   symbol: string;
@@ -32,7 +25,7 @@ export interface CreditCardCurrencyRef {
   rateToBase: number;
 }
 
-export interface CreditCardLiabilityAccountRef {
+interface CreditCardLiabilityAccountRef {
   id: string;
   name: string;
   status: 'ACTIVE' | 'INACTIVE';
@@ -135,7 +128,7 @@ export interface CreditCard {
   updatedAt?: Date;
 }
 
-export interface CardLedgerEntryInput {
+interface CardLedgerEntryInput {
   accountId: string;
   entryType: 'DEBIT' | 'CREDIT';
   amount: number;

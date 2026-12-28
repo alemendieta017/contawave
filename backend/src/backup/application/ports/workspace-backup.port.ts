@@ -1,4 +1,4 @@
-export interface BackupAccountRecord {
+interface BackupAccountRecord {
   id?: string;
   userId?: string;
   name?: string;
@@ -9,7 +9,7 @@ export interface BackupAccountRecord {
   metadata?: Record<string, unknown> | null;
 }
 
-export interface BackupBudgetRecord {
+interface BackupBudgetRecord {
   id?: string;
   userId?: string;
   periodId?: string | null;
@@ -21,7 +21,7 @@ export interface BackupBudgetRecord {
   updatedAt?: Date | string;
 }
 
-export interface BackupTransactionRecord {
+interface BackupTransactionRecord {
   id?: string;
   userId?: string;
   accountingDate?: string;
@@ -31,7 +31,7 @@ export interface BackupTransactionRecord {
   reversalOfId?: string | null;
 }
 
-export interface BackupJournalEntryRecord {
+interface BackupJournalEntryRecord {
   id?: string;
   transactionId?: string;
   accountId?: string;

@@ -136,7 +136,7 @@ describe('Ledger Endpoints Contract Tests', () => {
 
   describe('POST /api/transactions', () => {
     it('should return 400 Bad Request if entries schema is invalid (empty or malformed)', async () => {
-      await request(app.getHttpServer())
+      const res = await request(app.getHttpServer())
         .post('/api/transactions')
         .send({
           accountingDate: 'invalid-date',
@@ -144,10 +144,11 @@ describe('Ledger Endpoints Contract Tests', () => {
           entries: [],
         })
         .expect(400);
+      expect(res.status).toBe(400);
     });
 
     it('should create balanced transactions successfully', async () => {
-      await request(app.getHttpServer())
+      const res = await request(app.getHttpServer())
         .post('/api/transactions')
         .send({
           accountingDate: '2026-07-03',
@@ -158,24 +159,27 @@ describe('Ledger Endpoints Contract Tests', () => {
           ],
         })
         .expect(201);
+      expect(res.status).toBe(201);
     });
   });
 
   describe('POST /api/accounts', () => {
     it('should validate account creation payload contract', async () => {
-      await request(app.getHttpServer())
+      const res = await request(app.getHttpServer())
         .post('/api/accounts')
         .send({
           name: '',
           type: 'INVALID_TYPE',
         })
         .expect(400);
+      expect(res.status).toBe(400);
     });
   });
 
   describe('GET /api/accounts/summary', () => {
     it('should return the accounts summary for the user', async () => {
-      await request(app.getHttpServer()).get('/api/accounts/summary').expect(200);
+      const res = await request(app.getHttpServer()).get('/api/accounts/summary').expect(200);
+      expect(res.status).toBe(200);
     });
   });
 

@@ -34,7 +34,14 @@ export function formatIntegerDigits(digits: string): string {
   const cleaned = digits.replace(/\D/g, '');
   if (!cleaned) return '';
   const normalized = cleaned.replace(/^0+(?=\d)/, '');
-  return normalized.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  let grouped = '';
+  for (let i = 0; i < normalized.length; i++) {
+    if (i > 0 && (normalized.length - i) % 3 === 0) {
+      grouped += '.';
+    }
+    grouped += normalized[i];
+  }
+  return grouped;
 }
 
 function clampDecimalDigits(decDigits: string, decimalPlaces?: number): string {
@@ -55,7 +62,14 @@ function numberToCanonicalString(val: number, decimalPlaces?: number): string {
     // Round to decimalPlaces to avoid floating-point artifacts (e.g. 1.005 -> 1.01),
     // then strip unnecessary trailing zeros while keeping significant decimals.
     const fixed = val.toFixed(decimalPlaces);
-    return fixed.replace(/\.?0+$/, '') || '0';
+    let end = fixed.length;
+    while (end > 0 && fixed[end - 1] === '0') {
+      end--;
+    }
+    if (end > 0 && fixed[end - 1] === '.') {
+      end--;
+    }
+    return fixed.slice(0, end) || '0';
   }
   return String(val);
 }

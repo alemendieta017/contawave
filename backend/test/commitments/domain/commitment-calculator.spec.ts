@@ -1,4 +1,5 @@
 import {
+  buildCommitmentTransactionDescription,
   buildOriginBadgeText,
   calculateCommitmentDerived,
   calculateInstallmentDerived,
@@ -147,6 +148,37 @@ describe('CommitmentCalculator (Anti-Drift Derived States)', () => {
       'Préstamo de dinero · Banco Itaú',
     );
     expect(buildOriginBadgeText('CAPITAL_ADJUSTMENT', null, null)).toBe('Ajuste patrimonial');
+    expect(buildOriginBadgeText('CATEGORY', null, null)).toBe('Categoría');
+    expect(buildOriginBadgeText('CASH_TRANSFER', null, null)).toBe('Préstamo de dinero');
+  });
+
+  it('builds commitment descriptions and derives PAID, PARTIAL, and PENDING aggregate states', () => {
+    expect(buildCommitmentTransactionDescription('INFLOW', 'Juan', ' Préstamo ')).toBe(
+      '[Cuentas por cobrar] Juan — Préstamo',
+    );
+    expect(buildCommitmentTransactionDescription('OUTFLOW', 'Proveedor', 'Factura 1')).toBe(
+      '[Cuentas por pagar] Proveedor — Factura 1',
+    );
+
+    const paid = calculateCommitmentDerived(1000, [
+      { dueDate: '2026-08-10', settledAmount: 1000, pendingAmount: 0, status: 'PAID' },
+    ]);
+    expect(paid.status).toBe('PAID');
+    expect(paid.nextDueDate).toBeNull();
+
+    const partial = calculateCommitmentDerived(1000, [
+      { dueDate: null, settledAmount: 300, pendingAmount: 700, status: 'PARTIAL' },
+    ]);
+    expect(partial.status).toBe('PARTIAL');
+    expect(partial.nextDueDate).toBeNull();
+
+    const pending = calculateCommitmentDerived(1000, [
+      { dueDate: '2026-09-10', settledAmount: 0, pendingAmount: 1000, status: 'PENDING' },
+    ]);
+    expect(pending.status).toBe('PENDING');
+    expect(pending.nextDueDate).toBe('2026-09-10');
+
+    expect(getTodayIsoDate()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
   it('uses timezoneOffset in getTodayIsoDate so late-night local users keep today as PENDING instead of UTC tomorrow', () => {

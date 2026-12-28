@@ -1593,5 +1593,53 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
       });
       expect(cycleMap.get('2026-12')!.deferredMovedOutAmount).toBe(0);
     });
+
+    it('extractLedgerMovementsForCard handles opening balance, purchases, unrelated txs and zero-net entries', () => {
+      const result = extractLedgerMovementsForCard({
+        liabilityAccountId: 'cc-liab',
+        openingTransactionId: 'tx-open',
+        excludedTransactionIds: new Set(),
+        decimalPlaces: 0,
+        transactions: [
+          {
+            id: 'tx-unrelated',
+            accountingDate: '2026-12-01',
+            description: 'Otro movimiento',
+            entries: [{ accountId: 'bank-1', entryType: 'DEBIT', amount: 1000 }],
+          },
+          {
+            id: 'tx-zero',
+            accountingDate: '2026-12-02',
+            description: 'Neto cero',
+            entries: [
+              { accountId: 'cc-liab', entryType: 'CREDIT', amount: 500 },
+              { accountId: 'cc-liab', entryType: 'DEBIT', amount: 500 },
+            ],
+          },
+          {
+            id: 'tx-open',
+            accountingDate: '2026-12-01',
+            description: 'Saldo inicial',
+            entries: [
+              { accountId: 'cc-liab', entryType: 'CREDIT', amount: 250000 },
+              { accountId: 'eq-1', entryType: 'DEBIT', amount: 250000 },
+            ],
+          },
+          {
+            id: 'tx-buy',
+            accountingDate: '2026-12-05',
+            description: 'Supermercado',
+            entries: [
+              { accountId: 'cc-liab', entryType: 'CREDIT', amount: 100000 },
+              { accountId: 'exp-1', entryType: 'DEBIT', amount: 100000 },
+            ],
+          },
+        ],
+      });
+
+      expect(result).toHaveLength(2);
+      expect(result[0].kind).toBe('OPENING_BALANCE');
+      expect(result[1].kind).toBe('PURCHASE');
+    });
   });
 });

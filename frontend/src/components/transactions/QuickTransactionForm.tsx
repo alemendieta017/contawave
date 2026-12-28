@@ -182,22 +182,16 @@ export function QuickTransactionForm({
     // Clean up incompatible accounts when switching operation mode
     const selectedSecondary = accounts.find((a) => a.id === secondaryAccountId);
     if (selectedSecondary) {
-      if (
-        newType === QuickOperationType.EXPENSE &&
-        selectedSecondary.type !== AccountType.EXPENSE
-      ) {
-        setSecondaryAccountId('');
-      } else if (
-        newType === QuickOperationType.INCOME &&
-        selectedSecondary.type !== AccountType.INCOME
-      ) {
-        setSecondaryAccountId('');
-      } else if (
+      const isIncompatibleExpense =
+        newType === QuickOperationType.EXPENSE && selectedSecondary.type !== AccountType.EXPENSE;
+      const isIncompatibleIncome =
+        newType === QuickOperationType.INCOME && selectedSecondary.type !== AccountType.INCOME;
+      const isIncompatibleTransfer =
         newType === QuickOperationType.TRANSFER &&
         selectedSecondary.type !== AccountType.ASSET &&
         selectedSecondary.type !== AccountType.LIABILITY &&
-        !selectedSecondary.isCashOrBank
-      ) {
+        !selectedSecondary.isCashOrBank;
+      if (isIncompatibleExpense || isIncompatibleIncome || isIncompatibleTransfer) {
         setSecondaryAccountId('');
       }
     }
@@ -498,21 +492,7 @@ export function QuickTransactionForm({
 
       let entries: CreateTransactionRequest['entries'];
 
-      if (operationType === QuickOperationType.EXPENSE) {
-        // Expense: DEBIT expense category, CREDIT payment account
-        entries = [
-          {
-            accountId: secondaryAccountId,
-            entryType: 'DEBIT',
-            amount: counterpartAmount,
-          },
-          {
-            accountId: primaryAccountId,
-            entryType: 'CREDIT',
-            amount: numericAmount,
-          },
-        ];
-      } else if (operationType === QuickOperationType.INCOME) {
+      if (operationType === QuickOperationType.INCOME) {
         // Income: DEBIT deposit account, CREDIT income category
         entries = [
           {
@@ -527,7 +507,7 @@ export function QuickTransactionForm({
           },
         ];
       } else {
-        // Transfer: DEBIT destination account, CREDIT source account
+        // Expense (DEBIT expense category) or Transfer (DEBIT destination account), CREDIT primary/source account
         entries = [
           {
             accountId: secondaryAccountId,
@@ -1261,5 +1241,3 @@ export function QuickTransactionForm({
     </form>
   );
 }
-
-export default QuickTransactionForm;

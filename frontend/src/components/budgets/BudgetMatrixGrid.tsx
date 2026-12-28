@@ -174,15 +174,12 @@ export const BudgetMatrixGrid: React.FC<BudgetMatrixGridProps> = ({
 
   // Keyboard navigation for inline table editing
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' || e.key === 'Tab') {
       e.preventDefault();
       commitEdit();
     } else if (e.key === 'Escape') {
       e.preventDefault();
       cancelEdit();
-    } else if (e.key === 'Tab') {
-      e.preventDefault();
-      commitEdit();
     }
   };
 
@@ -301,8 +298,9 @@ export const BudgetMatrixGrid: React.FC<BudgetMatrixGridProps> = ({
                     const rowKey = `${row.accountId}_${row.subRowId || 'main'}`;
                     const currentAmt = row.amounts[activeP?.id || ''] ?? 0;
                     const prevAmt = prevPeriod ? (row.amounts[prevPeriod.id] ?? 0) : null;
+                    const subRowSuffix = row.subRowId ? `_${row.subRowId}` : '';
                     const isDirty = dirtyCells.has(
-                      `${activeP?.id}_${row.accountId}${row.subRowId ? `_${row.subRowId}` : ''}`,
+                      `${activeP?.id}_${row.accountId}${subRowSuffix}`,
                     );
                     const isMenuOpen = openMenuRowKey === rowKey;
                     const isBalanceRow =
@@ -781,7 +779,8 @@ export const BudgetMatrixGrid: React.FC<BudgetMatrixGridProps> = ({
                             editingCell?.periodId === p.id;
 
                           const amt = row.amounts[p.id] ?? 0;
-                          const cellKey = `${p.id}_${row.accountId}${row.subRowId ? `_${row.subRowId}` : ''}`;
+                          const subRowSuffix = row.subRowId ? `_${row.subRowId}` : '';
+                          const cellKey = `${p.id}_${row.accountId}${subRowSuffix}`;
                           const isDirty = dirtyCells.has(cellKey);
 
                           return (

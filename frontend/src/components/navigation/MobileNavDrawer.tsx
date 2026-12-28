@@ -162,5 +162,3 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
     </div>
   );
 };
-
-export default MobileNavDrawer;

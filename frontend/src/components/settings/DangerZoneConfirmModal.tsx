@@ -9,7 +9,7 @@ import DangerZoneReauthField, {
   resolveDangerZoneErrorMessage,
 } from './DangerZoneReauthField';
 
-export interface DangerZoneConfirmPayload<TPhrase extends string = string> {
+interface DangerZoneConfirmPayload<TPhrase extends string = string> {
   confirmationPhrase: TPhrase;
   currentPassword?: string;
   googleIdToken?: string;

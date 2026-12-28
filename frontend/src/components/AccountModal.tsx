@@ -35,7 +35,7 @@ interface Account {
   systemRole?: string | null;
 }
 
-export type AccountModalScope = 'ALL' | 'ACCOUNTS' | 'CATEGORIES';
+type AccountModalScope = 'ALL' | 'ACCOUNTS' | 'CATEGORIES';
 
 interface AccountModalProps {
   onClose: () => void;

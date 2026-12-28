@@ -14,8 +14,6 @@ export const APP_ROUTES = {
   NEW_TRANSACTION: '/transactions/new',
 } as const;
 
-export type AppRoute = (typeof APP_ROUTES)[keyof typeof APP_ROUTES];
-
 export const PUBLIC_AUTH_ROUTES: readonly string[] = [
   APP_ROUTES.HOME,
   APP_ROUTES.LOGIN,

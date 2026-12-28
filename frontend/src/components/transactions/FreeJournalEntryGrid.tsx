@@ -4,7 +4,7 @@ import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { Plus, Calendar, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { formatCurrency, cn } from '../../lib/utils';
 import type { CreateTransactionRequest } from '@sistema-contable/shared';
-import FreeJournalEntryRow from './FreeJournalEntryRow';
+import { FreeJournalEntryRow } from './FreeJournalEntryRow';
 import type { FreeJournalLineState, FreeJournalEntryGridProps } from './index';
 
 const createDefaultLine = (idSuffix: string | number): FreeJournalLineState => ({
@@ -543,5 +543,3 @@ export function FreeJournalEntryGrid({
     </form>
   );
 }
-
-export default FreeJournalEntryGrid;

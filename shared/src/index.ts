@@ -130,7 +130,6 @@ export const LoginRequestSchema = z.object({
 });
 
 export type LoginDto = z.infer<typeof LoginRequestSchema>;
-export type LoginRequest = LoginDto;
 
 export const ChangePasswordRequestSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),
@@ -275,9 +274,6 @@ export const CreateTransactionRequestSchema = z.object({
 });
 
 export type CreateTransactionRequest = z.infer<typeof CreateTransactionRequestSchema>;
-
-export const UpdateTransactionRequestSchema = CreateTransactionRequestSchema;
-export type UpdateTransactionRequest = CreateTransactionRequest;
 
 // Ensure Period Schema
 export const EnsurePeriodRequestSchema = z.object({

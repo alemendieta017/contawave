@@ -58,56 +58,6 @@ export function formatCurrency(
   return `${symbol} ${formatted}`;
 }
 
-function pad2(value: number): string {
-  return String(value).padStart(2, '0');
-}
-
-function formatLocalIsoWithOffset(
-  localDate: Date,
-  year: number,
-  month: number,
-  day: number,
-  timePart: string,
-): string {
-  const offsetMinutes = localDate.getTimezoneOffset();
-  const sign = offsetMinutes > 0 ? '-' : '+';
-  const absOffset = Math.abs(offsetMinutes);
-  const offsetStr = `${sign}${pad2(Math.floor(absOffset / 60))}:${pad2(absOffset % 60)}`;
-  return `${year}-${pad2(month)}-${pad2(day)}T${timePart}${offsetStr}`;
-}
-
-export function formatLocalDateWithOffset(dateStr: string): string {
-  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-    return dateStr;
-  }
-  const [year, month, day] = dateStr.split('-').map(Number);
-  return formatLocalIsoWithOffset(new Date(year, month - 1, day), year, month, day, '00:00:00.000');
-}
-
-export function formatLocalDateEndWithOffset(dateStr: string): string {
-  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-    return dateStr;
-  }
-  const [year, month, day] = dateStr.split('-').map(Number);
-  return formatLocalIsoWithOffset(new Date(year, month - 1, day), year, month, day, '23:59:59.999');
-}
-
-export function formatLocalDateTimeWithOffset(dateTimeStr: string): string {
-  if (!dateTimeStr || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(dateTimeStr)) {
-    return dateTimeStr;
-  }
-  const [datePart, timePart] = dateTimeStr.split('T');
-  const [year, month, day] = datePart.split('-').map(Number);
-  const [hour, minute] = timePart.split(':').map(Number);
-  return formatLocalIsoWithOffset(
-    new Date(year, month - 1, day, hour, minute),
-    year,
-    month,
-    day,
-    `${pad2(hour)}:${pad2(minute)}:00.000`,
-  );
-}
-
 export function formatInputDisplay(
   val: string | number | null | undefined,
   decimalPlaces?: number,

@@ -5,7 +5,7 @@ import {
   SettlementType,
 } from '@sistema-contable/shared';
 
-export interface SettlementRecordLike {
+interface SettlementRecordLike {
   id: string;
   installmentId: string;
   transactionId: string;

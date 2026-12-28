@@ -207,7 +207,7 @@ export default function GoogleSignInButton({
       lastRenderedThemeRef.current = theme;
     };
 
-    void loadGoogleIdentityScript()
+    loadGoogleIdentityScript()
       .then(() => {
         if (cancelled) return;
         const gsi = window.google?.accounts?.id;

@@ -341,10 +341,8 @@ export default function LoanPlanForm({
   const [adjCategoryAccountId, setAdjCategoryAccountId] = useState('');
   const [adjDate, setAdjDate] = useState(getTodayLocalIso());
 
-  // Undo & UI helpers
+  // UI helpers
   const [addColOpen, setAddColOpen] = useState(false);
-  const [createUndoSnapshot, setCreateUndoSnapshot] = useState<CreateUndoSnapshot | null>(null);
-  const [editUndoSnapshot, setEditUndoSnapshot] = useState<EditUndoSnapshot | null>(null);
   const [toast, setToast] = useState<LoanToastData | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -541,13 +539,11 @@ export default function LoanPlanForm({
         lastCalc: { ...lastAppliedCalc },
         manuallyEdited: tableManuallyEdited,
       };
-      setCreateUndoSnapshot(snap);
       runCreateScheduleRecalc(currentCalcParams, columns, decimals);
       showToast('Tabla recalculada desde la calculadora.', () => {
         setRows(snap.rows);
         setLastAppliedCalc(snap.lastCalc);
         setTableManuallyEdited(snap.manuallyEdited);
-        setCreateUndoSnapshot(null);
         showToast('Se restauró la tabla anterior.');
       });
       return;
@@ -560,8 +556,6 @@ export default function LoanPlanForm({
       annualRate: parseFloat(String(calcRateRaw).replace(',', '.')) || 0,
       lastCalc: { ...lastAppliedCalc },
     };
-    setEditUndoSnapshot(snap);
-
     const paidRows = rows.filter((r) => r.isPaid);
     const existingPendingRows = rows.filter((r) => !r.isPaid);
     const partialRows = existingPendingRows.filter((r) => r.hasAllocations);
@@ -634,14 +628,9 @@ export default function LoanPlanForm({
       setRows(snap.rows);
       setCalcRateRaw(String(snap.annualRate));
       setLastAppliedCalc(snap.lastCalc);
-      setEditUndoSnapshot(null);
       showToast('Se deshizo el recálculo.');
     });
   };
-
-  // Keep reference to avoid unused state warning on snapshots
-  void createUndoSnapshot;
-  void editUndoSnapshot;
 
   const handleAddColumn = (colData: {
     name: string;

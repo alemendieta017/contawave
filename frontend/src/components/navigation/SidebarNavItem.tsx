@@ -52,5 +52,3 @@ export const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
     </Link>
   );
 };
-
-export default SidebarNavItem;

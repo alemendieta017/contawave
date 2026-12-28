@@ -1,13 +1,8 @@
 import { LoanInstallmentStatus, LoanStatus } from '@sistema-contable/shared';
 import type { AccountOption } from '../../types/account';
-import {
-  formatAmountInput,
-  getTodayLocalIso,
-  normalizeAmountInput,
-  parseNumericInput,
-} from '../commitments/commitment-ui';
+import { getTodayLocalIso, parseNumericInput } from '../commitments/commitment-ui';
 
-export { formatAmountInput, getTodayLocalIso, normalizeAmountInput, parseNumericInput };
+export { getTodayLocalIso, parseNumericInput };
 
 export function getLoanEditHref(loanId: string, intent?: 'prepay'): string {
   const base = `/loans/${loanId}/edit`;
@@ -173,7 +168,7 @@ export function computeColumnFillAmount(
   return 0;
 }
 
-export function isFinancialExpenseName(name: string): boolean {
+function isFinancialExpenseName(name: string): boolean {
   const lower = (name || '').toLowerCase();
   return FINANCIAL_EXPENSE_KEYWORDS.some((kw) => lower.includes(kw));
 }

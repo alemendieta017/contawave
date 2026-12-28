@@ -218,5 +218,3 @@ export function FreeJournalEntryRow({
     </div>
   );
 }
-
-export default FreeJournalEntryRow;

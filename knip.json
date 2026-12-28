@@ -1,0 +1,28 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreDependencies": ["multer", "uuid", "ts-node", "tsconfig-paths"],
+  "workspaces": {
+    "shared": {
+      "project": ["src/**/*.ts"]
+    },
+    "backend": {
+      "entry": [
+        "src/shared/infrastructure/database/data-source.ts",
+        "src/shared/infrastructure/database/migrations/*.ts",
+        "test/**/*.e2e-spec.ts"
+      ],
+      "project": ["src/**/*.ts", "test/**/*.ts"],
+      "ignoreDependencies": ["multer", "uuid", "@nestjs/schematics", "express"]
+    },
+    "frontend": {
+      "entry": [
+        "src/app/**/{page,layout,loading,error,not-found,template,default,route}.{ts,tsx}",
+        "next.config.{js,mjs,ts}",
+        "postcss.config.{js,mjs,ts}",
+        "src/tests/**/*.test.{ts,tsx}"
+      ],
+      "project": ["src/**/*.{ts,tsx}"],
+      "ignoreDependencies": ["tailwindcss"]
+    }
+  }
+}

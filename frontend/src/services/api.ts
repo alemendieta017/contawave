@@ -3,7 +3,6 @@ import {
   UpdateAccountRequest,
   AdjustAccountBalanceRequest,
   CreateTransactionRequest,
-  UpdateTransactionRequest,
   RollingBudgetMatrixResponse,
   UpdateBudgetMatrixRequest,
   BatchUpdateBudgetMatrixRequest,
@@ -62,7 +61,7 @@ import {
   CompleteOnboardingResponse,
 } from '@sistema-contable/shared';
 
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
 
 let memoryAccessToken: string | null = null;
 let refreshPromise: Promise<AuthResponse | null> | null = null;
@@ -86,7 +85,7 @@ export function setSessionCallbacks(callbacks: SessionCallbacks): void {
   sessionCallbacks = callbacks;
 }
 
-export interface ApiFetchOptions extends RequestInit {
+interface ApiFetchOptions extends RequestInit {
   skipAuthRefresh?: boolean;
 }
 
@@ -120,7 +119,7 @@ async function executeSingleFlightRefresh(): Promise<AuthResponse | null> {
   return refreshPromise;
 }
 
-export async function apiFetch(
+async function apiFetch(
   input: string,
   init: ApiFetchOptions = {},
   _isRetry = false,
@@ -377,7 +376,7 @@ export const api = {
       return handleResponse(res);
     },
 
-    async update(id: string, data: UpdateTransactionRequest) {
+    async update(id: string, data: CreateTransactionRequest) {
       const res = await apiFetch(`${API_BASE_URL}/transactions/${id}`, {
         method: 'PUT',
         body: JSON.stringify(data),

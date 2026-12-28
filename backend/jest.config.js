@@ -22,6 +22,44 @@ module.exports = {
     '!src/shared/infrastructure/database/seeds/**',
   ],
   coverageDirectory: './coverage',
+  coverageThreshold: {
+    global: {
+      statements: 88,
+      branches: 68,
+      functions: 92,
+      lines: 88,
+    },
+    './src/**/domain/**/*.ts': {
+      statements: 95,
+      branches: 80,
+      functions: 95,
+      lines: 95,
+    },
+    './src/commitments/domain/commitment-calculator.ts': {
+      statements: 98,
+      branches: 90,
+      functions: 100,
+      lines: 98,
+    },
+    './src/credit-cards/domain/credit-card-calculator.ts': {
+      statements: 98,
+      branches: 80,
+      functions: 100,
+      lines: 98,
+    },
+    './src/loans/domain/loan-calculator.ts': {
+      statements: 98,
+      branches: 80,
+      functions: 100,
+      lines: 98,
+    },
+    './src/periods/application/balance-update.service.ts': {
+      statements: 95,
+      branches: 88,
+      functions: 100,
+      lines: 95,
+    },
+  },
   testEnvironment: 'node',
   testTimeout: 30000,
 };

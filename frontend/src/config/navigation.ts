@@ -48,7 +48,7 @@ export interface MobileNavSection {
 /**
  * Tab definition rendered inside the contextual Header segmented control.
  */
-export interface HeaderTabItem {
+interface HeaderTabItem {
   id: string;
   label: string;
   href: string;

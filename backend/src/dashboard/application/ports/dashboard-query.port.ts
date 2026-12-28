@@ -5,7 +5,7 @@ export interface DashboardPeriodRecord {
   name: string;
 }
 
-export interface DashboardTransactionEntryRecord {
+interface DashboardTransactionEntryRecord {
   id: string;
   entryType: 'DEBIT' | 'CREDIT';
   amountBase: number;

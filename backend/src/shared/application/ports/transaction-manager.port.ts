@@ -1,4 +1,4 @@
-export type TransactionIsolationLevel =
+type TransactionIsolationLevel =
   | 'READ UNCOMMITTED'
   | 'READ COMMITTED'
   | 'REPEATABLE READ'

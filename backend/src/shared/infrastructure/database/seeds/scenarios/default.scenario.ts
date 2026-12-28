@@ -129,7 +129,6 @@ export async function defaultScenario(
 
   // 3. Crear 24 períodos mensuales continuos (2026 y 2027) con sobres de presupuesto 1:1
   const years = [2026, 2027];
-  const periods: PeriodEntity[] = [];
 
   for (const y of years) {
     for (let m = 0; m < 12; m++) {
@@ -151,7 +150,6 @@ export async function defaultScenario(
         });
         period = await em.save(PeriodEntity, period);
       }
-      periods.push(period);
 
       // Crear contenedor de presupuesto 1:1
       let budget = await em.findOne(BudgetEntity, {

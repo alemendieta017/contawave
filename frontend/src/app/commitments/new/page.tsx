@@ -42,6 +42,8 @@ interface DraftInstallment {
   noDate: boolean;
 }
 
+type CommitmentFrequency = 'MONTHLY' | 'BIWEEKLY' | 'WEEKLY';
+
 export default function NewCommitmentPage() {
   const router = useRouter();
   const [contacts, setContacts] = useState<ContactDto[]>([]);
@@ -65,7 +67,7 @@ export default function NewCommitmentPage() {
   const [singleNoDate, setSingleNoDate] = useState(false);
 
   const [installmentCount, setInstallmentCount] = useState(3);
-  const [frequency, setFrequency] = useState<'MONTHLY' | 'BIWEEKLY' | 'WEEKLY'>('MONTHLY');
+  const [frequency, setFrequency] = useState<CommitmentFrequency>('MONTHLY');
   const [firstDueDate, setFirstDueDate] = useState(getTodayLocalIso());
   const [draftInstallments, setDraftInstallments] = useState<DraftInstallment[]>([]);
 

@@ -468,7 +468,8 @@ export const BudgetMobileView: React.FC<BudgetMobileViewProps> = ({
                   ) : (
                     sectionRows.map((row) => {
                       const amount = row.amounts[activePeriodId] ?? 0;
-                      const cellKey = `${activePeriodId}_${row.accountId}${row.subRowId ? `_${row.subRowId}` : ''}`;
+                      const subRowSuffix = row.subRowId ? `_${row.subRowId}` : '';
+                      const cellKey = `${activePeriodId}_${row.accountId}${subRowSuffix}`;
                       const isDirty = dirtyCells.has(cellKey);
 
                       return (

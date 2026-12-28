@@ -482,7 +482,8 @@ export default function CreditCardDetailPage() {
             const nextParams = new URLSearchParams(searchParams.toString());
             nextParams.delete('edit');
             const qs = nextParams.toString();
-            router.replace(`/credit-cards/${card.id}${qs ? `?${qs}` : ''}`);
+            const querySuffix = qs ? `?${qs}` : '';
+            router.replace(`/credit-cards/${card.id}${querySuffix}`);
           }
         }}
         card={card}

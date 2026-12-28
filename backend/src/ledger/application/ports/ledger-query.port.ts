@@ -1,6 +1,6 @@
 import { TransactionOriginModule } from '@sistema-contable/shared';
 
-export interface LedgerTransactionAccountCurrencyView {
+interface LedgerTransactionAccountCurrencyView {
   id: string;
   code: string;
   name: string;
@@ -11,7 +11,7 @@ export interface LedgerTransactionAccountCurrencyView {
   decimalPlaces: number;
 }
 
-export interface LedgerTransactionAccountView {
+interface LedgerTransactionAccountView {
   id: string;
   userId: string;
   name: string;
@@ -27,7 +27,7 @@ export interface LedgerTransactionAccountView {
   controlType: string | null;
 }
 
-export interface LedgerJournalEntryView {
+interface LedgerJournalEntryView {
   id: string;
   transactionId: string;
   accountId: string;

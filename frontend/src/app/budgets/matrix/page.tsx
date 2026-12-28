@@ -370,7 +370,8 @@ export default function BudgetMatrixPage() {
   ) => {
     if (!matrixData) return;
 
-    const cellKey = `${periodId}_${accountId}${subRowId ? `_${subRowId}` : ''}`;
+    const subRowSuffix = subRowId ? `_${subRowId}` : '';
+    const cellKey = `${periodId}_${accountId}${subRowSuffix}`;
     const allRows = matrixData.sections?.flatMap((s) => s.rows) || [];
     const targetRow = allRows.find(
       (r) => r.accountId === accountId && (r.subRowId === subRowId || (!r.subRowId && !subRowId)),
@@ -542,8 +543,9 @@ export default function BudgetMatrixPage() {
 
       setPendingUpdates((prev) => {
         const next = new Map(prev);
+        const subRowSuffix = subRowId ? `_${subRowId}` : '';
         matrixData.periods.forEach((p) => {
-          const cellKey = `${p.id}_${account.id}${subRowId ? `_${subRowId}` : ''}`;
+          const cellKey = `${p.id}_${account.id}${subRowSuffix}`;
           const existing = next.get(cellKey);
           const currentAmt = targetRow?.amounts[p.id] ?? 0;
           next.set(cellKey, {
@@ -560,8 +562,9 @@ export default function BudgetMatrixPage() {
 
       setDirtyCells((prev) => {
         const next = new Set(prev);
+        const subRowSuffix = subRowId ? `_${subRowId}` : '';
         matrixData.periods.forEach((p) => {
-          next.add(`${p.id}_${account.id}${subRowId ? `_${subRowId}` : ''}`);
+          next.add(`${p.id}_${account.id}${subRowSuffix}`);
         });
         return next;
       });

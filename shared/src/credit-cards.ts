@@ -1146,7 +1146,7 @@ export function buildCreditCardInstallmentSchedule(
   const capVal = Math.max(0, Number(input.capitalAmount ?? 0));
   const rateVal = Math.max(0, Number(input.annualRate ?? 0));
   let rows: ComputedCreditCardInstallmentRow[] = [];
-  let impliedAnnualRate: number | null = null;
+  let impliedAnnualRate: number | null;
 
   const resolveCapitalAndPmtRows = (): {
     rows: ComputedCreditCardInstallmentRow[];
@@ -2202,7 +2202,6 @@ export function computeCreditCardPaymentPlan(
     if (desc.index === 0) {
       if (desc.cycle) {
         if (desc.cycle.totalStatement < 0) {
-          rawBaseDue = 0;
           carryCreditBalance = roundCreditCardMoney(
             carryCreditBalance + Math.abs(desc.cycle.totalStatement),
             decimals,
@@ -2263,7 +2262,7 @@ export function computeCreditCardPaymentPlan(
         : debtOfMonth;
 
     let paidAfterClosing = 0;
-    let forecastOutflowNative = effectivePayment;
+    let forecastOutflowNative: number;
     let endingFinanced = 0;
 
     if (isActual) {

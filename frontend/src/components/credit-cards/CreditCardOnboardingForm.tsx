@@ -22,7 +22,7 @@ import {
   getTodayLocalIso,
 } from './credit-card-ui';
 
-export interface CreditCardOnboardingCurrencyOption {
+interface CreditCardOnboardingCurrencyOption {
   id: string;
   code: string;
   name: string;
@@ -67,7 +67,7 @@ function diffDaysBetweenIso(a: string, b: string): number {
   return Math.round((Date.UTC(ay, am - 1, ad) - Date.UTC(by, bm - 1, bd)) / 86_400_000);
 }
 
-export function getPreexistingPlanCapital(
+function getPreexistingPlanCapital(
   item: PreexistingInstallmentInput,
   decimalPlaces: number,
 ): number {

@@ -48,7 +48,7 @@ export interface SummaryCalculationInputs {
   incrementalSums: Record<string, { DEBIT: number; CREDIT: number }>;
 }
 
-export interface AccountSummaryItem extends SummaryAccountRow {
+interface AccountSummaryItem extends SummaryAccountRow {
   rateToBase: number;
   linkedLoanId: string | null;
   linkedCreditCardId: string | null;
@@ -63,7 +63,7 @@ export interface AccountsSummaryResponse {
   accounts: AccountSummaryItem[];
 }
 
-export interface AccountBalanceTransactionEntry {
+interface AccountBalanceTransactionEntry {
   accountId: string;
   entryType: 'DEBIT' | 'CREDIT';
   amount: number;

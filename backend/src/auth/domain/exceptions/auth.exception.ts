@@ -6,5 +6,3 @@ export class InvalidCurrentPasswordException extends DomainUnauthorizedException
     super(message, AuthErrorCode.INVALID_CURRENT_PASSWORD);
   }
 }
-
-export { AuthErrorCode };
