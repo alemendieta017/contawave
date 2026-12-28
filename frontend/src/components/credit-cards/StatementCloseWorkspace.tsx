@@ -6,6 +6,7 @@ import {
   AccountType,
   addMonthsToPeriod,
   comparePeriods,
+  computeCycleDatesForPeriod,
   CREDIT_CARD_BALANCE_TOLERANCE,
   CreditCardCounterpartType,
   CreditCardDetailResponse,
@@ -101,13 +102,24 @@ export function StatementCloseWorkspace({
     return preferred?.id || '';
   }, [accounts]);
 
+  const suggestedNextDates = useMemo(
+    () =>
+      computeCycleDatesForPeriod(
+        addMonthsToPeriod(period, 1),
+        card.defaultClosingDay,
+        card.defaultDueDay,
+      ),
+    [period, card.defaultClosingDay, card.defaultDueDay],
+  );
   const [closingDate, setClosingDate] = useState(selectedCycle.closingDate);
   const [dueDate, setDueDate] = useState(selectedCycle.dueDate);
-  const [showNextDates, setShowNextDates] = useState(
-    Boolean(selectedCycle.nextClosingDate || selectedCycle.nextDueDate),
+  const [showNextDates, setShowNextDates] = useState(true);
+  const [nextClosingDate, setNextClosingDate] = useState(
+    selectedCycle.nextClosingDate || suggestedNextDates.closingDate,
   );
-  const [nextClosingDate, setNextClosingDate] = useState(selectedCycle.nextClosingDate || '');
-  const [nextDueDate, setNextDueDate] = useState(selectedCycle.nextDueDate || '');
+  const [nextDueDate, setNextDueDate] = useState(
+    selectedCycle.nextDueDate || suggestedNextDates.dueDate,
+  );
   const [minimumPaymentStr, setMinimumPaymentStr] = useState(
     selectedCycle.minimumPayment !== null ? String(selectedCycle.minimumPayment) : '',
   );
@@ -163,9 +175,9 @@ export function StatementCloseWorkspace({
   useEffect(() => {
     setClosingDate(selectedCycle.closingDate);
     setDueDate(selectedCycle.dueDate);
-    setNextClosingDate(selectedCycle.nextClosingDate || '');
-    setNextDueDate(selectedCycle.nextDueDate || '');
-    setShowNextDates(Boolean(selectedCycle.nextClosingDate || selectedCycle.nextDueDate));
+    setNextClosingDate(selectedCycle.nextClosingDate || suggestedNextDates.closingDate);
+    setNextDueDate(selectedCycle.nextDueDate || suggestedNextDates.dueDate);
+    setShowNextDates(true);
     setMinimumPaymentStr(
       selectedCycle.minimumPayment !== null ? String(selectedCycle.minimumPayment) : '',
     );
@@ -212,7 +224,7 @@ export function StatementCloseWorkspace({
       setAdjustCounterpartType('CAPITAL_ADJUSTMENT');
       setAdjustCounterpartAccountId('');
     }
-  }, [selectedCycle, defaultInterestExpenseId, initialOpenAdjust]);
+  }, [selectedCycle, defaultInterestExpenseId, initialOpenAdjust, suggestedNextDates]);
 
   const parseSignedNumber = useCallback(
     (raw: string): number => {
@@ -523,11 +535,19 @@ export function StatementCloseWorkspace({
 
       setSubmitting(true);
       try {
+        const hasPersistedNextDates = Boolean(
+          selectedCycle.nextClosingDate || selectedCycle.nextDueDate,
+        );
+        const modifiedNextDates =
+          nextClosingDate !== suggestedNextDates.closingDate ||
+          nextDueDate !== suggestedNextDates.dueDate;
+        const shouldSendNextDates = showNextDates && (hasPersistedNextDates || modifiedNextDates);
+
         await api.creditCards.closeOrAdjustStatement(card.id, period, {
           closingDate,
           dueDate,
-          nextClosingDate: showNextDates && nextClosingDate ? nextClosingDate : null,
-          nextDueDate: showNextDates && nextDueDate ? nextDueDate : null,
+          nextClosingDate: shouldSendNextDates && nextClosingDate ? nextClosingDate : null,
+          nextDueDate: shouldSendNextDates && nextDueDate ? nextDueDate : null,
           minimumPayment: minPayment,
           closingCharges: validCharges,
           installmentInterestOverrides: overridesList,
@@ -560,6 +580,9 @@ export function StatementCloseWorkspace({
       showNextDates,
       nextClosingDate,
       nextDueDate,
+      selectedCycle.nextClosingDate,
+      selectedCycle.nextDueDate,
+      suggestedNextDates,
       sequentialMode,
       catchUpOlderPending,
       nextSeqPeriod,
@@ -722,7 +745,7 @@ export function StatementCloseWorkspace({
                 onClick={() => setShowNextDates((v) => !v)}
                 className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
               >
-                <span>Fechas del próximo mes</span>
+                <span>Fechas del próximo mes (opcional)</span>
                 {showNextDates ? (
                   <ChevronUp className="w-3.5 h-3.5" />
                 ) : (
@@ -765,37 +788,42 @@ export function StatementCloseWorkspace({
             </div>
 
             {showNextDates && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-border/70">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="st-next-closing"
-                    className="block text-xs font-semibold text-muted-foreground"
-                  >
-                    Próximo cierre (opcional)
-                  </label>
-                  <input
-                    id="st-next-closing"
-                    type="date"
-                    value={nextClosingDate}
-                    onChange={(e) => setNextClosingDate(e.target.value)}
-                    className={CC_INPUT_CLASS}
-                  />
+              <div className="space-y-2 pt-3 border-t border-border/70">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="st-next-closing"
+                      className="block text-xs font-semibold text-muted-foreground"
+                    >
+                      Próximo cierre (opcional)
+                    </label>
+                    <input
+                      id="st-next-closing"
+                      type="date"
+                      value={nextClosingDate}
+                      onChange={(e) => setNextClosingDate(e.target.value)}
+                      className={CC_INPUT_CLASS}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="st-next-due"
+                      className="block text-xs font-semibold text-muted-foreground"
+                    >
+                      Próximo vencimiento (opcional)
+                    </label>
+                    <input
+                      id="st-next-due"
+                      type="date"
+                      value={nextDueDate}
+                      onChange={(e) => setNextDueDate(e.target.value)}
+                      className={CC_INPUT_CLASS}
+                    />
+                  </div>
                 </div>
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="st-next-due"
-                    className="block text-xs font-semibold text-muted-foreground"
-                  >
-                    Próximo vencimiento (opcional)
-                  </label>
-                  <input
-                    id="st-next-due"
-                    type="date"
-                    value={nextDueDate}
-                    onChange={(e) => setNextDueDate(e.target.value)}
-                    className={CC_INPUT_CLASS}
-                  />
-                </div>
+                <p className="text-xs text-muted-foreground">
+                  Sugeridas según tu tarjeta. Ajustalas si tu extracto indica otras fechas.
+                </p>
               </div>
             )}
           </section>

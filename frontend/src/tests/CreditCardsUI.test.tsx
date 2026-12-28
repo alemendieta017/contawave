@@ -8,6 +8,9 @@ import { StatementCompactBar } from '../components/credit-cards/StatementCompact
 import { StatementCloseWorkspace } from '../components/credit-cards/StatementCloseWorkspace';
 import { DecayInstallmentModal } from '../components/credit-cards/DecayInstallmentModal';
 import { RefundInstallmentModal } from '../components/credit-cards/RefundInstallmentModal';
+import { CreditCardInstallmentWizard } from '../components/credit-cards/CreditCardInstallmentWizard';
+import { InstallmentPlanDetailWorkspace } from '../components/credit-cards/InstallmentPlanDetailWorkspace';
+import { EditCreditCardModal } from '../components/credit-cards/EditCreditCardModal';
 import { PaymentPlanningTab } from '../components/credit-cards/PaymentPlanningTab';
 import { api } from '../services/api';
 
@@ -30,6 +33,7 @@ jest.mock('../services/api', () => ({
       reactivate: jest.fn(),
       delete: jest.fn(),
       createInstallmentPlan: jest.fn(),
+      updateInstallmentPlan: jest.fn(),
       deleteInstallmentPlan: jest.fn(),
       recordPayment: jest.fn(),
       recordRefund: jest.fn(),
@@ -599,5 +603,301 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
         expect.objectContaining({ resetToTotalero: true }),
       );
     });
+  });
+
+  it('runs CreditCardInstallmentWizard 2-step flow and edits/recalculates preview', async () => {
+    const onConfirm = jest.fn();
+    render(
+      <CreditCardInstallmentWizard
+        mode="PREEXISTING"
+        currency={{ code: 'PYG', symbol: '₲', decimalPlaces: 0 }}
+        defaultClosingDay={18}
+        defaultDueDay={6}
+        openCyclePeriod="2027-01"
+        closedOpeningStatement={{
+          period: '2026-12',
+          closingDate: '2026-12-18',
+          dueDate: '2027-01-06',
+        }}
+        onCancel={jest.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    expect(screen.getByText('¿Cuándo pagás la próxima cuota?')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Vence 06\/01/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Vence 06\/02/i })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/¿Qué compraste\?/i), {
+      target: { value: 'Heladera' },
+    });
+    fireEvent.change(screen.getByLabelText(/¿Cuántas cuotas te faltan\?/i), {
+      target: { value: '3' },
+    });
+    fireEvent.change(screen.getByLabelText(/Valor de cada cuota/i), {
+      target: { value: '500000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Vence 06\/01/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Ver preview de cuotas/i }));
+
+    expect(
+      screen.getByText('Podés ajustar cualquier cuota antes de confirmar.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar cuotas/i }));
+
+    await waitFor(() => {
+      expect(onConfirm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          description: 'Heladera',
+          totalCapital: 1500000,
+          firstStatementPeriod: '2026-12',
+        }),
+      );
+    });
+  });
+
+  it('shows progressive disclosure & futureInstallments warning in EditCreditCardModal', async () => {
+    const onUpdated = jest.fn();
+    (api.creditCards.update as jest.Mock).mockResolvedValue({
+      card: sampleCard,
+      cycles: [sampleStatement],
+      selectedCycle: { ...sampleStatement, movements: [] },
+      installmentPlans: [],
+    });
+
+    render(
+      <EditCreditCardModal
+        isOpen
+        onClose={jest.fn()}
+        card={{
+          ...sampleCard,
+          totalDebt: 2200000,
+          futureInstallments: 1200000,
+        }}
+        openCycle={{ ...sampleStatement, derivedStatus: 'OPEN' }}
+        accounts={[]}
+        onUpdated={onUpdated}
+        onDeleted={jest.fn()}
+      />,
+    );
+
+    // No delta panel initially
+    expect(screen.queryByTestId('balance-delta-panel')).not.toBeInTheDocument();
+    expect(screen.getByText('Editar tarjeta')).toBeInTheDocument();
+    expect(screen.queryByText(/Conciliar/i)).not.toBeInTheDocument();
+
+    // Decrease debt below futureInstallments (2.2M -> 800k)
+    fireEvent.change(screen.getByLabelText(/Deuda total hoy/i), {
+      target: { value: '800000' },
+    });
+
+    expect(screen.getByTestId('balance-delta-panel')).toBeInTheDocument();
+    expect(screen.getByText('Pagué desde mi cuenta')).toBeInTheDocument();
+    expect(screen.getByText('Descuento o devolución')).toBeInTheDocument();
+    expect(screen.getByText(/en cuotas futuras pendientes/i)).toBeInTheDocument();
+
+    // Flip sign to increase (800k -> 2.5M)
+    fireEvent.change(screen.getByLabelText(/Deuda total hoy/i), {
+      target: { value: '2500000' },
+    });
+    expect(screen.getByText('Gasto o cargo no registrado')).toBeInTheDocument();
+    expect(screen.getByText('Adelanto a mi cuenta')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar cambios/i }));
+    await waitFor(() => {
+      expect(api.creditCards.update).toHaveBeenCalledWith(
+        'cc-1',
+        expect.objectContaining({
+          balanceAdjustment: expect.objectContaining({
+            targetTotalDebt: 2500000,
+            counterpartType: 'CAPITAL_ADJUSTMENT',
+          }),
+        }),
+      );
+    });
+  });
+
+  it('edits pending installments with balance guard and Wizard Helper Undo in InstallmentPlanDetailWorkspace', async () => {
+    const samplePlan = {
+      id: 'plan-1',
+      creditCardId: 'cc-1',
+      purchaseTransactionId: 'tx-p1',
+      description: 'Notebook',
+      categoryAccountId: 'cat-1',
+      categoryAccountName: 'Tecnología',
+      interestExpenseAccountId: null,
+      interestExpenseAccountName: null,
+      purchaseDate: '2026-10-01',
+      totalCapital: 1500000,
+      startInstallmentNumber: 1,
+      installmentsCount: 3,
+      remainingInstallmentsCount: 2,
+      billedInstallmentsCount: 1,
+      withInterest: false,
+      isPreexisting: false,
+      status: 'ACTIVE' as const,
+      terminatedAtDate: null,
+      terminatedStatementPeriod: null,
+      acceleratedCapitalAmount: null,
+      refundedBilledCapital: null,
+      decayFeeTransactionId: null,
+      refundTransactionId: null,
+      canUndoTermination: false,
+      nextInstallmentPeriod: '2026-11',
+      nextInstallmentNumber: 2,
+      futureCapital: 1000000,
+      createdAt: '2026-10-01T00:00:00.000Z',
+      installments: [
+        {
+          id: 'i-1',
+          planId: 'plan-1',
+          installmentNumber: 1,
+          targetStatementPeriod: '2026-10',
+          principalAmount: 500000,
+          interestAmount: 0,
+          interestTransactionId: null,
+          absorbedByCatchup: false,
+          status: 'SCHEDULED' as const,
+          isLocked: true,
+        },
+        {
+          id: 'i-2',
+          planId: 'plan-1',
+          installmentNumber: 2,
+          targetStatementPeriod: '2026-11',
+          principalAmount: 500000,
+          interestAmount: 0,
+          interestTransactionId: null,
+          absorbedByCatchup: false,
+          status: 'SCHEDULED' as const,
+          isLocked: false,
+        },
+        {
+          id: 'i-3',
+          planId: 'plan-1',
+          installmentNumber: 3,
+          targetStatementPeriod: '2026-12',
+          principalAmount: 500000,
+          interestAmount: 0,
+          interestTransactionId: null,
+          absorbedByCatchup: false,
+          status: 'SCHEDULED' as const,
+          isLocked: false,
+        },
+      ],
+    };
+
+    const closedOct = { ...sampleStatement, period: '2026-10', closedAt: '2026-10-24T12:00:00Z' };
+    const openNov = {
+      ...sampleStatement,
+      period: '2026-11',
+      label: 'Noviembre 2026',
+      closedAt: null,
+      derivedStatus: 'OPEN' as const,
+    };
+
+    (api.creditCards.updateInstallmentPlan as jest.Mock).mockResolvedValue({
+      card: sampleCard,
+      cycles: [closedOct, openNov],
+      selectedCycle: { ...openNov, movements: [] },
+      installmentPlans: [samplePlan],
+    });
+
+    render(
+      <InstallmentPlanDetailWorkspace
+        detail={{
+          card: sampleCard,
+          cycles: [closedOct, openNov],
+          selectedCycle: { ...openNov, movements: [] },
+          installmentPlans: [samplePlan],
+        }}
+        plan={samplePlan}
+        accounts={[]}
+        onUpdated={jest.fn()}
+        onDeleted={jest.fn()}
+      />,
+    );
+
+    // Edit cuota #2 capital -> imbalance alert + Cuadrar en última cuota
+    fireEvent.change(screen.getByLabelText('Capital cuota 2'), {
+      target: { value: '600000' },
+    });
+    expect(screen.getByRole('button', { name: /Cuadrar en última cuota/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Cuadrar en última cuota/i }));
+
+    // Collapsible Wizard Helper + Undo
+    fireEvent.click(screen.getByRole('button', { name: /Recalcular cuotas pendientes/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Aplicar a cuotas pendientes/i }));
+    expect(screen.getByRole('button', { name: /Deshacer/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Deshacer/i }));
+
+    // Save balanced edit
+    const saveBtns = screen.getAllByRole('button', { name: /Guardar cambios/i });
+    fireEvent.click(saveBtns[0]);
+    await waitFor(() => {
+      expect(api.creditCards.updateInstallmentPlan).toHaveBeenCalledWith(
+        'cc-1',
+        'plan-1',
+        expect.objectContaining({
+          pendingInstallments: [
+            expect.objectContaining({ principalAmount: 600000 }),
+            expect.objectContaining({ principalAmount: 400000 }),
+          ],
+        }),
+      );
+    });
+  });
+
+  it('shows autocompleted next-month dates by default in StatementCloseWorkspace', () => {
+    render(
+      <StatementCloseWorkspace
+        detail={{
+          card: { ...sampleCard, defaultClosingDay: 24, defaultDueDay: 10 },
+          cycles: [sampleStatement],
+          selectedCycle: { ...sampleStatement, movements: [] },
+          installmentPlans: [],
+        }}
+        accounts={[]}
+        period="2026-10"
+        onReload={jest.fn()}
+        onNavigatePeriod={jest.fn()}
+        onExitToCard={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByLabelText(/Próximo cierre \(opcional\)/i)).toHaveValue('2026-11-24');
+    expect(screen.getByLabelText(/Próximo vencimiento \(opcional\)/i)).toHaveValue('2026-12-10');
+  });
+
+  it('shows projected due-month range and Extracto (Vence) due dates in CreditCardInstallmentWizard', () => {
+    render(
+      <CreditCardInstallmentWizard
+        mode="PREEXISTING"
+        currency={{ code: 'PYG', symbol: '₲', decimalPlaces: 0 }}
+        defaultClosingDay={18}
+        defaultDueDay={6}
+        openCyclePeriod="2027-01"
+        closedOpeningStatement={{
+          period: '2026-12',
+          closingDate: '2026-12-18',
+          dueDate: '2027-01-06',
+        }}
+        initialValue={{
+          description: 'Notebook cuotas',
+          remainingCount: 3,
+          startInstallmentNumber: 1,
+          firstStatementPeriod: '2026-12',
+          installmentAmount: 500000,
+        }}
+        onCancel={jest.fn()}
+        onConfirm={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/Se proyectarán 3 pagos: Ene 2027 → Mar 2027/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Ver preview de cuotas/i }));
+    expect(screen.getByText('Extracto (Vence)')).toBeInTheDocument();
+    expect(screen.getByText(/Dic 2026 \(06\/01\)/i)).toBeInTheDocument();
   });
 });

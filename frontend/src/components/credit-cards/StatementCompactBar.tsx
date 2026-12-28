@@ -21,6 +21,7 @@ export interface StatementCompactBarProps {
   onCycleChange?: (period: string) => void;
   actionHref?: string;
   actionLabel?: string;
+  onEditOpenDates?: () => void;
 }
 
 export function StatementCompactBar({
@@ -31,6 +32,7 @@ export function StatementCompactBar({
   onCycleChange,
   actionHref,
   actionLabel,
+  onEditOpenDates,
 }: StatementCompactBarProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const statusMeta = getStatementStatusBadgeMeta(statement.derivedStatus);
@@ -113,11 +115,22 @@ export function StatementCompactBar({
             {formatCurrency(statement.totalStatement, currency)}
           </div>
 
-          <p className="text-xs text-muted-foreground tabular-nums">
-            Cierre {formatCardDateShort(statement.closingDate)} · Vence{' '}
-            {formatCardDateShort(statement.dueDate)}
-            {statement.minimumPayment !== null && (
-              <> · Pago mín. {formatCurrency(statement.minimumPayment, currency)}</>
+          <p className="text-xs text-muted-foreground tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            <span>
+              Cierre {formatCardDateShort(statement.closingDate)} · Vence{' '}
+              {formatCardDateShort(statement.dueDate)}
+              {statement.minimumPayment !== null && (
+                <> · Pago mín. {formatCurrency(statement.minimumPayment, currency)}</>
+              )}
+            </span>
+            {statement.derivedStatus === 'OPEN' && onEditOpenDates && (
+              <button
+                type="button"
+                onClick={onEditOpenDates}
+                className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+              >
+                Editar fechas
+              </button>
             )}
           </p>
         </div>

@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import {
   addMonthsToPeriod,
-  computeCycleDatesForPeriod,
+  CREDIT_CARD_BALANCE_TOLERANCE,
   CreateCreditCardRequest,
   CreateCreditCardRequestSchema,
   CreditCardDetailResponse,
+  PreexistingInstallmentInput,
+  resolveCreditCardOnboardingSchedule,
   roundCreditCardMoney,
 } from '@sistema-contable/shared';
 import { Account } from '../../accounts/domain/account.model';
@@ -22,6 +24,18 @@ import { resolveTodayIso } from '../domain/credit-card-calculator';
 import { CreditCardRepository } from '../domain/repositories/credit-card.repository';
 import { getOrCreateDefaultInterestExpenseAccount } from './credit-card-interest-account.helper';
 import { buildCreditCardDetail } from './credit-card-mapper';
+
+interface NormalizedPreexistingPlan {
+  item: PreexistingInstallmentInput;
+  totalCapital: number;
+  withInterest: boolean;
+  rows: Array<{
+    installmentNumber: number;
+    targetStatementPeriod: string;
+    principalAmount: number;
+    interestAmount: number;
+  }>;
+}
 
 @Injectable()
 export class CreateCreditCardUseCase {
@@ -78,6 +92,44 @@ export class CreateCreditCardUseCase {
     return { id: account.id, name: account.name };
   }
 
+  private normalizePreexistingPlans(
+    preexisting: PreexistingInstallmentInput[],
+    defaultFirstPeriod: string,
+    decimals: number,
+  ): NormalizedPreexistingPlan[] {
+    return preexisting.map((item) => {
+      if (item.installments && item.installments.length > 0) {
+        const rows = item.installments.map((r) => ({
+          installmentNumber: r.installmentNumber,
+          targetStatementPeriod: r.targetStatementPeriod,
+          principalAmount: roundCreditCardMoney(r.principalAmount, decimals),
+          interestAmount: roundCreditCardMoney(r.interestAmount ?? 0, decimals),
+        }));
+        const totalCapital = roundCreditCardMoney(
+          rows.reduce((sum, r) => sum + r.principalAmount, 0),
+          decimals,
+        );
+        const withInterest = Boolean(item.withInterest) || rows.some((r) => r.interestAmount > 0);
+        return { item, totalCapital, withInterest, rows };
+      }
+
+      const remainingCount = item.installmentsCount - item.startInstallmentNumber + 1;
+      const principalPerInst = roundCreditCardMoney(item.principalPerInstallment ?? 0, decimals);
+      const interestPerInst = item.withInterest
+        ? roundCreditCardMoney(item.interestPerInstallment ?? 0, decimals)
+        : 0;
+      const firstPeriod = item.firstStatementPeriod || defaultFirstPeriod;
+      const rows = Array.from({ length: remainingCount }, (_, offset) => ({
+        installmentNumber: item.startInstallmentNumber + offset,
+        targetStatementPeriod: addMonthsToPeriod(firstPeriod, offset),
+        principalAmount: principalPerInst,
+        interestAmount: interestPerInst,
+      }));
+      const totalCapital = roundCreditCardMoney(principalPerInst * remainingCount, decimals);
+      return { item, totalCapital, withInterest: Boolean(item.withInterest), rows };
+    });
+  }
+
   async createCard(
     userId: string,
     dto: CreateCreditCardRequest,
@@ -98,6 +150,60 @@ export class CreateCreditCardUseCase {
 
         const decimals = currency.decimalPlaces ?? 0;
         const rateToBase = await this.userCurrencyService.getRateToBase(userId, currency.id);
+        const openingDate = parsed.openingDate || todayIso;
+        const totalDebtInput = roundCreditCardMoney(parsed.openingBalance ?? 0, decimals);
+        const preexisting = parsed.preexistingInstallments || [];
+        const hasRealDates = Boolean(parsed.nextClosingDate && parsed.nextDueDate);
+        const hasExistingState =
+          totalDebtInput > 0 || preexisting.length > 0 || parsed.openingMode === 'EXISTING';
+
+        const schedule = resolveCreditCardOnboardingSchedule({
+          todayIso,
+          openingDate,
+          openingBalance: totalDebtInput,
+          nextClosingDate: parsed.nextClosingDate,
+          nextDueDate: parsed.nextDueDate,
+          defaultClosingDay: parsed.defaultClosingDay,
+          defaultDueDay: parsed.defaultDueDay,
+        });
+
+        const normalizedPlans = this.normalizePreexistingPlans(
+          preexisting,
+          schedule.openCyclePeriod,
+          decimals,
+        );
+
+        // In the 4-data real-date flow, openingBalance represents total debt today (carve-out).
+        let openingStatementBalance = totalDebtInput;
+        if (hasRealDates && normalizedPlans.length > 0) {
+          const plansCapitalSum = roundCreditCardMoney(
+            normalizedPlans.reduce((sum, p) => sum + p.totalCapital, 0),
+            decimals,
+          );
+          if (plansCapitalSum > totalDebtInput + CREDIT_CARD_BALANCE_TOLERANCE) {
+            throw new DomainValidationException(
+              'El capital de las cuotas supera tu deuda total hoy.',
+            );
+          }
+          openingStatementBalance = roundCreditCardMoney(
+            Math.max(0, totalDebtInput - plansCapitalSum),
+            decimals,
+          );
+        }
+
+        const closedPeriodInstallmentsCapital = schedule.shouldPersistClosedOpeningStatement
+          ? roundCreditCardMoney(
+              normalizedPlans.reduce(
+                (sum, plan) =>
+                  sum +
+                  plan.rows
+                    .filter((r) => r.targetStatementPeriod === schedule.openingStatementPeriod)
+                    .reduce((rs, r) => rs + r.principalAmount, 0),
+                0,
+              ),
+              decimals,
+            )
+          : 0;
 
         const uniqueAccountName = await this.systemAccountService.resolveUniqueAccountName(
           userId,
@@ -121,15 +227,13 @@ export class CreateCreditCardUseCase {
           ),
         );
 
-        const openingDate = parsed.openingDate || todayIso;
-
         let card = await this.creditCardRepository.saveCard({
           userId,
           name: parsed.name.trim(),
           currencyId: currency.id,
           liabilityAccountId: liabilityAccount.id!,
-          defaultClosingDay: parsed.defaultClosingDay,
-          defaultDueDay: parsed.defaultDueDay,
+          defaultClosingDay: schedule.defaultClosingDay,
+          defaultDueDay: schedule.defaultDueDay,
           creditLimit:
             parsed.creditLimit !== undefined && parsed.creditLimit !== null
               ? roundCreditCardMoney(parsed.creditLimit, decimals)
@@ -139,26 +243,9 @@ export class CreateCreditCardUseCase {
           status: 'ACTIVE',
         });
 
-        if (parsed.openingMode === 'EXISTING') {
-          const openingBalance = roundCreditCardMoney(parsed.openingBalance ?? 0, decimals);
-          const preexisting = parsed.preexistingInstallments || [];
-
-          const rawMonth = openingDate.substring(0, 7);
-          const baseOpeningDates = computeCycleDatesForPeriod(
-            rawMonth,
-            parsed.defaultClosingDay,
-            parsed.defaultDueDay,
-          );
-          const openingCyclePeriod =
-            openingDate <= baseOpeningDates.closingDate ? rawMonth : addMonthsToPeriod(rawMonth, 1);
-          const openingCycleDates = computeCycleDatesForPeriod(
-            openingCyclePeriod,
-            parsed.defaultClosingDay,
-            parsed.defaultDueDay,
-          );
-
+        if (hasExistingState) {
           let counterpartAccount: { id: string; name: string } | null = null;
-          if (openingBalance > 0 || preexisting.length > 0) {
+          if (openingStatementBalance > 0 || normalizedPlans.length > 0) {
             counterpartAccount = await this.resolveCounterpartAccount(
               userId,
               parsed.counterpartType || 'CAPITAL_ADJUSTMENT',
@@ -166,8 +253,8 @@ export class CreateCreditCardUseCase {
             );
           }
 
-          if (openingBalance > 0 && counterpartAccount) {
-            const amountBase = roundCreditCardMoney(openingBalance * rateToBase, 4);
+          if (openingStatementBalance > CREDIT_CARD_BALANCE_TOLERANCE && counterpartAccount) {
+            const amountBase = roundCreditCardMoney(openingStatementBalance * rateToBase, 4);
             const { transaction } = await this.systemAccountService.postDoubleEntry(userId, {
               accountingDate: openingDate,
               description: `[Tarjeta] Saldo inicial · ${card.name}`,
@@ -181,22 +268,24 @@ export class CreateCreditCardUseCase {
               ...card,
               openingTransactionId: transaction.id!,
             });
+
+            if (schedule.requiresOpeningCycleOverride) {
+              await this.creditCardRepository.saveCycleOverride({
+                creditCardId: card.id,
+                transactionId: transaction.id!,
+                targetStatementPeriod: schedule.openingStatementPeriod,
+              });
+            }
           }
 
-          for (const item of preexisting) {
-            const remainingCount = item.installmentsCount - item.startInstallmentNumber + 1;
-            const principalPerInst = roundCreditCardMoney(item.principalPerInstallment, decimals);
-            const totalPlanCapital = roundCreditCardMoney(
-              principalPerInst * remainingCount,
-              decimals,
-            );
-
+          for (const planNorm of normalizedPlans) {
+            const { item, totalCapital, withInterest, rows } = planNorm;
             const planCounterpart = item.categoryAccountId
               ? await this.resolveCounterpartAccount(userId, 'CATEGORY', item.categoryAccountId)
               : counterpartAccount ||
                 (await this.systemAccountService.getOrCreateSystemAccount(userId, 'CAPITAL'));
 
-            const planAmountBase = roundCreditCardMoney(totalPlanCapital * rateToBase, 4);
+            const planAmountBase = roundCreditCardMoney(totalCapital * rateToBase, 4);
             const { transaction: purchaseTx } = await this.systemAccountService.postDoubleEntry(
               userId,
               {
@@ -211,7 +300,7 @@ export class CreateCreditCardUseCase {
             );
 
             let interestExpenseAccountId: string | null = null;
-            if (item.withInterest) {
+            if (withInterest) {
               if (item.interestExpenseAccountId) {
                 const expAcc = await this.resolveCounterpartAccount(
                   userId,
@@ -230,6 +319,10 @@ export class CreateCreditCardUseCase {
               }
             }
 
+            const lastRowNumber =
+              rows.length > 0 ? Math.max(...rows.map((r) => r.installmentNumber)) : 1;
+            const effectiveInstallmentsCount = Math.max(item.installmentsCount, lastRowNumber);
+
             const savedPlan = await this.creditCardRepository.saveInstallmentPlan({
               creditCardId: card.id,
               purchaseTransactionId: purchaseTx.id!,
@@ -237,10 +330,10 @@ export class CreateCreditCardUseCase {
               categoryAccountId: planCounterpart.id,
               interestExpenseAccountId,
               purchaseDate: openingDate,
-              totalCapital: totalPlanCapital,
+              totalCapital,
               startInstallmentNumber: item.startInstallmentNumber,
-              installmentsCount: item.installmentsCount,
-              withInterest: Boolean(item.withInterest),
+              installmentsCount: effectiveInstallmentsCount,
+              withInterest,
               isPreexisting: true,
               status: 'ACTIVE',
               terminatedAtDate: null,
@@ -252,37 +345,37 @@ export class CreateCreditCardUseCase {
               terminationSnapshotJson: null,
             });
 
-            const firstPeriod =
-              item.firstStatementPeriod || addMonthsToPeriod(openingCyclePeriod, 1);
-            const interestPerInst = item.withInterest
-              ? roundCreditCardMoney(item.interestPerInstallment ?? 0, decimals)
-              : 0;
-
-            const instRows = [];
-            for (let offset = 0; offset < remainingCount; offset++) {
-              instRows.push({
-                planId: savedPlan.id,
-                installmentNumber: item.startInstallmentNumber + offset,
-                targetStatementPeriod: addMonthsToPeriod(firstPeriod, offset),
-                principalAmount: principalPerInst,
-                interestAmount: interestPerInst,
-                interestTransactionId: null,
-                absorbedByCatchup: false,
-                status: 'SCHEDULED' as const,
-              });
-            }
+            const instRows = rows.map((r) => ({
+              planId: savedPlan.id,
+              installmentNumber: r.installmentNumber,
+              targetStatementPeriod: r.targetStatementPeriod,
+              principalAmount: r.principalAmount,
+              interestAmount: withInterest ? r.interestAmount : 0,
+              interestTransactionId: null,
+              absorbedByCatchup:
+                schedule.shouldPersistClosedOpeningStatement &&
+                r.targetStatementPeriod === schedule.openingStatementPeriod,
+              status: 'SCHEDULED' as const,
+            }));
             await this.creditCardRepository.saveInstallments(instRows);
           }
 
-          // Auto-close the opening period if its closing date already passed vs today
-          if (todayIso > openingCycleDates.closingDate) {
+          const closedOpeningTotal = roundCreditCardMoney(
+            openingStatementBalance + (hasRealDates ? closedPeriodInstallmentsCapital : 0),
+            decimals,
+          );
+
+          if (
+            schedule.shouldPersistClosedOpeningStatement &&
+            (!hasRealDates || closedOpeningTotal > CREDIT_CARD_BALANCE_TOLERANCE)
+          ) {
             await this.creditCardRepository.saveStatement({
               creditCardId: card.id,
-              statementPeriod: openingCyclePeriod,
-              closingDate: openingCycleDates.closingDate,
-              dueDate: openingCycleDates.dueDate,
-              nextClosingDate: null,
-              nextDueDate: null,
+              statementPeriod: schedule.openingStatementPeriod,
+              closingDate: schedule.openingStatementClosingDate,
+              dueDate: schedule.openingStatementDueDate,
+              nextClosingDate: schedule.openCycleClosingDate,
+              nextDueDate: schedule.openCycleDueDate,
               minimumPayment: null,
               closingChargesJson: [],
               closingChargesTransactionId: null,
@@ -291,9 +384,45 @@ export class CreateCreditCardUseCase {
               closedAt: new Date(),
               closedByCatchup: false,
               needsReview: false,
-              lastClosedTotal: openingBalance,
+              lastClosedTotal: closedOpeningTotal,
+            });
+          } else if (schedule.shouldPersistOpenStatementDates) {
+            await this.creditCardRepository.saveStatement({
+              creditCardId: card.id,
+              statementPeriod: schedule.openCyclePeriod,
+              closingDate: schedule.openCycleClosingDate,
+              dueDate: schedule.openCycleDueDate,
+              nextClosingDate: null,
+              nextDueDate: null,
+              minimumPayment: null,
+              closingChargesJson: [],
+              closingChargesTransactionId: null,
+              balanceAdjustmentMetaJson: null,
+              balanceAdjustmentTransactionId: null,
+              closedAt: null,
+              closedByCatchup: false,
+              needsReview: false,
+              lastClosedTotal: null,
             });
           }
+        } else if (schedule.shouldPersistOpenStatementDates) {
+          await this.creditCardRepository.saveStatement({
+            creditCardId: card.id,
+            statementPeriod: schedule.openCyclePeriod,
+            closingDate: schedule.openCycleClosingDate,
+            dueDate: schedule.openCycleDueDate,
+            nextClosingDate: null,
+            nextDueDate: null,
+            minimumPayment: null,
+            closingChargesJson: [],
+            closingChargesTransactionId: null,
+            balanceAdjustmentMetaJson: null,
+            balanceAdjustmentTransactionId: null,
+            closedAt: null,
+            closedByCatchup: false,
+            needsReview: false,
+            lastClosedTotal: null,
+          });
         }
 
         if (card.openingTransactionId) {

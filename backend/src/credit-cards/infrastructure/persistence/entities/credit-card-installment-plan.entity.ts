@@ -23,7 +23,7 @@ export type { InstallmentTerminationSnapshot };
 @Index(['purchaseTransactionId'], { unique: true })
 @Check(`"total_capital" > 0`)
 @Check(`"start_installment_number" >= 1`)
-@Check(`"installments_count" >= 2`)
+@Check(`"installments_count" >= 1`)
 @Check(`"status" IN ('ACTIVE', 'DECAYED', 'REFUNDED')`)
 export class CreditCardInstallmentPlanEntity {
   @PrimaryGeneratedColumn('uuid')

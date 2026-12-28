@@ -6,6 +6,7 @@ import {
   QuickOperationType,
   AccountType,
   addMonthsToPeriod,
+  buildCreditCardInstallmentSchedule,
   computeCycleDatesForPeriod,
   formatStatementPeriodLabel,
   roundCreditCardMoney,
@@ -87,14 +88,11 @@ export function QuickTransactionForm({
   );
   const [firstStatementPeriod, setFirstStatementPeriod] = useState<string>('');
   const [withInterest, setWithInterest] = useState<boolean>(false);
-  const [interestInputMode, setInterestInputMode] = useState<
-    'PER_INSTALLMENT' | 'TOTAL_INSTALLMENT_AMOUNT'
-  >('TOTAL_INSTALLMENT_AMOUNT');
-  const [interestAmountPerInstallment, setInterestAmountPerInstallment] = useState<number | string>(
-    '',
-  );
+  const [interestInputMode, setInterestInputMode] = useState<'PMT' | 'RATE'>('PMT');
+  const [annualRateInput, setAnnualRateInput] = useState<string>('');
   const [totalInstallmentAmount, setTotalInstallmentAmount] = useState<number | string>('');
   const [interestExpenseAccountId, setInterestExpenseAccountId] = useState<string>('');
+  const [showInstallmentPreview, setShowInstallmentPreview] = useState<boolean>(false);
 
   // Validation error states
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -377,19 +375,19 @@ export function QuickTransactionForm({
         newErrors.installmentsCount = 'La cantidad de cuotas debe ser mayor o igual a 2';
       }
       if (withInterest) {
-        if (interestInputMode === 'TOTAL_INSTALLMENT_AMOUNT') {
+        if (interestInputMode === 'PMT') {
           const totInst = Number(totalInstallmentAmount);
           const avgCap = numericAmount / installmentsCount;
           if (!totalInstallmentAmount || isNaN(totInst) || totInst <= 0) {
-            newErrors.installmentInterest = 'Ingresa el monto de cada cuota';
+            newErrors.installmentInterest = 'Ingresa el valor de cuota aprox.';
           } else if (numericAmount > 0 && totInst + 0.0001 < avgCap) {
             newErrors.installmentInterest =
               'La cuota con interés no puede ser menor al capital por cuota';
           }
         } else {
-          const intAmt = Number(interestAmountPerInstallment || 0);
-          if (isNaN(intAmt) || intAmt < 0) {
-            newErrors.installmentInterest = 'El interés por cuota no puede ser negativo';
+          const rateNum = Number(annualRateInput || 0);
+          if (isNaN(rateNum) || rateNum < 0) {
+            newErrors.installmentInterest = 'La tasa anual no puede ser negativa';
           }
         }
       }
@@ -409,7 +407,7 @@ export function QuickTransactionForm({
     withInterest,
     interestInputMode,
     totalInstallmentAmount,
-    interestAmountPerInstallment,
+    annualRateInput,
   ]);
 
   const handleSubmit = useCallback(
@@ -433,6 +431,22 @@ export function QuickTransactionForm({
         onSubmitInstallmentPlan
       ) {
         const decimals = activeCurrency?.decimalPlaces ?? 0;
+        const effectiveFirstPeriod =
+          firstStatementPeriod || upcomingCardPeriods[0]?.period || accountingDate.substring(0, 7);
+        const computedPlan = buildCreditCardInstallmentSchedule({
+          installmentsCount,
+          startInstallmentNumber: 1,
+          firstStatementPeriod: effectiveFirstPeriod,
+          defaultClosingDay: selectedCreditCard?.defaultClosingDay ?? 20,
+          defaultDueDay: selectedCreditCard?.defaultDueDay ?? 5,
+          decimalPlaces: decimals,
+          baseInput: 'CAPITAL',
+          capitalAmount: roundCreditCardMoney(numericAmount, decimals),
+          hasInterest: withInterest,
+          extraKnowledge: withInterest ? interestInputMode : undefined,
+          annualRate: Number(annualRateInput || 0),
+          installmentAmount: Number(totalInstallmentAmount || 0),
+        });
         const planPayload: CreateCreditCardInstallmentPlanRequest = {
           description: description.trim(),
           purchaseDate: accountingDate,
@@ -441,21 +455,18 @@ export function QuickTransactionForm({
           totalCapital: roundCreditCardMoney(numericAmount, decimals),
           startInstallmentNumber: 1,
           installmentsCount,
-          firstStatementPeriod:
-            firstStatementPeriod ||
-            upcomingCardPeriods[0]?.period ||
-            accountingDate.substring(0, 7),
+          firstStatementPeriod: effectiveFirstPeriod,
           withInterest,
-          interestInputMode,
-          interestAmountPerInstallment:
-            withInterest && interestInputMode === 'PER_INSTALLMENT'
-              ? roundCreditCardMoney(Number(interestAmountPerInstallment || 0), decimals)
-              : 0,
-          totalInstallmentAmount:
-            withInterest && interestInputMode === 'TOTAL_INSTALLMENT_AMOUNT'
-              ? roundCreditCardMoney(Number(totalInstallmentAmount || 0), decimals)
-              : undefined,
+          interestInputMode: 'PER_INSTALLMENT',
+          interestAmountPerInstallment: 0,
           isPreexisting: false,
+          reclassifyFromOpeningBalance: false,
+          installments: computedPlan.rows.map((r) => ({
+            installmentNumber: r.installmentNumber,
+            targetStatementPeriod: r.targetStatementPeriod,
+            principalAmount: r.principalAmount,
+            interestAmount: r.interestAmount,
+          })),
         };
 
         setIsSubmitting(true);
@@ -563,8 +574,9 @@ export function QuickTransactionForm({
       firstStatementPeriod,
       upcomingCardPeriods,
       interestInputMode,
-      interestAmountPerInstallment,
+      annualRateInput,
       totalInstallmentAmount,
+      selectedCreditCard,
       primaryAccount,
       secondaryAccount,
       operationType,
@@ -608,32 +620,40 @@ export function QuickTransactionForm({
       ? (numericAmountValue * primaryRateForPreview) / secondaryRateForPreview
       : 0;
 
-  const avgInstallmentCapital =
-    installmentsCount > 1 && numericAmountValue > 0
-      ? roundCreditCardMoney(
-          numericAmountValue / installmentsCount,
-          activeCurrency?.decimalPlaces ?? 0,
-        )
-      : 0;
-  const derivedInterestPerInstallment =
-    withInterest && installmentsCount > 1
-      ? interestInputMode === 'TOTAL_INSTALLMENT_AMOUNT'
-        ? Math.max(
-            0,
-            roundCreditCardMoney(
-              (Number(totalInstallmentAmount) || 0) - avgInstallmentCapital,
-              activeCurrency?.decimalPlaces ?? 0,
-            ),
-          )
-        : roundCreditCardMoney(
-            Number(interestAmountPerInstallment) || 0,
-            activeCurrency?.decimalPlaces ?? 0,
-          )
-      : 0;
-  const previewInstallmentTotal = roundCreditCardMoney(
-    avgInstallmentCapital + derivedInterestPerInstallment,
-    activeCurrency?.decimalPlaces ?? 0,
-  );
+  const computedSchedule = useMemo(() => {
+    if (installmentsCount <= 1 || numericAmountValue <= 0) {
+      return null;
+    }
+    const decimals = activeCurrency?.decimalPlaces ?? 0;
+    return buildCreditCardInstallmentSchedule({
+      installmentsCount,
+      startInstallmentNumber: 1,
+      firstStatementPeriod:
+        firstStatementPeriod || upcomingCardPeriods[0]?.period || accountingDate.substring(0, 7),
+      defaultClosingDay: selectedCreditCard?.defaultClosingDay ?? 20,
+      defaultDueDay: selectedCreditCard?.defaultDueDay ?? 5,
+      decimalPlaces: decimals,
+      baseInput: 'CAPITAL',
+      capitalAmount: roundCreditCardMoney(numericAmountValue, decimals),
+      hasInterest: withInterest,
+      extraKnowledge: withInterest ? interestInputMode : undefined,
+      annualRate: Number(annualRateInput || 0),
+      installmentAmount: Number(totalInstallmentAmount || 0),
+    });
+  }, [
+    installmentsCount,
+    numericAmountValue,
+    activeCurrency?.decimalPlaces,
+    firstStatementPeriod,
+    upcomingCardPeriods,
+    accountingDate,
+    selectedCreditCard,
+    withInterest,
+    interestInputMode,
+    annualRateInput,
+    totalInstallmentAmount,
+  ]);
+  const previewInstallmentTotal = computedSchedule?.rows[0]?.totalAmount ?? 0;
 
   return (
     <form
@@ -979,11 +999,14 @@ export function QuickTransactionForm({
                   <input
                     type="number"
                     min={1}
-                    max={72}
+                    max={60}
                     aria-label="Cantidad personalizada de cuotas"
                     value={installmentsCount}
                     onChange={(e) => {
-                      const val = Math.max(1, Math.floor(Number(e.target.value) || 1));
+                      const val = Math.min(
+                        60,
+                        Math.max(1, Math.floor(Number(e.target.value) || 1)),
+                      );
                       setInstallmentsCount(val);
                       clearFieldError('installmentsCount');
                     }}
@@ -1063,43 +1086,43 @@ export function QuickTransactionForm({
                       <button
                         type="button"
                         onClick={() => {
-                          setInterestInputMode('TOTAL_INSTALLMENT_AMOUNT');
+                          setInterestInputMode('PMT');
                           clearFieldError('installmentInterest');
                         }}
                         className={cn(
                           'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                          interestInputMode === 'TOTAL_INSTALLMENT_AMOUNT'
+                          interestInputMode === 'PMT'
                             ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
                             : 'bg-card text-muted-foreground border-border hover:bg-muted',
                         )}
                       >
-                        Ingresar monto de cuota fija
+                        Valor de cuota aprox.
                       </button>
                       <button
                         type="button"
                         onClick={() => {
-                          setInterestInputMode('PER_INSTALLMENT');
+                          setInterestInputMode('RATE');
                           clearFieldError('installmentInterest');
                         }}
                         className={cn(
                           'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                          interestInputMode === 'PER_INSTALLMENT'
+                          interestInputMode === 'RATE'
                             ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
                             : 'bg-card text-muted-foreground border-border hover:bg-muted',
                         )}
                       >
-                        Ingresar interés por cuota
+                        Tasa anual aprox. (%)
                       </button>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {interestInputMode === 'TOTAL_INSTALLMENT_AMOUNT' ? (
+                      {interestInputMode === 'PMT' ? (
                         <div className="space-y-1">
                           <label
                             htmlFor="cc-total-installment-amount"
                             className="block text-xs font-semibold text-foreground"
                           >
-                            Monto total de cada cuota ({activeCurrency?.symbol})
+                            Valor de cuota aprox. ({activeCurrency?.symbol})
                           </label>
                           <MoneyInput
                             id="cc-total-installment-amount"
@@ -1116,21 +1139,23 @@ export function QuickTransactionForm({
                       ) : (
                         <div className="space-y-1">
                           <label
-                            htmlFor="cc-interest-per-installment"
+                            htmlFor="cc-annual-rate"
                             className="block text-xs font-semibold text-foreground"
                           >
-                            Interés por cuota ({activeCurrency?.symbol})
+                            Tasa anual aprox. (%)
                           </label>
-                          <MoneyInput
-                            id="cc-interest-per-installment"
-                            decimalPlaces={activeDecimalPlaces}
-                            value={interestAmountPerInstallment}
-                            onValueChange={(raw) => {
-                              setInterestAmountPerInstallment(raw === '' ? '' : raw);
+                          <input
+                            id="cc-annual-rate"
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={annualRateInput}
+                            onChange={(e) => {
+                              setAnnualRateInput(e.target.value);
                               clearFieldError('installmentInterest');
                             }}
-                            placeholder={isZeroDecimal ? '0' : '0,00'}
-                            className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            placeholder="Ej. 24"
+                            className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           />
                         </div>
                       )}
@@ -1155,23 +1180,42 @@ export function QuickTransactionForm({
                   </div>
                 )}
 
-                <div className="rounded-lg bg-card border border-border p-3 text-xs text-muted-foreground space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span>Cuota estimada ({installmentsCount}x):</span>
-                    <strong className="text-foreground font-bold tracking-tight tabular-nums">
-                      {formatCurrency(previewInstallmentTotal, activeCurrency)}
-                    </strong>
-                  </div>
-                  <p>
-                    Hoy se registra el capital total (
-                    <span className="font-semibold text-foreground tabular-nums">
-                      {formatCurrency(numericAmountValue, activeCurrency)}
+                <div className="rounded-lg bg-card border border-border p-3 text-xs text-muted-foreground space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>
+                      {installmentsCount} cuotas de ~
+                      <strong className="text-foreground font-bold tracking-tight tabular-nums">
+                        {formatCurrency(previewInstallmentTotal, activeCurrency)}
+                      </strong>
                     </span>
-                    ) reduciendo tu Línea disponible.
-                    {withInterest
-                      ? ' El interés por cuota se asentará recién al cerrar cada extracto.'
-                      : ''}
-                  </p>
+                    {computedSchedule && computedSchedule.rows.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowInstallmentPreview((prev) => !prev)}
+                        className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer shrink-0"
+                      >
+                        {showInstallmentPreview ? 'Ocultar cuotas ▴' : 'Ver cuotas ▾'}
+                      </button>
+                    )}
+                  </div>
+                  {showInstallmentPreview && computedSchedule && (
+                    <div className="border-t border-border/60 pt-2 space-y-1 max-h-40 overflow-y-auto">
+                      {computedSchedule.rows.map((r) => (
+                        <div
+                          key={r.installmentNumber}
+                          className="flex items-center justify-between tabular-nums"
+                        >
+                          <span>
+                            #{r.installmentNumber} ·{' '}
+                            {formatStatementPeriodLabel(r.targetStatementPeriod)}
+                          </span>
+                          <span className="font-semibold text-foreground">
+                            {formatCurrency(r.totalAmount, activeCurrency)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             )}

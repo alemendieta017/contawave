@@ -67,7 +67,7 @@ export function resolveCreditCardOnboardingSchedule(params: {
   nextDueDate?: string;
   defaultClosingDay?: number;
   defaultDueDay?: number;
-}): CreditCardOnboardingScheduleResolution
+}): CreditCardOnboardingScheduleResolution;
 ```
 
 **Reglas deterministas exactas (100% cobertura obligatoria):**
@@ -126,15 +126,15 @@ export function resolveCreditCardOnboardingSchedule(params: {
 
 #### Tabla de Verificación de Escenarios Críticos (MUST PASS en tests)
 
-| Escenario | `todayIso` | `nextClosingDate` | `nextDueDate` | `openingBalance` | Extracto de apertura | Estado extracto | Mes de pago en Forecast |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **1. Caso reportado (19 Dic)** | `2026-12-19` | `2027-01-18` | `2027-01-06` | `1.500.000` | `2026-12` (`18/12 → 06/01`) | `CLOSED` | **Enero 2027 (`2027-01-06`)** |
-| **2. Inicio de mes antes de vencer (03 Dic)** | `2026-12-03` | `2026-12-24` | `2026-12-10` | `1.500.000` | `2026-11` (`24/11 → 10/12`) | `CLOSED` | **Diciembre 2026 (`2026-12-10`)** |
-| **3. Aún no cerró (12 Dic)** | `2026-12-12` | `2026-12-18` | `2027-01-06` | `1.500.000` | `2026-12` (`18/12 → 06/01`) | `OPEN` | **Enero 2027 (`2027-01-06`)** |
-| **4. Ya pagó dic, solo consumos nuevos (19 Dic)** | `2026-12-19` | `2027-01-18` | `2027-02-06` | `400.000` | `2027-01` (`18/01 → 06/02`) | `OPEN` | **Febrero 2027 (`2027-02-06`)** |
-| **5. Mismo mes cierre/vencimiento (10 Dic)** | `2026-12-10` | `2027-01-05` | `2026-12-20` | `1.000.000` | `2026-12` (`05/12 → 20/12`) | `CLOSED` | **Diciembre 2026 (`2026-12-20`)** |
-| **6. Usuario puso cierre pasado (19 Dic)** | `2026-12-19` | `2026-12-18` | `2027-01-06` | `1.500.000` | `2026-12` (`18/12 → 06/01`) | `CLOSED` | **Enero 2027 (`2027-01-06`)** |
-| **7. Sin deuda (`₲ 0`)** | `2026-12-19` | `2027-01-18` | `2027-01-06` | `0` | `2027-01` (`18/01 → 06/02`) | `OPEN` | `₲ 0` (no crea `2026-12` cerrado vacío) |
+| Escenario                                         |  `todayIso`  | `nextClosingDate` | `nextDueDate` | `openingBalance` |    Extracto de apertura     | Estado extracto |         Mes de pago en Forecast         |
+| :------------------------------------------------ | :----------: | :---------------: | :-----------: | :--------------: | :-------------------------: | :-------------: | :-------------------------------------: |
+| **1. Caso reportado (19 Dic)**                    | `2026-12-19` |   `2027-01-18`    | `2027-01-06`  |   `1.500.000`    | `2026-12` (`18/12 → 06/01`) |    `CLOSED`     |      **Enero 2027 (`2027-01-06`)**      |
+| **2. Inicio de mes antes de vencer (03 Dic)**     | `2026-12-03` |   `2026-12-24`    | `2026-12-10`  |   `1.500.000`    | `2026-11` (`24/11 → 10/12`) |    `CLOSED`     |    **Diciembre 2026 (`2026-12-10`)**    |
+| **3. Aún no cerró (12 Dic)**                      | `2026-12-12` |   `2026-12-18`    | `2027-01-06`  |   `1.500.000`    | `2026-12` (`18/12 → 06/01`) |     `OPEN`      |      **Enero 2027 (`2027-01-06`)**      |
+| **4. Ya pagó dic, solo consumos nuevos (19 Dic)** | `2026-12-19` |   `2027-01-18`    | `2027-02-06`  |    `400.000`     | `2027-01` (`18/01 → 06/02`) |     `OPEN`      |     **Febrero 2027 (`2027-02-06`)**     |
+| **5. Mismo mes cierre/vencimiento (10 Dic)**      | `2026-12-10` |   `2027-01-05`    | `2026-12-20`  |   `1.000.000`    | `2026-12` (`05/12 → 20/12`) |    `CLOSED`     |    **Diciembre 2026 (`2026-12-20`)**    |
+| **6. Usuario puso cierre pasado (19 Dic)**        | `2026-12-19` |   `2026-12-18`    | `2027-01-06`  |   `1.500.000`    | `2026-12` (`18/12 → 06/01`) |    `CLOSED`     |      **Enero 2027 (`2027-01-06`)**      |
+| **7. Sin deuda (`₲ 0`)**                          | `2026-12-19` |   `2027-01-18`    | `2027-01-06`  |       `0`        | `2027-01` (`18/01 → 06/02`) |     `OPEN`      | `₲ 0` (no crea `2026-12` cerrado vacío) |
 
 ### 1.3 Fix `isOverridden` para `OPENING_BALANCE`, Separación `totalDebt` (Libro Diario Puro) y Motor `computeCreditCardNextPaymentDue`
 
@@ -241,10 +241,10 @@ Ubicación: `frontend/src/components/credit-cards/CreditCardOnboardingForm.tsx`.
 ### 3.2 Consumidores de `nextPaymentDue`
 
 1. **`frontend/src/app/credit-cards/page.tsx`:**
-   - KPI *Próximo Vencimiento* ya lee `kpis.nextDue` (automáticamente corregido desde `computeCreditCardsPortfolioKpis`).
+   - KPI _Próximo Vencimiento_ ya lee `kpis.nextDue` (automáticamente corregido desde `computeCreditCardsPortfolioKpis`).
    - En cada card de tarjeta: cuando `card.nextPaymentDue` existe y difiere de `card.activeStatement.period`, mostrar claramente el próximo vencimiento real (`Vence DD/MM/YYYY · ₲ X por pagar`) sin ocultar la deuda del extracto cerrado.
 2. **`frontend/src/app/credit-cards/[id]/page.tsx`:**
-   - KPI *Próximo Vencimiento*: leer `card.nextPaymentDue` (valor = `due.amount`, pie = `${due.label} · Vence ${formatCardDateShort(due.dueDate)}`, con nota `Ya pagado ₲ Y` si `due.paidAmount > 0`; y si `nextPaymentDue === null`, mostrar `₲ 0` / `Al día`).
+   - KPI _Próximo Vencimiento_: leer `card.nextPaymentDue` (valor = `due.amount`, pie = `${due.label} · Vence ${formatCardDateShort(due.dueDate)}`, con nota `Ya pagado ₲ Y` si `due.paidAmount > 0`; y si `nextPaymentDue === null`, mostrar `₲ 0` / `Al día`).
 3. **`frontend/src/components/credit-cards/RecordCardPaymentModal.tsx`:**
    - Precargar `amount` con `card.nextPaymentDue?.amount` (si existe y `> 0`) en vez de `card.activeStatement.forecastPayable`.
    - Chip rápido principal: si `due.paidAmount > 0` → `Restante ${due.label} (...)`; si no → `Extracto ${due.label} (...)`. Chip mínimo usando `due.minimumPayment ?? card.activeStatement.minimumPayment`.
@@ -270,7 +270,7 @@ Ubicación: `frontend/src/components/credit-cards/CreditCardOnboardingForm.tsx`.
    - Tarjeta recién creada con extracto de apertura auto-cerrado tiene `canDelete === true` y se elimina limpiamente restaurando `Capital` a `0`.
    - Apenas se edita/cierra manualmente un extracto o se agrega un movimiento, `canDelete` pasa a `false`.
 4. **`backend/test/dashboard/` y `backend/test/onboarding/`:**
-   - `GetDashboardSummaryUseCase`: tarjeta con extracto cerrado impago a 18 días aparece en *Próximos Vencimientos* con monto exacto; desaparece al pagarse completo.
+   - `GetDashboardSummaryUseCase`: tarjeta con extracto cerrado impago a 18 días aparece en _Próximos Vencimientos_ con monto exacto; desaparece al pagarse completo.
    - `CompleteOnboardingUseCase`: acepta `nextClosingDate`, `nextDueDate` y `timezoneOffset` (probando escenario nocturno `UTC-3` a las 22:30 hora local) y crea tarjeta sin corrimiento de mes ni falso auto-cierre.
 5. **Frontend (`CreditCardsUI.test.tsx`, `OnboardingWizard.test.tsx`):**
    - `NewCreditCardModal` y `StepCreditCards` renderizan el formulario compartido de 4 datos (sin `Fecha de referencia`, sin switch Nueva/Existente, sin 3 cuadritos) y envían `nextClosingDate`/`nextDueDate`.

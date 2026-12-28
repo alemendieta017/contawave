@@ -47,6 +47,7 @@ import {
   CreateCreditCardRequest,
   UpdateCreditCardRequest,
   CreateCreditCardInstallmentPlanRequest,
+  UpdateCreditCardInstallmentPlanRequest,
   RecordCreditCardPaymentRequest,
   RecordCreditCardRefundRequest,
   SetTransactionCycleOverrideRequest,
@@ -1091,6 +1092,22 @@ export const api = {
       return handleResponse(res);
     },
 
+    async updateInstallmentPlan(
+      id: string,
+      planId: string,
+      data: UpdateCreditCardInstallmentPlanRequest,
+    ): Promise<CreditCardDetailResponse> {
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await apiFetch(
+        `${API_BASE_URL}/credit-cards/${id}/installment-plans/${planId}?timezoneOffset=${tzOffset}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify(data),
+        },
+      );
+      return handleResponse(res);
+    },
+
     async deleteInstallmentPlan(id: string, planId: string): Promise<CreditCardDetailResponse> {
       const tzOffset = new Date().getTimezoneOffset();
       const res = await apiFetch(
@@ -1252,10 +1269,14 @@ export const api = {
   },
   onboarding: {
     async complete(data: CompleteOnboardingRequest): Promise<CompleteOnboardingResponse> {
-      const res = await apiFetch(`${API_BASE_URL}/v1/onboarding/complete`, {
-        method: 'POST',
-        body: JSON.stringify(data),
-      });
+      const tzOffset = new Date().getTimezoneOffset();
+      const res = await apiFetch(
+        `${API_BASE_URL}/v1/onboarding/complete?timezoneOffset=${tzOffset}`,
+        {
+          method: 'POST',
+          body: JSON.stringify(data),
+        },
+      );
       return handleResponse(res);
     },
   },

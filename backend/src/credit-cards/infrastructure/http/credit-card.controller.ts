@@ -28,6 +28,8 @@ import {
   RefundInstallmentPlanRequestSchema,
   SetTransactionCycleOverrideRequest,
   SetTransactionCycleOverrideRequestSchema,
+  UpdateCreditCardInstallmentPlanRequest,
+  UpdateCreditCardInstallmentPlanRequestSchema,
   UpdateCreditCardRequest,
   UpdateCreditCardRequestSchema,
   UpsertCreditCardPaymentPlanRequest,
@@ -51,6 +53,7 @@ import { SetTransactionCycleOverrideUseCase } from '../../application/set-transa
 import { ToggleArchiveCreditCardUseCase } from '../../application/toggle-archive-credit-card.use-case';
 import { UndoInstallmentPlanTerminationUseCase } from '../../application/undo-installment-plan-termination.use-case';
 import { UpdateCreditCardUseCase } from '../../application/update-credit-card.use-case';
+import { UpdateInstallmentPlanUseCase } from '../../application/update-installment-plan.use-case';
 import { UpsertCreditCardPaymentPlanUseCase } from '../../application/upsert-credit-card-payment-plan.use-case';
 
 interface AuthenticatedUser {
@@ -67,6 +70,7 @@ export class CreditCardController {
     private readonly toggleArchiveCreditCardUseCase: ToggleArchiveCreditCardUseCase,
     private readonly deleteCreditCardUseCase: DeleteCreditCardUseCase,
     private readonly createInstallmentPlanUseCase: CreateInstallmentPlanUseCase,
+    private readonly updateInstallmentPlanUseCase: UpdateInstallmentPlanUseCase,
     private readonly deleteInstallmentPlanUseCase: DeleteInstallmentPlanUseCase,
     private readonly recordCreditCardPaymentUseCase: RecordCreditCardPaymentUseCase,
     private readonly recordCreditCardRefundUseCase: RecordCreditCardRefundUseCase,
@@ -184,6 +188,24 @@ export class CreditCardController {
     return this.createInstallmentPlanUseCase.execute(
       user.id,
       id,
+      body,
+      this.parseTimezoneOffset(timezoneOffset),
+    );
+  }
+
+  @Patch(':id/installment-plans/:planId')
+  async updateInstallmentPlan(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('planId', new ParseUUIDPipe()) planId: string,
+    @Body(new ZodValidationPipe(UpdateCreditCardInstallmentPlanRequestSchema))
+    body: UpdateCreditCardInstallmentPlanRequest,
+    @Query('timezoneOffset') timezoneOffset?: string,
+  ) {
+    return this.updateInstallmentPlanUseCase.execute(
+      user.id,
+      id,
+      planId,
       body,
       this.parseTimezoneOffset(timezoneOffset),
     );

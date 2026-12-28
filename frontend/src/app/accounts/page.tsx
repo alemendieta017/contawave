@@ -3,11 +3,12 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Plus, Wallet, ShieldAlert, Eye, EyeOff, ArrowUpRight, ArrowDownRight } from 'lucide-react';
-import { AccountStatus } from '@sistema-contable/shared';
+import { AccountStatus, CreditCardDetailResponse } from '@sistema-contable/shared';
 import { api } from '../../services/api';
 import AccountsList, { AccountSummary } from '../../components/AccountsList';
 import AccountModal from '../../components/AccountModal';
 import AdjustBalanceModal from '../../components/AdjustBalanceModal';
+import { EditCreditCardModal } from '../../components/credit-cards/EditCreditCardModal';
 import { formatCurrency } from '../../lib/utils';
 import { KpiCard } from '../../components/ui/KpiCard';
 import { useSearch } from '../../lib/search-context';
@@ -41,6 +42,7 @@ export default function AccountsPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [accountToEdit, setAccountToEdit] = useState<AccountSummary | null>(null);
   const [accountToAdjust, setAccountToAdjust] = useState<AccountSummary | null>(null);
+  const [creditCardToEdit, setCreditCardToEdit] = useState<CreditCardDetailResponse | null>(null);
   const [subaccountParent, setSubaccountParent] = useState<AccountSummary | null>(null);
   const [showInactive, setShowInactive] = useState(false);
   const [deletingId, setDeletingId] = useState('');
@@ -135,6 +137,19 @@ export default function AccountsPage() {
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : 'No pudimos actualizar si es efectivo o banco.';
+      setError(message);
+    }
+  };
+
+  const handleEditCreditCardBalance = async (acc: AccountSummary) => {
+    if (!acc.linkedCreditCardId) return;
+    setError('');
+    try {
+      const detail = await api.creditCards.get(acc.linkedCreditCardId);
+      setCreditCardToEdit(detail);
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : 'No pudimos cargar la tarjeta de crédito.';
       setError(message);
     }
   };
@@ -358,6 +373,9 @@ export default function AccountsPage() {
               onAdjustBalance={(acc) => {
                 setAccountToAdjust(acc);
               }}
+              onEditCreditCardBalance={(acc) => {
+                void handleEditCreditCardBalance(acc);
+              }}
               onAddSubaccount={(parent) => {
                 setSubaccountParent(parent);
                 setShowAddModal(true);
@@ -413,6 +431,26 @@ export default function AccountsPage() {
           onSuccess={loadSummary}
           account={accountToAdjust}
           allAccounts={summary?.accounts || []}
+        />
+      )}
+
+      {/* Unified Credit Card Edit Modal */}
+      {creditCardToEdit && (
+        <EditCreditCardModal
+          isOpen={!!creditCardToEdit}
+          onClose={() => setCreditCardToEdit(null)}
+          card={creditCardToEdit.card}
+          openCycle={creditCardToEdit.cycles.find((c) => c.derivedStatus === 'OPEN') || null}
+          accounts={summary?.accounts || []}
+          initialFocus="balance"
+          onUpdated={() => {
+            setCreditCardToEdit(null);
+            void loadSummary();
+          }}
+          onDeleted={() => {
+            setCreditCardToEdit(null);
+            void loadSummary();
+          }}
         />
       )}
     </div>

@@ -40,7 +40,7 @@ export class AdjustAccountBalanceUseCase {
 
         if (account.controlType === 'CREDIT_CARD') {
           throw new DomainValidationException(
-            `La cuenta "${account.name}" pertenece a una tarjeta de crédito. Ajusta su saldo desde el cierre de extracto en Tarjetas de Crédito.`,
+            `La cuenta "${account.name}" pertenece a una tarjeta de crédito. Editá su saldo desde Tarjetas de Crédito.`,
           );
         }
 

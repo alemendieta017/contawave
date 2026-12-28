@@ -510,7 +510,7 @@ export class CloseOrAdjustStatementUseCase {
         );
         const finalTotal = preFinalDetail.selectedCycle.totalStatement;
 
-        statement.closedAt = statement.closedAt ?? new Date();
+        statement.closedAt = new Date();
         statement.closedByCatchup = false;
         statement.needsReview = false;
         statement.lastClosedTotal = finalTotal;

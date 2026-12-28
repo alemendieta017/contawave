@@ -22,6 +22,7 @@ import { SetTransactionCycleOverrideUseCase } from '../application/set-transacti
 import { ToggleArchiveCreditCardUseCase } from '../application/toggle-archive-credit-card.use-case';
 import { UndoInstallmentPlanTerminationUseCase } from '../application/undo-installment-plan-termination.use-case';
 import { UpdateCreditCardUseCase } from '../application/update-credit-card.use-case';
+import { UpdateInstallmentPlanUseCase } from '../application/update-installment-plan.use-case';
 import { UpsertCreditCardPaymentPlanUseCase } from '../application/upsert-credit-card-payment-plan.use-case';
 import { CreditCardRepository } from '../domain/repositories/credit-card.repository';
 import { CreditCardController } from './http/credit-card.controller';
@@ -58,6 +59,7 @@ import { TypeOrmCreditCardRepository } from './persistence/repositories/typeorm-
     ToggleArchiveCreditCardUseCase,
     DeleteCreditCardUseCase,
     CreateInstallmentPlanUseCase,
+    UpdateInstallmentPlanUseCase,
     DeleteInstallmentPlanUseCase,
     RecordCreditCardPaymentUseCase,
     RecordCreditCardRefundUseCase,
@@ -87,6 +89,7 @@ import { TypeOrmCreditCardRepository } from './persistence/repositories/typeorm-
     ToggleArchiveCreditCardUseCase,
     DeleteCreditCardUseCase,
     CreateInstallmentPlanUseCase,
+    UpdateInstallmentPlanUseCase,
     DeleteInstallmentPlanUseCase,
     RecordCreditCardPaymentUseCase,
     RecordCreditCardRefundUseCase,

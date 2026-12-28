@@ -1,18 +1,12 @@
 import {
   CREDIT_CARD_BALANCE_TOLERANCE,
   RawCardLedgerMovement,
+  resolveTodayIso,
   roundCreditCardMoney,
 } from '@sistema-contable/shared';
 import { CardLedgerTransactionInput } from './credit-card.model';
 
-export function resolveTodayIso(timezoneOffsetMinutes?: number): string {
-  const now = new Date();
-  const effective =
-    typeof timezoneOffsetMinutes === 'number' && Number.isFinite(timezoneOffsetMinutes)
-      ? new Date(now.getTime() - timezoneOffsetMinutes * 60_000)
-      : now;
-  return effective.toISOString().slice(0, 10);
-}
+export { resolveTodayIso };
 
 export function distributeInstallmentPrincipals(
   totalCapital: number,
@@ -79,6 +73,8 @@ export function extractLedgerMovementsForCard(params: {
     let kind: RawCardLedgerMovement['kind'];
     if (openingTransactionId && tx.id === openingTransactionId) {
       kind = 'OPENING_BALANCE';
+    } else if (tx.originModule === 'BALANCE_ADJUSTMENT') {
+      kind = 'BALANCE_ADJUSTMENT';
     } else if (netCredit < 0) {
       kind = touchesCash ? 'PAYMENT' : 'REFUND';
     } else {

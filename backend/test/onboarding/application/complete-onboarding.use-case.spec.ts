@@ -541,6 +541,7 @@ describe('CompleteOnboardingUseCase', () => {
         openingBalance: 10000,
         counterpartType: 'CAPITAL_ADJUSTMENT',
       }),
+      undefined,
     );
   });
 
@@ -718,6 +719,110 @@ describe('CompleteOnboardingUseCase', () => {
         name: 'Visa PYG',
         openingBalance: 50000,
       }),
+      undefined,
+    );
+  });
+
+  it('forwards timezoneOffset and real dates so late-night UTC-3 onboarding keeps local date', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-20T01:30:00.000Z')); // 22:30 on 2026-12-19 in UTC-3
+    try {
+      const h = createOnboardingHarness();
+
+      await h.useCase.execute(
+        h.userId,
+        {
+          baseCurrencyId: h.pygId,
+          accounts: [],
+          creditCards: [
+            {
+              name: 'Visa Nocturna',
+              currencyId: h.pygId,
+              nextClosingDate: '2026-12-19',
+              nextDueDate: '2027-01-06',
+              creditLimit: 5000000,
+              openingBalance: 100000,
+            },
+          ],
+        },
+        180,
+      );
+
+      expect(h.createCreditCardUseCase.createCard).toHaveBeenCalledWith(
+        h.userId,
+        expect.objectContaining({
+          name: 'Visa Nocturna',
+          nextClosingDate: '2026-12-19',
+          nextDueDate: '2027-01-06',
+          openingBalance: 100000,
+        }),
+        180,
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('passes preexistingInstallments without double-counting initialLiabilities', async () => {
+    const h = createOnboardingHarness();
+    const res = await h.useCase.execute(
+      h.userId,
+      {
+        baseCurrencyId: h.pygId,
+        accounts: [{ name: 'Banco', currencyId: h.pygId, initialBalance: 5000000 }],
+        creditCards: [
+          {
+            name: 'Visa Cuotas',
+            currencyId: h.pygId,
+            nextClosingDate: '2027-01-18',
+            nextDueDate: '2027-01-06',
+            openingBalance: 2500000,
+            preexistingInstallments: [
+              {
+                description: 'Heladera',
+                startInstallmentNumber: 1,
+                installmentsCount: 3,
+                withInterest: false,
+                interestPerInstallment: 0,
+                firstStatementPeriod: '2026-12',
+                installments: [
+                  {
+                    installmentNumber: 1,
+                    targetStatementPeriod: '2026-12',
+                    principalAmount: 500000,
+                    interestAmount: 0,
+                  },
+                  {
+                    installmentNumber: 2,
+                    targetStatementPeriod: '2027-01',
+                    principalAmount: 500000,
+                    interestAmount: 0,
+                  },
+                  {
+                    installmentNumber: 3,
+                    targetStatementPeriod: '2027-02',
+                    principalAmount: 500000,
+                    interestAmount: 0,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      180,
+    );
+
+    expect(res.initialLiabilities).toBe(2500000);
+    expect(res.initialNetWorth).toBe(2500000);
+    expect(h.createCreditCardUseCase.createCard).toHaveBeenCalledWith(
+      h.userId,
+      expect.objectContaining({
+        openingBalance: 2500000,
+        preexistingInstallments: expect.arrayContaining([
+          expect.objectContaining({ description: 'Heladera' }),
+        ]),
+      }),
+      180,
     );
   });
 

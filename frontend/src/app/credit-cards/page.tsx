@@ -335,7 +335,13 @@ export default function CreditCardsPage() {
                         )}
                       </div>
                       <p className="text-xs text-muted-foreground tabular-nums mt-0.5">
-                        Extracto {st.label} · Vence {formatCardDateShort(st.dueDate)}
+                        {card.nextPaymentDue !== undefined
+                          ? card.nextPaymentDue
+                            ? card.nextPaymentDue.period !== st.period
+                              ? `Vence ${formatCardDateShort(card.nextPaymentDue.dueDate)} · ${formatCurrency(card.nextPaymentDue.amount, cardCurrency)} por pagar`
+                              : `Extracto ${st.label} · Vence ${formatCardDateShort(card.nextPaymentDue.dueDate)}`
+                            : `Al día · Próximo cierre ${formatCardDateShort(st.closingDate)}`
+                          : `Extracto ${st.label} · Vence ${formatCardDateShort(st.dueDate)}`}
                       </p>
                     </div>
                   </div>

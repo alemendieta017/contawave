@@ -58,6 +58,7 @@ export abstract class CreditCardRepository {
   abstract saveStatements(
     statements: SaveCreditCardStatementInput[],
   ): Promise<CreditCardStatement[]>;
+  abstract deleteStatement(id: string): Promise<void>;
 
   abstract findInstallmentPlan(
     planId: string,
@@ -70,6 +71,7 @@ export abstract class CreditCardRepository {
     installments: SaveCreditCardInstallmentInput[],
   ): Promise<CreditCardInstallment[]>;
   abstract deleteInstallmentsByPlan(planId: string): Promise<void>;
+  abstract deleteInstallmentsByIds(ids: string[]): Promise<void>;
   abstract deleteInstallmentPlan(planId: string): Promise<void>;
 
   abstract findCycleOverride(

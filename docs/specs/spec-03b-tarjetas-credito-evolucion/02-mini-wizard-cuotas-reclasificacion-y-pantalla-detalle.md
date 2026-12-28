@@ -2,7 +2,7 @@
 
 > **Spec Padre:** [`00-spec-padre.md`](./00-spec-padre.md)  
 > **Dependencias previas:** [`01-onboarding-4-datos-vencimientos-y-can-delete.md`](./01-onboarding-4-datos-vencimientos-y-can-delete.md) completada. **Requiere 1 migración TypeORM mínima** (`installments_count >= 1` en `credit_card_installment_plans`).  
-> **Objetivo de entrega:** Reemplazar por completo la carga actual de cuotas previas por una experiencia limpia, determinista y de baja fricción: (1) motor puro de cronogramas (sin interés, francés directo, francés inverso PV desde valor de cuota y bisección por cuota aprox.), (2) desglose por resta en el formulario compartido de alta (`/onboarding` y `Nueva tarjeta`), (3) reclasificación atómica `Cuotas ya existentes` sin duplicar deuda ni alterar tasas/fechas históricas, y (4) pantalla dedicada `/credit-cards/[id]/installments/[planId]` con **Wizard Helper / Calculadora** y tabla editable de cuotas pendientes inspirada en *Préstamos* con libertad total para mover/saltear meses manteniendo cerrado el capital pendiente.
+> **Objetivo de entrega:** Reemplazar por completo la carga actual de cuotas previas por una experiencia limpia, determinista y de baja fricción: (1) motor puro de cronogramas (sin interés, francés directo, francés inverso PV desde valor de cuota y bisección por cuota aprox.), (2) desglose por resta en el formulario compartido de alta (`/onboarding` y `Nueva tarjeta`), (3) reclasificación atómica `Cuotas ya existentes` sin duplicar deuda ni alterar tasas/fechas históricas, y (4) pantalla dedicada `/credit-cards/[id]/installments/[planId]` con **Wizard Helper / Calculadora** y tabla editable de cuotas pendientes inspirada en _Préstamos_ con libertad total para mover/saltear meses manteniendo cerrado el capital pendiente.
 
 ---
 
@@ -10,7 +10,7 @@
 
 ### 1.1 Función Pura `buildCreditCardInstallmentSchedule` (`shared/src/credit-cards.ts`)
 
-Motor determinista reutilizado tanto en el Mini-Wizard de alta, en *Tab Cuotas*, en *QuickTransactionForm* como en el *Wizard Helper* de la pantalla dedicada del plan:
+Motor determinista reutilizado tanto en el Mini-Wizard de alta, en _Tab Cuotas_, en _QuickTransactionForm_ como en el _Wizard Helper_ de la pantalla dedicada del plan:
 
 ```typescript
 export type CreditCardInstallmentBaseInput = 'PMT' | 'CAPITAL';
@@ -85,7 +85,11 @@ export interface ComputedCreditCardInstallmentRow {
    ```typescript
    export const UpdateCreditCardInstallmentPlanRequestSchema = z.object({
      description: z.string().trim().min(1, 'La descripción es obligatoria').max(200).optional(),
-     interestExpenseAccountId: z.string().uuid('Categoría de interés inválida').nullable().optional(),
+     interestExpenseAccountId: z
+       .string()
+       .uuid('Categoría de interés inválida')
+       .nullable()
+       .optional(),
      pendingInstallments: z
        .array(CreditCardInstallmentRowInputSchema)
        .min(1, 'El plan activo debe conservar al menos una cuota pendiente'),
@@ -171,7 +175,7 @@ Ejecuta en transacción **`SERIALIZABLE`**:
 8. Actualizar en el plan: `description` (si cambió), `interestExpenseAccountId` (asegurando cuenta por defecto si ahora hay algún `interestAmount > 0`), `installmentsCount = baseNumber + newPending.length`, `withInterest = anyInstallmentHasInterest`.
 9. Devolver `buildCreditCardDetail(...)` actualizado.
 
-*(Nota sobre `DeleteInstallmentPlanUseCase`: mantiene su comportamiento limpio actual de Spec 03 — borra físicamente `purchaseTransaction`, intereses asentados y el plan en `SERIALIZABLE` y marca `needsReview = true` si afectó un extracto cerrado).*
+_(Nota sobre `DeleteInstallmentPlanUseCase`: mantiene su comportamiento limpio actual de Spec 03 — borra físicamente `purchaseTransaction`, intereses asentados y el plan en `SERIALIZABLE` y marca `needsReview = true` si afectó un extracto cerrado)._
 
 ---
 
@@ -181,7 +185,7 @@ Ejecuta en transacción **`SERIALIZABLE`**:
 
 Ubicación: `frontend/src/components/credit-cards/CreditCardInstallmentWizard.tsx`.
 
-Reutilizado en **3 contextos**: (a) inline en `CreditCardOnboardingForm` (`/onboarding` y `Nueva tarjeta`), (b) al crear desde Tab `Cuotas` (*Cuotas ya existentes* / *Nueva compra en cuotas*), y (c) su lógica de cálculo como *Wizard Helper* dentro de la pantalla dedicada del plan.
+Reutilizado en **3 contextos**: (a) inline en `CreditCardOnboardingForm` (`/onboarding` y `Nueva tarjeta`), (b) al crear desde Tab `Cuotas` (_Cuotas ya existentes_ / _Nueva compra en cuotas_), y (c) su lógica de cálculo como _Wizard Helper_ dentro de la pantalla dedicada del plan.
 
 - **Paso 1 — Datos de la compra:**
   1. `¿Qué compraste?` (texto libre, ej. `Heladera`, `Celular`).
@@ -191,8 +195,8 @@ Reutilizado en **3 contextos**: (a) inline en `CreditCardOnboardingForm` (`/onbo
        - Default en **Cuotas ya existentes**: **`Valor de cada cuota`** (`Usar monto total ⇄`).
        - Default en **Nueva compra en cuotas**: **`Monto de la compra`** (`Usar valor cuota ⇄`).
   3. Pregunta binaria limpia **`¿Esta compra tiene intereses?`**:
-     - **`No, sin interés`** *(cuotas iguales, 0% recargo)*.
-     - **`Sí, con interés`** *(cuotificación / sistema francés)*.
+     - **`No, sin interés`** _(cuotas iguales, 0% recargo)_.
+     - **`Sí, con interés`** _(cuotificación / sistema francés)_.
   4. **Condicional (solo si elige `Sí, con interés`):**
      - `¿Qué dato adicional ves en tu banco?` con chips claros:
        - Si partió de `Valor de cuota`: **`Tasa anual aprox. (%)`** | **`Capital pendiente`** | **`No lo tengo (solo la cuota)`**.
@@ -200,24 +204,24 @@ Reutilizado en **3 contextos**: (a) inline en `CreditCardOnboardingForm` (`/onbo
      - Muestra un único input numérico acorde al chip seleccionado.
   5. **Dirección de la próxima cuota (explícita, humana, cero magia oculta):**
      - **Label contextual (evita confusión en compras ya en curso):**
-       - En **Cuotas ya existentes**: **`¿Cuándo pagás la próxima cuota?`** (nunca *"Primera cuota"*, porque el usuario ya pagó cuotas anteriores).
+       - En **Cuotas ya existentes**: **`¿Cuándo pagás la próxima cuota?`** (nunca _"Primera cuota"_, porque el usuario ya pagó cuotas anteriores).
        - En **Nueva compra en cuotas**: **`Primera cuota en`** (junto al selector de categoría de gasto `AccountPickerSheet` filtrado a `EXPENSE` / `ASSET` no líquida).
      - **Control visual adaptable al estado del calendario:**
        - **Si existe un extracto cerrado impago (`shouldPersistClosedOpeningStatement === true`, p. ej. cerró `18/12` y vence `06/01`):** renderizar **2 chips/tarjetas claras lado a lado** (con ícono `Calendar`) + enlace discreto `Otro mes ▾` para períodos de gracia:
          1. **`Vence 06/01`** — subtexto `Extracto Dic 2026 (ya cerró)`
-         2. **`Vence 06/02`** *(seleccionado por defecto)* — subtexto `Extracto Ene 2027 (próximo cierre)`
+         2. **`Vence 06/02`** _(seleccionado por defecto)_ — subtexto `Extracto Ene 2027 (próximo cierre)`
        - **Si el ciclo actual está abierto normal:** renderizar un `<select>` compacto de 1 línea preseleccionado en el ciclo abierto actual (`Extracto Dic 2026 · vence 06/01`), con los siguientes meses disponibles para período de gracia (0/30/60d).
      - **Feedback visual en vivo (1 línea corta con ícono `Calendar`, cero párrafos técnicos):** muestra exactamente el rango de pagos que se proyectará en el Flujo de Caja, p. ej.: `Se proyectarán 3 pagos: Ene 2027 → Mar 2027` (o `Feb 2027 → Abr 2027` según el chip elegido).
   6. Pill resumen en vivo (1 línea): `6 cuotas de ~₲ 350.000 · Capital ₲ 1.960.501 · Interés est. ₲ 139.499`.
-  7. Acciones: `Cancelar`, `Agregar directo` *(disponible cuando es sin interés para ahorrar 1 clic)* y CTA primario **`Ver preview de cuotas →`**.
+  7. Acciones: `Cancelar`, `Agregar directo` _(disponible cuando es sin interés para ahorrar 1 clic)_ y CTA primario **`Ver preview de cuotas →`**.
 
 - **Paso 2 — Preview editable de cuotas (inspirado en `LoanPlanForm`):**
-  - Tabla limpia (`Cuota` | `Extracto (Vence)` | `Capital` | `Interés est.` *(solo si tiene interés)* | `Total cuota`) con `<MoneyInput />` editable inline por celda, totales al pie (`tabular-nums`) y botón `↺ Recalcular automático` si el usuario editó alguna celda.
+  - Tabla limpia (`Cuota` | `Extracto (Vence)` | `Capital` | `Interés est.` _(solo si tiene interés)_ | `Total cuota`) con `<MoneyInput />` editable inline por celda, totales al pie (`tabular-nums`) y botón `↺ Recalcular automático` si el usuario editó alguna celda.
   - Acciones: `← Volver a datos` y **`Confirmar cuotas`**.
 
 ### 3.2 Integración en `CreditCardOnboardingForm.tsx` (`/onboarding` y `Nueva tarjeta`)
 
-- Solo cuando `Deuda total hoy > 0`: muestra un check discreto `Una parte de esta deuda está en cuotas` *(Opcional)*.
+- Solo cuando `Deuda total hoy > 0`: muestra un check discreto `Una parte de esta deuda está en cuotas` _(Opcional)_.
 - Al marcarlo:
   - Muestra cada plan agregado como una **tarjeta compacta de 1 línea** (`Nombre`, `N × ~₲ cuota · Capital ₲ X`, acciones `Editar` y `✕`) — nunca apila tablas gigantes dentro del formulario de tarjeta.
   - Botón `+ Agregar compra en cuotas` que abre `CreditCardInstallmentWizard` inline reemplazando temporalmente el cuerpo del modal/card (o en un modal limpio sobre el paso en `/onboarding`) sin perder el estado de los 4 datos.
@@ -240,10 +244,10 @@ Inspirada directamente en `frontend/src/components/loans/LoanPlanForm.tsx` y `St
 1. **Header:** breadcrumb `← Volver a [Tarjeta]`, título del plan (editable inline), badges (`En curso` / `Adelantado` / `Anulado`, `Con interés` / `Sin interés`), y acciones: `Adelantar cuotas`, `Devolución`, `Eliminar` (con confirmación), y CTA primario **`Guardar cambios`**.
 2. **3 `<KpiCard />`:**
    - `Capital pendiente` (hero o destacado)
-   - `Interés estimado restante` (aclaración breve: *se confirma al cierre*)
+   - `Interés estimado restante` (aclaración breve: _se confirma al cierre_)
    - `Próxima cuota` (monto + período y fecha de vencimiento)
 3. **Wizard Helper / Calculadora colapsable (solo si el plan está `ACTIVE` y tiene cuotas pendientes):**
-   - Panel limpio estilo *"Calculadora de plan de pagos"* de `LoanPlanForm` (colapsado por defecto bajo botón **`Recalcular cuotas pendientes ▾`**):
+   - Panel limpio estilo _"Calculadora de plan de pagos"_ de `LoanPlanForm` (colapsado por defecto bajo botón **`Recalcular cuotas pendientes ▾`**):
    - Permite elegir nueva cantidad de cuotas pendientes, alternar `Sin interés` vs `Con interés` (`Tasa anual %` o `Valor de cuota aprox.`) y presionar **`Aplicar a cuotas pendientes`** (conservando fijo el `Capital pendiente` del plan, sin tocar jamás cuotas facturadas 🔒, con botón **`Deshacer`** inmediato si el usuario quiere revertir!).
 4. **Tabla editable de cronograma (Desktop tabla / Mobile cards apiladas):**
    - Toolbar con toggle **`Solo pendientes`** / **`Incluir facturadas`** (igual que `LoanPlanForm`) y botón **`+ Agregar cuota`** (para redistribuir en un mes adicional).

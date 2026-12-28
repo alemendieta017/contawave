@@ -64,7 +64,11 @@ describe('OnboardingController', () => {
 
     const result = await controller.complete(user, validPayload);
 
-    expect(completeOnboardingUseCase.execute).toHaveBeenCalledWith('user-onb-1', validPayload);
+    expect(completeOnboardingUseCase.execute).toHaveBeenCalledWith(
+      'user-onb-1',
+      validPayload,
+      undefined,
+    );
     expect(result).toEqual(expectedResponse);
   });
 });

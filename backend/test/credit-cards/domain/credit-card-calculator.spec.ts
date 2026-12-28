@@ -1,7 +1,9 @@
 import {
   AccountType,
   buildCreditCardCycleWindows,
+  buildCreditCardInstallmentSchedule,
   clampDayToMonth,
+  computeCreditCardNextPaymentDue,
   computeCreditCardPaymentPlan,
   computeCreditCardStatementChain,
   computeCreditCardsPortfolioKpis,
@@ -11,6 +13,7 @@ import {
   getAccountCapabilities,
   RawCardInstallmentPlan,
   RawCardLedgerMovement,
+  resolveCreditCardOnboardingSchedule,
 } from '@sistema-contable/shared';
 import {
   distributeInstallmentPrincipals,
@@ -390,7 +393,8 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
       expect(oct.unpostedInstallmentInterest).toBe(50000);
       expect(oct.totalStatement).toBe(1600000); // 400k + 1.15M + 50k
       expect(oct.futureInstallments).toBe(2000000);
-      expect(oct.totalDebt).toBe(3600000);
+      // Invariant 2.8: totalDebt excludes unposted estimated A1 interest (50k)
+      expect(oct.totalDebt).toBe(3550000);
       expect(oct.forecastPayable).toBe(1600000);
     });
 
@@ -1098,6 +1102,496 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
       expect(overdueAndCredit.rows[0].forecastOutflowNative).toBe(0);
       // Credit balance 250k offsets M_1 (400k - 250k = 150k)!
       expect(overdueAndCredit.rows[1].debtOfMonth).toBe(150000);
+    });
+  });
+
+  describe('Spec 03B Sub-Spec 01: resolveCreditCardOnboardingSchedule & computeCreditCardNextPaymentDue', () => {
+    it.each([
+      {
+        name: '1. Reported case (Dec 19, closing Jan 18, due Jan 6, debt 1.5M)',
+        todayIso: '2026-12-19',
+        nextClosingDate: '2027-01-18',
+        nextDueDate: '2027-01-06',
+        openingBalance: 1500000,
+        expectedPeriod: '2026-12',
+        expectedDue: '2027-01-06',
+        expectedClosed: true,
+        expectedOpenDates: false,
+        expectedOpenPeriod: '2027-01',
+        expectedOverride: true,
+      },
+      {
+        name: '2. Start of month before due (Dec 3, closing Dec 24, due Dec 10, debt 1.5M)',
+        todayIso: '2026-12-03',
+        nextClosingDate: '2026-12-24',
+        nextDueDate: '2026-12-10',
+        openingBalance: 1500000,
+        expectedPeriod: '2026-11',
+        expectedDue: '2026-12-10',
+        expectedClosed: true,
+        expectedOpenDates: false,
+        expectedOpenPeriod: '2026-12',
+        expectedOverride: true,
+      },
+      {
+        name: '3. Not closed yet (Dec 12, closing Dec 18, due Jan 6, debt 1.5M)',
+        todayIso: '2026-12-12',
+        nextClosingDate: '2026-12-18',
+        nextDueDate: '2027-01-06',
+        openingBalance: 1500000,
+        expectedPeriod: '2026-12',
+        expectedDue: '2027-01-06',
+        expectedClosed: false,
+        expectedOpenDates: true,
+        expectedOpenPeriod: '2026-12',
+        expectedOverride: false,
+      },
+      {
+        name: '4. Paid Dec, only new charges (Dec 19, closing Jan 18, due Feb 6, debt 400k)',
+        todayIso: '2026-12-19',
+        nextClosingDate: '2027-01-18',
+        nextDueDate: '2027-02-06',
+        openingBalance: 400000,
+        expectedPeriod: '2027-01',
+        expectedDue: '2027-02-06',
+        expectedClosed: false,
+        expectedOpenDates: true,
+        expectedOpenPeriod: '2027-01',
+        expectedOverride: false,
+      },
+      {
+        name: '5. Same-month closing/due (Dec 10, closing Jan 5, due Dec 20, debt 1M)',
+        todayIso: '2026-12-10',
+        nextClosingDate: '2027-01-05',
+        nextDueDate: '2026-12-20',
+        openingBalance: 1000000,
+        expectedPeriod: '2026-12',
+        expectedDue: '2026-12-20',
+        expectedClosed: true,
+        expectedOpenDates: false,
+        expectedOpenPeriod: '2027-01',
+        expectedOverride: true,
+      },
+      {
+        name: '6. User entered past closing date (Dec 19, closing Dec 18, due Jan 6, debt 1.5M)',
+        todayIso: '2026-12-19',
+        nextClosingDate: '2026-12-18',
+        nextDueDate: '2027-01-06',
+        openingBalance: 1500000,
+        expectedPeriod: '2026-12',
+        expectedDue: '2027-01-06',
+        expectedClosed: true,
+        expectedOpenDates: false,
+        expectedOpenPeriod: '2027-01',
+        expectedOverride: true,
+      },
+      {
+        name: '7. Zero debt (Dec 19, closing Jan 18, due Jan 6, debt 0)',
+        todayIso: '2026-12-19',
+        nextClosingDate: '2027-01-18',
+        nextDueDate: '2027-01-06',
+        openingBalance: 0,
+        expectedPeriod: '2027-01',
+        expectedDue: '2027-02-06',
+        expectedClosed: false,
+        expectedOpenDates: true,
+        expectedOpenPeriod: '2027-01',
+        expectedOverride: false,
+      },
+    ])('$name', (tc) => {
+      const res = resolveCreditCardOnboardingSchedule({
+        todayIso: tc.todayIso,
+        openingDate: tc.todayIso,
+        openingBalance: tc.openingBalance,
+        nextClosingDate: tc.nextClosingDate,
+        nextDueDate: tc.nextDueDate,
+      });
+
+      expect(res.openingStatementPeriod).toBe(tc.expectedPeriod);
+      expect(res.openingStatementDueDate).toBe(tc.expectedDue);
+      expect(res.shouldPersistClosedOpeningStatement).toBe(tc.expectedClosed);
+      expect(res.shouldPersistOpenStatementDates).toBe(tc.expectedOpenDates);
+      expect(res.openCyclePeriod).toBe(tc.expectedOpenPeriod);
+      expect(res.requiresOpeningCycleOverride).toBe(tc.expectedOverride);
+    });
+
+    it('keeps OPENING_BALANCE isOverridden = false even with a cycleOverride', () => {
+      const windows = buildCreditCardCycleWindows({
+        openingDate: '2026-12-19',
+        defaultClosingDay: 18,
+        defaultDueDay: 6,
+        todayIso: '2026-12-19',
+        persistedStatements: [
+          {
+            id: 'st-dec',
+            statementPeriod: '2026-12',
+            closingDate: '2026-12-18',
+            dueDate: '2027-01-06',
+            nextClosingDate: '2027-01-18',
+            nextDueDate: '2027-02-06',
+            minimumPayment: null,
+            closingCharges: [],
+            closingChargesTransactionId: null,
+            balanceAdjustmentMeta: null,
+            balanceAdjustmentTransactionId: null,
+            balanceAdjustmentAmount: 0,
+            closedAt: '2026-12-19T12:00:00.000Z',
+            closedByCatchup: false,
+            needsReview: false,
+            lastClosedTotal: 1500000,
+          },
+        ],
+      });
+
+      const { cycleMap } = computeCreditCardStatementChain({
+        windows,
+        ledgerMovements: [
+          {
+            id: 'tx-open',
+            transactionId: 'open-1',
+            kind: 'OPENING_BALANCE',
+            date: '2026-12-19',
+            description: 'Saldo inicial',
+            counterpartAccountId: 'cap',
+            counterpartAccountName: 'Capital',
+            amount: 1500000,
+            touchesCash: false,
+          },
+        ],
+        installmentPlans: [],
+        cycleOverrides: new Map([['open-1', '2026-12']]),
+        todayIso: '2026-12-19',
+        decimalPlaces: 0,
+      });
+
+      const dec = cycleMap.get('2026-12')!;
+      expect(dec.movements).toHaveLength(1);
+      expect(dec.movements[0].isOverridden).toBe(false);
+      expect(dec.deferredMovedOutAmount).toBe(0);
+    });
+
+    it('prioritizes unpaid closed statement, deducts partial payments, and advances when fully paid', () => {
+      const base = {
+        id: null,
+        closingDate: '2026-12-18',
+        dueDate: '2027-01-06',
+        nextClosingDate: null,
+        nextDueDate: null,
+        minimumPayment: 200000,
+        closedAt: '2026-12-19T00:00:00.000Z',
+        closedByCatchup: false,
+        needsReview: false,
+        lastClosedTotal: 1500000,
+        previousClosingBalance: 0,
+        paymentsRealized: 0,
+        financedBalance: 0,
+        purchasesAndInstallmentsGross: 1500000,
+        refundsAndCredits: 0,
+        netPurchasesAndInstallments: 1500000,
+        financialCharges: 0,
+        balanceAdjustment: 0,
+        totalStatement: 1500000,
+        futureInstallments: 0,
+        totalDebt: 1500000,
+        forecastPayable: 1500000,
+        unpostedInstallmentInterest: 0,
+        deferredMovedOutAmount: 0,
+        closingCharges: [],
+        closingChargesTransactionId: null,
+        balanceAdjustmentTransactionId: null,
+        balanceAdjustmentMeta: null,
+        movementsCount: 1,
+      };
+
+      const closedUnpaid = {
+        ...base,
+        period: '2026-12',
+        label: 'Diciembre 2026',
+        derivedStatus: 'CLOSED' as const,
+      };
+      const openUnpaid = {
+        ...base,
+        period: '2027-01',
+        label: 'Enero 2027',
+        closingDate: '2027-01-18',
+        dueDate: '2027-02-06',
+        closedAt: null,
+        lastClosedTotal: null,
+        derivedStatus: 'OPEN' as const,
+        paymentsRealized: 0,
+        forecastPayable: 1800000,
+      };
+
+      // 1. Unpaid closed statement takes precedence
+      const due1 = computeCreditCardNextPaymentDue({
+        cycles: [closedUnpaid, openUnpaid],
+        todayIso: '2026-12-20',
+        decimalPlaces: 0,
+        rateToBase: 1,
+      });
+      expect(due1).toMatchObject({
+        period: '2026-12',
+        dueDate: '2027-01-06',
+        amount: 1500000,
+        paidAmount: 0,
+        isOverdue: false,
+      });
+
+      // 2. Partial payment reduces remainingPrev
+      const due2 = computeCreditCardNextPaymentDue({
+        cycles: [closedUnpaid, { ...openUnpaid, paymentsRealized: -500000 }],
+        todayIso: '2027-01-08',
+        decimalPlaces: 0,
+        rateToBase: 1,
+      });
+      expect(due2).toMatchObject({
+        period: '2026-12',
+        amount: 1000000,
+        paidAmount: 500000,
+        isOverdue: true,
+      });
+
+      // 3. Full payment advances to OPEN cycle (or null if OPEN cycle has 0)
+      const due3 = computeCreditCardNextPaymentDue({
+        cycles: [
+          closedUnpaid,
+          { ...openUnpaid, paymentsRealized: -1500000, forecastPayable: 300000 },
+        ],
+        todayIso: '2027-01-05',
+        decimalPlaces: 0,
+        rateToBase: 1,
+      });
+      expect(due3).toMatchObject({
+        period: '2027-01',
+        dueDate: '2027-02-06',
+        amount: 300000,
+        paidAmount: 0,
+      });
+
+      const due4 = computeCreditCardNextPaymentDue({
+        cycles: [closedUnpaid, { ...openUnpaid, paymentsRealized: -1500000, forecastPayable: 0 }],
+        todayIso: '2027-01-05',
+        decimalPlaces: 0,
+        rateToBase: 1,
+      });
+      expect(due4).toBeNull();
+    });
+  });
+
+  describe('Spec 03B Sub-Spec 02: buildCreditCardInstallmentSchedule', () => {
+    it('builds zero-interest schedules from PMT and from CAPITAL with rounding remainder on last row', () => {
+      const fromPmt = buildCreditCardInstallmentSchedule({
+        installmentsCount: 3,
+        startInstallmentNumber: 4,
+        firstStatementPeriod: '2027-01',
+        defaultClosingDay: 18,
+        defaultDueDay: 6,
+        decimalPlaces: 0,
+        baseInput: 'PMT',
+        installmentAmount: 500000,
+        hasInterest: false,
+      });
+      expect(fromPmt.totalCapital).toBe(1500000);
+      expect(fromPmt.totalInterest).toBe(0);
+      expect(fromPmt.rows.map((r) => r.installmentNumber)).toEqual([4, 5, 6]);
+      expect(fromPmt.rows.map((r) => r.targetStatementPeriod)).toEqual([
+        '2027-01',
+        '2027-02',
+        '2027-03',
+      ]);
+
+      const fromCap = buildCreditCardInstallmentSchedule({
+        installmentsCount: 3,
+        firstStatementPeriod: '2027-01',
+        defaultClosingDay: 18,
+        defaultDueDay: 6,
+        decimalPlaces: 0,
+        baseInput: 'CAPITAL',
+        capitalAmount: 1000000,
+        hasInterest: false,
+      });
+      expect(fromCap.rows.map((r) => r.principalAmount)).toEqual([333333, 333333, 333334]);
+      expect(fromCap.totalCapital).toBe(1000000);
+    });
+
+    it('builds direct French schedule (CAPITAL + RATE) with decreasing interest and exact principal sum', () => {
+      const res = buildCreditCardInstallmentSchedule({
+        installmentsCount: 6,
+        firstStatementPeriod: '2027-01',
+        defaultClosingDay: 18,
+        defaultDueDay: 6,
+        decimalPlaces: 0,
+        baseInput: 'CAPITAL',
+        capitalAmount: 3000000,
+        hasInterest: true,
+        extraKnowledge: 'RATE',
+        annualRate: 24,
+      });
+      expect(res.totalCapital).toBe(3000000);
+      expect(res.totalInterest).toBeGreaterThan(0);
+      expect(res.rows[0].interestAmount).toBeGreaterThan(res.rows[5].interestAmount);
+      expect(res.rows[5].principalAmount).toBeGreaterThan(res.rows[0].principalAmount);
+    });
+
+    it('builds inverse French PV schedule (PMT + RATE) and exact implied-rate bisection (CAPITAL + PMT)', () => {
+      const inverse = buildCreditCardInstallmentSchedule({
+        installmentsCount: 6,
+        firstStatementPeriod: '2027-01',
+        defaultClosingDay: 18,
+        defaultDueDay: 6,
+        decimalPlaces: 0,
+        baseInput: 'PMT',
+        installmentAmount: 350000,
+        hasInterest: true,
+        extraKnowledge: 'RATE',
+        annualRate: 24,
+      });
+      expect(inverse.totalCapital).toBeLessThan(2100000);
+      expect(inverse.totalCapital + inverse.totalInterest).toBeCloseTo(2100000, -3);
+
+      const bisected = buildCreditCardInstallmentSchedule({
+        installmentsCount: 6,
+        firstStatementPeriod: '2027-01',
+        defaultClosingDay: 18,
+        defaultDueDay: 6,
+        decimalPlaces: 0,
+        baseInput: 'CAPITAL',
+        capitalAmount: 1960501,
+        hasInterest: true,
+        extraKnowledge: 'PMT',
+        installmentAmount: 350000,
+      });
+      expect(bisected.totalCapital).toBe(1960501);
+      expect(bisected.impliedAnnualRate).toBeGreaterThan(20);
+      expect(bisected.impliedAnnualRate).toBeLessThan(28);
+    });
+
+    it('handles ONLY_PMT, annualRate <= 0, single installment with interest, and PMT * n <= capital', () => {
+      const onlyPmt = buildCreditCardInstallmentSchedule({
+        installmentsCount: 4,
+        firstStatementPeriod: '2027-01',
+        defaultClosingDay: 18,
+        defaultDueDay: 6,
+        decimalPlaces: 0,
+        baseInput: 'PMT',
+        installmentAmount: 250000,
+        hasInterest: true,
+        extraKnowledge: 'ONLY_PMT',
+      });
+      expect(onlyPmt.totalCapital).toBe(1000000);
+      expect(onlyPmt.totalInterest).toBe(0);
+      expect(onlyPmt.impliedAnnualRate).toBeNull();
+
+      const zeroRate = buildCreditCardInstallmentSchedule({
+        installmentsCount: 3,
+        firstStatementPeriod: '2027-01',
+        defaultClosingDay: 18,
+        defaultDueDay: 6,
+        decimalPlaces: 0,
+        baseInput: 'CAPITAL',
+        capitalAmount: 900000,
+        hasInterest: true,
+        extraKnowledge: 'RATE',
+        annualRate: 0,
+      });
+      expect(zeroRate.totalInterest).toBe(0);
+      expect(zeroRate.rows.map((r) => r.principalAmount)).toEqual([300000, 300000, 300000]);
+
+      const single = buildCreditCardInstallmentSchedule({
+        installmentsCount: 1,
+        firstStatementPeriod: '2027-01',
+        defaultClosingDay: 18,
+        defaultDueDay: 6,
+        decimalPlaces: 0,
+        baseInput: 'CAPITAL',
+        capitalAmount: 500000,
+        hasInterest: true,
+        extraKnowledge: 'PMT',
+        installmentAmount: 540000,
+      });
+      expect(single.rows).toHaveLength(1);
+      expect(single.rows[0].principalAmount).toBe(500000);
+      expect(single.rows[0].interestAmount).toBe(40000);
+
+      const pmtTooLow = buildCreditCardInstallmentSchedule({
+        installmentsCount: 3,
+        firstStatementPeriod: '2027-01',
+        defaultClosingDay: 18,
+        defaultDueDay: 6,
+        decimalPlaces: 0,
+        baseInput: 'CAPITAL',
+        capitalAmount: 900000,
+        hasInterest: true,
+        extraKnowledge: 'PMT',
+        installmentAmount: 200000,
+      });
+      expect(pmtTooLow.totalInterest).toBe(0);
+      expect(pmtTooLow.impliedAnnualRate).toBe(0);
+    });
+  });
+
+  describe('Spec 03B Sub-Spec 03: BALANCE_ADJUSTMENT ledger extraction & cycle chain', () => {
+    it('classifies originModule BALANCE_ADJUSTMENT as BALANCE_ADJUSTMENT and excludes it from isOverridden', () => {
+      const txs: CardLedgerTransactionInput[] = [
+        {
+          id: 'tx-bal-adj',
+          accountingDate: '2026-12-19',
+          description: '[Tarjeta] Ajuste de saldo · Visa',
+          originModule: 'BALANCE_ADJUSTMENT',
+          entries: [
+            {
+              accountId: 'cap',
+              entryType: 'DEBIT',
+              amount: 150000,
+              account: { name: 'Capital', isCashOrBank: false },
+            },
+            {
+              accountId: 'cc-liab',
+              entryType: 'CREDIT',
+              amount: 150000,
+              account: { name: 'Visa', isCashOrBank: false },
+            },
+          ],
+        },
+      ];
+      const extracted = extractLedgerMovementsForCard({
+        liabilityAccountId: 'cc-liab',
+        openingTransactionId: null,
+        excludedTransactionIds: new Set(),
+        transactions: txs,
+        decimalPlaces: 0,
+      });
+      expect(extracted[0]).toMatchObject({
+        kind: 'BALANCE_ADJUSTMENT',
+        touchesCash: false,
+        amount: 150000,
+      });
+
+      const windows = buildCreditCardCycleWindows({
+        openingDate: '2026-12-01',
+        defaultClosingDay: 18,
+        defaultDueDay: 6,
+        todayIso: '2026-12-20',
+        persistedStatements: [],
+      });
+      const { cycleMap } = computeCreditCardStatementChain({
+        windows,
+        ledgerMovements: extracted,
+        installmentPlans: [],
+        cycleOverrides: new Map([['tx-bal-adj', '2027-01']]),
+        todayIso: '2026-12-20',
+        decimalPlaces: 0,
+      });
+      const jan = cycleMap.get('2027-01')!;
+      expect(jan.balanceAdjustment).toBe(150000);
+      expect(jan.movements[0]).toMatchObject({
+        originModule: 'BALANCE_ADJUSTMENT',
+        isOverridden: false,
+        canEditInline: false,
+        canDeferToNext: false,
+        canRevertDefer: false,
+      });
+      expect(cycleMap.get('2026-12')!.deferredMovedOutAmount).toBe(0);
     });
   });
 });

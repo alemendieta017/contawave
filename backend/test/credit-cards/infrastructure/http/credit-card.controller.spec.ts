@@ -14,6 +14,7 @@ import { SetTransactionCycleOverrideUseCase } from '@/credit-cards/application/s
 import { ToggleArchiveCreditCardUseCase } from '@/credit-cards/application/toggle-archive-credit-card.use-case';
 import { UndoInstallmentPlanTerminationUseCase } from '@/credit-cards/application/undo-installment-plan-termination.use-case';
 import { UpdateCreditCardUseCase } from '@/credit-cards/application/update-credit-card.use-case';
+import { UpdateInstallmentPlanUseCase } from '@/credit-cards/application/update-installment-plan.use-case';
 import { UpsertCreditCardPaymentPlanUseCase } from '@/credit-cards/application/upsert-credit-card-payment-plan.use-case';
 import { CreditCardController } from '@/credit-cards/infrastructure/http/credit-card.controller';
 
@@ -25,6 +26,7 @@ describe('CreditCardController', () => {
   let toggleArchiveCreditCardUseCase: { archive: jest.Mock; reactivate: jest.Mock };
   let deleteCreditCardUseCase: { execute: jest.Mock };
   let createInstallmentPlanUseCase: { execute: jest.Mock };
+  let updateInstallmentPlanUseCase: { execute: jest.Mock };
   let deleteInstallmentPlanUseCase: { execute: jest.Mock };
   let recordCreditCardPaymentUseCase: { execute: jest.Mock };
   let recordCreditCardRefundUseCase: { execute: jest.Mock };
@@ -45,6 +47,7 @@ describe('CreditCardController', () => {
     toggleArchiveCreditCardUseCase = { archive: jest.fn(), reactivate: jest.fn() };
     deleteCreditCardUseCase = { execute: jest.fn() };
     createInstallmentPlanUseCase = { execute: jest.fn() };
+    updateInstallmentPlanUseCase = { execute: jest.fn() };
     deleteInstallmentPlanUseCase = { execute: jest.fn() };
     recordCreditCardPaymentUseCase = { execute: jest.fn() };
     recordCreditCardRefundUseCase = { execute: jest.fn() };
@@ -65,6 +68,7 @@ describe('CreditCardController', () => {
         { provide: ToggleArchiveCreditCardUseCase, useValue: toggleArchiveCreditCardUseCase },
         { provide: DeleteCreditCardUseCase, useValue: deleteCreditCardUseCase },
         { provide: CreateInstallmentPlanUseCase, useValue: createInstallmentPlanUseCase },
+        { provide: UpdateInstallmentPlanUseCase, useValue: updateInstallmentPlanUseCase },
         { provide: DeleteInstallmentPlanUseCase, useValue: deleteInstallmentPlanUseCase },
         { provide: RecordCreditCardPaymentUseCase, useValue: recordCreditCardPaymentUseCase },
         { provide: RecordCreditCardRefundUseCase, useValue: recordCreditCardRefundUseCase },
@@ -179,6 +183,16 @@ describe('CreditCardController', () => {
       'user-1',
       'cc-1',
       createPlanBody,
+      180,
+    );
+
+    const updatePlanBody = { description: 'TV Editada', pendingInstallments: [] } as never;
+    await controller.updateInstallmentPlan(user, 'cc-1', 'plan-1', updatePlanBody, '180');
+    expect(updateInstallmentPlanUseCase.execute).toHaveBeenCalledWith(
+      'user-1',
+      'cc-1',
+      'plan-1',
+      updatePlanBody,
       180,
     );
 

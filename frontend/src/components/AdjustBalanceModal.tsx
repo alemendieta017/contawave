@@ -218,20 +218,20 @@ export default function AdjustBalanceModal({
             <div className="p-3 text-xs text-amber-800 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-300 rounded-xl border border-amber-200 dark:border-amber-800 flex flex-col gap-2">
               <span>
                 {isBlockedCreditCard
-                  ? 'El saldo de esta tarjeta se ajusta desde el cierre de extracto en Tarjetas de Crédito.'
+                  ? 'Editá el saldo de esta tarjeta desde Editar tarjeta.'
                   : 'Esta cuenta es de control o sistema y no admite ajuste manual de saldo.'}
               </span>
               {isBlockedCreditCard && (
                 <Link
                   href={
                     account.linkedCreditCardId
-                      ? `/credit-cards/${account.linkedCreditCardId}`
+                      ? `/credit-cards/${account.linkedCreditCardId}?edit=balance`
                       : '/credit-cards'
                   }
                   onClick={onClose}
                   className="font-bold underline"
                 >
-                  Ir a Tarjetas de Crédito →
+                  Editar tarjeta →
                 </Link>
               )}
             </div>

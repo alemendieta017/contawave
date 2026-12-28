@@ -58,12 +58,12 @@ export function RecordCardPaymentModal({
     if (isOpen) {
       const sameCurrencyBank = liquidAccounts.find((a) => a.currencyCode === card.currencyCode);
       setCashAccountId((sameCurrencyBank || liquidAccounts[0])?.id || '');
+      const nextDueAmt =
+        card.nextPaymentDue !== undefined
+          ? (card.nextPaymentDue?.amount ?? 0)
+          : card.activeStatement.forecastPayable;
       const defaultAmt =
-        card.activeStatement.forecastPayable > 0
-          ? String(card.activeStatement.forecastPayable)
-          : card.totalDebt > 0
-            ? String(card.totalDebt)
-            : '';
+        nextDueAmt > 0 ? String(nextDueAmt) : card.totalDebt > 0 ? String(card.totalDebt) : '';
       setAmount(defaultAmt);
       setPaidAt(getTodayLocalIso());
       setDescription(`Pago ${card.name}`);
@@ -118,8 +118,16 @@ export function RecordCardPaymentModal({
     }
   };
 
-  const minPayment = card.activeStatement.minimumPayment;
-  const stmtTotal = card.activeStatement.forecastPayable;
+  const dueInfo = card.nextPaymentDue;
+  const minPayment = dueInfo?.minimumPayment ?? card.activeStatement.minimumPayment;
+  const stmtTotal =
+    dueInfo !== undefined ? (dueInfo?.amount ?? 0) : card.activeStatement.forecastPayable;
+  const stmtChipLabel =
+    dueInfo && dueInfo.paidAmount > 0
+      ? `Restante ${dueInfo.label}`
+      : dueInfo
+        ? `Extracto ${dueInfo.label}`
+        : 'Total extracto';
 
   return (
     <div
@@ -195,7 +203,7 @@ export function RecordCardPaymentModal({
                   onClick={() => setAmount(String(stmtTotal))}
                   className="px-3 py-1.5 rounded-full border border-border bg-card hover:border-indigo-300 hover:bg-indigo-50/70 dark:hover:bg-indigo-950/40 text-foreground text-xs font-semibold tabular-nums transition cursor-pointer"
                 >
-                  Total extracto ({formatCurrency(stmtTotal, cardCurrency)})
+                  {stmtChipLabel} ({formatCurrency(stmtTotal, cardCurrency)})
                 </button>
               )}
               {minPayment !== null && minPayment > 0 && (

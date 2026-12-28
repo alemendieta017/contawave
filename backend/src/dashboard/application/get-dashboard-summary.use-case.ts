@@ -340,25 +340,38 @@ export class GetDashboardSummaryUseCase {
     // 1. Credit Cards
     for (const card of cards) {
       if (card.status !== 'ACTIVE') continue;
-      const statement = card.activeStatement;
-      if (!statement || !statement.dueDate) continue;
-      const payable = statement.forecastPayable > 0 ? statement.forecastPayable : card.totalDebt;
-      if (payable <= 0) continue;
 
-      const daysUntilDue = diffDaysIso(statement.dueDate, todayIso);
+      const due =
+        card.nextPaymentDue !== undefined
+          ? card.nextPaymentDue
+          : card.activeStatement && card.activeStatement.dueDate
+            ? {
+                period: card.activeStatement.period,
+                label: card.activeStatement.label || card.activeStatement.period,
+                dueDate: card.activeStatement.dueDate,
+                amount:
+                  card.activeStatement.forecastPayable > 0
+                    ? card.activeStatement.forecastPayable
+                    : card.totalDebt,
+              }
+            : null;
+
+      if (!due || !due.dueDate || due.amount <= 0) continue;
+
+      const daysUntilDue = diffDaysIso(due.dueDate, todayIso);
       if (daysUntilDue > 30) continue;
 
       const rate = Number(card.rateToBase || 1);
       items.push({
-        id: `cc-${card.id}-${statement.period}`,
+        id: `cc-${card.id}-${due.period}`,
         source: 'CREDIT_CARD',
         title: card.name,
-        subtitle: statement.label || statement.period,
-        dueDate: statement.dueDate.slice(0, 10),
+        subtitle: due.label || due.period,
+        dueDate: due.dueDate.slice(0, 10),
         daysUntilDue,
         status: toStatus(daysUntilDue),
         direction: 'PAYABLE',
-        amount: roundMoney(payable * rate),
+        amount: roundMoney(due.amount * rate),
         href: `/credit-cards/${card.id}`,
       });
     }
