@@ -31,13 +31,13 @@ Con el modelo anterior (`defaultClosingDay`, `defaultDueDay`, `openingBalance` y
 - **Un único formulario reutilizable (DRY):** el mismo componente `CreditCardOnboardingForm` (incluyendo el desglose opcional de cuotas) se reutiliza tanto en el **Wizard `/onboarding`** como en el **Modal `Nueva tarjeta`**.
 - **Un único motor de cuotas con preview editable (inspirado en *Préstamos*):** sin importar si el usuario parte del **valor de cuota mensual** o del **capital/monto total**, ni si es **sin interés** o **con interés (sistema francés / tasa % / cuota aproximada)**, todo converge en una **tabla de cronograma editable** donde las cuotas facturadas están protegidas (🔒) y las pendientes se pueden revisar, recalcular con un *Wizard Helper* o ajustar fila por fila.
 - **Unificación en «Editar» (inspirado en *Editar Préstamo*):** editar metadatos o corregir la **`Deuda total hoy`** viven juntos en un único flujo **`Editar tarjeta`** (accesible desde `/credit-cards/[id]` y desde `/accounts`), mostrando las 3 opciones de contrapartida contable únicamente cuando el usuario modifica el saldo.
-- **Cero migración de BD necesaria:** la arquitectura aprovecha las 6 tablas existentes de Spec 03 (`credit_card_statements`, `credit_card_transaction_cycle_overrides`, `credit_card_installment_plans`, `credit_card_installments`, que ya almacenan `principal_amount` e `interest_amount` por cuota individual).
+- **Migración mínima y quirúrgica (solo en Sub-Spec 02):** la arquitectura aprovecha las 6 tablas existentes de Spec 03 y requiere únicamente 1 migración TypeORM mínima en Sub-Spec 02 para relajar el check `installments_count >= 2` a `>= 1` (soportando compras previas a las que les resta 1 sola cuota).
 
 ---
 
 ## 2. Invariantes Contables y de Dominio (Innegociables)
 
-Toda implementación en las Sub-Specs `01`, `02` y `03` debe cumplir estrictamente estos 7 invariantes:
+Toda implementación en las Sub-Specs `01`, `02` y `03` debe cumplir estrictamente estos 8 invariantes:
 
 ### 2.1 Invariante de Vencimientos Sin Corrimiento (Regla de las 2 Fechas Reales)
 
@@ -76,9 +76,9 @@ Dadas las fechas reales `nextClosingDate` (`YYYY-MM-DD`), `nextDueDate` (`YYYY-M
 En la edición de un plan de cuotas existente (`PATCH /api/credit-cards/:id/installment-plans/:planId`):
 
 1. **Cuotas bloqueadas (`isLocked = true`):** toda cuota con `status !== 'SCHEDULED'`, o con `interestTransactionId !== null`, o cuyo `targetStatementPeriod` corresponda a un extracto con `closedAt !== null` es **estrictamente inmutable** (no se puede editar su capital, su interés, su período ni eliminarla).
-2. **Capital cerrado (no exceder ni mutar pasivo):** en las cuotas pendientes (`isLocked = false`), el usuario puede redistribuir capital, agregar o quitar cuotas pendientes (siempre conservando al menos 1 cuota pendiente mientras el plan esté `ACTIVE`) o recalcular con el *Wizard Helper*, **pero la suma de `principalAmount` de las cuotas pendientes DEBE igualar exactamente al `pendingPrincipal` original del plan** (tolerancia `CREDIT_CARD_BALANCE_TOLERANCE`):
+2. **Capital cerrado (no exceder ni mutar pasivo) y cuotas con capital positivo:** en las cuotas pendientes (`isLocked = false`), el usuario tiene libertad total para mover cuotas de mes, **saltear meses** (períodos ascendentes no necesariamente contiguos), cambiar montos entre cuotas, agregar o quitar cuotas pendientes (siempre conservando al menos 1 cuota pendiente con `principalAmount > 0` mientras el plan esté `ACTIVE`) o recalcular con el *Wizard Helper*, **pero la suma de `principalAmount` de las cuotas pendientes DEBE igualar exactamente al `pendingPrincipal` original del plan** (tolerancia `CREDIT_CARD_BALANCE_TOLERANCE`):
    $$\left|\sum_{i \in \text{pendientes}} \text{principal}_i - \text{pendingPrincipal}_{\text{original}}\right| < 0.0001$$
-   Jamás se puede exceder el capital ni crear pasivo fantasma. Los cambios de capital real siguen ocurriendo únicamente por sus verbos explícitos (*Adelantar cuotas*, *Devolución / Anulación* o *Eliminar plan*).
+   Jamás se puede exceder el capital, dejar capital `0` ni crear pasivo huérfano. Los cambios de capital real siguen ocurriendo únicamente por sus verbos explícitos (*Adelantar cuotas*, *Devolución / Anulación*, *Editar saldo* o *Eliminar plan*).
 3. **Interés estimado (`A1`) libre en cuotas pendientes:** mientras `interestTransactionId === null` y el extracto siga abierto, `interestAmount` es una proyección para el Forecast y puede ajustarse libremente por fila o con el *Wizard Helper* sin alterar el Balance General.
 4. **Respeto a extractos cerrados:** ninguna cuota pendiente nueva o editada puede asignarse a un `targetStatementPeriod` cuyo extracto ya tenga `closedAt !== null`.
 
@@ -99,10 +99,22 @@ Un extracto cerrado **exclusivamente por el auto-cierre de onboarding** (mismo p
 
 Toda modificación de una tarjeta —metadatos o **`Deuda total hoy`**— se realiza mediante `PATCH /api/credit-cards/:id` (`UpdateCreditCardUseCase`) en una única transacción `SERIALIZABLE`:
 
-- **Sin cambios de saldo, cero ruido contable:** si el usuario edita solo nombre, límite o días (o `|delta| < CREDIT_CARD_BALANCE_TOLERANCE`), **no** se genera ningún asiento.
-- **Partida doble y contrapartida estricta:** si `|delta| >= CREDIT_CARD_BALANCE_TOLERANCE`, se registra un asiento con `originModule: 'BALANCE_ADJUSTMENT'` y `originEntityId: card.id` eligiendo una de las 3 contrapartidas de `CreditCardCounterpartType` (`CAPITAL_ADJUSTMENT`, `CATEGORY` con dirección estricta `delta > 0 → EXPENSE` / `delta < 0 → INCOME`, o `CASH_TRANSFER` contra cuenta `isCashOrBank`).
-- **Aislamiento de extractos cerrados y cuotas:** el ajuste entra siempre en el **ciclo abierto actual (`OPEN`)** con `kind: 'BALANCE_ADJUSTMENT'`, jamás modifica extractos ya cerrados ni activa `needsReview` en períodos pasados, y nunca altera el capital de planes de cuotas vigentes (si `targetTotalDebt < futureInstallments`, se muestra aviso no bloqueante y el ciclo abierto refleja saldo a favor).
+- **Sin cambios de saldo, cero ruido contable:** si el usuario edita solo nombre, límite, días habituales o **fechas exactas del extracto en curso** (o `|delta| < CREDIT_CARD_BALANCE_TOLERANCE`), **no** se genera ningún asiento.
+- **Edición anticipada del extracto abierto (sin cerrarlo):** `PATCH /api/credit-cards/:id` acepta `openCycleDates?: { closingDate, dueDate }` para fijar de antemano las fechas exactas del ciclo `OPEN` actual (persistiendo `credit_card_statements` con `closedAt: null`), reflejando la realidad mensual de bancos que mueven el cierre/vencimiento mes a mes sin obligar al usuario a cerrar el extracto.
+- **Comparación estricta contra saldo real del Libro Diario:** `delta` se calcula siempre contra `card.totalDebt` (= saldo real del Libro Diario, **sin** intereses `A1` no devengados; ver Invariante 2.8).
+- **Partida doble y contrapartida estricta:** si `|delta| >= CREDIT_CARD_BALANCE_TOLERANCE`:
+  - **`CASH_TRANSFER` con `delta < 0` (*"Pagué desde mi cuenta"*):** se asienta y clasifica **exactamente igual que un pago normal de tarjeta** (`originModule: 'MANUAL'`, `Dr Pasivo Tarjeta / Cr Caja-Banco`), de modo que descuenta automáticamente en `paymentsRealized`, `nextPaymentDue` y el Flujo de Caja Proyectado (`cashPayments`) sin duplicar egresos.
+  - **Resto de contrapartidas** (`CAPITAL_ADJUSTMENT`, `CATEGORY` con dirección estricta `delta > 0 → EXPENSE` / `delta < 0 → INCOME`, o `CASH_TRANSFER` con `delta > 0` *"Adelanto a mi cuenta"*): se registra con `originModule: 'BALANCE_ADJUSTMENT'` y `originEntityId: card.id`, entrando en el ciclo abierto actual (`OPEN`) con `kind: 'BALANCE_ADJUSTMENT'` sin afectar `plannedUsage` ni mostrar badge de diferido.
+- **Aislamiento de extractos cerrados y cuotas:** el ajuste entra siempre en el **ciclo abierto actual (`OPEN`)**, jamás modifica extractos ya cerrados ni activa `needsReview` en períodos pasados, y nunca altera el capital de planes de cuotas vigentes (si `targetTotalDebt < futureInstallments`, se muestra aviso no bloqueante y el ciclo abierto refleja saldo a favor).
 - **Ownership de sub-ledger preservado:** `POST /api/accounts/:id/adjust-balance` mantiene el bloqueo para cuentas `CREDIT_CARD`; el acceso **`Editar saldo`** desde `/accounts` abre directamente el modal unificado `EditCreditCardModal` respaldado por `PATCH /api/credit-cards/:id`.
+
+### 2.8 Invariante de Separación Estricta: Deuda Real (Libro Diario) vs. Intereses Proyectados (`A1`)
+
+Exactamente igual que en el módulo *Préstamos*, los intereses futuros o estimados de compras en cuotas **que aún no se devengaron** (`interestTransactionId === null`) **JAMÁS forman parte de la Deuda Total contabilizada**:
+
+- **`card.totalDebt` (y `availableCredit` / `utilizationPct`):** representa **100% deuda real del Libro Diario** (capital + cargos/intereses ya devengados al cierre). Garantiza igualdad exacta al guaraní entre **Balance General**, **`/accounts`**, **KPI `Deuda Total`**, **`Editar saldo`** y la línea utilizada reportada por el banco.
+- **Proyección de pago al cierre (`totalStatement` / `forecastPayable` del ciclo `OPEN` y Flujo de Caja Proyectado):** es el único lugar donde se incluyen los intereses estimados `A1` aún no cerrados (`unpostedInstallmentInterest`) para proyectar cuánto necesitará pagar el usuario al cierre.
+- **Test guardián permanente:** la suite de tests de `credit-cards` debe verificar siempre que `card.totalDebt === saldo real en Libro Diario de liabilityAccountId`, incluso cuando existan planes activos con intereses estimados pendientes de cierre.
 
 ---
 
@@ -117,12 +129,13 @@ Toda UI nueva o refactorizada debe cumplir `AGENTS.md §3`, [`docs/Manual de Mar
 | Usar (humano, directo, sin slop) | Evitar (AI smell, jerga técnica o redundancia) |
 | :--- | :--- |
 | `Deuda total hoy` | `Saldo actual / último cierre`, `Deuda actual sin contar cuotas futuras por vencer` |
-| `Próximo cierre` / `Próximo vencimiento` | `Día aprox. de cierre` (en alta), `Fecha de referencia` |
+| `Próximo cierre` / `Próximo vencimiento` | `Día aprox. de cierre` / `Día aprox. de vencimiento` (en alta y en `Editar tarjeta`), `Fecha de referencia` |
 | `Una parte de esta deuda está en cuotas` | `Compras en cuotas vigentes (cada compra se programará automáticamente...)` |
 | `Cuotas ya existentes` | `Descontar de mi saldo inicial`, `Cargar cuotas previas` |
 | `Nueva compra en cuotas` | `Sumar como deuda adicional`, `Compra en cuotas` (ambiguo) |
 | `No, sin interés` / `Sí, con interés` | Mezclar `Sin interés \| Francés \| Por valor de cuota` en un mismo toggle |
 | `Valor de cada cuota` / `Capital pendiente` / `Tasa anual aprox.` | `Capital por cuota`, `Interés por cuota` |
+| `¿Cuándo pagás la próxima cuota?` (cuotas existentes) / `Primera cuota en` (compra nueva) | `Primera cuota` al cargar cuotas ya existentes (confunde con la cuota 1 pagada hace meses) |
 | `Editar` / `Editar tarjeta` / `Editar saldo` | `Configurar` (en header de tarjeta), `Conciliar`, `Conciliar saldo` |
 | Mensajes cortos de 1 línea y sin relleno | Párrafos largos explicando cómo funciona el sistema o repitiendo títulos |
 
@@ -134,9 +147,9 @@ Cada Sub-Spec es **vertical, auto-contenida y desplegable en verde** (`npm run s
 
 | # | Archivo | Alcance principal | ¿Migración BD? | Estado |
 | :-: | :--- | :--- | :-: | :-: |
-| **01** | [`01-onboarding-4-datos-vencimientos-y-can-delete.md`](./01-onboarding-4-datos-vencimientos-y-can-delete.md) | Motor de 2 fechas reales (`resolveCreditCardOnboardingSchedule`), fix definitivo del bug de vencimientos/Forecast en todos los escenarios del calendario, `computeCreditCardNextPaymentDue` (Tarjetas, Dashboard, Pagar), fix de `canDelete`, `openingBalanceRemaining`, y formulario compartido `CreditCardOnboardingForm` (usado en `/onboarding` y `NewCreditCardModal`) con los 4 datos del banco (sin `Fecha de referencia`, sin switch Nueva/Existente, sin 3 cuadritos). | **No** | `[ ] Pendiente` |
-| **02** | [`02-mini-wizard-cuotas-reclasificacion-y-pantalla-detalle.md`](./02-mini-wizard-cuotas-reclasificacion-y-pantalla-detalle.md) | Motor puro de cuotas (sin interés, francés directo, francés inverso PV desde valor de cuota, tasa implícita por bisección), desglose por resta en alta (`CreditCardOnboardingForm`), reclasificación atómica `Cuotas ya existentes` en `CreateInstallmentPlanUseCase`, `UpdateInstallmentPlanUseCase` (`PATCH` con cuotas facturadas 🔒 e invariante de capital cerrado), `CreditCardInstallmentWizard` (2 pasos), refactor de Tab `Cuotas`, nueva pantalla dedicada `/credit-cards/[id]/installments/[planId]` (con Wizard Helper / Calculadora + tabla editable estilo *Préstamos*) y alineación en `QuickTransactionForm`. | **No** | `[ ] Pendiente` |
-| **03** | [`03-editar-tarjeta-y-saldo-unificado.md`](./03-editar-tarjeta-y-saldo-unificado.md) | Edición unificada en **`Editar`** (`PATCH /api/credit-cards/:id` con `balanceAdjustment` opcional), clasificación nativa `BALANCE_ADJUSTMENT` en el ciclo abierto sin alterar extractos cerrados ni cuotas, refactor de `CreditCardConfigModal` → `EditCreditCardModal` con divulgación progresiva (3 contrapartidas estilo *Editar Préstamo*), acción `Editar saldo` en KPI `Deuda Total` y acceso directo desde `/accounts`. | **No** | `[ ] Pendiente` |
+| **01** | [`01-onboarding-4-datos-vencimientos-y-can-delete.md`](./01-onboarding-4-datos-vencimientos-y-can-delete.md) | Motor de 2 fechas reales (`resolveCreditCardOnboardingSchedule`), fix definitivo del bug de vencimientos/Forecast en todos los escenarios del calendario, propagación de `timezoneOffset` en `/onboarding`, separación `totalDebt` (Libro Diario puro) vs. intereses proyectados `A1`, `computeCreditCardNextPaymentDue` (Tarjetas, Dashboard, Pagar), fix exacto de `canDelete`, `openingBalanceRemaining`, y formulario compartido `CreditCardOnboardingForm` (usado en `/onboarding` y `NewCreditCardModal`) con los 4 datos del banco. | **No** | `[ ] Pendiente` |
+| **02** | [`02-mini-wizard-cuotas-reclasificacion-y-pantalla-detalle.md`](./02-mini-wizard-cuotas-reclasificacion-y-pantalla-detalle.md) | Migración mínima (`installments_count >= 1`), motor puro de cuotas (sin interés, francés directo, francés inverso PV desde valor de cuota, bisección), desglose por resta en alta (`CreditCardOnboardingForm`) con selector explícito **`¿Cuándo pagás la próxima cuota?`** (cero magia oculta), reclasificación atómica multi-moneda fiel a fecha/tasa original (`Cuotas ya existentes`), `UpdateInstallmentPlanUseCase` (`PATCH` con cuotas facturadas 🔒, libertad de mover/saltear meses y capital cerrado con `principalAmount > 0`), `CreditCardInstallmentWizard` (2 pasos), refactor de Tab `Cuotas`, nueva pantalla dedicada `/credit-cards/[id]/installments/[planId]` (con Wizard Helper / Calculadora + tabla editable estilo *Préstamos*) y alineación en `QuickTransactionForm`. | **Sí (mínima)** | `[ ] Pendiente` |
+| **03** | [`03-editar-tarjeta-y-saldo-unificado.md`](./03-editar-tarjeta-y-saldo-unificado.md) | Edición unificada en **`Editar`** (`PATCH /api/credit-cards/:id` con `balanceAdjustment` opcional contra saldo real del Libro Diario + **`openCycleDates`** para editar fechas del extracto en curso sin cerrarlo), tratamiento de `CASH_TRANSFER` negativo como pago normal de tarjeta (Forecast + `nextPaymentDue`), aislamiento de `BALANCE_ADJUSTMENT` en `plannedUsage` y `isOverridden`, refactor de `CreditCardConfigModal` → `EditCreditCardModal` con divulgación progresiva (3 contrapartidas estilo *Editar Préstamo*), acción `Editar saldo` en KPI `Deuda Total`, acción `Editar fechas` en extracto abierto, `Fechas del próximo mes` visible y autocompletado en `Cerrar extracto`, y acceso directo desde `/accounts`. | **No** | `[ ] Pendiente` |
 
 ---
 
@@ -152,3 +165,40 @@ Cada Sub-Spec es **vertical, auto-contenida y desplegable en verde** (`npm run s
    npm run format:check
    ```
 5. Actualizar el estado en la Sección 4 de este documento al completar cada Sub-Spec.
+
+---
+
+## 6. Checklist Maestro de Verificación (Al Finalizar la Spec 03B)
+
+Además de `npm run shared:build && npm run validate && npm run format:check` en verde (0 errores, 0 warnings), antes de dar por cerrada la Spec 03B se deben corroborar obligatoriamente todos estos escenarios (automatizados + verificación manual en navegador):
+
+### 6.1 Onboarding, Fechas Reales y Vencimientos (Sub-Spec 01)
+- [ ] **Alta post-cierre (19/12, cierre 18/01, vencimiento 06/01, deuda `₲ 1.500.000`):** crea extracto `2026-12` (`CLOSED`, vence `06/01`), `nextPaymentDue` muestra `₲ 1.500.000` el `06/01` en Tarjetas, Dashboard (*Próximos Vencimientos*) y `RecordCardPaymentModal`, el Flujo de Caja Proyectado emite `OUTFLOW` en **Enero 2027** (no Febrero), y el Balance General no contamina meses previos.
+- [ ] **Alta pre-vencimiento (03/12, cierre 24/12, vencimiento 10/12):** el `OUTFLOW` cae en **Diciembre 2026 (`10/12`)**, no en Enero.
+- [ ] **Alta nocturna en `UTC-3` (22:30 hora local, `Próximo cierre = hoy`):** vía `/onboarding` con `timezoneOffset`, no corre la fecha al día siguiente ni auto-cierra el ciclo de hoy.
+- [ ] **Pago total del extracto cerrado impago:** al pagar `₲ 1.500.000`, `nextPaymentDue` pasa a `Al día`, desaparece de *Próximos Vencimientos* del Dashboard y el `OUTFLOW` del mes baja a `0`.
+- [ ] **Separación estricta `totalDebt` vs. intereses `A1` (Invariante 2.8):** con un plan con interés estimado sin cerrar, `card.totalDebt` en `/credit-cards`, `/credit-cards/[id]`, `/accounts` y Balance General coinciden al guaraní (sin sumar interés no devengado), mientras el estimado del próximo extracto / Forecast sí proyecta el interés del cierre.
+- [ ] **`canDelete` post-onboarding:** una tarjeta recién creada con extracto de apertura auto-cerrado permite eliminarse limpiamente (restaurando `Capital` a `0`); apenas se cierra/edita manualmente un extracto o se agrega un movimiento, `canDelete` pasa a `false`.
+
+### 6.2 Mini-Wizard de Cuotas, Migración y Pantalla de Detalle (Sub-Spec 02)
+- [ ] **Migración TypeORM aplicada y reversible:** `npm run migration:run --workspace=backend` aplica el check `installments_count >= 1`; crear/editar un plan preexistente con **1 sola cuota restante** persiste sin errores de PostgreSQL, mientras `principalAmount <= 0` es rechazado.
+- [ ] **Desglose por resta en alta con `¿Cuándo pagás la próxima cuota?`:**
+  - Con deuda mixta (`₲ 2.500.000` = `₲ 1.000.000` súper + 3 cuotas de `₲ 500.000`) eligiendo `Vence 06/01` → extracto `2026-12` suma exactamente `₲ 1.500.000` (y si tiene interés `A1`, la cuota de `2026-12` queda `absorbedByCatchup = true`), Feb y Mar proyectan `₲ 500.000`, y Pasivo Tarjeta en Ledger = `₲ 2.500.000`.
+  - Con 100% deuda en cuotas (`₲ 1.500.000` = 3 × `₲ 500.000`) eligiendo `Vence 06/01` → persiste extracto `2026-12` en `₲ 500.000`, Feb `₲ 500.000`, Mar `₲ 500.000`, y `openingTransactionId = null`.
+  - Si `sum(capitalCuotas) > Deuda total hoy`, bloquea con error claro.
+- [ ] **Reclasificación `Cuotas ya existentes` multi-moneda (`USD`) y cambio de mes:** reclasificar cuotas semanas después en una tarjeta USD con otro tipo de cambio preserva fecha y tasa del asiento de apertura original ($\Delta \text{Pasivo} \equiv 0$, $\Delta \text{Capital} \equiv 0$ en moneda nativa y base, sin alterar el Balance del mes pasado).
+- [ ] **Edición libre en `/credit-cards/[id]/installments/[planId]`:**
+  - Cuotas de extractos cerrados aparecen bloqueadas (🔒) y no mutan.
+  - Mover cuotas de mes, **saltear un mes** (ej. Feb → Abr), cambiar montos y recalcular con *Wizard Helper* funciona y actualiza el Forecast inmediatamente.
+  - Plan preexistente (`cuota 4/12`, 0 cerradas) tras editar y guardar sigue mostrando `Cuota 10/12` (nunca `10/9`).
+  - No permite guardar si la suma de capital pendiente difiere del capital original (ofrece `Cuadrar en última cuota`) ni si alguna cuota tiene capital `0` o apunta a un extracto cerrado.
+
+### 6.3 Edición Unificada de Tarjeta, Saldo y Fechas (Sub-Spec 03)
+- [ ] **Edición de solo metadatos o fechas:** editar nombre, límite o **`Próximo cierre` / `Próximo vencimiento`** del extracto en curso no genera ningún asiento contable, **no cierra el extracto**, no bloquea `canDelete`, reubica compras en vivo en la ventana del extracto y actualiza inmediatamente el Flujo de Caja Proyectado.
+- [ ] **Acceso a `Editar fechas` desde extracto abierto (`StatementCompactBar`):** abre `EditCreditCardModal` con foco en `Próximo cierre`.
+- [ ] **`Fechas del próximo mes (opcional)` en `Cerrar extracto`:** aparece visible por defecto, autocompletado con las fechas proyectadas al mes siguiente; editarlas fija las fechas exactas del ciclo siguiente y no tocarlas mantiene herencia dinámica.
+- [ ] **`Editar saldo` desde `/credit-cards/[id]` y desde `/accounts`:**
+  - Muestra exactamente el saldo real del Libro Diario (coincide con `/accounts`, sin intereses `A1` no devengados).
+  - Bajar deuda con **`CASH_TRANSFER` (*"Pagué desde mi cuenta"*)** se comporta idéntico a un pago normal: descuenta `nextPaymentDue` y el `OUTFLOW` del Forecast sin duplicar egresos.
+  - Subir o bajar deuda con `CAPITAL_ADJUSTMENT` o `CATEGORY` asienta `BALANCE_ADJUSTMENT` en el ciclo abierto, sin aparecer como compra en `plannedUsage`, sin mostrar badge `"Pasado al extracto"` en cierre anticipado del mismo día y sin alterar extractos cerrados previos.
+  - El endpoint genérico `POST /api/accounts/:id/adjust-balance` sigue bloqueado para tarjetas.

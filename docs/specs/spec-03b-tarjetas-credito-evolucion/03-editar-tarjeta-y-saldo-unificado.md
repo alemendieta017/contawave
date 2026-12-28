@@ -40,13 +40,32 @@
      typeof CreditCardBalanceAdjustmentInputSchema
    >;
    ```
-2. Extender **`UpdateCreditCardRequestSchema`** con el bloque opcional `balanceAdjustment`:
+2. Crear **`CreditCardOpenCycleDatesInputSchema`** para ajustar de antemano las fechas exactas del ciclo abierto actual sin cerrarlo:
+   ```typescript
+   export const CreditCardOpenCycleDatesInputSchema = z
+     .object({
+       closingDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD'),
+       dueDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD'),
+     })
+     .superRefine((data, ctx) => {
+       if (data.dueDate < data.closingDate) {
+         ctx.addIssue({
+           code: z.ZodIssueCode.custom,
+           message: 'La fecha de vencimiento no puede ser anterior al cierre',
+           path: ['dueDate'],
+         });
+       }
+     });
+   export type CreditCardOpenCycleDatesInput = z.infer<typeof CreditCardOpenCycleDatesInputSchema>;
+   ```
+3. Extender **`UpdateCreditCardRequestSchema`** con los bloques opcionales `balanceAdjustment` y `openCycleDates`:
    ```typescript
    export const UpdateCreditCardRequestSchema = z.object({
      name: z.string().trim().min(1, 'El nombre de la tarjeta es obligatorio').max(100).optional(),
      defaultClosingDay: z.number().int().min(1).max(31).optional(),
      defaultDueDay: z.number().int().min(1).max(31).optional(),
      creditLimit: z.number().positive('La línea de crédito debe ser mayor a 0').nullable().optional(),
+     openCycleDates: CreditCardOpenCycleDatesInputSchema.nullable().optional(),
      balanceAdjustment: CreditCardBalanceAdjustmentInputSchema.nullable().optional(),
    });
    export type UpdateCreditCardRequest = z.infer<typeof UpdateCreditCardRequestSchema>;
@@ -58,7 +77,19 @@
    ```typescript
    kind: 'OPENING_BALANCE' | 'PURCHASE' | 'PAYMENT' | 'REFUND' | 'BALANCE_ADJUSTMENT';
    ```
-2. En **`computeCreditCardStatementChain`** (Paso 1, colocación de `ledgerMovements`):
+2. En **`CreditCardMovementDto`**, ampliar `originModule` para aceptar `'BALANCE_ADJUSTMENT'`:
+   ```typescript
+   originModule: 'MANUAL' | 'CREDIT_CARD' | 'BALANCE_ADJUSTMENT';
+   ```
+3. En **`computeCreditCardStatementChain`** (Paso 1, colocación de `ledgerMovements`):
+   - Excluir también `'BALANCE_ADJUSTMENT'` de `isOverridden` (junto a `'OPENING_BALANCE'`):
+     ```typescript
+     const isOverridden =
+       mv.kind !== 'OPENING_BALANCE' &&
+       mv.kind !== 'BALANCE_ADJUSTMENT' &&
+       effectivePeriod !== naturalPeriod;
+     ```
+     Esto evita que un ajuste registrado el mismo día de un cierre anticipado (con `cycleOverride` hacia el ciclo abierto) muestre el badge falso `"Pasado al extracto"` o sume `deferredMovedOutAmount` en el extracto cerrado.
    - Cuando `mv.kind === 'BALANCE_ADJUSTMENT'`:
      - `originModule: 'BALANCE_ADJUSTMENT'`
      - `canEditInline: false`
@@ -93,8 +124,7 @@ if (openingTransactionId && tx.id === openingTransactionId) {
 
 Dentro de la transacción `SERIALIZABLE` de `UpdateCreditCardUseCase.execute(userId, cardId, dto, timezoneOffset)`:
 
-1. **Actualizar metadatos** (`name` con sincronización de nombre único en la cuenta de pasivo, `defaultClosingDay`, `defaultDueDay`, `creditLimit`) exactamente como hoy.
-2. **Evaluar `parsed.balanceAdjustment` (solo si viene definido y no es `null`):**
+1. **Evaluar `parsed.balanceAdjustment` ANTES de mutar días de cierre/vencimiento** (solo si viene definido y no es `null`), para que un cambio simultáneo de `defaultClosingDay` no altere el estado del ciclo abierto ni el saldo que el usuario estaba viendo en el modal:
    - Si `card.status !== 'ACTIVE'`, lanzar `DomainValidationException('No se puede editar el saldo de una tarjeta archivada.')`.
    - Resolver `rateToBase = await this.userCurrencyService.getRateToBase(userId, card.currencyId)`.
    - Calcular el estado actual exacto dentro de la misma transacción mediante:
@@ -104,7 +134,7 @@ Dentro de la transacción `SERIALIZABLE` de `UpdateCreditCardUseCase.execute(use
        rateToBase,
      });
      ```
-   - Obtener `currentTotalDebt = preDetail.card.totalDebt`.
+   - Obtener `currentTotalDebt = preDetail.card.totalDebt` (**saldo contable real del Libro Diario, sin intereses `A1` no devengados** según Invariante 2.8).
    - Calcular `targetTotalDebt = roundCreditCardMoney(parsed.balanceAdjustment.targetTotalDebt, decimals)` y `delta = roundCreditCardMoney(targetTotalDebt - currentTotalDebt, decimals)`.
    - **Si `Math.abs(delta) < CREDIT_CARD_BALANCE_TOLERANCE`:** no generar ningún asiento contable (idempotente).
    - **Si `Math.abs(delta) >= CREDIT_CARD_BALANCE_TOLERANCE`:**
@@ -124,9 +154,22 @@ Dentro de la transacción `SERIALIZABLE` de `UpdateCreditCardUseCase.execute(use
         - `debitAccountId = isIncrease ? counterpartAcc.id : card.liabilityAccountId`
         - `creditAccountId = isIncrease ? card.liabilityAccountId : counterpartAcc.id`
         - `amountBase = roundCreditCardMoney(Math.abs(delta) * rateToBase, 4)`
-        - `description = parsed.balanceAdjustment.note?.trim() || \`[Tarjeta] Ajuste de saldo · \${card.name}\``
-        - Registrar vía `this.systemAccountService.postDoubleEntry(userId, { accountingDate: adjustmentDate, description, debitAccountId, creditAccountId, amountBase, originModule: 'BALANCE_ADJUSTMENT', originEntityId: card.id })`.
-3. Retornar el `CreditCardDetailResponse` actualizado (verificando que `card.totalDebt === targetTotalDebt` tras el ajuste).
+        - **Regla de pago normal para `CASH_TRANSFER` con `delta < 0` (*"Pagué desde mi cuenta"*):**
+          - Cuando `!isIncrease && parsed.balanceAdjustment.counterpartType === 'CASH_TRANSFER'`, registrar con **`originModule: 'MANUAL'`** y **`originEntityId: null`** (y `description = parsed.balanceAdjustment.note?.trim() || \`Pago tarjeta \${card.name} (\${counterpartAcc.name})\``) — exactamente igual que `RecordCreditCardPaymentUseCase`. De este modo el motor lo clasifica como `kind: 'PAYMENT'` (`touchesCash: true`), descontando automáticamente de `paymentsRealized`, `nextPaymentDue` y del Flujo de Caja Proyectado (`cashPayments`).
+        - **Resto de los casos (`CAPITAL_ADJUSTMENT`, `CATEGORY`, o `CASH_TRANSFER` con `delta > 0`):**
+          - Registrar con `originModule: 'BALANCE_ADJUSTMENT'`, `originEntityId: card.id` y `description = parsed.balanceAdjustment.note?.trim() || \`[Tarjeta] Ajuste de saldo · \${card.name}\``.
+2. **Actualizar metadatos** (`name` con sincronización de nombre único en la cuenta de pasivo, `creditLimit`, y `defaultClosingDay` / `defaultDueDay`).
+   - Si viene `parsed.openCycleDates` y el cliente no envió explícitamente `defaultClosingDay` / `defaultDueDay`, derivar y sincronizar automáticamente `card.defaultClosingDay = day(openCycleDates.closingDate)` y `card.defaultDueDay = day(openCycleDates.dueDate)` como referencia determinista para los ciclos futuros aún no confirmados (manteniendo soporte explícito de `defaultClosingDay`/`defaultDueDay` para tarjetas archivadas o llamadas API directas).
+3. **Evaluar `parsed.openCycleDates` (solo si viene definido y no es `null` — confirmación determinista del extracto abierto sin cerrarlo):**
+   - Si `card.status !== 'ACTIVE'`, lanzar `DomainValidationException('No se pueden editar fechas de una tarjeta archivada.')`.
+   - Resolver el ciclo abierto actual (`openCycle`, obtenido desde `preDetail` o `buildCreditCardDetail`), y la última fecha de cierre de cualquier extracto cerrado anterior (`latestClosedClosingDate`).
+   - Validar orden cronológico: si `latestClosedClosingDate && parsed.openCycleDates.closingDate <= latestClosedClosingDate`, lanzar `DomainValidationException('La fecha de cierre debe ser posterior al último extracto cerrado.')`.
+   - Hacer upsert en `credit_card_statements` para `openCycle.period` actualizando únicamente `closingDate` y `dueDate` y preservando **`closedAt: null`** (nunca cierra el extracto ni bloquea `canDelete`). Si ya existía un statement en ese período con `closedAt !== null`, rechazar con `DomainValidationException` (un extracto ya cerrado se edita desde `Ajustar extracto`).
+4. Retornar el `CreditCardDetailResponse` actualizado (verificando que `card.totalDebt === targetTotalDebt` tras el ajuste y que el ciclo abierto refleje las nuevas fechas).
+
+### 2.2.1 Aislamiento de `BALANCE_ADJUSTMENT` en `credit-card-payment-plan-builder.ts`
+
+- En `backend/src/credit-cards/application/credit-card-payment-plan-builder.ts` (al calcular `calendarMonthNetPurchases`), excluir toda transacción con `tx.originModule === 'BALANCE_ADJUSTMENT'` para que un ajuste de saldo positivo (ej. corrección de saldo inicial o comisión) **nunca** se cuente como compra real del mes ni consuma el `plannedUsage` presupuestado.
 
 ### 2.3 Preservación de Ownership en `accounts`
 
@@ -149,8 +192,9 @@ Evolucionar `frontend/src/components/credit-cards/CreditCardConfigModal.tsx` a *
     isOpen: boolean;
     onClose: () => void;
     card: CreditCardListItemDto;
+    openCycle?: CreditCardStatementSummaryDto | null;
     accounts: AccountOption[];
-    initialFocus?: 'name' | 'balance';
+    initialFocus?: 'name' | 'balance' | 'dates';
     onUpdated: (detail: CreditCardDetailResponse) => void;
     onDeleted: () => void;
     onAccountsChanged?: (accounts: AccountOption[]) => void;
@@ -164,13 +208,17 @@ Evolucionar `frontend/src/components/credit-cards/CreditCardConfigModal.tsx` a *
   2. Grid 2 columnas (`grid-cols-1 sm:grid-cols-2`):
      - `Línea de crédito (opcional)` (`MoneyInput`)
      - **`Deuda total hoy`** (`MoneyInput` con `allowNegative`, `decimalPlaces={card.decimalPlaces}`):
-       - Inicializado con `String(card.totalDebt)`.
-       - Helper en 1 línea: `Saldo actual en ContaWave: {formatCurrency(card.totalDebt, cardCurrency)}`.
+       - Inicializado con `String(card.totalDebt)` (saldo contable real del Libro Diario, idéntico a `/accounts`).
+       - Helper en 1 línea: `Saldo actual en ContaWave: {formatCurrency(card.totalDebt, cardCurrency)}` (y si `card.activeStatement.unpostedInstallmentInterest > 0`, añadir nota breve: `Sin incluir {formatCurrency(unposted, cardCurrency)} de intereses estimados del próximo cierre`).
        - Si `initialFocus === 'balance'`, hace `focus()` + `select()` al abrir.
        - Si `card.status === 'INACTIVE'`, deshabilitado con nota breve: `Reactivá la tarjeta para editar su saldo.`
-  3. Grid 2 columnas:
-     - `Día aprox. de cierre` (`1..31`)
-     - `Día aprox. de vencimiento` (`1..31`)
+  3. **Fechas deterministas del próximo extracto** _(cuando `card.status === 'ACTIVE'` y existe `openCycle` con `derivedStatus === 'OPEN'` — misma simplicidad de 4 datos que el alta, sin usar el término "aprox." ni duplicar 4 inputs de fechas/días)_:
+     - Grid 2 columnas (`grid-cols-1 sm:grid-cols-2`):
+       - `Próximo cierre` (`<input type="date" />`, pre-llenado con `openCycle.closingDate`; recibe `focus()` si `initialFocus === 'dates'`).
+       - `Próximo vencimiento` (`<input type="date" />`, pre-llenado con `openCycle.dueDate`).
+     - Helper de 1 línea debajo: `Fija las fechas reales de ${openCycle.label} (no cierra el extracto) y sirve de referencia para los meses siguientes.`
+     - Solo se envía `openCycleDates` en el `PATCH` si el usuario efectivamente modificó alguna de las dos fechas (y el backend sincroniza `defaultClosingDay` / `defaultDueDay` automáticamente).
+     - _(Fallback solo si la tarjeta está archivada `INACTIVE` y no tiene ciclo abierto: mostrar `Día de cierre` y `Día de vencimiento` como referencia deshabilitada o editable al reactivar)._
 - **Aviso suave no bloqueante sobre cuotas futuras:**
   - Cuando `card.futureInstallments > CREDIT_CARD_BALANCE_TOLERANCE` y `parsedDebt < card.futureInstallments - CREDIT_CARD_BALANCE_TOLERANCE`, mostrar aviso con tokens semánticos:
     - Título: `Tenés {formatCurrency(card.futureInstallments, cardCurrency)} en cuotas futuras pendientes`
@@ -194,15 +242,24 @@ Evolucionar `frontend/src/components/credit-cards/CreditCardConfigModal.tsx` a *
   - **Eliminar** el bloque antiguo *"¿Tu saldo no coincide con el banco? Ajusta la diferencia desde tu último extracto →"*.
   - Mantener al pie, separada con borde sutil, la zona de **Archivar / Reactivar** y **Eliminar tarjeta** (con confirmación inline).
 - **Guardado:**
-  - Si `!hasDebtDelta`, enviar `PATCH /api/credit-cards/:id` solo con `{ name, defaultClosingDay, defaultDueDay, creditLimit }`.
+  - Incluir `openCycleDates: { closingDate, dueDate }` solo si el usuario modificó las fechas del extracto en curso.
+  - Si `!hasDebtDelta`, no enviar `balanceAdjustment` (cero asientos contables).
   - Si `hasDebtDelta`, incluir `balanceAdjustment: { targetTotalDebt, counterpartType, counterpartAccountId, note }`.
   - Cumplir estrictamente `AGENTS.md §3`: tokens semánticos (`bg-card`, `border-border`, `text-foreground`, `text-muted-foreground`), `tabular-nums`, `min-h-11`, `rounded-xl` / `rounded-lg`, cero brackets arbitrarios y cero scroll horizontal en `320px+`.
 
-### 3.2 Ficha de Tarjeta (`frontend/src/app/credit-cards/[id]/page.tsx`)
+### 3.2 Ficha de Tarjeta (`frontend/src/app/credit-cards/[id]/page.tsx`) y `StatementCompactBar.tsx`
 
 1. Reemplazar el botón del header **`Configurar`** (`Settings`) por **`Editar`** (`Pencil`) para unificar terminología con `/loans/[id]`.
 2. En la tarjeta KPI **`Deuda Total`**, agregar una acción discreta **`Editar saldo`** (visible cuando `card.status === 'ACTIVE'`) que abre `EditCreditCardModal` con `initialFocus="balance"`.
-3. Soportar query params `?edit=true` y `?edit=balance`: si están presentes al cargar la ficha, abrir automáticamente `EditCreditCardModal` (con foco en saldo cuando `edit === 'balance'`) y limpiar el query param al cerrar.
+3. En **`StatementCompactBar.tsx`**, cuando el ciclo mostrado está `OPEN` (y la tarjeta está `ACTIVE`), mostrar una acción discreta **`Editar fechas`** junto a `Cierre DD/MM/YYYY · Vence DD/MM/YYYY` que abre directamente `EditCreditCardModal` con `initialFocus="dates"` (reutilizando el mismo modal unificado sin duplicar UI).
+4. Soportar query params `?edit=true`, `?edit=balance` y `?edit=dates`: si están presentes al cargar la ficha, abrir automáticamente `EditCreditCardModal` con el foco correspondiente y limpiar el query param al cerrar.
+
+### 3.2.1 `StatementCloseWorkspace.tsx` — `Fechas del próximo mes` visible y autocompletado
+
+- En el Paso 1 (*1. Fechas reales del extracto*) de `StatementCloseWorkspace.tsx`:
+  - Mostrar **visible por defecto** (no colapsado) el sub-bloque **`Fechas del próximo mes (opcional)`** con `Próximo cierre` y `Próximo vencimiento`.
+  - Si el extracto aún no tiene `nextClosingDate` / `nextDueDate` guardados, **autocompletar** ambos inputs usando `computeCycleDatesForPeriod(addMonthsToPeriod(period, 1), card.defaultClosingDay, card.defaultDueDay)` (los días habituales actuales de la tarjeta proyectados al mes siguiente), con 1 línea breve debajo: `Sugeridas según tu tarjeta. Ajustalas si tu extracto indica otras fechas.`
+  - Permitir dejarlas como sugerencia, modificarlas o limpiarlas. **Solo** persistir `nextClosingDate` / `nextDueDate` en el payload de cierre si ya venían guardadas o si el usuario las editó respecto al valor autocompletado (de modo que si no las tocó, el ciclo siguiente continúe heredando cualquier cambio futuro de `Editar tarjeta`).
 
 ### 3.3 Acceso Directo desde `/accounts` (`AccountsList.tsx`, `accounts/page.tsx` y `AdjustBalanceModal.tsx`)
 
@@ -229,13 +286,17 @@ Evolucionar `frontend/src/components/credit-cards/CreditCardConfigModal.tsx` a *
 - `backend/test/credit-cards/application/update-credit-card.use-case.spec.ts`:
   - Edición de solo metadatos (o `balanceAdjustment` con `targetTotalDebt === currentTotalDebt`): actualiza campos, **cero** asientos contables creados.
   - Aumento de deuda (`delta > 0`) con `CAPITAL_ADJUSTMENT`, `CATEGORY` (`EXPENSE`) y `CASH_TRANSFER` (`isCashOrBank`): verifica partida doble exacta (`Dr Contrapartida / Cr Pasivo`), `originModule: 'BALANCE_ADJUSTMENT'`, `originEntityId: card.id`, y `totalDebt === targetTotalDebt`.
-  - Reducción de deuda (`delta < 0`) con `CAPITAL_ADJUSTMENT`, `CATEGORY` (`INCOME`) y `CASH_TRANSFER`: verifica partida doble exacta (`Dr Pasivo / Cr Contrapartida`), incluyendo caso de `targetTotalDebt < 0` (saldo a favor) y `targetTotalDebt < futureInstallments`.
+  - Reducción de deuda (`delta < 0`) con `CAPITAL_ADJUSTMENT` y `CATEGORY` (`INCOME`): verifica partida doble exacta (`Dr Pasivo / Cr Contrapartida`) con `originModule: 'BALANCE_ADJUSTMENT'`, incluyendo caso de `targetTotalDebt < 0` (saldo a favor) y `targetTotalDebt < futureInstallments`.
+  - Reducción de deuda (`delta < 0`) con **`CASH_TRANSFER` (*"Pagué desde mi cuenta"*)**: verifica que se registre como pago normal (`originModule: 'MANUAL'`, `kind: 'PAYMENT'`, `touchesCash: true`), reduciendo `nextPaymentDue` y el `OUTFLOW` del Flujo de Caja Proyectado a `0` sin duplicar salidas de efectivo.
+  - Ajuste positivo (`delta > 0`, `originModule: 'BALANCE_ADJUSTMENT'`): verifica que **no** suma en `calendarMonthNetPurchases` ni consume `plannedUsage` en `CreditCardPaymentPlan`.
+  - Tarjeta con intereses estimados `A1` aún no cerrados: verifica que `Editar saldo` opera contra el saldo real del Libro Diario (sin crear ajustes fantasma por intereses proyectados).
   - Multi-moneda (ej. tarjeta `USD`, base `PYG`): `amountBase` convertido por `rateToBase` y `totalDebt` nativo exacto.
   - Protecciones y rechazos (`DomainValidationException`):
     - `CATEGORY` con tipo invertido (`INCOME` al aumentar deuda, `EXPENSE` al bajar deuda).
     - `CASH_TRANSFER` con cuenta que no es Caja/Banco o es cuenta de control.
     - Tarjeta archivada (`status: 'INACTIVE'`).
     - `adjustmentDate` explícita `<= latestClosedClosingDate`.
+  - Edición de **`openCycleDates`** (fechas del extracto abierto actual): persiste `credit_card_statements` con `closedAt: null`, actualiza `closingDate`/`dueDate` del ciclo abierto y del Forecast inmediatamente, **cero** asientos contables creados, no bloquea `canDelete`, y rechaza con `DomainValidationException` si `closingDate <= latestClosedClosingDate` o `dueDate < closingDate`.
   - Edge case de cierre anticipado el mismo día (`todayIso <= latestClosedClosingDate`, sin fecha explícita): persiste `cycleOverride` hacia el ciclo abierto y **no** activa `needsReview` en el extracto cerrado.
 
 ### 4.2 Tests de Integración / E2E Backend
@@ -243,10 +304,11 @@ Evolucionar `frontend/src/components/credit-cards/CreditCardConfigModal.tsx` a *
 
 ### 4.3 Tests Frontend (`frontend/src/tests/`)
 - `CreditCardsUI.test.tsx`:
-  - El header de `/credit-cards/[id]` muestra el botón **`Editar`** (no `Configurar`) y el KPI `Deuda Total` muestra **`Editar saldo`**.
+  - El header de `/credit-cards/[id]` muestra el botón **`Editar`** (no `Configurar`), el KPI `Deuda Total` muestra **`Editar saldo`** y el extracto abierto (`StatementCompactBar`) muestra **`Editar fechas`** abriendo `EditCreditCardModal` con foco en el bloque de fechas del próximo extracto.
   - En `EditCreditCardModal`: cambiar solo nombre o límite **no** despliega el panel de contrapartida; cambiar `Deuda total hoy` despliega el panel con los 3 radio cards y cambia los labels dinámicamente al pasar de delta positivo a negativo.
   - Si el nuevo saldo es menor a `futureInstallments`, se muestra el aviso no bloqueante y permite guardar.
-  - Query param `?edit=balance` abre el modal automáticamente.
+  - En `StatementCloseWorkspace`: el bloque `Fechas del próximo mes (opcional)` es visible por defecto y autocompletado con las fechas proyectadas desde `defaultClosingDay`/`defaultDueDay`.
+  - Query params `?edit=balance` y `?edit=dates` abren el modal automáticamente con el foco esperado.
 - `AdjustBalanceModal.test.tsx` (y test de `AccountsList`):
   - En `/accounts`, una cuenta de tarjeta activa muestra la acción **`Editar saldo`** sin quedar bloqueada.
   - El banner defensivo de `AdjustBalanceModal` enlaza a `/credit-cards/:id?edit=balance`.

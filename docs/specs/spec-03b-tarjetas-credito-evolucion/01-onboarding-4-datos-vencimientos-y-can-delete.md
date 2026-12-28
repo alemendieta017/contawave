@@ -136,7 +136,7 @@ export function resolveCreditCardOnboardingSchedule(params: {
 | **6. Usuario puso cierre pasado (19 Dic)** | `2026-12-19` | `2026-12-18` | `2027-01-06` | `1.500.000` | `2026-12` (`18/12 → 06/01`) | `CLOSED` | **Enero 2027 (`2027-01-06`)** |
 | **7. Sin deuda (`₲ 0`)** | `2026-12-19` | `2027-01-18` | `2027-01-06` | `0` | `2027-01` (`18/01 → 06/02`) | `OPEN` | `₲ 0` (no crea `2026-12` cerrado vacío) |
 
-### 1.3 Fix `isOverridden` para `OPENING_BALANCE` y Motor `computeCreditCardNextPaymentDue`
+### 1.3 Fix `isOverridden` para `OPENING_BALANCE`, Separación `totalDebt` (Libro Diario Puro) y Motor `computeCreditCardNextPaymentDue`
 
 1. En `computeCreditCardStatementChain` (`shared/src/credit-cards.ts`):
    - Cambiar `const isOverridden = effectivePeriod !== naturalPeriod;` a:
@@ -144,6 +144,16 @@ export function resolveCreditCardOnboardingSchedule(params: {
      const isOverridden = mv.kind !== 'OPENING_BALANCE' && effectivePeriod !== naturalPeriod;
      ```
    - Mantiene la ubicación del movimiento en `effectivePeriod` (respetando `cycleOverrides`), pero evita sumar `deferredOutByPeriod` y evita mostrar el tag visual `"Pasado al extracto"` en la fila `Saldo inicial`.
+   - **Separación estricta de `totalDebt` vs. intereses `A1` no devengados (Invariante 2.8):**
+     - Calcular `unpostedInstallmentInterest` primero y descontarlo de `totalDebt`:
+       ```typescript
+       const totalDebt = roundCreditCardMoney(
+         totalStatement - unpostedInstallmentInterest + futureInstallments,
+         decimalPlaces,
+       );
+       ```
+     - De esta manera, `totalDebt` (y por consecuencia `availableCredit` y `utilizationPct`) refleja **exactamente el saldo contable real del Libro Diario** (capital + cargos/intereses ya devengados al cierre), nunca inflado por intereses estimados de cuotas que todavía no cerraron.
+     - `totalStatement` y `forecastPayable` continúan proyectando el interés estimado `A1` del ciclo en curso para el Flujo de Caja Proyectado y el estimado a pagar al cierre.
 2. Crear función pura `computeCreditCardNextPaymentDue({ cycles, todayIso, decimalPlaces, rateToBase }): CreditCardNextPaymentDueDto | null`:
    - Localizar `openIdx = cycles.findIndex((c) => c.derivedStatus === 'OPEN')` (si es `-1`, usar `cycles.length - 1`).
    - `currentOpenCycle = cycles[openIdx]`, `prevCycle = openIdx > 0 ? cycles[openIdx - 1] : null`.
@@ -170,23 +180,27 @@ export function resolveCreditCardOnboardingSchedule(params: {
 5. Persistencia del statement inicial:
    - Si `schedule.shouldPersistClosedOpeningStatement`: guardar `credit_card_statements` en `schedule.openingStatementPeriod` con `closingDate = schedule.openingStatementClosingDate`, `dueDate = schedule.openingStatementDueDate`, `nextClosingDate = schedule.openCycleClosingDate`, `nextDueDate = schedule.openCycleDueDate`, `closedAt = new Date()`, `lastClosedTotal = openingBalance`.
    - Si no, y `schedule.shouldPersistOpenStatementDates` (porque se enviaron `nextClosingDate`/`nextDueDate`): guardar `credit_card_statements` en `schedule.openCyclePeriod` con `closingDate = schedule.openCycleClosingDate`, `dueDate = schedule.openCycleDueDate`, `closedAt = null`, `lastClosedTotal = null`.
-6. Para cualquier `preexistingInstallments` recibido por API (compatibilidad hasta Sub-Spec 02): usar `item.firstStatementPeriod || schedule.openCyclePeriod` (corrigiendo también el corrimiento de `+1` mes cuando el extracto anterior ya cerró).
+6. Para cualquier `preexistingInstallments` recibido por API (compatibilidad hasta Sub-Spec 02): respetar `item.firstStatementPeriod` cuando viene explícito (pudiendo ser tanto `schedule.openingStatementPeriod` si esa cuota ya entró en el extracto cerrado impago como `schedule.openCyclePeriod` o posterior), con fallback determinista a `schedule.openCyclePeriod` si se omite.
 
 ### 2.2 `credit-card-mapper.ts` (`backend/src/credit-cards/application/credit-card-mapper.ts`)
 
 1. Calcular `nextPaymentDue = computeCreditCardNextPaymentDue({ cycles, todayIso, decimalPlaces, rateToBase })` e incluirlo en `cardDto`.
 2. Calcular `openingBalanceRemaining` sumando el neto `CREDIT - DEBIT` en moneda nativa de `card.openingTransactionId` dentro de `transactionsById` (o `0` si `openingTransactionId === null`) e incluirlo en `cardDto`.
-3. Corregir `canDelete`: reemplazar `const hasClosedStatements = statements.some((s) => s.closedAt !== null);` por `hasUserClosedStatements` excluyendo únicamente el statement de apertura intacto (`isUntouchedOnboardingStatement`):
-   - `s.closedAt !== null`
-   - Sin `closingChargesTransactionId`, sin `closingChargesJson` no vacío, sin `balanceAdjustmentTransactionId`, sin `balanceAdjustmentMetaJson`, sin `minimumPayment`, sin `closedByCatchup`, sin `needsReview`.
-   - `s.statementPeriod === openingPeriod` (obtenido desde `cycleOverridesMap.get(card.openingTransactionId)` o `windows[0]?.period`).
-   - La tarjeta posee `openingTransactionId` o planes `isPreexisting`.
-   - Si existen `card.createdAt` y `s.createdAt`, `Math.abs(closedAt - card.createdAt) <= 60_000` ms.
-   - Nota: si el usuario luego re-edita/ajusta ese extracto desde `CloseOrAdjustStatementUseCase`, verificar que `CloseOrAdjustStatementUseCase` actualice `statement.closedAt = new Date()` (o que la edición de fecha/cargos/ajuste invalide `isUntouchedOnboardingStatement`) para que un extracto editado manualmente pase a bloquear `canDelete` correctamente.
+3. Corregir `canDelete`:
+   - Mapear `createdAt?: Date` y `updatedAt?: Date` en `CreditCardStatement` (`backend/src/credit-cards/domain/credit-card.model.ts`) y en `CreditCardMapper.statementToDomain` (`backend/src/credit-cards/infrastructure/persistence/mappers/credit-card.mapper.ts`).
+   - En `CloseOrAdjustStatementUseCase`: al guardar un cierre o ajuste manual de extracto, actualizar `statement.closedAt = new Date()` (de modo que cualquier edición manual actualice `updatedAt` y `closedAt`).
+   - Reemplazar `const hasClosedStatements = statements.some((s) => s.closedAt !== null);` por `hasUserClosedStatements` excluyendo únicamente el statement de apertura intacto (`isUntouchedOnboardingStatement`):
+     - `s.closedAt !== null`
+     - Sin `closingChargesTransactionId`, sin `closingChargesJson` no vacío, sin `balanceAdjustmentTransactionId`, sin `balanceAdjustmentMetaJson`, sin `minimumPayment`, sin `closedByCatchup`, sin `needsReview`.
+     - `s.statementPeriod === openingPeriod` (obtenido desde `cycleOverridesMap.get(card.openingTransactionId)` o `windows[0]?.period`).
+     - La tarjeta posee `openingTransactionId` o planes `isPreexisting`.
+     - El statement no fue re-guardado tras su creación inicial: si existen `s.createdAt` y `s.updatedAt`, `Math.abs(s.updatedAt.getTime() - s.createdAt.getTime()) <= 2_000` ms, y si existe `card.createdAt`, `Math.abs(s.closedAt.getTime() - card.createdAt.getTime()) <= 10_000` ms.
 
-### 2.3 `CompleteOnboardingUseCase` (`backend/src/onboarding/application/complete-onboarding.use-case.ts`)
+### 2.3 `OnboardingController` y `CompleteOnboardingUseCase` (`backend/src/onboarding/`)
 
-- Pasar `nextClosingDate`, `nextDueDate`, `defaultClosingDay`, `defaultDueDay` y `preexistingInstallments` a `this.createCreditCardUseCase.createCard(...)`.
+- Aceptar `timezoneOffset` (query param opcional en `POST /api/v1/onboarding/complete`, enviado desde el frontend vía `new Date().getTimezoneOffset()`) y propagarlo a `CompleteOnboardingUseCase.execute(userId, dto, timezoneOffset)`.
+- Usar `resolveTodayIso(timezoneOffset)` en lugar de `new Date().toISOString().substring(0, 10)` para calcular `today` (evita corrimientos de fecha en zonas `UTC-3`/`UTC-4` entre 21:00 y 23:59 hora local que dispararían falsamente la Rama B1).
+- Pasar `nextClosingDate`, `nextDueDate`, `defaultClosingDay`, `defaultDueDay`, `preexistingInstallments` y `timezoneOffset` a `this.createCreditCardUseCase.createCard(...)`.
 - Determinar `openingMode = normalizedOpeningBalance > 0 ? 'EXISTING' : 'NEW'` (sin romper compatibilidad si llegan solo días o si llegan las 2 fechas reales).
 
 ### 2.4 `GetDashboardSummaryUseCase` (`backend/src/dashboard/application/get-dashboard-summary.use-case.ts`)
@@ -219,7 +233,7 @@ Ubicación: `frontend/src/components/credit-cards/CreditCardOnboardingForm.tsx`.
     - Switch `Nueva (saldo 0)` / `Ya la vengo usando`.
     - Campo `Fecha de referencia`.
     - Los 3 cuadritos de origen contable (`CreditCardOriginTiles` deja de usarse en el alta — siempre se registra contra `CAPITAL_ADJUSTMENT` / Saldo inicial; `CreditCardOriginTiles` se conserva únicamente para `StatementCloseWorkspace`).
-    - Los campos `Día aprox. de cierre` y `Día aprox. de vencimiento` (siguen existiendo en `CreditCardConfigModal` para editar días de ciclos futuros).
+    - Los campos `Día aprox. de cierre` y `Día aprox. de vencimiento` (el alta usa únicamente las 2 fechas reales `Próximo cierre` y `Próximo vencimiento`, con una referencia discreta de que los meses lejanos se proyectan aproximadamente a partir de esos días).
   - **Línea sutil de estado (1 línea corta, sin cajas ni banners ruidosos):**
     - Cuando las fechas son válidas, calcula `resolveCreditCardOnboardingSchedule` y muestra una línea discreta al pie: ej. `Extracto cerrado vence 06/01/2027` o `Ciclo en curso · vence 06/01/2027` o `Sin deuda · Próximo cierre 18/01/2027`.
   - **Punto de extensión limpio para Sub-Spec 02:** prop opcional `renderInstallmentsSection?: (...) => React.ReactNode` (o slot integrado en Sub-Spec 02) para enchufar el check `Una parte de esta deuda está en cuotas` sin duplicar código entre `/onboarding` y `Nueva tarjeta`.
@@ -249,14 +263,15 @@ Ubicación: `frontend/src/components/credit-cards/CreditCardOnboardingForm.tsx`.
      - `2026-12` queda `CLOSED` con `dueDate = '2027-01-06'`.
      - `card.nextPaymentDue` apunta a `2026-12` (`2027-01-06`, `1500000`).
      - `CreditCardCashFlowAdapter` emite el `OUTFLOW` en **`2027-01`** (`2027-01-06`), **NO** en febrero.
-     - Al pagar `1500000` el `2027-01-04`, el `OUTFLOW` baja a `0` y `nextPaymentDue` pasa a `null`.
+     - Al pagar `1500000` el `2027-01-04` (evaluando con `referenceDate = '2027-01-04'`), el `OUTFLOW` baja a `0` y `nextPaymentDue` pasa a `null`.
    - Escenario `today = 2026-12-03`, `nextClosingDate = '2026-12-24'`, `nextDueDate = '2026-12-10'`, `openingBalance = 1500000` → `OUTFLOW` en **`2026-12`** (`2026-12-10`), **NO** en enero.
 3. **`backend/test/credit-cards/application/delete-credit-card.use-case.spec.ts` y `credit-card-mapper.spec.ts`:**
+   - **Test guardián de Invariante 2.8 (OBLIGATORIO):** crear tarjeta con plan de cuotas **con interés estimado `A1`** (`interestTransactionId === null`) en el ciclo abierto y verificar que **`card.totalDebt` iguala exactamente al saldo real de `liabilityAccountId` en el Libro Diario** (sin sumar el interés no devengado), mientras `selectedCycle.totalStatement` / `forecastPayable` sí proyectan el interés estimado del cierre.
    - Tarjeta recién creada con extracto de apertura auto-cerrado tiene `canDelete === true` y se elimina limpiamente restaurando `Capital` a `0`.
    - Apenas se edita/cierra manualmente un extracto o se agrega un movimiento, `canDelete` pasa a `false`.
 4. **`backend/test/dashboard/` y `backend/test/onboarding/`:**
    - `GetDashboardSummaryUseCase`: tarjeta con extracto cerrado impago a 18 días aparece en *Próximos Vencimientos* con monto exacto; desaparece al pagarse completo.
-   - `CompleteOnboardingUseCase`: acepta `nextClosingDate` y `nextDueDate` y crea tarjeta sin corrimiento de mes.
+   - `CompleteOnboardingUseCase`: acepta `nextClosingDate`, `nextDueDate` y `timezoneOffset` (probando escenario nocturno `UTC-3` a las 22:30 hora local) y crea tarjeta sin corrimiento de mes ni falso auto-cierre.
 5. **Frontend (`CreditCardsUI.test.tsx`, `OnboardingWizard.test.tsx`):**
    - `NewCreditCardModal` y `StepCreditCards` renderizan el formulario compartido de 4 datos (sin `Fecha de referencia`, sin switch Nueva/Existente, sin 3 cuadritos) y envían `nextClosingDate`/`nextDueDate`.
    - `CreditCardDetailPage` y `RecordCardPaymentModal` muestran y precargan `nextPaymentDue`.
