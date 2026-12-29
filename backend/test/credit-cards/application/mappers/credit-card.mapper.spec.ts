@@ -39,8 +39,6 @@ describe('credit-card.mapper', () => {
           closingChargesTransactionId: null,
           balanceAdjustmentMetaJson: null,
           balanceAdjustmentTransactionId: null,
-          closedAt: new Date('2026-09-25T10:00:00.000Z'),
-          closedByCatchup: false,
         },
       ],
       installmentPlans: [
@@ -65,7 +63,6 @@ describe('credit-card.mapper', () => {
           refundedBilledCapital: null,
           decayFeeTransactionId: null,
           refundTransactionId: null,
-          terminationSnapshotJson: null,
           installments: [
             {
               id: 'i1',
@@ -75,7 +72,7 @@ describe('credit-card.mapper', () => {
               principalAmount: 100,
               interestAmount: 0,
               interestTransactionId: null,
-              absorbedByCatchup: false,
+              interestPostingState: 'SKIPPED',
               status: 'SCHEDULED',
             },
             {
@@ -86,7 +83,7 @@ describe('credit-card.mapper', () => {
               principalAmount: 100,
               interestAmount: 0,
               interestTransactionId: null,
-              absorbedByCatchup: false,
+              interestPostingState: 'SKIPPED',
               status: 'SCHEDULED',
             },
             {
@@ -97,7 +94,7 @@ describe('credit-card.mapper', () => {
               principalAmount: 100,
               interestAmount: 0,
               interestTransactionId: null,
-              absorbedByCatchup: false,
+              interestPostingState: 'SKIPPED',
               status: 'SCHEDULED',
             },
           ],

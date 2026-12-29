@@ -1,18 +1,16 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { CloseOrAdjustStatementUseCase } from '@/credit-cards/application/use-cases/close-or-adjust-statement.use-case';
+import { AdjustStatementUseCase } from '@/credit-cards/application/use-cases/adjust-statement.use-case';
+import { CancelPendingInstallmentsUseCase } from '@/credit-cards/application/use-cases/cancel-pending-installments.use-case';
 import { CreateCreditCardUseCase } from '@/credit-cards/application/use-cases/create-credit-card.use-case';
 import { CreateInstallmentPlanUseCase } from '@/credit-cards/application/use-cases/create-installment-plan.use-case';
-import { DecayInstallmentPlanUseCase } from '@/credit-cards/application/use-cases/decay-installment-plan.use-case';
 import { DeleteCreditCardUseCase } from '@/credit-cards/application/use-cases/delete-credit-card.use-case';
 import { DeleteInstallmentPlanUseCase } from '@/credit-cards/application/use-cases/delete-installment-plan.use-case';
 import { GetCreditCardPaymentPlanUseCase } from '@/credit-cards/application/use-cases/get-credit-card-payment-plan.use-case';
 import { GetCreditCardsUseCase } from '@/credit-cards/application/use-cases/get-credit-cards.use-case';
 import { RecordCreditCardPaymentUseCase } from '@/credit-cards/application/use-cases/record-credit-card-payment.use-case';
 import { RecordCreditCardRefundUseCase } from '@/credit-cards/application/use-cases/record-credit-card-refund.use-case';
-import { RefundInstallmentPlanUseCase } from '@/credit-cards/application/use-cases/refund-installment-plan.use-case';
 import { SetTransactionCycleOverrideUseCase } from '@/credit-cards/application/use-cases/set-transaction-cycle-override.use-case';
 import { ToggleArchiveCreditCardUseCase } from '@/credit-cards/application/use-cases/toggle-archive-credit-card.use-case';
-import { UndoInstallmentPlanTerminationUseCase } from '@/credit-cards/application/use-cases/undo-installment-plan-termination.use-case';
 import { UpdateCreditCardUseCase } from '@/credit-cards/application/use-cases/update-credit-card.use-case';
 import { UpdateInstallmentPlanUseCase } from '@/credit-cards/application/use-cases/update-installment-plan.use-case';
 import { UpsertCreditCardPaymentPlanUseCase } from '@/credit-cards/application/use-cases/upsert-credit-card-payment-plan.use-case';
@@ -31,10 +29,8 @@ describe('CreditCardController', () => {
   let recordCreditCardPaymentUseCase: { execute: jest.Mock };
   let recordCreditCardRefundUseCase: { execute: jest.Mock };
   let setTransactionCycleOverrideUseCase: { execute: jest.Mock };
-  let closeOrAdjustStatementUseCase: { execute: jest.Mock };
-  let decayInstallmentPlanUseCase: { execute: jest.Mock };
-  let refundInstallmentPlanUseCase: { execute: jest.Mock };
-  let undoInstallmentPlanTerminationUseCase: { execute: jest.Mock };
+  let adjustStatementUseCase: { execute: jest.Mock };
+  let cancelPendingInstallmentsUseCase: { execute: jest.Mock };
   let getCreditCardPaymentPlanUseCase: { execute: jest.Mock };
   let upsertCreditCardPaymentPlanUseCase: { execute: jest.Mock };
 
@@ -52,10 +48,8 @@ describe('CreditCardController', () => {
     recordCreditCardPaymentUseCase = { execute: jest.fn() };
     recordCreditCardRefundUseCase = { execute: jest.fn() };
     setTransactionCycleOverrideUseCase = { execute: jest.fn() };
-    closeOrAdjustStatementUseCase = { execute: jest.fn() };
-    decayInstallmentPlanUseCase = { execute: jest.fn() };
-    refundInstallmentPlanUseCase = { execute: jest.fn() };
-    undoInstallmentPlanTerminationUseCase = { execute: jest.fn() };
+    adjustStatementUseCase = { execute: jest.fn() };
+    cancelPendingInstallmentsUseCase = { execute: jest.fn() };
     getCreditCardPaymentPlanUseCase = { execute: jest.fn() };
     upsertCreditCardPaymentPlanUseCase = { execute: jest.fn() };
 
@@ -76,12 +70,10 @@ describe('CreditCardController', () => {
           provide: SetTransactionCycleOverrideUseCase,
           useValue: setTransactionCycleOverrideUseCase,
         },
-        { provide: CloseOrAdjustStatementUseCase, useValue: closeOrAdjustStatementUseCase },
-        { provide: DecayInstallmentPlanUseCase, useValue: decayInstallmentPlanUseCase },
-        { provide: RefundInstallmentPlanUseCase, useValue: refundInstallmentPlanUseCase },
+        { provide: AdjustStatementUseCase, useValue: adjustStatementUseCase },
         {
-          provide: UndoInstallmentPlanTerminationUseCase,
-          useValue: undoInstallmentPlanTerminationUseCase,
+          provide: CancelPendingInstallmentsUseCase,
+          useValue: cancelPendingInstallmentsUseCase,
         },
         { provide: GetCreditCardPaymentPlanUseCase, useValue: getCreditCardPaymentPlanUseCase },
         {
@@ -165,18 +157,18 @@ describe('CreditCardController', () => {
       { requestedPeriod: '2026-10', timezoneOffset: 0 },
     );
 
-    const closeBody = { action: 'CLOSE' } as never;
-    await controller.closeOrAdjustStatement(user, 'cc-1', '2026-10', closeBody, '180');
-    expect(closeOrAdjustStatementUseCase.execute).toHaveBeenCalledWith(
+    const adjustBody = { closingDate: '2026-10-24', dueDate: '2026-11-10' } as never;
+    await controller.adjustStatement(user, 'cc-1', '2026-10', adjustBody, '180');
+    expect(adjustStatementUseCase.execute).toHaveBeenCalledWith(
       'user-1',
       'cc-1',
       '2026-10',
-      closeBody,
+      adjustBody,
       180,
     );
   });
 
-  it('delegates installment plan creation, deletion, termination, and undo endpoints', async () => {
+  it('delegates installment plan creation, deletion, and cancel-pending endpoints', async () => {
     const createPlanBody = { description: 'TV' } as never;
     await controller.createInstallmentPlan(user, 'cc-1', createPlanBody, '180');
     expect(createInstallmentPlanUseCase.execute).toHaveBeenCalledWith(
@@ -204,31 +196,13 @@ describe('CreditCardController', () => {
       180,
     );
 
-    const decayBody = { terminatedAtDate: '2026-10-15' } as never;
-    await controller.decayInstallmentPlan(user, 'cc-1', 'plan-1', decayBody, '180');
-    expect(decayInstallmentPlanUseCase.execute).toHaveBeenCalledWith(
+    const cancelBody = { mode: 'REFUND', effectiveDate: '2026-10-15' } as never;
+    await controller.cancelPendingInstallments(user, 'cc-1', 'plan-1', cancelBody, '180');
+    expect(cancelPendingInstallmentsUseCase.execute).toHaveBeenCalledWith(
       'user-1',
       'cc-1',
       'plan-1',
-      decayBody,
-      180,
-    );
-
-    const refundPlanBody = { terminatedAtDate: '2026-10-15' } as never;
-    await controller.refundInstallmentPlan(user, 'cc-1', 'plan-1', refundPlanBody, '180');
-    expect(refundInstallmentPlanUseCase.execute).toHaveBeenCalledWith(
-      'user-1',
-      'cc-1',
-      'plan-1',
-      refundPlanBody,
-      180,
-    );
-
-    await controller.undoInstallmentPlanTermination(user, 'cc-1', 'plan-1', '180');
-    expect(undoInstallmentPlanTerminationUseCase.execute).toHaveBeenCalledWith(
-      'user-1',
-      'cc-1',
-      'plan-1',
+      cancelBody,
       180,
     );
   });

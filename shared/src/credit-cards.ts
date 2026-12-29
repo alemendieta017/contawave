@@ -34,22 +34,25 @@ export const CreditCardCounterpartTypeSchema = z.enum([
 ]);
 export type CreditCardCounterpartType = z.infer<typeof CreditCardCounterpartTypeSchema>;
 
-export const CreditCardStatementDerivedStatusSchema = z.enum([
-  'OPEN',
-  'INACTIVE',
-  'PENDING_CLOSE',
-  'CLOSED',
-  'CLOSED_BY_CATCHUP',
-]);
+export const CreditCardStatementDerivedStatusSchema = z.enum(['OPEN', 'INACTIVE', 'CLOSED']);
 export type CreditCardStatementDerivedStatus = z.infer<
   typeof CreditCardStatementDerivedStatusSchema
 >;
 
-export const CreditCardInstallmentPlanStatusSchema = z.enum(['ACTIVE', 'DECAYED', 'REFUNDED']);
+export const CreditCardInstallmentPlanStatusSchema = z.enum(['ACTIVE', 'FINISHED']);
 export type CreditCardInstallmentPlanStatus = z.infer<typeof CreditCardInstallmentPlanStatusSchema>;
 
-export const CreditCardInstallmentStatusSchema = z.enum(['SCHEDULED', 'ACCELERATED', 'CANCELLED']);
+export const CreditCardInstallmentStatusSchema = z.enum(['SCHEDULED', 'CANCELLED']);
 export type CreditCardInstallmentStatus = z.infer<typeof CreditCardInstallmentStatusSchema>;
+
+export const CreditCardInstallmentInterestPostingStateSchema = z.enum([
+  'PENDING',
+  'POSTED',
+  'SKIPPED',
+]);
+export type CreditCardInstallmentInterestPostingState = z.infer<
+  typeof CreditCardInstallmentInterestPostingStateSchema
+>;
 
 export const CreditCardMovementKindSchema = z.enum([
   'OPENING_BALANCE',
@@ -348,14 +351,6 @@ export const ClosingChargeInputSchema = z.object({
 });
 export type ClosingChargeInput = z.infer<typeof ClosingChargeInputSchema>;
 
-export const InstallmentInterestOverrideInputSchema = z.object({
-  installmentId: z.string().uuid('Cuota inválida'),
-  interestAmount: z.number().min(0, 'El interés no puede ser negativo'),
-});
-export type InstallmentInterestOverrideInput = z.infer<
-  typeof InstallmentInterestOverrideInputSchema
->;
-
 export const StatementBalanceAdjustmentInputSchema = z
   .object({
     bankTotal: z.number(),
@@ -373,7 +368,7 @@ export const StatementBalanceAdjustmentInputSchema = z
   });
 export type StatementBalanceAdjustmentInput = z.infer<typeof StatementBalanceAdjustmentInputSchema>;
 
-export const CloseOrAdjustStatementRequestSchema = z
+export const AdjustStatementRequestSchema = z
   .object({
     closingDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD'),
     dueDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD'),
@@ -389,12 +384,7 @@ export const CloseOrAdjustStatementRequestSchema = z
       .optional(),
     minimumPayment: z.number().min(0, 'El pago mínimo no puede ser negativo').nullable().optional(),
     closingCharges: z.array(ClosingChargeInputSchema).optional().default([]),
-    installmentInterestOverrides: z
-      .array(InstallmentInterestOverrideInputSchema)
-      .optional()
-      .default([]),
     balanceAdjustment: StatementBalanceAdjustmentInputSchema.nullable().optional(),
-    catchUpOlderPending: z.boolean().optional().default(true),
   })
   .superRefine((data, ctx) => {
     if (data.dueDate < data.closingDate) {
@@ -412,20 +402,19 @@ export const CloseOrAdjustStatementRequestSchema = z
       });
     }
   });
-export type CloseOrAdjustStatementRequest = z.infer<typeof CloseOrAdjustStatementRequestSchema>;
+export type AdjustStatementRequest = z.infer<typeof AdjustStatementRequestSchema>;
 
-export const DecayInstallmentPlanRequestSchema = z.object({
-  decayDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD'),
-  decayFee: z.number().min(0, 'La comisión no puede ser negativa').optional().default(0),
+export const CancelPendingInstallmentsRequestSchema = z.object({
+  mode: z.enum(['REFUND', 'ACCELERATE']),
+  effectiveDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD'),
+  includeBilledCapital: z.boolean().optional().default(false),
+  counterpartAccountId: z.string().uuid('Cuenta contrapartida inválida').nullable().optional(),
+  feeAmount: z.number().min(0, 'La comisión no puede ser negativa').optional().default(0),
   feeExpenseAccountId: z.string().uuid('Categoría inválida').nullable().optional(),
 });
-export type DecayInstallmentPlanRequest = z.infer<typeof DecayInstallmentPlanRequestSchema>;
-
-export const RefundInstallmentPlanRequestSchema = z.object({
-  refundDate: z.string().regex(ISO_DATE_REGEX, 'Formato debe ser YYYY-MM-DD'),
-  counterpartAccountId: z.string().uuid('Cuenta contrapartida inválida').nullable().optional(),
-});
-export type RefundInstallmentPlanRequest = z.infer<typeof RefundInstallmentPlanRequestSchema>;
+export type CancelPendingInstallmentsRequest = z.infer<
+  typeof CancelPendingInstallmentsRequestSchema
+>;
 
 // Phase 3 Schemas (12-Month Payment Planning & Rolling Forecast)
 export const CreditCardPaymentPlanItemInputSchema = z.object({
@@ -558,7 +547,6 @@ export interface CreditCardMovementDto {
   canDeferToNext: boolean;
   canRevertDefer: boolean;
   interestPosted?: boolean;
-  absorbedByCatchup?: boolean;
 }
 
 export interface CreditCardStatementSummaryDto {
@@ -570,8 +558,6 @@ export interface CreditCardStatementSummaryDto {
   nextClosingDate: string | null;
   nextDueDate: string | null;
   minimumPayment: number | null;
-  closedAt: string | null;
-  closedByCatchup: boolean;
   derivedStatus: CreditCardStatementDerivedStatus;
   previousClosingBalance: number;
   paymentsRealized: number; // <= 0
@@ -606,7 +592,7 @@ export interface CreditCardInstallmentDto {
   principalAmount: number;
   interestAmount: number;
   interestTransactionId: string | null;
-  absorbedByCatchup: boolean;
+  interestPostingState: CreditCardInstallmentInterestPostingState;
   status: CreditCardInstallmentStatus;
   isLocked?: boolean;
 }
@@ -635,7 +621,6 @@ export interface CreditCardInstallmentPlanDto {
   refundedBilledCapital: number | null;
   decayFeeTransactionId: string | null;
   refundTransactionId: string | null;
-  canUndoTermination: boolean;
   nextInstallmentPeriod: string | null;
   nextInstallmentNumber: number | null;
   futureCapital: number;
@@ -677,8 +662,6 @@ export interface CreditCardListItemDto {
   activePeriod: string;
   activeStatement: CreditCardStatementSummaryDto;
   nextPaymentDue?: CreditCardNextPaymentDueDto | null;
-  pendingCloseCount: number;
-  pendingClosePeriods: string[];
   totalDebt: number;
   totalDebtBase: number;
   availableCredit: number | null;
@@ -701,7 +684,6 @@ export interface CreditCardsPortfolioKpisDto {
   utilizationPct: number | null;
   activeCardsCount: number;
   archivedCardsCount: number;
-  totalPendingCloseCount: number;
   nextDue: {
     creditCardId: string;
     creditCardName: string;
@@ -1320,8 +1302,6 @@ export interface PersistedStatementSnapshot {
   balanceAdjustmentMeta: CreditCardBalanceAdjustmentMetaDto | null;
   balanceAdjustmentTransactionId: string | null;
   balanceAdjustmentAmount: number;
-  closedAt: string | null;
-  closedByCatchup: boolean;
 }
 
 export interface CreditCardCycleWindow {
@@ -1482,33 +1462,29 @@ export function buildCreditCardCycleWindows(params: {
 export function deriveCreditCardStatementStatus(params: {
   todayIso: string;
   closingDate: string;
-  closedAt: string | null;
-  closedByCatchup: boolean;
   hasActivityOrBalance: boolean;
 }): CreditCardStatementDerivedStatus {
-  const { todayIso, closingDate, closedAt, closedByCatchup, hasActivityOrBalance } = params;
-
-  if (closedAt !== null) {
-    if (closedByCatchup) return 'CLOSED_BY_CATCHUP';
-    return 'CLOSED';
-  }
-
-  if (todayIso <= closingDate) {
+  if (params.todayIso <= params.closingDate) {
     return 'OPEN';
   }
-
-  return hasActivityOrBalance ? 'PENDING_CLOSE' : 'INACTIVE';
+  return params.hasActivityOrBalance ? 'CLOSED' : 'INACTIVE';
 }
 
 export interface RawCardLedgerMovement {
   id: string;
   transactionId: string;
-  kind: 'OPENING_BALANCE' | 'PURCHASE' | 'PAYMENT' | 'REFUND' | 'BALANCE_ADJUSTMENT';
+  kind:
+    | 'OPENING_BALANCE'
+    | 'PURCHASE'
+    | 'INSTALLMENT_INTEREST'
+    | 'PAYMENT'
+    | 'REFUND'
+    | 'BALANCE_ADJUSTMENT';
   date: string;
   description: string;
   counterpartAccountId: string | null;
   counterpartAccountName: string | null;
-  amount: number; // Signed native impact: > 0 for purchase/opening, < 0 for payment/refund
+  amount: number; // Signed native impact: > 0 for purchase/opening/interest, < 0 for payment/refund
   touchesCash: boolean;
 }
 
@@ -1536,7 +1512,6 @@ export interface RawCardInstallmentPlan {
   decayFeeAccountId?: string | null;
   decayFeeAccountName?: string | null;
   refundTransactionId: string | null;
-  canUndoTermination: boolean;
   createdAt: string;
   installments: Array<{
     id: string;
@@ -1545,7 +1520,7 @@ export interface RawCardInstallmentPlan {
     principalAmount: number;
     interestAmount: number;
     interestTransactionId: string | null;
-    absorbedByCatchup: boolean;
+    interestPostingState: CreditCardInstallmentInterestPostingState;
     status: CreditCardInstallmentStatus;
   }>;
 }
@@ -1559,8 +1534,7 @@ interface ScheduledInstallmentEntry {
   targetStatementPeriod: string;
   principalAmount: number;
   interestAmount: number;
-  interestTransactionId: string | null;
-  absorbedByCatchup: boolean;
+  interestPostingState: CreditCardInstallmentInterestPostingState;
 }
 
 function resolveMovementOriginModule(
@@ -1628,6 +1602,7 @@ function appendLedgerMovements(params: {
       canDeferToNext:
         !isSystemKind && !isOverridden && windowByPeriod.has(addMonthsToPeriod(naturalPeriod, 1)),
       canRevertDefer: !isSystemKind && isOverridden,
+      ...(mv.kind === 'INSTALLMENT_INTEREST' ? { interestPosted: true } : {}),
     });
   }
 }
@@ -1646,8 +1621,7 @@ function appendScheduledInstallmentMovements(
       targetStatementPeriod: inst.targetStatementPeriod,
       principalAmount: Number(inst.principalAmount),
       interestAmount: Number(inst.interestAmount || 0),
-      interestTransactionId: inst.interestTransactionId,
-      absorbedByCatchup: Boolean(inst.absorbedByCatchup),
+      interestPostingState: inst.interestPostingState,
     });
 
     const win = windowByPeriod.get(inst.targetStatementPeriod);
@@ -1678,11 +1652,11 @@ function appendScheduledInstallmentMovements(
       canRevertDefer: false,
     });
 
-    if (plan.withInterest || Number(inst.interestAmount || 0) > 0 || inst.interestTransactionId) {
+    if (inst.interestPostingState === 'PENDING' && Number(inst.interestAmount || 0) > 0) {
       list.push({
         id: `inst-int-${inst.id}`,
         kind: 'INSTALLMENT_INTEREST',
-        transactionId: inst.interestTransactionId,
+        transactionId: null,
         installmentId: inst.id,
         planId: plan.id,
         installmentNumber: inst.installmentNumber,
@@ -1697,11 +1671,10 @@ function appendScheduledInstallmentMovements(
         naturalPeriod: inst.targetStatementPeriod,
         effectivePeriod: inst.targetStatementPeriod,
         isOverridden: false,
-        canEditInline: true,
+        canEditInline: false,
         canDeferToNext: false,
         canRevertDefer: false,
-        interestPosted: Boolean(inst.interestTransactionId),
-        absorbedByCatchup: Boolean(inst.absorbedByCatchup),
+        interestPosted: false,
       });
     }
   }
@@ -1712,11 +1685,11 @@ function appendTerminatedPlanMovements(
   movementsByPeriod: Map<string, CreditCardMovementDto[]>,
   decimalPlaces: number,
 ): void {
-  if (!plan.terminatedStatementPeriod) return;
+  if (plan.status !== 'FINISHED' || !plan.terminatedStatementPeriod) return;
   const list = movementsByPeriod.get(plan.terminatedStatementPeriod);
   if (!list) return;
 
-  if (plan.status === 'DECAYED' && Number(plan.acceleratedCapitalAmount || 0) > 0) {
+  if (Number(plan.acceleratedCapitalAmount || 0) > 0) {
     list.push({
       id: `plan-decay-${plan.id}`,
       kind: 'PLAN_DECAY',
@@ -1743,7 +1716,7 @@ function appendTerminatedPlanMovements(
         transactionId: plan.decayFeeTransactionId,
         planId: plan.id,
         date: plan.terminatedAtDate || plan.purchaseDate,
-        description: `Comisión por decaimiento — ${plan.description}`,
+        description: `Comisión por adelanto de cuotas — ${plan.description}`,
         counterpartAccountId: plan.decayFeeAccountId || null,
         counterpartAccountName: plan.decayFeeAccountName || null,
         amount: roundCreditCardMoney(Number(plan.decayFeeAmount), decimalPlaces),
@@ -1757,7 +1730,7 @@ function appendTerminatedPlanMovements(
         canRevertDefer: false,
       });
     }
-  } else if (plan.status === 'REFUNDED' && Number(plan.refundedBilledCapital || 0) > 0) {
+  } else if (Number(plan.refundedBilledCapital || 0) > 0) {
     list.push({
       id: `plan-refund-${plan.id}`,
       kind: 'PLAN_REFUND',
@@ -1859,10 +1832,6 @@ function tallyCycleMovements(movements: CreditCardMovementDto[]): {
         refundsAndCredits += mv.amount; // <= 0
         break;
       case 'INSTALLMENT_INTEREST':
-        if (!mv.absorbedByCatchup) {
-          financialCharges += mv.amount;
-        }
-        break;
       case 'CLOSING_CHARGE':
       case 'PLAN_DECAY_FEE':
         financialCharges += mv.amount;
@@ -1914,7 +1883,7 @@ export function computeCreditCardStatementChain(params: {
     deferredOutByPeriod,
   });
 
-  // 2. Place installment principal & interest lines (A1) + DECAYED / REFUNDED plan impacts
+  // 2. Place installment principal & interest lines (A1) + FINISHED plan impacts
   const allScheduledInstallments: ScheduledInstallmentEntry[] = [];
   for (const plan of installmentPlans) {
     appendScheduledInstallmentMovements(
@@ -1978,8 +1947,7 @@ export function computeCreditCardStatementChain(params: {
         .filter(
           (inst) =>
             comparePeriods(inst.targetStatementPeriod, win.period) <= 0 &&
-            !inst.interestTransactionId &&
-            !inst.absorbedByCatchup &&
+            inst.interestPostingState === 'PENDING' &&
             inst.interestAmount > 0,
         )
         .reduce((sum, inst) => sum + inst.interestAmount, 0),
@@ -2005,8 +1973,6 @@ export function computeCreditCardStatementChain(params: {
     const derivedStatus = deriveCreditCardStatementStatus({
       todayIso,
       closingDate: win.closingDate,
-      closedAt: persisted?.closedAt || null,
-      closedByCatchup: Boolean(persisted?.closedByCatchup),
       hasActivityOrBalance,
     });
 
@@ -2019,8 +1985,6 @@ export function computeCreditCardStatementChain(params: {
       nextClosingDate: persisted?.nextClosingDate || null,
       nextDueDate: persisted?.nextDueDate || null,
       minimumPayment: persisted?.minimumPayment ?? null,
-      closedAt: persisted?.closedAt || null,
-      closedByCatchup: Boolean(persisted?.closedByCatchup),
       derivedStatus,
       previousClosingBalance,
       paymentsRealized,
@@ -2131,13 +2095,11 @@ export function computeCreditCardsPortfolioKpis(
   let totalCreditLimitSum = 0;
   let totalAvailableCreditSum = 0;
   let hasAnyLimit = false;
-  let totalPendingCloseCount = 0;
   let nextDue: CreditCardsPortfolioKpisDto['nextDue'] = null;
 
   for (const card of activeCards) {
     const rate = card.rateToBase > 0 ? card.rateToBase : 1;
     totalDebtBase += card.totalDebtBase;
-    totalPendingCloseCount += card.pendingCloseCount;
 
     if (card.creditLimit !== null && card.creditLimit > 0) {
       hasAnyLimit = true;
@@ -2183,7 +2145,6 @@ export function computeCreditCardsPortfolioKpis(
     utilizationPct,
     activeCardsCount: activeCards.length,
     archivedCardsCount,
-    totalPendingCloseCount,
     nextDue,
   };
 }
@@ -2230,7 +2191,8 @@ function collectActiveScheduledInstallments(
         result.push({
           targetStatementPeriod: inst.targetStatementPeriod,
           principalAmount: Number(inst.principalAmount),
-          interestAmount: Number(inst.interestAmount || 0),
+          interestAmount:
+            inst.interestPostingState === 'SKIPPED' ? 0 : Number(inst.interestAmount || 0),
         });
       }
     }
@@ -2806,8 +2768,6 @@ export function recalculateCreditCardPaymentPlanPreview(
 }
 
 export interface CreditCardDeleteBlockContext {
-  hasClosedStatements: boolean;
-  postedPlanInterests: boolean;
   nonPreexistingPlansCount: number;
   additionalMovementsCount: number;
 }
@@ -2817,16 +2777,7 @@ function formatItemCount(count: number, singular: string, plural: string): strin
 }
 
 export function buildCreditCardDeleteBlockReason(ctx: CreditCardDeleteBlockContext): string | null {
-  const {
-    hasClosedStatements,
-    postedPlanInterests,
-    nonPreexistingPlansCount,
-    additionalMovementsCount,
-  } = ctx;
-
-  if (hasClosedStatements || postedPlanInterests) {
-    return 'Tiene extractos cerrados y no se puede eliminar. Puedes archivarla cuando su deuda sea 0.';
-  }
+  const { nonPreexistingPlansCount, additionalMovementsCount } = ctx;
 
   const totalItems = nonPreexistingPlansCount + additionalMovementsCount;
   if (totalItems === 0) return null;

@@ -1,4 +1,5 @@
 import { Account } from '@/accounts/domain/models/account.model';
+import { CreditCardDueInterestService } from '@/credit-cards/application/services/credit-card-due-interest.service';
 import { CreateCreditCardUseCase } from '@/credit-cards/application/use-cases/create-credit-card.use-case';
 import { CreateInstallmentPlanUseCase } from '@/credit-cards/application/use-cases/create-installment-plan.use-case';
 import {
@@ -12,6 +13,13 @@ import {
 import { createInMemoryCardHarness } from '../../helpers/credit-card-harness';
 
 function makePlanUseCases(h: ReturnType<typeof createInMemoryCardHarness>) {
+  const dueInterestService = new CreditCardDueInterestService(
+    h.txManager,
+    h.creditCardRepository,
+    h.accountRepository,
+    h.systemAccountService,
+    h.userCurrencyService,
+  );
   return {
     createUc: new CreateCreditCardUseCase(
       h.txManager,
@@ -29,6 +37,7 @@ function makePlanUseCases(h: ReturnType<typeof createInMemoryCardHarness>) {
       h.systemAccountService,
       h.userCurrencyService,
       h.creditCardReadService,
+      dueInterestService,
     ),
   };
 }
@@ -46,23 +55,7 @@ describe('CreateInstallmentPlanUseCase', () => {
 
   it('creates N-installment plan with grace & A1 interest (does NOT post interest on purchase day)', async () => {
     const h = createInMemoryCardHarness();
-    const createUc = new CreateCreditCardUseCase(
-      h.txManager,
-      h.creditCardRepository,
-      h.accountRepository,
-      h.currencyRepository,
-      h.systemAccountService,
-      h.userCurrencyService,
-      h.creditCardReadService,
-    );
-    const planUc = new CreateInstallmentPlanUseCase(
-      h.txManager,
-      h.creditCardRepository,
-      h.accountRepository,
-      h.systemAccountService,
-      h.userCurrencyService,
-      h.creditCardReadService,
-    );
+    const { createUc, planUc } = makePlanUseCases(h);
 
     const cardRes = await createUc.execute(
       h.userId,
@@ -117,23 +110,7 @@ describe('CreateInstallmentPlanUseCase', () => {
       decimalPlaces: 2,
     });
 
-    const createUc = new CreateCreditCardUseCase(
-      h.txManager,
-      h.creditCardRepository,
-      h.accountRepository,
-      h.currencyRepository,
-      h.systemAccountService,
-      h.userCurrencyService,
-      h.creditCardReadService,
-    );
-    const planUc = new CreateInstallmentPlanUseCase(
-      h.txManager,
-      h.creditCardRepository,
-      h.accountRepository,
-      h.systemAccountService,
-      h.userCurrencyService,
-      h.creditCardReadService,
-    );
+    const { createUc, planUc } = makePlanUseCases(h);
 
     jest.setSystemTime(new Date('2026-12-19T12:00:00Z'));
     const cardRes = await createUc.execute(h.userId, {
@@ -209,7 +186,7 @@ describe('CreateInstallmentPlanUseCase', () => {
     expect(sumLiabBase()).toBe(7500000);
     expect(afterReclass.card.openingBalanceRemaining).toBe(600);
     expect(afterReclass.installmentPlans[0].purchaseDate).toBe('2026-12-19');
-    expect(afterReclass.installmentPlans[0].installments[0].absorbedByCatchup).toBe(true);
+    expect(afterReclass.installmentPlans[0].installments[0].interestPostingState).toBe('SKIPPED');
 
     // Reject excess reclassification > 600 USD
     await expect(
@@ -251,23 +228,7 @@ describe('CreateInstallmentPlanUseCase', () => {
 
   it('uses cycle windows when checking hasOtherTx on full opening balance reclassification', async () => {
     const h = createInMemoryCardHarness();
-    const createUc = new CreateCreditCardUseCase(
-      h.txManager,
-      h.creditCardRepository,
-      h.accountRepository,
-      h.currencyRepository,
-      h.systemAccountService,
-      h.userCurrencyService,
-      h.creditCardReadService,
-    );
-    const planUc = new CreateInstallmentPlanUseCase(
-      h.txManager,
-      h.creditCardRepository,
-      h.accountRepository,
-      h.systemAccountService,
-      h.userCurrencyService,
-      h.creditCardReadService,
-    );
+    const { createUc, planUc } = makePlanUseCases(h);
 
     jest.setSystemTime(new Date('2026-12-28T12:00:00Z'));
     const cardRes = await createUc.execute(h.userId, {
@@ -313,27 +274,12 @@ describe('CreateInstallmentPlanUseCase', () => {
     expect(afterFull.card.openingTransactionId).toBeNull();
   });
 
-  it('resolves openingPeriod via cycle windows when no cycleOverride exists (Branch B2 closed manually)', async () => {
+  it('resolves openingPeriod via cycle windows when no cycleOverride exists (Branch B2 closed by calendar)', async () => {
     const h = createInMemoryCardHarness();
-    const createUc = new CreateCreditCardUseCase(
-      h.txManager,
-      h.creditCardRepository,
-      h.accountRepository,
-      h.currencyRepository,
-      h.systemAccountService,
-      h.userCurrencyService,
-      h.creditCardReadService,
-    );
-    const planUc = new CreateInstallmentPlanUseCase(
-      h.txManager,
-      h.creditCardRepository,
-      h.accountRepository,
-      h.systemAccountService,
-      h.userCurrencyService,
-      h.creditCardReadService,
-    );
+    const { createUc, planUc } = makePlanUseCases(h);
 
     // Branch B2: nextClosingDate 2027-01-18 >= today (2026-12-28) and <= nextDueDate (2027-02-06)
+    jest.setSystemTime(new Date('2026-12-28T12:00:00Z'));
     const cardRes = await createUc.execute(h.userId, {
       name: 'Visa B2',
       currencyId: h.pygId,
@@ -345,11 +291,10 @@ describe('CreateInstallmentPlanUseCase', () => {
       preexistingInstallments: [],
     });
 
-    // Simulate manual close of cycle 2027-01 (which owns opening date 2026-12-28)
+    // Advance clock past 2027-01-18 so cycle 2027-01 closes automatically by calendar
     const janSt = await h.creditCardRepository.findStatement(cardRes.card.id, '2027-01');
     expect(janSt).not.toBeNull();
-    janSt!.closedAt = new Date('2027-01-18T15:00:00Z');
-    await h.creditCardRepository.saveStatement(janSt!);
+    jest.setSystemTime(new Date('2027-01-20T12:00:00Z'));
 
     // Partial reclassification without cycleOverride on opening tx
     const afterReclass = await planUc.execute(

@@ -18,6 +18,7 @@ import {
 } from '../../../shared/domain/exceptions/domain.exception';
 import { resolveTodayIso } from '../../domain/calculators/credit-card-calculator';
 import { CreditCardRepository } from '../../domain/repositories/credit-card.repository';
+import { CreditCardDueInterestService } from '../services/credit-card-due-interest.service';
 import { CreditCardReadService } from '../services/credit-card-read.service';
 
 @Injectable()
@@ -29,6 +30,7 @@ export class UpdateCreditCardUseCase {
     private readonly systemAccountService: SystemAccountService,
     private readonly userCurrencyService: UserCurrencyService,
     private readonly creditCardReadService: CreditCardReadService,
+    private readonly dueInterestService: CreditCardDueInterestService,
   ) {}
 
   private async resolveAdjustmentCounterpart(
@@ -102,6 +104,15 @@ export class UpdateCreditCardUseCase {
         const decimals = card.currency?.decimalPlaces ?? 0;
         const rateToBase = await this.userCurrencyService.getRateToBase(userId, card.currencyId);
 
+        if (parsed.balanceAdjustment) {
+          await this.dueInterestService.materializeDueInterestsForCardInCurrentTx({
+            userId,
+            card,
+            todayIso,
+            rateToBase,
+          });
+        }
+
         let preDetail: CreditCardDetailResponse | null = null;
         if (parsed.balanceAdjustment || parsed.openCycleDates) {
           preDetail = await this.creditCardReadService.getCardDetail(userId, card.id, {
@@ -114,10 +125,10 @@ export class UpdateCreditCardUseCase {
             preDetail.cycles[preDetail.cycles.length - 1])
           : null;
         const latestClosedClosingDate = preDetail
-          ? (card.statements || [])
-              .filter((s) => s.closedAt !== null)
+          ? preDetail.cycles
+              .filter((c) => c.derivedStatus === 'CLOSED')
               .reduce<string | null>(
-                (max, s) => (!max || String(s.closingDate) > max ? String(s.closingDate) : max),
+                (max, c) => (!max || c.closingDate > max ? c.closingDate : max),
                 null,
               )
           : null;
@@ -140,13 +151,14 @@ export class UpdateCreditCardUseCase {
         // 2. Update metadata
         await this.updateCardMetadata(userId, card, parsed, decimals);
 
-        // 3. Upsert openCycleDates without closing the statement
+        // 3. Upsert openCycleDates
         if (parsed.openCycleDates && openCycle) {
           await this.upsertOpenCycleDates(
             card,
             openCycle.period,
             parsed.openCycleDates,
             latestClosedClosingDate,
+            todayIso,
           );
         }
       },
@@ -305,21 +317,20 @@ export class UpdateCreditCardUseCase {
       ReturnType<typeof UpdateCreditCardRequestSchema.parse>['openCycleDates']
     >,
     latestClosedClosingDate: string | null,
+    todayIso: string,
   ): Promise<void> {
     if (card.status !== 'ACTIVE') {
       throw new DomainValidationException('No se pueden editar fechas de una tarjeta archivada.');
     }
     if (latestClosedClosingDate && openCycleDates.closingDate <= latestClosedClosingDate) {
       throw new DomainValidationException(
-        'La fecha de cierre debe ser posterior al último extracto cerrado.',
+        'La fecha de cierre debe ser posterior al último resumen cerrado.',
       );
     }
 
     const existingSt = await this.creditCardRepository.findStatement(card.id, openCyclePeriod);
-    if (existingSt && existingSt.closedAt !== null) {
-      throw new DomainValidationException(
-        'Este extracto ya está cerrado. Editalo desde Ajustar extracto.',
-      );
+    if (existingSt && String(existingSt.closingDate).slice(0, 10) < todayIso) {
+      throw new DomainValidationException('Este resumen ya cerró. Edítalo desde Ajustar resumen.');
     }
 
     await this.creditCardRepository.saveStatement(
@@ -328,7 +339,6 @@ export class UpdateCreditCardUseCase {
             ...existingSt,
             closingDate: openCycleDates.closingDate,
             dueDate: openCycleDates.dueDate,
-            closedAt: null,
           }
         : {
             creditCardId: card.id,
@@ -342,8 +352,6 @@ export class UpdateCreditCardUseCase {
             closingChargesTransactionId: null,
             balanceAdjustmentMetaJson: null,
             balanceAdjustmentTransactionId: null,
-            closedAt: null,
-            closedByCatchup: false,
           },
     );
   }

@@ -216,8 +216,6 @@ export class TypeOrmLedgerRepository extends LedgerRepository {
          SELECT 1 AS "found" FROM "credit_card_installment_plans"
            WHERE "purchase_transaction_id" = $1 OR "decay_fee_transaction_id" = $1 OR "refund_transaction_id" = $1
          UNION ALL
-         SELECT 1 AS "found" FROM "credit_card_installments" WHERE "interest_transaction_id" = $1
-         UNION ALL
          SELECT 1 AS "found" FROM "credit_card_statements"
            WHERE "closing_charges_transaction_id" = $1 OR "balance_adjustment_transaction_id" = $1
          LIMIT 1`,

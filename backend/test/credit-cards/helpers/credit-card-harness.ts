@@ -318,6 +318,26 @@ export function createInMemoryCardHarness() {
       if (!tx || (tx.userId && tx.userId !== uId)) return null;
       return hydrateTransaction(tx);
     }),
+    hasPendingInstallmentInterestsForUser: jest.fn(async (uId: string) => {
+      for (const c of cards.values()) {
+        if (c.userId !== uId || c.status !== 'ACTIVE') continue;
+        for (const p of plans.values()) {
+          if (p.creditCardId !== c.id || p.status !== 'ACTIVE') continue;
+          for (const inst of installments.values()) {
+            if (
+              inst.planId === p.id &&
+              inst.status === 'SCHEDULED' &&
+              inst.interestPostingState === 'PENDING' &&
+              Number(inst.interestAmount || 0) > 0
+            ) {
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    }),
+    acquireDueInterestUserLock: jest.fn(async (_uId: string) => undefined),
     deleteCardGraph: jest.fn(
       async (
         _uId: string,
@@ -529,6 +549,11 @@ export function createInMemoryCardHarness() {
     }),
     deleteTransactionWithBalances: jest.fn(async (_u: string, txId: string) => {
       transactions.delete(txId);
+      for (const [ik, inst] of installments.entries()) {
+        if (inst.interestTransactionId === txId) {
+          installments.set(ik, { ...inst, interestTransactionId: null });
+        }
+      }
     }),
   } as unknown as jest.Mocked<SystemAccountService>;
 

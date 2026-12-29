@@ -68,12 +68,6 @@ export class CreditCardStatementEntity {
   @JoinColumn({ name: 'balance_adjustment_transaction_id' })
   balanceAdjustmentTransaction: TransactionEntity | null;
 
-  @Column({ name: 'closed_at', type: 'timestamp with time zone', nullable: true })
-  closedAt: Date | null;
-
-  @Column({ name: 'closed_by_catchup', type: 'boolean', default: false })
-  closedByCatchup: boolean;
-
   @CreateDateColumn({ name: 'created_at', type: 'timestamp with time zone' })
   createdAt: Date;
 

@@ -114,8 +114,6 @@ export class TypeOrmCreditCardRepository extends CreditCardRepository {
       closingChargesTransactionId: statement.closingChargesTransactionId,
       balanceAdjustmentMetaJson: statement.balanceAdjustmentMetaJson,
       balanceAdjustmentTransactionId: statement.balanceAdjustmentTransactionId,
-      closedAt: statement.closedAt,
-      closedByCatchup: statement.closedByCatchup,
     });
     const saved = await manager.save(CreditCardStatementEntity, created);
     return CreditCardMapper.statementToDomain(saved);
@@ -160,7 +158,6 @@ export class TypeOrmCreditCardRepository extends CreditCardRepository {
       refundedBilledCapital: plan.refundedBilledCapital,
       decayFeeTransactionId: plan.decayFeeTransactionId,
       refundTransactionId: plan.refundTransactionId,
-      terminationSnapshotJson: plan.terminationSnapshotJson,
     });
     const saved = await manager.save(CreditCardInstallmentPlanEntity, created);
     return CreditCardMapper.planToDomain(saved);
@@ -180,7 +177,7 @@ export class TypeOrmCreditCardRepository extends CreditCardRepository {
         principalAmount: inst.principalAmount,
         interestAmount: inst.interestAmount,
         interestTransactionId: inst.interestTransactionId,
-        absorbedByCatchup: inst.absorbedByCatchup,
+        interestPostingState: inst.interestPostingState,
         status: inst.status,
       }),
     );
@@ -310,6 +307,30 @@ export class TypeOrmCreditCardRepository extends CreditCardRepository {
       relations: ['entries'],
     });
     return entity ? CreditCardMapper.transactionToInput(entity) : null;
+  }
+
+  async hasPendingInstallmentInterestsForUser(userId: string): Promise<boolean> {
+    const rows = await this.txManager.getManager().query<Array<{ found: number }>>(
+      `SELECT 1 AS "found"
+       FROM "credit_card_installments" i
+       INNER JOIN "credit_card_installment_plans" p ON p."id" = i."plan_id"
+       INNER JOIN "credit_cards" c ON c."id" = p."credit_card_id"
+       WHERE c."user_id" = $1
+         AND c."status" = 'ACTIVE'
+         AND p."status" = 'ACTIVE'
+         AND i."status" = 'SCHEDULED'
+         AND i."interest_posting_state" = 'PENDING'
+         AND i."interest_amount" > 0
+       LIMIT 1`,
+      [userId],
+    );
+    return rows.length > 0;
+  }
+
+  async acquireDueInterestUserLock(userId: string): Promise<void> {
+    await this.txManager
+      .getManager()
+      .query(`SELECT pg_advisory_xact_lock(hashtext('cc_due_interest_' || $1))`, [userId]);
   }
 
   async deleteCardGraph(

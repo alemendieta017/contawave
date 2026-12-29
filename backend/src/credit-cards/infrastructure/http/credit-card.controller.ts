@@ -12,20 +12,18 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
-  CloseOrAdjustStatementRequest,
-  CloseOrAdjustStatementRequestSchema,
+  AdjustStatementRequest,
+  AdjustStatementRequestSchema,
+  CancelPendingInstallmentsRequest,
+  CancelPendingInstallmentsRequestSchema,
   CreateCreditCardInstallmentPlanRequest,
   CreateCreditCardInstallmentPlanRequestSchema,
   CreateCreditCardRequest,
   CreateCreditCardRequestSchema,
-  DecayInstallmentPlanRequest,
-  DecayInstallmentPlanRequestSchema,
   RecordCreditCardPaymentRequest,
   RecordCreditCardPaymentRequestSchema,
   RecordCreditCardRefundRequest,
   RecordCreditCardRefundRequestSchema,
-  RefundInstallmentPlanRequest,
-  RefundInstallmentPlanRequestSchema,
   SetTransactionCycleOverrideRequest,
   SetTransactionCycleOverrideRequestSchema,
   UpdateCreditCardInstallmentPlanRequest,
@@ -38,20 +36,18 @@ import {
 import { CurrentUser } from '../../../auth/infrastructure/http/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../../auth/infrastructure/http/guards/jwt-auth.guard';
 import { ZodValidationPipe } from '../../../shared/infrastructure/http/pipes/zod-validation.pipe';
-import { CloseOrAdjustStatementUseCase } from '../../application/use-cases/close-or-adjust-statement.use-case';
+import { AdjustStatementUseCase } from '../../application/use-cases/adjust-statement.use-case';
+import { CancelPendingInstallmentsUseCase } from '../../application/use-cases/cancel-pending-installments.use-case';
 import { CreateCreditCardUseCase } from '../../application/use-cases/create-credit-card.use-case';
 import { CreateInstallmentPlanUseCase } from '../../application/use-cases/create-installment-plan.use-case';
-import { DecayInstallmentPlanUseCase } from '../../application/use-cases/decay-installment-plan.use-case';
 import { DeleteCreditCardUseCase } from '../../application/use-cases/delete-credit-card.use-case';
 import { DeleteInstallmentPlanUseCase } from '../../application/use-cases/delete-installment-plan.use-case';
 import { GetCreditCardPaymentPlanUseCase } from '../../application/use-cases/get-credit-card-payment-plan.use-case';
 import { GetCreditCardsUseCase } from '../../application/use-cases/get-credit-cards.use-case';
 import { RecordCreditCardPaymentUseCase } from '../../application/use-cases/record-credit-card-payment.use-case';
 import { RecordCreditCardRefundUseCase } from '../../application/use-cases/record-credit-card-refund.use-case';
-import { RefundInstallmentPlanUseCase } from '../../application/use-cases/refund-installment-plan.use-case';
 import { SetTransactionCycleOverrideUseCase } from '../../application/use-cases/set-transaction-cycle-override.use-case';
 import { ToggleArchiveCreditCardUseCase } from '../../application/use-cases/toggle-archive-credit-card.use-case';
-import { UndoInstallmentPlanTerminationUseCase } from '../../application/use-cases/undo-installment-plan-termination.use-case';
 import { UpdateCreditCardUseCase } from '../../application/use-cases/update-credit-card.use-case';
 import { UpdateInstallmentPlanUseCase } from '../../application/use-cases/update-installment-plan.use-case';
 import { UpsertCreditCardPaymentPlanUseCase } from '../../application/use-cases/upsert-credit-card-payment-plan.use-case';
@@ -75,10 +71,8 @@ export class CreditCardController {
     private readonly recordCreditCardPaymentUseCase: RecordCreditCardPaymentUseCase,
     private readonly recordCreditCardRefundUseCase: RecordCreditCardRefundUseCase,
     private readonly setTransactionCycleOverrideUseCase: SetTransactionCycleOverrideUseCase,
-    private readonly closeOrAdjustStatementUseCase: CloseOrAdjustStatementUseCase,
-    private readonly decayInstallmentPlanUseCase: DecayInstallmentPlanUseCase,
-    private readonly refundInstallmentPlanUseCase: RefundInstallmentPlanUseCase,
-    private readonly undoInstallmentPlanTerminationUseCase: UndoInstallmentPlanTerminationUseCase,
+    private readonly adjustStatementUseCase: AdjustStatementUseCase,
+    private readonly cancelPendingInstallmentsUseCase: CancelPendingInstallmentsUseCase,
     private readonly getCreditCardPaymentPlanUseCase: GetCreditCardPaymentPlanUseCase,
     private readonly upsertCreditCardPaymentPlanUseCase: UpsertCreditCardPaymentPlanUseCase,
   ) {}
@@ -274,16 +268,16 @@ export class CreditCardController {
     });
   }
 
-  @Post(':id/statements/:period/close')
-  async closeOrAdjustStatement(
+  @Put(':id/statements/:period')
+  async adjustStatement(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Param('period') period: string,
-    @Body(new ZodValidationPipe(CloseOrAdjustStatementRequestSchema))
-    body: CloseOrAdjustStatementRequest,
+    @Body(new ZodValidationPipe(AdjustStatementRequestSchema))
+    body: AdjustStatementRequest,
     @Query('timezoneOffset') timezoneOffset?: string,
   ) {
-    return this.closeOrAdjustStatementUseCase.execute(
+    return this.adjustStatementUseCase.execute(
       user.id,
       id,
       period,
@@ -292,53 +286,20 @@ export class CreditCardController {
     );
   }
 
-  @Post(':id/installment-plans/:planId/decay')
-  async decayInstallmentPlan(
+  @Post(':id/installment-plans/:planId/cancel-pending')
+  async cancelPendingInstallments(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Param('planId', new ParseUUIDPipe()) planId: string,
-    @Body(new ZodValidationPipe(DecayInstallmentPlanRequestSchema))
-    body: DecayInstallmentPlanRequest,
+    @Body(new ZodValidationPipe(CancelPendingInstallmentsRequestSchema))
+    body: CancelPendingInstallmentsRequest,
     @Query('timezoneOffset') timezoneOffset?: string,
   ) {
-    return this.decayInstallmentPlanUseCase.execute(
+    return this.cancelPendingInstallmentsUseCase.execute(
       user.id,
       id,
       planId,
       body,
-      this.parseTimezoneOffset(timezoneOffset),
-    );
-  }
-
-  @Post(':id/installment-plans/:planId/refund')
-  async refundInstallmentPlan(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', new ParseUUIDPipe()) id: string,
-    @Param('planId', new ParseUUIDPipe()) planId: string,
-    @Body(new ZodValidationPipe(RefundInstallmentPlanRequestSchema))
-    body: RefundInstallmentPlanRequest,
-    @Query('timezoneOffset') timezoneOffset?: string,
-  ) {
-    return this.refundInstallmentPlanUseCase.execute(
-      user.id,
-      id,
-      planId,
-      body,
-      this.parseTimezoneOffset(timezoneOffset),
-    );
-  }
-
-  @Post(':id/installment-plans/:planId/undo-termination')
-  async undoInstallmentPlanTermination(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', new ParseUUIDPipe()) id: string,
-    @Param('planId', new ParseUUIDPipe()) planId: string,
-    @Query('timezoneOffset') timezoneOffset?: string,
-  ) {
-    return this.undoInstallmentPlanTerminationUseCase.execute(
-      user.id,
-      id,
-      planId,
       this.parseTimezoneOffset(timezoneOffset),
     );
   }

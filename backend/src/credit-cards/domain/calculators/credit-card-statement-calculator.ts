@@ -30,7 +30,6 @@ export interface ComputedCreditCardState {
   cycles: ComputedCycle[];
   activeStatement: ComputedCycle;
   selectedCycle: ComputedCycle;
-  pendingCloseCycles: ComputedCycle[];
   creditLimit: number | null;
   totalDebt: number;
   totalDebtBase: number;
@@ -51,10 +50,6 @@ export interface ComputedCreditCardState {
 export function formatNullableIsoTimestamp(value: Date | string | null | undefined): string | null {
   if (!value) return null;
   return value instanceof Date ? value.toISOString() : value;
-}
-
-function toTimestampMs(value: Date | string): number {
-  return value instanceof Date ? value.getTime() : Date.parse(value);
 }
 
 function computeBalanceAdjustmentAmount(
@@ -100,8 +95,6 @@ export function buildPersistedSnapshots(
       balanceAdjustmentMeta: st.balanceAdjustmentMetaJson || null,
       balanceAdjustmentTransactionId: st.balanceAdjustmentTransactionId || null,
       balanceAdjustmentAmount: roundCreditCardMoney(balanceAdjustmentAmount, decimalPlaces),
-      closedAt: formatNullableIsoTimestamp(st.closedAt),
-      closedByCatchup: Boolean(st.closedByCatchup),
     };
   });
 }
@@ -186,9 +179,6 @@ export function buildRawPlans(
       decayFeeAccountId,
       decayFeeAccountName,
       refundTransactionId: plan.refundTransactionId || null,
-      canUndoTermination:
-        (plan.status === 'DECAYED' || plan.status === 'REFUNDED') &&
-        Boolean(plan.terminationSnapshotJson),
       createdAt: formatNullableIsoTimestamp(plan.createdAt) ?? fallbackCreatedAtIso,
       installments: sortedInst.map((inst) => ({
         id: inst.id,
@@ -197,53 +187,13 @@ export function buildRawPlans(
         principalAmount: roundCreditCardMoney(Number(inst.principalAmount), decimalPlaces),
         interestAmount: roundCreditCardMoney(Number(inst.interestAmount || 0), decimalPlaces),
         interestTransactionId: inst.interestTransactionId || null,
-        absorbedByCatchup: Boolean(inst.absorbedByCatchup),
+        interestPostingState: inst.interestPostingState,
         status: inst.status,
       })),
     });
   }
 
   return rawPlans;
-}
-
-function hasStatementMetadata(statement: CreditCardStatement): boolean {
-  if (!statement.closedAt) return true;
-  if (statement.closingChargesTransactionId) return true;
-  if (Array.isArray(statement.closingChargesJson) && statement.closingChargesJson.length > 0) {
-    return true;
-  }
-  if (statement.balanceAdjustmentTransactionId) return true;
-  if (statement.balanceAdjustmentMetaJson) return true;
-  if (statement.minimumPayment !== null) return true;
-  return Boolean(statement.closedByCatchup);
-}
-
-export function isUntouchedOnboardingStatement(
-  statement: CreditCardStatement,
-  card: CreditCard,
-  openingPeriod: string | undefined,
-  plans: CreditCardInstallmentPlan[],
-): boolean {
-  if (hasStatementMetadata(statement)) return false;
-  if (!openingPeriod || statement.statementPeriod !== openingPeriod) return false;
-
-  const hasOnboardingOrigin =
-    Boolean(card.openingTransactionId) || plans.some((p) => p.isPreexisting);
-  if (!hasOnboardingOrigin) return false;
-
-  if (statement.createdAt && statement.updatedAt) {
-    const updatedDiff = Math.abs(
-      toTimestampMs(statement.updatedAt) - toTimestampMs(statement.createdAt),
-    );
-    if (updatedDiff > 2_000) return false;
-  }
-
-  if (card.createdAt) {
-    const closedDiff = Math.abs(toTimestampMs(statement.closedAt!) - toTimestampMs(card.createdAt));
-    if (closedDiff > 10_000) return false;
-  }
-
-  return true;
 }
 
 export function computeOpeningBalanceRemaining(
@@ -334,11 +284,22 @@ export function collectExcludedTransactionIds(
     excludedTransactionIds.add(plan.purchaseTransactionId);
     if (plan.decayFeeTransactionId) excludedTransactionIds.add(plan.decayFeeTransactionId);
     if (plan.refundTransactionId) excludedTransactionIds.add(plan.refundTransactionId);
-    for (const inst of plan.installments || []) {
-      if (inst.interestTransactionId) excludedTransactionIds.add(inst.interestTransactionId);
-    }
   }
   return excludedTransactionIds;
+}
+
+export function collectPostedInterestTransactionIds(
+  plans: CreditCardInstallmentPlan[],
+): Set<string> {
+  const postedInterestTxIds = new Set<string>();
+  for (const plan of plans) {
+    for (const inst of plan.installments || []) {
+      if (inst.interestTransactionId) {
+        postedInterestTxIds.add(inst.interestTransactionId);
+      }
+    }
+  }
+  return postedInterestTxIds;
 }
 
 export function resolveLatestRequiredPeriod(
@@ -398,29 +359,26 @@ function resolveArchiveState(
 
 function resolveDeleteState(params: {
   card: CreditCard;
-  statements: CreditCardStatement[];
   plans: CreditCardInstallmentPlan[];
   transactions: CardLedgerTransactionInput[];
-  openingPeriod: string | undefined;
 }): { canDelete: boolean; deleteBlockReason: string | null } {
-  const { card, statements, plans, transactions, openingPeriod } = params;
-  const hasClosedStatements = statements.some(
-    (s) => s.closedAt !== null && !isUntouchedOnboardingStatement(s, card, openingPeriod, plans),
-  );
+  const { card, plans, transactions } = params;
   const nonPreexistingPlansCount = plans.filter((p) => !p.isPreexisting).length;
-  const postedPlanInterests = plans.some((p) =>
-    (p.installments || []).some((i) => Boolean(i.interestTransactionId)),
-  );
   const allowedTxIds = new Set<string>();
   if (card.openingTransactionId) allowedTxIds.add(card.openingTransactionId);
   for (const p of plans) {
     allowedTxIds.add(p.purchaseTransactionId);
+    if (p.isPreexisting) {
+      for (const inst of p.installments || []) {
+        if (inst.interestTransactionId) {
+          allowedTxIds.add(inst.interestTransactionId);
+        }
+      }
+    }
   }
   const additionalMovementsCount = transactions.filter((t) => !allowedTxIds.has(t.id)).length;
 
   const deleteBlockReason = buildCreditCardDeleteBlockReason({
-    hasClosedStatements,
-    postedPlanInterests,
     nonPreexistingPlansCount,
     additionalMovementsCount,
   });
@@ -446,11 +404,13 @@ export function computeCreditCardState(params: {
   const statements = card.statements || [];
   const plans = card.installmentPlans || [];
   const excludedTransactionIds = collectExcludedTransactionIds(statements, plans);
+  const postedInterestTxIds = collectPostedInterestTransactionIds(plans);
 
   const ledgerMovements = extractLedgerMovementsForCard({
     liabilityAccountId: card.liabilityAccountId,
     openingTransactionId: card.openingTransactionId,
     excludedTransactionIds,
+    postedInterestTxIds,
     transactions,
     decimalPlaces,
   });
@@ -465,7 +425,7 @@ export function computeCreditCardState(params: {
     cycleOverridesMap,
   );
 
-  const { rawPlans, windows, cycles, cycleMap } = computeCardCycleChain({
+  const { rawPlans, cycles, cycleMap } = computeCardCycleChain({
     card,
     statements,
     plans,
@@ -479,20 +439,15 @@ export function computeCreditCardState(params: {
     nowIso,
   });
 
-  const pendingCloseCycles = cycles.filter((c) => c.derivedStatus === 'PENDING_CLOSE');
   const openCycles = cycles.filter((c) => c.derivedStatus === 'OPEN');
   const currentOpenCycle = openCycles[0] || cycles[cycles.length - 1];
-  const activeStatement =
-    pendingCloseCycles.length > 0
-      ? pendingCloseCycles[pendingCloseCycles.length - 1]
-      : currentOpenCycle;
+  const activeStatement = currentOpenCycle;
   const selectedCycle = (requestedPeriod && cycleMap.get(requestedPeriod)) || activeStatement;
 
   const creditLimit = card.creditLimit !== null ? Number(card.creditLimit) : null;
-  const debtSource = currentOpenCycle ?? activeStatement;
-  const totalDebt = debtSource.totalDebt;
+  const totalDebt = activeStatement.totalDebt;
   const totalDebtBase = roundCreditCardMoney(totalDebt * rateToBase, 4);
-  const futureInstallments = debtSource.futureInstallments;
+  const futureInstallments = activeStatement.futureInstallments;
   const futureInstallmentsBase = roundCreditCardMoney(futureInstallments * rateToBase, 4);
 
   const availableCredit =
@@ -511,19 +466,14 @@ export function computeCreditCardState(params: {
     rawPlans,
     currentOpenCycle.period,
   );
-  const openingPeriod =
-    (card.openingTransactionId && cycleOverridesMap.get(card.openingTransactionId)) ||
-    windows[0]?.period;
   const { canDelete, deleteBlockReason } = resolveDeleteState({
     card,
-    statements,
     plans,
     transactions,
-    openingPeriod,
   });
 
   const closedPeriods = new Set(
-    statements.filter((s) => s.closedAt !== null).map((s) => s.statementPeriod),
+    cycles.filter((c) => c.derivedStatus === 'CLOSED').map((c) => c.period),
   );
   const nextPaymentDue = computeCreditCardNextPaymentDue({
     cycles,
@@ -546,7 +496,6 @@ export function computeCreditCardState(params: {
     cycles,
     activeStatement,
     selectedCycle,
-    pendingCloseCycles,
     creditLimit,
     totalDebt,
     totalDebtBase,

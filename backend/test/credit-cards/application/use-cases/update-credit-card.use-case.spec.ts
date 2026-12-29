@@ -1,5 +1,6 @@
 import { Account } from '@/accounts/domain/models/account.model';
-import { CloseOrAdjustStatementUseCase } from '@/credit-cards/application/use-cases/close-or-adjust-statement.use-case';
+import { CreditCardDueInterestService } from '@/credit-cards/application/services/credit-card-due-interest.service';
+import { AdjustStatementUseCase } from '@/credit-cards/application/use-cases/adjust-statement.use-case';
 import { CreateCreditCardUseCase } from '@/credit-cards/application/use-cases/create-credit-card.use-case';
 import { CreditCardCashFlowAdapter } from '@/credit-cards/application/adapters/credit-card-cash-flow.adapter';
 import { buildCreditCardPaymentPlanForCard } from '@/credit-cards/application/helpers/credit-card-payment-plan-builder.helper';
@@ -26,6 +27,13 @@ describe('UpdateCreditCardUseCase', () => {
 
   it('updates card name, creditLimit, closing/due days and renames linked liability account', async () => {
     const h = createInMemoryCardHarness();
+    const dueInterestService = new CreditCardDueInterestService(
+      h.txManager,
+      h.creditCardRepository,
+      h.accountRepository,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
     const createUc = new CreateCreditCardUseCase(
       h.txManager,
       h.creditCardRepository,
@@ -42,6 +50,7 @@ describe('UpdateCreditCardUseCase', () => {
       h.systemAccountService,
       h.userCurrencyService,
       h.creditCardReadService,
+      dueInterestService,
     );
 
     const created = await createUc.execute(
@@ -71,6 +80,13 @@ describe('UpdateCreditCardUseCase', () => {
 
   it('throws EntityNotFoundException when card does not exist', async () => {
     const h = createInMemoryCardHarness();
+    const dueInterestService = new CreditCardDueInterestService(
+      h.txManager,
+      h.creditCardRepository,
+      h.accountRepository,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
     const updateCardUc = new UpdateCreditCardUseCase(
       h.txManager,
       h.creditCardRepository,
@@ -78,6 +94,7 @@ describe('UpdateCreditCardUseCase', () => {
       h.systemAccountService,
       h.userCurrencyService,
       h.creditCardReadService,
+      dueInterestService,
     );
 
     await expect(
@@ -93,6 +110,13 @@ describe('UpdateCreditCardUseCase', () => {
     h.accounts.set(
       incomeAccId,
       new Account(incomeAccId, h.userId, 'Descuentos', 'INCOME', h.pygId, null, 'ACTIVE', false),
+    );
+    const dueInterestService = new CreditCardDueInterestService(
+      h.txManager,
+      h.creditCardRepository,
+      h.accountRepository,
+      h.systemAccountService,
+      h.userCurrencyService,
     );
 
     const createUc = new CreateCreditCardUseCase(
@@ -111,6 +135,7 @@ describe('UpdateCreditCardUseCase', () => {
       h.systemAccountService,
       h.userCurrencyService,
       h.creditCardReadService,
+      dueInterestService,
     );
     const planUc = new CreateInstallmentPlanUseCase(
       h.txManager,
@@ -119,14 +144,16 @@ describe('UpdateCreditCardUseCase', () => {
       h.systemAccountService,
       h.userCurrencyService,
       h.creditCardReadService,
+      dueInterestService,
     );
-    const closeUc = new CloseOrAdjustStatementUseCase(
+    const adjustUc = new AdjustStatementUseCase(
       h.txManager,
       h.creditCardRepository,
       h.accountRepository,
       h.systemAccountService,
       h.userCurrencyService,
       h.creditCardReadService,
+      dueInterestService,
     );
     const archiveUc = new ToggleArchiveCreditCardUseCase(
       h.txManager,
@@ -295,13 +322,12 @@ describe('UpdateCreditCardUseCase', () => {
     });
     expect(h.transactions.size).toBe(txCountBeforeNoop);
 
-    // 9. Same-day early close override: closing 2027-01 on 2026-12-20 puts default-date adjustment in 2027-02 leaving 2027-01 totalStatement unchanged
-    const closedJan = await closeUc.execute(h.userId, created.card.id, '2027-01', {
-      closingDate: '2027-01-20',
+    // 9. Calendar close boundary: moving 2027-01 closingDate to 2026-12-19 (< todayIso 2026-12-20) closes 2027-01
+    // so a default-date adjustment on 2026-12-20 lands in open 2027-02 leaving 2027-01 totalStatement unchanged
+    const closedJan = await adjustUc.execute(h.userId, created.card.id, '2027-01', {
+      closingDate: '2026-12-19',
       dueDate: '2027-02-08',
       closingCharges: [],
-      installmentInterestOverrides: [],
-      catchUpOlderPending: false,
     });
     const janTotalBeforeAdj = closedJan.cycles.find((c) => c.period === '2027-01')?.totalStatement;
     const afterSameDayAdj = await updateCardUc.execute(h.userId, created.card.id, {

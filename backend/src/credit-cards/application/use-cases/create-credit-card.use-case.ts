@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   addMonthsToPeriod,
+  computeCycleDatesForPeriod,
   CREDIT_CARD_BALANCE_TOLERANCE,
   CreateCreditCardRequest,
   CreateCreditCardRequestSchema,
@@ -249,6 +250,7 @@ export class CreateCreditCardUseCase {
             userId,
             card,
             parsed,
+            todayIso,
             openingDate,
             openingStatementBalance,
             normalizedPlans,
@@ -277,6 +279,7 @@ export class CreateCreditCardUseCase {
       openingTransactionId: string | null;
     };
     parsed: ReturnType<typeof CreateCreditCardRequestSchema.parse>;
+    todayIso: string;
     openingDate: string;
     openingStatementBalance: number;
     normalizedPlans: NormalizedPreexistingPlan[];
@@ -289,6 +292,7 @@ export class CreateCreditCardUseCase {
     const {
       userId,
       parsed,
+      todayIso,
       openingDate,
       openingStatementBalance,
       normalizedPlans,
@@ -341,6 +345,7 @@ export class CreateCreditCardUseCase {
         userId,
         cardId: card.id,
         liabilityAccountId: card.liabilityAccountId,
+        todayIso,
         openingDate,
         planNorm,
         counterpartAccount,
@@ -370,8 +375,6 @@ export class CreateCreditCardUseCase {
         closingChargesTransactionId: null,
         balanceAdjustmentMetaJson: null,
         balanceAdjustmentTransactionId: null,
-        closedAt: new Date(),
-        closedByCatchup: false,
       });
     } else if (schedule.shouldPersistOpenStatementDates || hasRealDates) {
       await this.persistOpenStatement(card.id, schedule);
@@ -386,6 +389,7 @@ export class CreateCreditCardUseCase {
     userId: string;
     cardId: string;
     liabilityAccountId: string;
+    todayIso: string;
     openingDate: string;
     planNorm: NormalizedPreexistingPlan;
     counterpartAccount: { id: string; name: string } | null;
@@ -396,6 +400,7 @@ export class CreateCreditCardUseCase {
       userId,
       cardId,
       liabilityAccountId,
+      todayIso,
       openingDate,
       planNorm,
       counterpartAccount,
@@ -445,21 +450,35 @@ export class CreateCreditCardUseCase {
       refundedBilledCapital: null,
       decayFeeTransactionId: null,
       refundTransactionId: null,
-      terminationSnapshotJson: null,
     });
 
-    const instRows = rows.map((r) => ({
-      planId: savedPlan.id,
-      installmentNumber: r.installmentNumber,
-      targetStatementPeriod: r.targetStatementPeriod,
-      principalAmount: r.principalAmount,
-      interestAmount: withInterest ? r.interestAmount : 0,
-      interestTransactionId: null,
-      absorbedByCatchup:
+    const instRows = rows.map((r) => {
+      const interestAmount = withInterest ? r.interestAmount : 0;
+      const isClosedOpeningRow =
         schedule.shouldPersistClosedOpeningStatement &&
-        r.targetStatementPeriod === schedule.openingStatementPeriod,
-      status: 'SCHEDULED' as const,
-    }));
+        r.targetStatementPeriod === schedule.openingStatementPeriod;
+      const rowClosingDate =
+        r.targetStatementPeriod === schedule.openCyclePeriod
+          ? schedule.openCycleClosingDate
+          : computeCycleDatesForPeriod(
+              r.targetStatementPeriod,
+              schedule.defaultClosingDay,
+              schedule.defaultDueDay,
+            ).closingDate;
+      const shouldSkipInterest =
+        !withInterest || interestAmount <= 0 || isClosedOpeningRow || rowClosingDate < todayIso;
+
+      return {
+        planId: savedPlan.id,
+        installmentNumber: r.installmentNumber,
+        targetStatementPeriod: r.targetStatementPeriod,
+        principalAmount: r.principalAmount,
+        interestAmount,
+        interestTransactionId: null,
+        interestPostingState: (shouldSkipInterest ? 'SKIPPED' : 'PENDING') as 'SKIPPED' | 'PENDING',
+        status: 'SCHEDULED' as const,
+      };
+    });
     await this.creditCardRepository.saveInstallments(instRows);
   }
 
@@ -500,8 +519,6 @@ export class CreateCreditCardUseCase {
       closingChargesTransactionId: null,
       balanceAdjustmentMetaJson: null,
       balanceAdjustmentTransactionId: null,
-      closedAt: null,
-      closedByCatchup: false,
     });
   }
 

@@ -30,8 +30,6 @@ export class CreditCardMapper {
       closingChargesTransactionId: entity.closingChargesTransactionId ?? null,
       balanceAdjustmentMetaJson: entity.balanceAdjustmentMetaJson ?? null,
       balanceAdjustmentTransactionId: entity.balanceAdjustmentTransactionId ?? null,
-      closedAt: entity.closedAt ?? null,
-      closedByCatchup: Boolean(entity.closedByCatchup),
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,
     };
@@ -46,7 +44,7 @@ export class CreditCardMapper {
       principalAmount: Number(entity.principalAmount),
       interestAmount: Number(entity.interestAmount ?? 0),
       interestTransactionId: entity.interestTransactionId ?? null,
-      absorbedByCatchup: Boolean(entity.absorbedByCatchup),
+      interestPostingState: entity.interestPostingState ?? 'PENDING',
       status: entity.status,
     };
   }
@@ -76,7 +74,6 @@ export class CreditCardMapper {
         entity.refundedBilledCapital !== null ? Number(entity.refundedBilledCapital) : null,
       decayFeeTransactionId: entity.decayFeeTransactionId ?? null,
       refundTransactionId: entity.refundTransactionId ?? null,
-      terminationSnapshotJson: entity.terminationSnapshotJson ?? null,
       installments: Array.isArray(entity.installments)
         ? entity.installments.map((inst) => CreditCardMapper.installmentToDomain(inst))
         : undefined,

@@ -7,7 +7,6 @@ import { CreditCardStatementSummaryDto } from '@sistema-contable/shared';
 import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
 import {
   CC_BTN_SECONDARY,
-  CC_BTN_TONAL,
   formatCardDateDayMonth,
   formatCardDateShort,
   getStatementStatusBadgeMeta,
@@ -37,8 +36,6 @@ export function StatementCompactBar({
   const [expanded, setExpanded] = useState(defaultExpanded);
   const statusMeta = getStatementStatusBadgeMeta(statement.derivedStatus);
   const chargesAndAdjustments = statement.financialCharges + statement.balanceAdjustment;
-  const isClosed =
-    statement.derivedStatus === 'CLOSED' || statement.derivedStatus === 'CLOSED_BY_CATCHUP';
 
   return (
     <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
@@ -90,10 +87,7 @@ export function StatementCompactBar({
         </div>
 
         {actionHref && actionLabel && (
-          <Link
-            href={actionHref}
-            className={cn(isClosed ? CC_BTN_SECONDARY : CC_BTN_TONAL, 'sm:min-h-9 shrink-0')}
-          >
+          <Link href={actionHref} className={cn(CC_BTN_SECONDARY, 'sm:min-h-9 shrink-0')}>
             {actionLabel}
           </Link>
         )}
@@ -265,7 +259,8 @@ export function StatementCompactBar({
                 <strong className="text-foreground tabular-nums">
                   {formatCurrency(statement.unpostedInstallmentInterest, currency)}
                 </strong>{' '}
-                de intereses estimados de cuotas que se confirman al cerrar el extracto.
+                de intereses estimados de cuotas que se registran automáticamente al llegar la fecha
+                de cierre.
               </span>
             </div>
           )}

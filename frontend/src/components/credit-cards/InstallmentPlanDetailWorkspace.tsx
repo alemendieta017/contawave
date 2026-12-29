@@ -20,7 +20,6 @@ import {
   Calculator,
   ChevronDown,
   ChevronUp,
-  FastForward,
   Lock,
   Plus,
   RotateCcw,
@@ -32,8 +31,7 @@ import { cn, formatCurrency, getErrorMessage, type CurrencyInfo } from '../../li
 import type { AccountOption } from '../../types/account';
 import { KpiCard } from '../ui/KpiCard';
 import { MoneyInput } from '../ui/MoneyInput';
-import { DecayInstallmentModal } from './DecayInstallmentModal';
-import { RefundInstallmentModal } from './RefundInstallmentModal';
+import { CancelPendingInstallmentsModal } from './CancelPendingInstallmentsModal';
 import {
   CC_BTN_DESTRUCTIVE_OUTLINE,
   CC_BTN_PRIMARY,
@@ -63,7 +61,7 @@ export interface InstallmentPlanDetailWorkspaceProps {
 
 function getPrincipalInputBorderClass(amount: number, isDirty: boolean): string {
   if (amount <= 0) return 'border-rose-500';
-  if (isDirty) return 'border-primary/40';
+  if (isDirty) return 'border-indigo-400 dark:border-indigo-500/60';
   return 'border-border';
 }
 
@@ -135,6 +133,7 @@ function getLockedInstallments(
     (i) =>
       i.isLocked ??
       (i.status !== 'SCHEDULED' ||
+        i.interestPostingState === 'POSTED' ||
         Boolean(i.interestTransactionId) ||
         closedPeriods.has(i.targetStatementPeriod)),
   );
@@ -210,7 +209,7 @@ export function InstallmentPlanDetailWorkspace({
   );
 
   const closedPeriods = useMemo(
-    () => new Set(cycles.filter((c) => c.closedAt !== null).map((c) => c.period)),
+    () => new Set(cycles.filter((c) => c.derivedStatus === 'CLOSED').map((c) => c.period)),
     [cycles],
   );
 
@@ -246,8 +245,7 @@ export function InstallmentPlanDetailWorkspace({
   const [helperRate, setHelperRate] = useState('');
   const [helperPmt, setHelperPmt] = useState('');
 
-  const [showDecayModal, setShowDecayModal] = useState(false);
-  const [showRefundModal, setShowRefundModal] = useState(false);
+  const [showCancelPendingModal, setShowCancelPendingModal] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -381,7 +379,7 @@ export function InstallmentPlanDetailWorkspace({
     const lastIdx = rows.length - 1;
     const nextLast = roundCreditCardMoney(rows[lastIdx].principalAmount - capitalDiff, decimals);
     if (nextLast <= 0) {
-      setError('No alcanza la última cuota para absorber la diferencia; ajustá otra fila.');
+      setError('No alcanza la última cuota para absorber la diferencia; ajusta otra fila.');
       return;
     }
     setError('');
@@ -428,18 +426,6 @@ export function InstallmentPlanDetailWorkspace({
     }
   };
 
-  const handleUndoTermination = async () => {
-    setSaving(true);
-    try {
-      const updated = await api.creditCards.undoInstallmentPlanTermination(card.id, plan.id);
-      onUpdated(updated);
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, 'No se pudo deshacer la acción.'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const statusMeta = getInstallmentPlanStatusBadgeMeta(plan.status);
   const nextRow = rows[0] || null;
   const nextRowDueDate = useMemo(() => {
@@ -474,7 +460,7 @@ export function InstallmentPlanDetailWorkspace({
                 aria-label="Descripción del plan"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="text-2xl font-bold tracking-tight text-foreground bg-transparent border-b border-transparent hover:border-border focus:border-primary outline-none max-w-full"
+                className="text-2xl font-bold tracking-tight text-foreground bg-transparent border-b border-transparent hover:border-border focus:border-indigo-500 outline-none max-w-full"
               />
             ) : (
               <h1 className="text-2xl font-bold tracking-tight text-foreground">
@@ -501,38 +487,14 @@ export function InstallmentPlanDetailWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {plan.status === 'ACTIVE' && (
-            <>
-              <button
-                type="button"
-                onClick={() => setShowRefundModal(true)}
-                className={CC_BTN_SECONDARY}
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-muted-foreground" />
-                <span>Devolución</span>
-              </button>
-              {plan.futureCapital > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowDecayModal(true)}
-                  className={CC_BTN_SECONDARY}
-                >
-                  <FastForward className="w-3.5 h-3.5 text-muted-foreground" />
-                  <span>Adelantar cuotas</span>
-                </button>
-              )}
-            </>
-          )}
-
-          {plan.canUndoTermination && (
+          {card.status === 'ACTIVE' && plan.status === 'ACTIVE' && plan.futureCapital > 0 && (
             <button
               type="button"
-              disabled={saving}
-              onClick={() => void handleUndoTermination()}
-              className={CC_BTN_TONAL}
+              onClick={() => setShowCancelPendingModal(true)}
+              className={CC_BTN_SECONDARY}
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Deshacer</span>
+              <RotateCcw className="w-3.5 h-3.5 text-muted-foreground" />
+              <span>Cancelar cuotas pendientes</span>
             </button>
           )}
 
@@ -562,7 +524,7 @@ export function InstallmentPlanDetailWorkspace({
       {confirmDelete && (
         <div className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/80 dark:bg-rose-950/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <span className="text-xs font-medium text-rose-700 dark:text-rose-300">
-            ¿Eliminar esta compra en cuotas? Se eliminará su asiento contable.
+            ¿Eliminar esta compra en cuotas? Se eliminará el registro de la compra.
           </span>
           <div className="flex items-center gap-2 shrink-0">
             <button
@@ -652,7 +614,7 @@ export function InstallmentPlanDetailWorkspace({
             className="w-full px-4 py-3 flex items-center justify-between gap-2 text-xs font-semibold text-foreground hover:bg-muted/40 transition cursor-pointer"
           >
             <span className="inline-flex items-center gap-2">
-              <Calculator className="w-4 h-4 text-primary" />
+              <Calculator className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
               <span>Recalcular cuotas pendientes</span>
             </span>
             {showHelper ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -712,7 +674,7 @@ export function InstallmentPlanDetailWorkspace({
                       <button
                         type="button"
                         onClick={() => setHelperMode((m) => (m === 'RATE' ? 'PMT' : 'RATE'))}
-                        className="font-semibold text-primary hover:underline cursor-pointer"
+                        className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
                       >
                         {helperMode === 'RATE' ? 'Usar cuota' : 'Usar tasa'}
                       </button>
@@ -894,7 +856,7 @@ export function InstallmentPlanDetailWorkspace({
                     <td
                       className={cn(
                         'py-2.5 px-4 whitespace-nowrap transition-colors',
-                        isPeriodDirty && 'bg-primary/10',
+                        isPeriodDirty && 'bg-indigo-50/70 dark:bg-indigo-950/30',
                       )}
                     >
                       {canEdit ? (
@@ -910,7 +872,9 @@ export function InstallmentPlanDetailWorkspace({
                           }
                           className={cn(
                             'min-h-9 rounded-lg border bg-background px-2 py-1 text-xs font-medium text-foreground',
-                            isPeriodDirty ? 'border-primary/40' : 'border-border',
+                            isPeriodDirty
+                              ? 'border-indigo-400 dark:border-indigo-500/60'
+                              : 'border-border',
                           )}
                         >
                           {openPeriodOptions.map((p) => (
@@ -926,7 +890,7 @@ export function InstallmentPlanDetailWorkspace({
                     <td
                       className={cn(
                         'py-2.5 px-4 text-right transition-colors',
-                        isPrincipalDirty && 'bg-primary/10',
+                        isPrincipalDirty && 'bg-indigo-50/70 dark:bg-indigo-950/30',
                       )}
                     >
                       {canEdit ? (
@@ -958,7 +922,7 @@ export function InstallmentPlanDetailWorkspace({
                     <td
                       className={cn(
                         'py-2.5 px-4 text-right transition-colors',
-                        isInterestDirty && 'bg-primary/10',
+                        isInterestDirty && 'bg-indigo-50/70 dark:bg-indigo-950/30',
                       )}
                     >
                       {canEdit ? (
@@ -978,7 +942,9 @@ export function InstallmentPlanDetailWorkspace({
                           }}
                           className={cn(
                             'w-28 ml-auto min-h-9 rounded-lg border bg-background px-2 text-right text-xs tabular-nums',
-                            isInterestDirty ? 'border-primary/40' : 'border-border',
+                            isInterestDirty
+                              ? 'border-indigo-400 dark:border-indigo-500/60'
+                              : 'border-border',
                           )}
                         />
                       ) : (
@@ -1077,7 +1043,8 @@ export function InstallmentPlanDetailWorkspace({
                       }
                       className={cn(
                         CC_INPUT_CLASS,
-                        isPeriodDirty && 'bg-primary/10 border-primary/40',
+                        isPeriodDirty &&
+                          'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-400 dark:border-indigo-500/60',
                       )}
                     >
                       {openPeriodOptions.map((p) => (
@@ -1115,7 +1082,8 @@ export function InstallmentPlanDetailWorkspace({
                             'text-right font-semibold',
                             row.principalAmount <= 0
                               ? 'border-rose-500'
-                              : isPrincipalDirty && 'bg-primary/10 border-primary/40',
+                              : isPrincipalDirty &&
+                                  'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-400 dark:border-indigo-500/60',
                           )}
                         />
                       ) : (
@@ -1144,7 +1112,8 @@ export function InstallmentPlanDetailWorkspace({
                           className={cn(
                             CC_INPUT_CLASS,
                             'text-right',
-                            isInterestDirty && 'bg-primary/10 border-primary/40',
+                            isInterestDirty &&
+                              'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-400 dark:border-indigo-500/60',
                           )}
                         />
                       ) : (
@@ -1187,29 +1156,16 @@ export function InstallmentPlanDetailWorkspace({
         </div>
       )}
 
-      <DecayInstallmentModal
-        isOpen={showDecayModal}
-        onClose={() => setShowDecayModal(false)}
-        card={card}
-        plan={plan}
-        currency={currency}
-        accounts={accounts}
-        onSubmit={async (planId, payload) => {
-          const updated = await api.creditCards.decayInstallmentPlan(card.id, planId, payload);
-          onUpdated(updated);
-        }}
-      />
-
-      <RefundInstallmentModal
-        isOpen={showRefundModal}
-        onClose={() => setShowRefundModal(false)}
+      <CancelPendingInstallmentsModal
+        isOpen={showCancelPendingModal}
+        onClose={() => setShowCancelPendingModal(false)}
         card={card}
         cycles={cycles}
         plan={plan}
         currency={currency}
         accounts={accounts}
         onSubmit={async (planId, payload) => {
-          const updated = await api.creditCards.refundInstallmentPlan(card.id, planId, payload);
+          const updated = await api.creditCards.cancelPendingInstallments(card.id, planId, payload);
           onUpdated(updated);
         }}
       />

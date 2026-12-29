@@ -5,7 +5,6 @@ import {
   computeCreditCardState,
   computeOpeningBalanceRemaining,
   formatNullableIsoTimestamp,
-  isUntouchedOnboardingStatement,
   stripCycleMovements,
 } from '@/credit-cards/domain/calculators/credit-card-statement-calculator';
 import {
@@ -53,8 +52,6 @@ describe('credit-card-statement-calculator', () => {
             counterpartAccountId: 'exp-1',
           },
           balanceAdjustmentTransactionId: 'tx-adj',
-          closedAt: new Date('2026-09-25T10:00:00.000Z'),
-          closedByCatchup: true,
         },
         {
           id: 'st-2',
@@ -69,8 +66,6 @@ describe('credit-card-statement-calculator', () => {
           closingChargesTransactionId: null,
           balanceAdjustmentMetaJson: null,
           balanceAdjustmentTransactionId: null,
-          closedAt: null,
-          closedByCatchup: false,
         },
       ];
 
@@ -95,15 +90,12 @@ describe('credit-card-statement-calculator', () => {
         expect.objectContaining({
           balanceAdjustmentAmount: 10,
           minimumPayment: 50.25,
-          closedAt: '2026-09-25T10:00:00.000Z',
-          closedByCatchup: true,
         }),
       );
       expect(snapshots[1]).toEqual(
         expect.objectContaining({
           balanceAdjustmentAmount: 0,
           minimumPayment: null,
-          closedAt: null,
         }),
       );
     });
@@ -126,16 +118,13 @@ describe('credit-card-statement-calculator', () => {
           installmentsCount: 2,
           withInterest: false,
           isPreexisting: false,
-          status: 'DECAYED',
+          status: 'FINISHED',
           terminatedAtDate: '2026-10-05',
           terminatedStatementPeriod: '2026-10',
           acceleratedCapitalAmount: 150,
           refundedBilledCapital: null,
           decayFeeTransactionId: 'tx-fee',
           refundTransactionId: null,
-          terminationSnapshotJson: {
-            affectedInstallments: [{ id: 'i2', installmentNumber: 2, previousStatus: 'SCHEDULED' }],
-          },
           installments: [
             {
               id: 'i2',
@@ -145,8 +134,8 @@ describe('credit-card-statement-calculator', () => {
               principalAmount: 150,
               interestAmount: 0,
               interestTransactionId: null,
-              absorbedByCatchup: false,
-              status: 'ACCELERATED',
+              interestPostingState: 'SKIPPED',
+              status: 'CANCELLED',
             },
             {
               id: 'i1',
@@ -156,7 +145,7 @@ describe('credit-card-statement-calculator', () => {
               principalAmount: 150,
               interestAmount: 0,
               interestTransactionId: null,
-              absorbedByCatchup: false,
+              interestPostingState: 'SKIPPED',
               status: 'SCHEDULED',
             },
           ],
@@ -182,7 +171,6 @@ describe('credit-card-statement-calculator', () => {
           refundedBilledCapital: null,
           decayFeeTransactionId: null,
           refundTransactionId: null,
-          terminationSnapshotJson: null,
           installments: [],
         },
       ];
@@ -212,92 +200,16 @@ describe('credit-card-statement-calculator', () => {
       expect(rawPlans.map((p) => p.id)).toEqual(['plan-new', 'plan-old']);
       expect(rawPlans[0].categoryAccountName).toBe('Categoría');
       expect(rawPlans[0].createdAt).toBe('2026-10-20T12:00:00.000Z');
-      expect(rawPlans[0].canUndoTermination).toBe(false);
+      expect(rawPlans[0].status).toBe('ACTIVE');
 
       expect(rawPlans[1].installments.map((i) => i.installmentNumber)).toEqual([1, 2]);
       expect(rawPlans[1].decayFeeAmount).toBe(25);
       expect(rawPlans[1].decayFeeAccountId).toBe('exp-fee');
       expect(rawPlans[1].decayFeeAccountName).toBe('Cargos Cancelación');
-      expect(rawPlans[1].canUndoTermination).toBe(true);
+      expect(rawPlans[1].status).toBe('FINISHED');
 
       const missingFeeTx = buildRawPlans(plans, new Map(), 'liab-1', 2, '2026-10-20T12:00:00.000Z');
       expect(missingFeeTx[1].decayFeeAmount).toBe(0);
-    });
-  });
-
-  describe('isUntouchedOnboardingStatement', () => {
-    const baseCard: CreditCard = {
-      id: 'cc-1',
-      userId: 'u-1',
-      name: 'Visa',
-      currencyId: 'pyg',
-      liabilityAccountId: 'liab-1',
-      defaultClosingDay: 24,
-      defaultDueDay: 10,
-      creditLimit: null,
-      openingDate: '2026-09-01',
-      openingTransactionId: 'tx-open',
-      status: 'ACTIVE',
-      createdAt: new Date('2026-09-01T10:00:00.000Z'),
-    };
-
-    const baseStatement: CreditCardStatement = {
-      id: 'st-1',
-      creditCardId: 'cc-1',
-      statementPeriod: '2026-09',
-      closingDate: '2026-09-24',
-      dueDate: '2026-10-10',
-      nextClosingDate: null,
-      nextDueDate: null,
-      minimumPayment: null,
-      closingChargesJson: [],
-      closingChargesTransactionId: null,
-      balanceAdjustmentMetaJson: null,
-      balanceAdjustmentTransactionId: null,
-      closedAt: new Date('2026-09-01T10:00:01.000Z'),
-      closedByCatchup: false,
-      createdAt: new Date('2026-09-01T10:00:00.000Z'),
-      updatedAt: new Date('2026-09-01T10:00:00.500Z'),
-    };
-
-    it('returns true for untouched onboarding statement matching openingPeriod', () => {
-      expect(isUntouchedOnboardingStatement(baseStatement, baseCard, '2026-09', [])).toBe(true);
-    });
-
-    it('returns false when mutated, flagged, or outside time thresholds', () => {
-      expect(
-        isUntouchedOnboardingStatement(
-          { ...baseStatement, updatedAt: new Date('2026-09-01T10:05:00.000Z') },
-          baseCard,
-          '2026-09',
-          [],
-        ),
-      ).toBe(false);
-      expect(
-        isUntouchedOnboardingStatement(
-          { ...baseStatement, closedAt: new Date('2026-09-01T10:01:00.000Z') },
-          baseCard,
-          '2026-09',
-          [],
-        ),
-      ).toBe(false);
-      expect(
-        isUntouchedOnboardingStatement(
-          { ...baseStatement, closedByCatchup: true },
-          baseCard,
-          '2026-09',
-          [],
-        ),
-      ).toBe(false);
-      expect(isUntouchedOnboardingStatement(baseStatement, baseCard, '2026-10', [])).toBe(false);
-      expect(
-        isUntouchedOnboardingStatement(
-          { ...baseStatement, closedAt: null },
-          baseCard,
-          '2026-09',
-          [],
-        ),
-      ).toBe(false);
     });
   });
 
@@ -380,7 +292,6 @@ describe('credit-card-statement-calculator', () => {
             refundedBilledCapital: null,
             decayFeeTransactionId: null,
             refundTransactionId: null,
-            terminationSnapshotJson: null,
             installments: [
               {
                 id: 'i1',
@@ -390,7 +301,7 @@ describe('credit-card-statement-calculator', () => {
                 principalAmount: 100,
                 interestAmount: 0,
                 interestTransactionId: null,
-                absorbedByCatchup: false,
+                interestPostingState: 'SKIPPED',
                 status: 'SCHEDULED',
               },
               {
@@ -401,7 +312,7 @@ describe('credit-card-statement-calculator', () => {
                 principalAmount: 100,
                 interestAmount: 0,
                 interestTransactionId: null,
-                absorbedByCatchup: false,
+                interestPostingState: 'SKIPPED',
                 status: 'SCHEDULED',
               },
               {
@@ -412,7 +323,7 @@ describe('credit-card-statement-calculator', () => {
                 principalAmount: 100,
                 interestAmount: 0,
                 interestTransactionId: null,
-                absorbedByCatchup: false,
+                interestPostingState: 'SKIPPED',
                 status: 'SCHEDULED',
               },
             ],
@@ -513,7 +424,6 @@ describe('credit-card-statement-calculator', () => {
             refundedBilledCapital: null,
             decayFeeTransactionId: null,
             refundTransactionId: null,
-            terminationSnapshotJson: null,
             installments: [
               {
                 id: 'i-fut',
@@ -523,7 +433,7 @@ describe('credit-card-statement-calculator', () => {
                 principalAmount: 100,
                 interestAmount: 0,
                 interestTransactionId: null,
-                absorbedByCatchup: false,
+                interestPostingState: 'SKIPPED',
                 status: 'SCHEDULED',
               },
             ],
@@ -558,7 +468,7 @@ describe('credit-card-statement-calculator', () => {
       expect(state.archiveBlockReason).toBe('La tarjeta tiene cuotas futuras programadas.');
     });
 
-    it('selects the current OPEN cycle as activeStatement when a past CLOSED statement changed and there are no PENDING_CLOSE cycles', () => {
+    it('flows posted INSTALLMENT_INTEREST live from Ledger without double counting and allows deletion of preexisting-only cards', () => {
       const card: CreditCard = {
         id: 'cc-open-active',
         userId: 'u-1',
@@ -569,7 +479,7 @@ describe('credit-card-statement-calculator', () => {
         defaultDueDay: 10,
         creditLimit: 5000,
         openingDate: '2026-09-01',
-        openingTransactionId: null,
+        openingTransactionId: 'tx-open',
         status: 'ACTIVE',
         currency: { id: 'cur-pyg', code: 'PYG', symbol: '₲', decimalPlaces: 0, rateToBase: 1 },
         statements: [
@@ -586,25 +496,87 @@ describe('credit-card-statement-calculator', () => {
             closingChargesTransactionId: null,
             balanceAdjustmentMetaJson: null,
             balanceAdjustmentTransactionId: null,
-            closedAt: new Date('2026-09-25T10:00:00.000Z'),
-            closedByCatchup: false,
           },
         ],
-        installmentPlans: [],
+        installmentPlans: [
+          {
+            id: 'plan-pre',
+            creditCardId: 'cc-open-active',
+            purchaseTransactionId: 'tx-pre',
+            description: 'TV Preexistente',
+            categoryAccountId: 'exp-1',
+            interestExpenseAccountId: 'int-1',
+            purchaseDate: '2026-09-01',
+            totalCapital: 500,
+            startInstallmentNumber: 1,
+            installmentsCount: 1,
+            withInterest: true,
+            isPreexisting: true,
+            status: 'ACTIVE',
+            terminatedAtDate: null,
+            terminatedStatementPeriod: null,
+            acceleratedCapitalAmount: null,
+            refundedBilledCapital: null,
+            decayFeeTransactionId: null,
+            refundTransactionId: null,
+            installments: [
+              {
+                id: 'i-pre-1',
+                planId: 'plan-pre',
+                installmentNumber: 1,
+                targetStatementPeriod: '2026-09',
+                principalAmount: 500,
+                interestAmount: 50,
+                interestTransactionId: 'tx-int-edited',
+                interestPostingState: 'POSTED',
+                status: 'SCHEDULED',
+              },
+            ],
+          },
+        ],
       };
       const state = computeCreditCardState({
         card,
         transactions: [
           {
-            id: 'tx-retro',
-            accountingDate: '2026-09-10',
-            description: 'Gasto histórico agregado después del cierre',
+            id: 'tx-open',
+            accountingDate: '2026-09-01',
+            description: 'Saldo inicial',
             entries: [
-              { accountId: 'exp-1', entryType: 'DEBIT', amount: 300 },
+              { accountId: 'cap-1', entryType: 'DEBIT', amount: 300 },
               {
                 accountId: 'liab-1',
                 entryType: 'CREDIT',
                 amount: 300,
+                account: { name: 'Visa Activa', isCashOrBank: false },
+              },
+            ],
+          },
+          {
+            id: 'tx-pre',
+            accountingDate: '2026-09-01',
+            description: 'TV Preexistente',
+            entries: [
+              { accountId: 'exp-1', entryType: 'DEBIT', amount: 500 },
+              {
+                accountId: 'liab-1',
+                entryType: 'CREDIT',
+                amount: 500,
+                account: { name: 'Visa Activa', isCashOrBank: false },
+              },
+            ],
+          },
+          {
+            id: 'tx-int-edited',
+            accountingDate: '2026-09-22',
+            description: 'Interés editado en Diario',
+            originModule: 'MANUAL',
+            entries: [
+              { accountId: 'int-1', entryType: 'DEBIT', amount: 75 },
+              {
+                accountId: 'liab-1',
+                entryType: 'CREDIT',
+                amount: 75,
                 account: { name: 'Visa Activa', isCashOrBank: false },
               },
             ],
@@ -615,12 +587,22 @@ describe('credit-card-statement-calculator', () => {
         rateToBase: 1,
         nowIso: '2026-10-20T12:00:00.000Z',
       });
-      const sepCycle = state.cycles.find((c) => c.period === '2026-09');
-      expect(sepCycle?.derivedStatus).toBe('CLOSED');
-      expect(sepCycle?.totalStatement).toBe(300);
-      expect(state.pendingCloseCycles).toHaveLength(0);
+      const sepCycle = state.cycles.find((c) => c.period === '2026-09')!;
+      expect(sepCycle.derivedStatus).toBe('CLOSED');
+      expect(sepCycle.financialCharges).toBe(75);
+      expect(sepCycle.totalStatement).toBe(875);
+      expect(sepCycle.movements.filter((m) => m.kind === 'INSTALLMENT_INTEREST')).toHaveLength(1);
+      expect(sepCycle.movements.find((m) => m.kind === 'INSTALLMENT_INTEREST')).toMatchObject({
+        transactionId: 'tx-int-edited',
+        amount: 75,
+        date: '2026-09-22',
+        interestPosted: true,
+        canEditInline: true,
+        originModule: 'MANUAL',
+      });
       expect(state.activeStatement.period).toBe('2026-10');
       expect(state.activeStatement.derivedStatus).toBe('OPEN');
+      expect(state.canDelete).toBe(true);
     });
   });
 });

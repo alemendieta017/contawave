@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  buildCreditCardCycleWindows,
   comparePeriods,
   CreditCardDetailResponse,
   roundCreditCardMoney,
@@ -13,12 +14,14 @@ import {
   DomainValidationException,
   EntityNotFoundException,
 } from '../../../shared/domain/exceptions/domain.exception';
+import { resolveTodayIso } from '../../domain/calculators/credit-card-calculator';
 import { CreditCardRepository } from '../../domain/repositories/credit-card.repository';
 import {
   assertInstallmentCapitalMatchesTotal,
   resolveInterestExpenseAccountId,
   validateAscendingUniqueInstallmentPeriods,
 } from '../helpers/credit-card-installment.helper';
+import { buildCardPersistedSnapshots } from '../helpers/credit-card-statement-window.helper';
 import { CreditCardReadService } from '../services/credit-card-read.service';
 
 @Injectable()
@@ -39,6 +42,7 @@ export class UpdateInstallmentPlanUseCase {
     timezoneOffset?: number,
   ): Promise<CreditCardDetailResponse> {
     const parsed = UpdateCreditCardInstallmentPlanRequestSchema.parse(dto);
+    const todayIso = resolveTodayIso(timezoneOffset);
 
     await this.txManager.runInTransaction(
       async () => {
@@ -63,21 +67,34 @@ export class UpdateInstallmentPlanUseCase {
         }
 
         const decimals = card.currency?.decimalPlaces ?? 0;
+        const existingInstallments = plan.installments || [];
+        const latestPeriod = [
+          ...existingInstallments.map((i) => i.targetStatementPeriod),
+          ...parsed.pendingInstallments.map((r) => r.targetStatementPeriod),
+        ].reduce<string | null>((max, p) => (!max || comparePeriods(p, max) > 0 ? p : max), null);
+
+        const windows = buildCreditCardCycleWindows({
+          openingDate: String(card.openingDate),
+          defaultClosingDay: card.defaultClosingDay,
+          defaultDueDay: card.defaultDueDay,
+          todayIso,
+          persistedStatements: buildCardPersistedSnapshots(card.statements || []),
+          latestRequiredPeriod: latestPeriod,
+        });
         const closedPeriods = new Set(
-          (card.statements || []).filter((s) => s.closedAt !== null).map((s) => s.statementPeriod),
+          windows.filter((w) => w.closingDate < todayIso).map((w) => w.period),
         );
 
-        const existingInstallments = plan.installments || [];
         const lockedInstallments = existingInstallments.filter(
           (inst) =>
             inst.status !== 'SCHEDULED' ||
-            Boolean(inst.interestTransactionId) ||
+            inst.interestPostingState === 'POSTED' ||
             closedPeriods.has(inst.targetStatementPeriod),
         );
         const editableInstallments = existingInstallments.filter(
           (inst) =>
             inst.status === 'SCHEDULED' &&
-            !inst.interestTransactionId &&
+            inst.interestPostingState !== 'POSTED' &&
             !closedPeriods.has(inst.targetStatementPeriod),
         );
 
@@ -114,7 +131,7 @@ export class UpdateInstallmentPlanUseCase {
             }
             if (closedPeriods.has(row.targetStatementPeriod)) {
               throw new DomainValidationException(
-                'No se pueden asignar cuotas a un extracto ya cerrado.',
+                'No se pueden asignar cuotas a un resumen ya cerrado.',
               );
             }
             if (lockedPeriods.has(row.targetStatementPeriod)) {
@@ -161,16 +178,20 @@ export class UpdateInstallmentPlanUseCase {
           editableInstallments.map((i) => i.id),
         );
 
-        const insertedRows = newPending.map((r, idx) => ({
-          planId: plan.id,
-          installmentNumber: baseNumber + idx + 1,
-          targetStatementPeriod: r.targetStatementPeriod,
-          principalAmount: roundCreditCardMoney(r.principalAmount, decimals),
-          interestAmount: roundCreditCardMoney(r.interestAmount ?? 0, decimals),
-          interestTransactionId: null,
-          absorbedByCatchup: false,
-          status: 'SCHEDULED' as const,
-        }));
+        const insertedRows = newPending.map((r, idx) => {
+          const interestAmount = roundCreditCardMoney(r.interestAmount ?? 0, decimals);
+          return {
+            planId: plan.id,
+            installmentNumber: baseNumber + idx + 1,
+            targetStatementPeriod: r.targetStatementPeriod,
+            principalAmount: roundCreditCardMoney(r.principalAmount, decimals),
+            interestAmount,
+            interestTransactionId: null,
+            interestPostingState: (interestAmount > 0 ? 'PENDING' : 'SKIPPED') as
+              'PENDING' | 'SKIPPED',
+            status: 'SCHEDULED' as const,
+          };
+        });
         await this.creditCardRepository.saveInstallments(insertedRows);
 
         await this.creditCardRepository.saveInstallmentPlan({
@@ -194,7 +215,6 @@ export class UpdateInstallmentPlanUseCase {
           refundedBilledCapital: plan.refundedBilledCapital,
           decayFeeTransactionId: plan.decayFeeTransactionId,
           refundTransactionId: plan.refundTransactionId,
-          terminationSnapshotJson: plan.terminationSnapshotJson,
         });
       },
       { isolation: 'SERIALIZABLE' },

@@ -28,8 +28,6 @@ describe('credit-card-statement-window.helper', () => {
         closingChargesTransactionId: null,
         balanceAdjustmentMetaJson: null,
         balanceAdjustmentTransactionId: null,
-        closedAt: new Date('2026-01-16T00:00:00.000Z'),
-        closedByCatchup: false,
       } as unknown as CreditCardStatement,
     ]);
 
@@ -37,7 +35,6 @@ describe('credit-card-statement-window.helper', () => {
     expect(snapshots[0].statementPeriod).toBe('2026-01');
     expect(snapshots[0].minimumPayment).toBe(50000);
     expect(snapshots[0].balanceAdjustmentAmount).toBe(0);
-    expect(snapshots[0].closedAt).toBe('2026-01-16T00:00:00.000Z');
   });
 
   it('resolves period for a card movement date', () => {

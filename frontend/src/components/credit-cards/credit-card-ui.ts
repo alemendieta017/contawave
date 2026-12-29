@@ -73,13 +73,6 @@ export function getStatementStatusBadgeMeta(status: CreditCardStatementDerivedSt
         shortLabel: 'Sin actividad',
         badgeClass: 'bg-muted/70 text-muted-foreground border-border/70',
       };
-    case 'PENDING_CLOSE':
-      return {
-        label: 'Pendiente de cierre',
-        shortLabel: 'Pendiente',
-        badgeClass:
-          'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60',
-      };
     case 'CLOSED':
       return {
         label: 'Cerrado',
@@ -87,22 +80,7 @@ export function getStatementStatusBadgeMeta(status: CreditCardStatementDerivedSt
         badgeClass:
           'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60',
       };
-    case 'CLOSED_BY_CATCHUP':
-      return {
-        label: 'Cerrado',
-        shortLabel: 'Cerrado',
-        badgeClass: 'bg-muted/70 text-muted-foreground border-border/70',
-      };
   }
-}
-
-export function getStatementPrimaryCtaLabel(
-  status: CreditCardStatementDerivedStatus,
-  pendingCount: number,
-): string {
-  if (status === 'CLOSED' || status === 'CLOSED_BY_CATCHUP') return 'Ajustar extracto';
-  if (pendingCount >= 2 && status === 'PENDING_CLOSE') return 'Cerrar último extracto';
-  return 'Cerrar extracto';
 }
 
 export function getMovementKindBadgeMeta(kind: CreditCardMovementKind): {
@@ -175,15 +153,9 @@ export function getInstallmentPlanStatusBadgeMeta(status: CreditCardInstallmentP
         badgeClass:
           'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60',
       };
-    case 'DECAYED':
+    case 'FINISHED':
       return {
-        label: 'Adelantado',
-        badgeClass:
-          'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60',
-      };
-    case 'REFUNDED':
-      return {
-        label: 'Anulado',
+        label: 'Finalizado',
         badgeClass: 'bg-muted/70 text-muted-foreground border-border/70',
       };
   }

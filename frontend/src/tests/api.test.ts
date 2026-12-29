@@ -559,31 +559,21 @@ describe('api client', () => {
       );
       expect(lastCall()[0]).not.toContain('requestedPeriod=');
 
-      await api.creditCards.closeOrAdjustStatement(
+      await api.creditCards.adjustStatement(
         'cc-1',
         '2026-03',
-        {} as Parameters<typeof api.creditCards.closeOrAdjustStatement>[2],
+        {} as Parameters<typeof api.creditCards.adjustStatement>[2],
       );
-      expect(lastCall()[0]).toContain('/credit-cards/cc-1/statements/2026-03/close?');
+      expect(lastCall()[0]).toContain('/credit-cards/cc-1/statements/2026-03?');
+      expect(lastCall()[1]?.method).toBe('PUT');
 
-      await api.creditCards.decayInstallmentPlan(
+      await api.creditCards.cancelPendingInstallments(
         'cc-1',
         'pl-1',
-        {} as Parameters<typeof api.creditCards.decayInstallmentPlan>[2],
+        {} as Parameters<typeof api.creditCards.cancelPendingInstallments>[2],
       );
-      expect(lastCall()[0]).toContain('/credit-cards/cc-1/installment-plans/pl-1/decay?');
-
-      await api.creditCards.refundInstallmentPlan(
-        'cc-1',
-        'pl-1',
-        {} as Parameters<typeof api.creditCards.refundInstallmentPlan>[2],
-      );
-      expect(lastCall()[0]).toContain('/credit-cards/cc-1/installment-plans/pl-1/refund?');
-
-      await api.creditCards.undoInstallmentPlanTermination('cc-1', 'pl-1');
-      expect(lastCall()[0]).toContain(
-        '/credit-cards/cc-1/installment-plans/pl-1/undo-termination?',
-      );
+      expect(lastCall()[0]).toContain('/credit-cards/cc-1/installment-plans/pl-1/cancel-pending?');
+      expect(lastCall()[1]?.method).toBe('POST');
 
       await api.creditCards.getPaymentPlan('cc-1');
       expect(lastCall()[0]).toContain('/credit-cards/cc-1/payment-plan?months=12');

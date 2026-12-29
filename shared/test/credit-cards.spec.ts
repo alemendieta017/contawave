@@ -1,10 +1,11 @@
 import {
   addMonthsToPeriod,
+  AdjustStatementRequestSchema,
   buildCreditCardCycleWindows,
   buildCreditCardDeleteBlockReason,
   buildCreditCardInstallmentSchedule,
+  CancelPendingInstallmentsRequestSchema,
   clampDayToMonth,
-  CloseOrAdjustStatementRequestSchema,
   ClosingChargeInputSchema,
   comparePeriods,
   computeCreditCardNextPaymentDue,
@@ -16,14 +17,12 @@ import {
   CreateCreditCardRequestSchema,
   CreditCardBalanceAdjustmentInputSchema,
   CreditCardOpenCycleDatesInputSchema,
-  DecayInstallmentPlanRequestSchema,
   deriveCreditCardStatementStatus,
   formatStatementPeriodLabel,
   PreexistingInstallmentInputSchema,
   recalculateCreditCardPaymentPlanPreview,
   RecordCreditCardPaymentRequestSchema,
   RecordCreditCardRefundRequestSchema,
-  RefundInstallmentPlanRequestSchema,
   resolveCreditCardNextPaymentDue,
   resolveCreditCardOnboardingSchedule,
   resolvePeriodForDate,
@@ -199,25 +198,45 @@ describe('credit-cards contracts & domain engine', () => {
         }).success,
       ).toBe(false);
       expect(
-        CloseOrAdjustStatementRequestSchema.safeParse({
+        AdjustStatementRequestSchema.safeParse({
           closingDate: '2026-05-20',
           dueDate: '2026-05-19',
         }).success,
       ).toBe(false);
       expect(
-        CloseOrAdjustStatementRequestSchema.safeParse({
+        AdjustStatementRequestSchema.safeParse({
           closingDate: '2026-05-20',
           dueDate: '2026-06-05',
           nextClosingDate: '2026-06-20',
           nextDueDate: '2026-06-10',
         }).success,
       ).toBe(false);
-      expect(DecayInstallmentPlanRequestSchema.safeParse({ decayDate: '2026-05-15' }).success).toBe(
-        true,
-      );
       expect(
-        RefundInstallmentPlanRequestSchema.safeParse({ refundDate: '2026-05-15' }).success,
+        AdjustStatementRequestSchema.safeParse({
+          closingDate: '2026-05-20',
+          dueDate: '2026-06-05',
+        }).success,
       ).toBe(true);
+      expect(
+        CancelPendingInstallmentsRequestSchema.safeParse({
+          mode: 'ACCELERATE',
+          effectiveDate: '2026-05-15',
+          feeAmount: 50,
+        }).success,
+      ).toBe(true);
+      expect(
+        CancelPendingInstallmentsRequestSchema.safeParse({
+          mode: 'REFUND',
+          effectiveDate: '2026-05-15',
+          includeBilledCapital: true,
+        }).success,
+      ).toBe(true);
+      expect(
+        CancelPendingInstallmentsRequestSchema.safeParse({
+          mode: 'INVALID',
+          effectiveDate: '2026-05-15',
+        }).success,
+      ).toBe(false);
       expect(UpsertCreditCardPaymentPlanRequestSchema.safeParse({}).success).toBe(true);
       expect(
         UpdateCreditCardInstallmentPlanRequestSchema.safeParse({
@@ -474,8 +493,6 @@ describe('credit-cards contracts & domain engine', () => {
       balanceAdjustmentMeta: null,
       balanceAdjustmentTransactionId: 'tx-adj-1',
       balanceAdjustmentAmount: 5,
-      closedAt: '2026-04-20T12:00:00.000Z',
-      closedByCatchup: false,
     };
 
     const installmentPlans: RawCardInstallmentPlan[] = [
@@ -500,7 +517,6 @@ describe('credit-cards contracts & domain engine', () => {
         refundedBilledCapital: null,
         decayFeeTransactionId: null,
         refundTransactionId: null,
-        canUndoTermination: false,
         createdAt: '2026-04-10T00:00:00.000Z',
         installments: [
           {
@@ -510,7 +526,7 @@ describe('credit-cards contracts & domain engine', () => {
             principalAmount: 200,
             interestAmount: 10,
             interestTransactionId: null,
-            absorbedByCatchup: false,
+            interestPostingState: 'PENDING',
             status: 'SCHEDULED',
           },
           {
@@ -519,8 +535,8 @@ describe('credit-cards contracts & domain engine', () => {
             targetStatementPeriod: '2026-05',
             principalAmount: 200,
             interestAmount: 8,
-            interestTransactionId: null,
-            absorbedByCatchup: false,
+            interestTransactionId: 'tx-int-2',
+            interestPostingState: 'POSTED',
             status: 'SCHEDULED',
           },
           {
@@ -530,7 +546,7 @@ describe('credit-cards contracts & domain engine', () => {
             principalAmount: 200,
             interestAmount: 5,
             interestTransactionId: null,
-            absorbedByCatchup: false,
+            interestPostingState: 'SKIPPED',
             status: 'SCHEDULED',
           },
         ],
@@ -538,7 +554,7 @@ describe('credit-cards contracts & domain engine', () => {
       {
         id: 'plan-2',
         purchaseTransactionId: 'tx-p2',
-        description: 'Decaído',
+        description: 'Adelantado',
         categoryAccountId: UUID_1,
         categoryAccountName: 'Hogar',
         interestExpenseAccountId: null,
@@ -549,7 +565,7 @@ describe('credit-cards contracts & domain engine', () => {
         installmentsCount: 3,
         withInterest: false,
         isPreexisting: false,
-        status: 'DECAYED',
+        status: 'FINISHED',
         terminatedAtDate: '2026-05-02',
         terminatedStatementPeriod: '2026-05',
         acceleratedCapitalAmount: 150,
@@ -559,7 +575,6 @@ describe('credit-cards contracts & domain engine', () => {
         decayFeeAccountId: UUID_2,
         decayFeeAccountName: 'Comisiones',
         refundTransactionId: null,
-        canUndoTermination: true,
         createdAt: '2026-04-05T00:00:00.000Z',
         installments: [],
       },
@@ -577,14 +592,13 @@ describe('credit-cards contracts & domain engine', () => {
         installmentsCount: 2,
         withInterest: false,
         isPreexisting: false,
-        status: 'REFUNDED',
+        status: 'FINISHED',
         terminatedAtDate: '2026-05-03',
         terminatedStatementPeriod: '2026-05',
         acceleratedCapitalAmount: null,
         refundedBilledCapital: 50,
         decayFeeTransactionId: null,
         refundTransactionId: 'tx-ref',
-        canUndoTermination: false,
         createdAt: '2026-04-06T00:00:00.000Z',
         installments: [],
       },
@@ -608,9 +622,14 @@ describe('credit-cards contracts & domain engine', () => {
       expect(
         deriveCreditCardStatementStatus({
           todayIso: '2026-05-10',
+          closingDate: '2026-05-20',
+          hasActivityOrBalance: false,
+        }),
+      ).toBe('OPEN');
+      expect(
+        deriveCreditCardStatementStatus({
+          todayIso: '2026-05-10',
           closingDate: '2026-04-20',
-          closedAt: '2026-04-20',
-          closedByCatchup: false,
           hasActivityOrBalance: true,
         }),
       ).toBe('CLOSED');
@@ -618,17 +637,6 @@ describe('credit-cards contracts & domain engine', () => {
         deriveCreditCardStatementStatus({
           todayIso: '2026-05-10',
           closingDate: '2026-04-20',
-          closedAt: '2026-04-20',
-          closedByCatchup: true,
-          hasActivityOrBalance: true,
-        }),
-      ).toBe('CLOSED_BY_CATCHUP');
-      expect(
-        deriveCreditCardStatementStatus({
-          todayIso: '2026-05-10',
-          closingDate: '2026-04-20',
-          closedAt: null,
-          closedByCatchup: false,
           hasActivityOrBalance: false,
         }),
       ).toBe('INACTIVE');
@@ -691,6 +699,17 @@ describe('credit-cards contracts & domain engine', () => {
             amount: 5,
             touchesCash: false,
           },
+          {
+            id: 'mv-int-2',
+            transactionId: 'tx-int-2',
+            kind: 'INSTALLMENT_INTEREST',
+            date: '2026-05-19',
+            description: 'Interés cuota 2/3 · Celular',
+            counterpartAccountId: UUID_2,
+            counterpartAccountName: 'Intereses',
+            amount: 9,
+            touchesCash: false,
+          },
         ],
         installmentPlans,
         cycleOverrides: new Map([['tx-buy', '2026-05']]),
@@ -700,12 +719,28 @@ describe('credit-cards contracts & domain engine', () => {
 
       const apr = chain.cycleMap.get('2026-04')!;
       const may = chain.cycleMap.get('2026-05')!;
+      const jun = chain.cycleMap.get('2026-06')!;
       expect(apr.deferredMovedOutAmount).toBe(100);
-      expect(apr.financialCharges).toBe(35); // 25 closing charge + 10 interest
+      expect(apr.financialCharges).toBe(35); // 25 closing charge + 10 pending interest
+      expect(apr.unpostedInstallmentInterest).toBe(10);
       expect(apr.balanceAdjustment).toBe(5);
       expect(apr.totalStatement).toBe(540);
       expect(may.paymentsRealized).toBe(-200);
       expect(may.refundsAndCredits).toBe(-70); // -20 refund + -50 plan refund
+      // POSTED interest flows from ledgerMovements (amount 9, not synthetic 8!) and is editable
+      const mayInterests = may.movements.filter((m) => m.kind === 'INSTALLMENT_INTEREST');
+      expect(mayInterests).toHaveLength(1);
+      expect(mayInterests[0]).toMatchObject({
+        transactionId: 'tx-int-2',
+        amount: 9,
+        interestPosted: true,
+        canEditInline: true,
+        originModule: 'MANUAL',
+      });
+      expect(may.financialCharges).toBe(19); // 9 posted interest + 10 decay fee
+      expect(may.unpostedInstallmentInterest).toBe(10); // only April PENDING remains unposted
+      // SKIPPED interest emits no synthetic movement
+      expect(jun.movements.filter((m) => m.kind === 'INSTALLMENT_INTEREST')).toHaveLength(0);
 
       const nextDue = computeCreditCardNextPaymentDue({
         cycles: chain.cycles,
@@ -728,8 +763,6 @@ describe('credit-cards contracts & domain engine', () => {
         nextClosingDate: null,
         nextDueDate: null,
         minimumPayment: 50,
-        closedAt: null,
-        closedByCatchup: false,
         derivedStatus: 'OPEN',
         previousClosingBalance: 0,
         paymentsRealized: 0,
@@ -770,8 +803,6 @@ describe('credit-cards contracts & domain engine', () => {
         status: 'ACTIVE',
         activePeriod: '2026-05',
         activeStatement,
-        pendingCloseCount: 1,
-        pendingClosePeriods: ['2026-04'],
         totalDebt: 400,
         totalDebtBase: 400,
         availableCredit: 600,
@@ -814,8 +845,6 @@ describe('credit-cards contracts & domain engine', () => {
         nextClosingDate: '2026-05-20',
         nextDueDate: '2026-06-05',
         minimumPayment: 200,
-        closedAt: '2026-04-20T00:00:00.000Z',
-        closedByCatchup: false,
         derivedStatus: 'CLOSED',
         previousClosingBalance: 0,
         paymentsRealized: 0,
@@ -892,48 +921,24 @@ describe('credit-cards contracts & domain engine', () => {
     it('builds actionable delete block reasons for all combinations', () => {
       expect(
         buildCreditCardDeleteBlockReason({
-          hasClosedStatements: false,
-          postedPlanInterests: false,
           nonPreexistingPlansCount: 0,
           additionalMovementsCount: 0,
         }),
       ).toBeNull();
       expect(
         buildCreditCardDeleteBlockReason({
-          hasClosedStatements: true,
-          postedPlanInterests: false,
-          nonPreexistingPlansCount: 0,
-          additionalMovementsCount: 0,
-        }),
-      ).toContain('extractos cerrados');
-      expect(
-        buildCreditCardDeleteBlockReason({
-          hasClosedStatements: false,
-          postedPlanInterests: true,
-          nonPreexistingPlansCount: 0,
-          additionalMovementsCount: 0,
-        }),
-      ).toContain('extractos cerrados');
-      expect(
-        buildCreditCardDeleteBlockReason({
-          hasClosedStatements: false,
-          postedPlanInterests: false,
           nonPreexistingPlansCount: 1,
           additionalMovementsCount: 0,
         }),
       ).toContain('Elimínala');
       expect(
         buildCreditCardDeleteBlockReason({
-          hasClosedStatements: false,
-          postedPlanInterests: false,
           nonPreexistingPlansCount: 0,
           additionalMovementsCount: 1,
         }),
       ).toContain('Elimínalo');
       expect(
         buildCreditCardDeleteBlockReason({
-          hasClosedStatements: false,
-          postedPlanInterests: false,
           nonPreexistingPlansCount: 2,
           additionalMovementsCount: 3,
         }),
@@ -942,8 +947,6 @@ describe('credit-cards contracts & domain engine', () => {
       );
       expect(
         buildCreditCardDeleteBlockReason({
-          hasClosedStatements: false,
-          postedPlanInterests: false,
           nonPreexistingPlansCount: 1,
           additionalMovementsCount: 1,
         }),

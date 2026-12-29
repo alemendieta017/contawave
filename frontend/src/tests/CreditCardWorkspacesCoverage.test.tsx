@@ -10,7 +10,7 @@ import {
   CreditCardStatementDetailDto,
   CreditCardStatementSummaryDto,
 } from '@sistema-contable/shared';
-import { StatementCloseWorkspace } from '../components/credit-cards/StatementCloseWorkspace';
+import { AdjustStatementWorkspace } from '../components/credit-cards/AdjustStatementWorkspace';
 import { CreditCardInstallmentWizard } from '../components/credit-cards/CreditCardInstallmentWizard';
 import { InstallmentPlanDetailWorkspace } from '../components/credit-cards/InstallmentPlanDetailWorkspace';
 import CreditCardDetailPage from '../app/credit-cards/[id]/page';
@@ -38,19 +38,18 @@ jest.mock('../services/api', () => ({
       recordPayment: jest.fn(),
       recordRefund: jest.fn(),
       setTransactionCycleOverride: jest.fn(),
-      closeOrAdjustStatement: jest.fn(),
+      adjustStatement: jest.fn(),
       createInstallmentPlan: jest.fn(),
       updateInstallmentPlan: jest.fn(),
       deleteInstallmentPlan: jest.fn(),
-      decayInstallmentPlan: jest.fn(),
-      refundInstallmentPlan: jest.fn(),
-      undoInstallmentPlanTermination: jest.fn(),
+      cancelPendingInstallments: jest.fn(),
       getPaymentPlan: jest.fn(),
       upsertPaymentPlan: jest.fn(),
     },
     transactions: {
       create: jest.fn(),
       update: jest.fn(),
+      delete: jest.fn(),
     },
     accounts: {
       summary: jest.fn(),
@@ -113,8 +112,8 @@ jest.mock('../components/credit-cards/RecordCardRefundModal', () => ({
     ) : null,
 }));
 
-jest.mock('../components/credit-cards/DecayInstallmentModal', () => ({
-  DecayInstallmentModal: ({
+jest.mock('../components/credit-cards/CancelPendingInstallmentsModal', () => ({
+  CancelPendingInstallmentsModal: ({
     isOpen,
     onClose,
     onSubmit,
@@ -126,36 +125,24 @@ jest.mock('../components/credit-cards/DecayInstallmentModal', () => ({
     plan: { id: string };
   }) =>
     isOpen ? (
-      <div data-testid="mock-decay-modal">
-        <button type="button" onClick={() => void onSubmit(plan.id, {})}>
-          ConfirmDecay
+      <div data-testid="mock-cancel-pending-modal">
+        <button
+          type="button"
+          onClick={() =>
+            void onSubmit(plan.id, {
+              mode: 'REFUND',
+              effectiveDate: '2026-12-10',
+              includeBilledCapital: false,
+              counterpartAccountId: 'acc-super',
+              feeAmount: 0,
+              feeExpenseAccountId: null,
+            })
+          }
+        >
+          ConfirmCancelPending
         </button>
         <button type="button" onClick={onClose}>
-          CloseDecay
-        </button>
-      </div>
-    ) : null,
-}));
-
-jest.mock('../components/credit-cards/RefundInstallmentModal', () => ({
-  RefundInstallmentModal: ({
-    isOpen,
-    onClose,
-    onSubmit,
-    plan,
-  }: {
-    isOpen: boolean;
-    onClose: () => void;
-    onSubmit: (planId: string, payload: Record<string, unknown>) => Promise<void>;
-    plan: { id: string };
-  }) =>
-    isOpen ? (
-      <div data-testid="mock-plan-refund-modal">
-        <button type="button" onClick={() => void onSubmit(plan.id, {})}>
-          ConfirmPlanRefund
-        </button>
-        <button type="button" onClick={onClose}>
-          ClosePlanRefund
+          CloseCancelPending
         </button>
       </div>
     ) : null,
@@ -221,8 +208,6 @@ const closedCycle: CreditCardStatementSummaryDto = {
   nextClosingDate: null,
   nextDueDate: null,
   minimumPayment: null,
-  closedAt: '2026-09-25T10:00:00Z',
-  closedByCatchup: false,
   derivedStatus: 'CLOSED',
   previousClosingBalance: 0,
   paymentsRealized: 0,
@@ -245,26 +230,24 @@ const closedCycle: CreditCardStatementSummaryDto = {
   movementsCount: 0,
 };
 
-const pendingOlderCycle: CreditCardStatementSummaryDto = {
+const closedOctCycle: CreditCardStatementSummaryDto = {
   ...closedCycle,
   id: 'st-oct',
   period: '2026-10',
   label: 'Octubre 2026',
   closingDate: '2026-10-24',
   dueDate: '2026-11-10',
-  closedAt: null,
-  derivedStatus: 'PENDING_CLOSE',
+  derivedStatus: 'CLOSED',
 };
 
-const pendingCurrentCycle: CreditCardStatementSummaryDto = {
+const currentCycle: CreditCardStatementSummaryDto = {
   ...closedCycle,
   id: 'st-nov',
   period: '2026-11',
   label: 'Noviembre 2026',
   closingDate: '2026-11-24',
   dueDate: '2026-12-10',
-  closedAt: null,
-  derivedStatus: 'PENDING_CLOSE',
+  derivedStatus: 'CLOSED',
   financialCharges: 20000,
   totalStatement: 320000,
   refundsAndCredits: -50000,
@@ -277,7 +260,6 @@ const openCycle: CreditCardStatementSummaryDto = {
   label: 'Diciembre 2026',
   closingDate: '2026-12-24',
   dueDate: '2027-01-10',
-  closedAt: null,
   derivedStatus: 'OPEN',
 };
 
@@ -300,7 +282,6 @@ const baseMovements: CreditCardMovementDto[] = [
     touchesCash: false,
     canEditInline: true,
     installmentId: null,
-    absorbedByCatchup: false,
   },
   {
     id: 'mv-2',
@@ -320,7 +301,7 @@ const baseMovements: CreditCardMovementDto[] = [
     touchesCash: false,
     canEditInline: false,
     installmentId: 'inst-a1',
-    absorbedByCatchup: false,
+    interestPosted: false,
   },
   {
     id: 'mv-3',
@@ -340,7 +321,6 @@ const baseMovements: CreditCardMovementDto[] = [
     touchesCash: false,
     canEditInline: true,
     installmentId: null,
-    absorbedByCatchup: false,
   },
 ];
 
@@ -361,9 +341,7 @@ const baseCard: CreditCardListItemDto = {
   openingTransactionId: null,
   status: 'ACTIVE',
   activePeriod: '2026-11',
-  activeStatement: pendingCurrentCycle,
-  pendingCloseCount: 2,
-  pendingClosePeriods: ['2026-10', '2026-11'],
+  activeStatement: currentCycle,
   totalDebt: 800000,
   totalDebtBase: 800000,
   availableCredit: 4200000,
@@ -386,8 +364,8 @@ function makeDetail(
 ): CreditCardDetailResponse {
   return {
     card: { ...baseCard, ...cardOverride },
-    cycles: [closedCycle, pendingOlderCycle, pendingCurrentCycle, openCycle],
-    selectedCycle: { ...pendingCurrentCycle, movements: baseMovements, ...selectedOverride },
+    cycles: [closedCycle, closedOctCycle, currentCycle, openCycle],
+    selectedCycle: { ...currentCycle, movements: baseMovements, ...selectedOverride },
     installmentPlans: [],
   };
 }
@@ -416,8 +394,7 @@ const samplePlan: CreditCardInstallmentPlanDto = {
   refundedBilledCapital: null,
   decayFeeTransactionId: null,
   refundTransactionId: null,
-  canUndoTermination: false,
-  nextInstallmentPeriod: '2026-10',
+  nextInstallmentPeriod: '2026-12',
   nextInstallmentNumber: 2,
   futureCapital: 200000,
   createdAt: '2026-09-01T00:00:00Z',
@@ -431,164 +408,48 @@ const samplePlan: CreditCardInstallmentPlanDto = {
       interestAmount: 0,
       status: 'SCHEDULED',
       interestTransactionId: null,
-      absorbedByCatchup: false,
+      interestPostingState: 'PENDING',
       isLocked: true,
     },
     {
       id: 'i-2',
       planId: 'plan-1',
       installmentNumber: 2,
-      targetStatementPeriod: '2026-10',
+      targetStatementPeriod: '2026-12',
       principalAmount: 100000,
       interestAmount: 0,
       status: 'SCHEDULED',
       interestTransactionId: null,
-      absorbedByCatchup: false,
+      interestPostingState: 'PENDING',
       isLocked: false,
     },
     {
       id: 'i-3',
       planId: 'plan-1',
       installmentNumber: 3,
-      targetStatementPeriod: '2026-11',
+      targetStatementPeriod: '2027-01',
       principalAmount: 100000,
       interestAmount: 0,
       status: 'SCHEDULED',
       interestTransactionId: null,
-      absorbedByCatchup: false,
+      interestPostingState: 'PENDING',
       isLocked: false,
     },
   ],
 };
 
-describe('StatementCloseWorkspace Coverage', () => {
+describe('AdjustStatementWorkspace Coverage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    (api.creditCards.closeOrAdjustStatement as jest.Mock).mockResolvedValue(makeDetail());
-    (api.creditCards.setTransactionCycleOverride as jest.Mock).mockResolvedValue(undefined);
-    (api.transactions.update as jest.Mock).mockResolvedValue(undefined);
-    (api.transactions.create as jest.Mock).mockResolvedValue(undefined);
-    (api.creditCards.recordPayment as jest.Mock).mockResolvedValue(undefined);
-    (api.creditCards.recordRefund as jest.Mock).mockResolvedValue(undefined);
+    (api.creditCards.adjustStatement as jest.Mock).mockResolvedValue(makeDetail());
   });
 
-  test('renders CLOSED adjustment state, handles search, defer/revert override, inline edit, and A1 interest edit', async () => {
+  test('validates dates, closing charges, bank balance adjustment, submits via button and Ctrl+Enter', async () => {
     const onReload = jest.fn().mockResolvedValue(undefined);
-    render(
-      <StatementCloseWorkspace
-        detail={makeDetail({ derivedStatus: 'CLOSED', closedAt: '2026-11-25T10:00:00Z' })}
-        accounts={sampleAccounts}
-        period="2026-11"
-        onReload={onReload}
-        onNavigatePeriod={jest.fn()}
-        onExitToCard={jest.fn()}
-      />,
-    );
-
-    expect(screen.getByRole('heading', { name: /Ajustar extracto/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeInTheDocument();
-    expect(screen.getByText(/Movido desde Noviembre 2026/i)).toBeInTheDocument();
-
-    // Search filters and shows empty state
-    fireEvent.change(screen.getByPlaceholderText('Buscar movimiento...'), {
-      target: { value: 'zzzzz' },
-    });
-    expect(screen.getByText('Sin movimientos en este período.')).toBeInTheDocument();
-    fireEvent.change(screen.getByPlaceholderText('Buscar movimiento...'), {
-      target: { value: '' },
-    });
-
-    // Defer & revert cycle override
-    fireEvent.click(screen.getByRole('button', { name: 'Pasar al próximo' }));
-    await waitFor(() => expect(api.creditCards.setTransactionCycleOverride).toHaveBeenCalled());
-
-    (api.creditCards.setTransactionCycleOverride as jest.Mock).mockRejectedValueOnce(
-      new Error('Override error'),
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Volver a este extracto' }));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Override error'));
-
-    // Edit installment interest inline
-    const editButtons = screen.getAllByRole('button', { name: 'Editar' });
-    fireEvent.click(editButtons[1]); // mv-2 interest
-    fireEvent.change(screen.getByLabelText('Interés cuota'), { target: { value: '30000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Listo' }));
-
-    // Edit manual transaction inline: validation, cancel, save
-    fireEvent.click(screen.getAllByRole('button', { name: 'Editar' })[0]);
-    fireEvent.change(screen.getByLabelText('Descripción edición'), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar movimiento' }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/obligatorios/i);
-
-    fireEvent.change(screen.getByLabelText('Descripción edición'), {
-      target: { value: 'Super Editado' },
-    });
-    fireEvent.change(screen.getByLabelText('Monto edición'), { target: { value: '210000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar movimiento' }));
-    await waitFor(() => expect(api.transactions.update).toHaveBeenCalled());
-  });
-
-  test('handles missing movement form for PURCHASE, PAYMENT, and REFUND plus errors', async () => {
-    const onReload = jest.fn().mockResolvedValue(undefined);
-    render(
-      <StatementCloseWorkspace
-        detail={makeDetail({ derivedStatus: 'CLOSED', closedAt: '2026-11-25T00:00:00Z' })}
-        accounts={sampleAccounts}
-        period="2026-11"
-        onReload={onReload}
-        onNavigatePeriod={jest.fn()}
-        onExitToCard={jest.fn()}
-      />,
-    );
-
-    expect(screen.getByRole('heading', { name: /Ajustar extracto/i })).toBeInTheDocument();
-
-    // Missing movement validation error
-    fireEvent.click(screen.getAllByRole('button', { name: 'Agregar movimiento' })[0]);
-    fireEvent.submit(screen.getByPlaceholderText('Descripción o comercio').closest('form')!);
-    fireEvent.change(screen.getByPlaceholderText('Descripción o comercio'), {
-      target: { value: 'Farmacia' },
-    });
-    fireEvent.change(screen.getByPlaceholderText('Monto'), { target: { value: '50000' } });
-    fireEvent.change(screen.getByLabelText('Categoría...'), { target: { value: 'acc-super' } });
-    fireEvent.submit(screen.getByPlaceholderText('Descripción o comercio').closest('form')!);
-    await waitFor(() => expect(api.transactions.create).toHaveBeenCalled());
-
-    // PAYMENT missing movement
-    fireEvent.click(screen.getByRole('button', { name: 'Agregar movimiento' }));
-    fireEvent.change(screen.getByLabelText('Tipo de movimiento faltante'), {
-      target: { value: 'PAYMENT' },
-    });
-    fireEvent.change(screen.getByPlaceholderText('Descripción o comercio'), {
-      target: { value: 'Pago Banco' },
-    });
-    fireEvent.change(screen.getByPlaceholderText('Monto'), { target: { value: '100000' } });
-    fireEvent.change(screen.getByLabelText('Cuenta bancaria...'), {
-      target: { value: 'acc-bank' },
-    });
-    fireEvent.submit(screen.getByPlaceholderText('Descripción o comercio').closest('form')!);
-    await waitFor(() => expect(api.creditCards.recordPayment).toHaveBeenCalled());
-
-    // REFUND missing movement
-    fireEvent.click(screen.getByRole('button', { name: 'Agregar movimiento' }));
-    fireEvent.change(screen.getByLabelText('Tipo de movimiento faltante'), {
-      target: { value: 'REFUND' },
-    });
-    fireEvent.change(screen.getByPlaceholderText('Descripción o comercio'), {
-      target: { value: 'Reintegro promo' },
-    });
-    fireEvent.change(screen.getByPlaceholderText('Monto'), { target: { value: '20000' } });
-    fireEvent.change(screen.getByLabelText('Categoría...'), { target: { value: 'acc-inc' } });
-    fireEvent.submit(screen.getByPlaceholderText('Descripción o comercio').closest('form')!);
-    await waitFor(() => expect(api.creditCards.recordRefund).toHaveBeenCalled());
-  });
-
-  test('handles closing charges, balance adjustment, validations, sequential mode, and Ctrl+Enter submit', async () => {
-    const onNavigatePeriod = jest.fn();
     const onExitToCard = jest.fn();
 
     render(
-      <StatementCloseWorkspace
+      <AdjustStatementWorkspace
         detail={makeDetail({
           closingCharges: [
             { id: 'ch-1', concept: 'Mantenimiento', expenseAccountId: 'acc-int', amount: 15000 },
@@ -602,50 +463,164 @@ describe('StatementCloseWorkspace Coverage', () => {
           },
         })}
         accounts={sampleAccounts}
-        period="2026-10"
-        sequentialMode={true}
-        onReload={jest.fn()}
-        onNavigatePeriod={onNavigatePeriod}
+        period="2026-11"
+        onReload={onReload}
         onExitToCard={onExitToCard}
       />,
     );
 
-    expect(screen.getByText(/Saltar a Noviembre 2026/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Ajustar resumen/i })).toBeInTheDocument();
+    expect(screen.getByLabelText('Próximo cierre (opcional)')).toHaveValue('2026-12-24');
+    expect(screen.getByLabelText('Próximo vencimiento (opcional)')).toHaveValue('2027-01-10');
 
-    // Toggle next dates section
-    fireEvent.click(screen.getByRole('button', { name: /Fechas del próximo mes/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Fechas del próximo mes/i }));
+    // Missing closing date / due date validation
+    fireEvent.change(screen.getByLabelText('Fecha de cierre'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Indica las fechas de cierre y vencimiento.',
+    );
+
+    // Restore closing date, test dueDate < closingDate
+    fireEvent.change(screen.getByLabelText('Fecha de cierre'), { target: { value: '2026-11-24' } });
+    fireEvent.change(screen.getByLabelText('Fecha de vencimiento'), {
+      target: { value: '2026-11-01' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('igual o posterior al cierre');
+
+    // Fix due date, test nextClosingDate <= closingDate
+    fireEvent.change(screen.getByLabelText('Fecha de vencimiento'), {
+      target: { value: '2026-12-10' },
+    });
+    fireEvent.change(screen.getByLabelText('Próximo cierre (opcional)'), {
+      target: { value: '2026-11-20' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'El próximo cierre debe ser posterior al cierre de este resumen.',
+    );
+
+    // Fix nextClosingDate, test nextDueDate < nextClosingDate
+    fireEvent.change(screen.getByLabelText('Próximo cierre (opcional)'), {
+      target: { value: '2026-12-24' },
+    });
+    fireEvent.change(screen.getByLabelText('Próximo vencimiento (opcional)'), {
+      target: { value: '2026-12-10' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'El próximo vencimiento debe ser igual o posterior al próximo cierre.',
+    );
+    fireEvent.change(screen.getByLabelText('Próximo vencimiento (opcional)'), {
+      target: { value: '2027-01-10' },
+    });
 
     // Add a charge with amount but no concept -> validation error
     fireEvent.click(screen.getByRole('button', { name: 'Agregar cargo' }));
     fireEvent.change(screen.getByLabelText('Monto cargo 2'), { target: { value: '5000' } });
-    fireEvent.click(screen.getByRole('button', { name: /Cerrar y seguir con Noviembre 2026/i }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/concepto y cuenta de gasto/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Cada cargo bancario debe tener un concepto.',
+    );
 
-    // Remove bad charge
+    // Add concept and clear expense account -> validation error
+    const conceptInputs = screen.getAllByPlaceholderText('Ej. Mantenimiento');
+    fireEvent.change(conceptInputs[1], { target: { value: 'Seguro' } });
+    const expenseSelects = screen.getAllByLabelText('Categoría de gasto');
+    fireEvent.change(expenseSelects[1], { target: { value: '' } });
+    // Note: mocked select ignores empty value, so remove bad charge directly
     fireEvent.click(screen.getByRole('button', { name: 'Quitar cargo 2' }));
 
-    // Due date before closing date validation
-    fireEvent.change(screen.getByLabelText('Fecha de vencimiento'), {
-      target: { value: '2026-09-01' },
+    // Edit bank total & pick non-capital counterpart without account -> validation error
+    fireEvent.change(screen.getByLabelText('Total según tu banco'), {
+      target: { value: '400000' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Cerrar y seguir con Noviembre 2026/i }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/anterior al cierre/i);
+    fireEvent.click(screen.getByRole('button', { name: /Gasto no registrado/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Selecciona una cuenta para reflejar el ajuste de saldo.',
+    );
 
-    // Fix date (after closingDate 2026-11-24) and submit sequentially via button
-    fireEvent.change(screen.getByLabelText('Fecha de vencimiento'), {
-      target: { value: '2026-12-10' },
+    // Pick counterpart account and submit via API error first
+    fireEvent.click(screen.getByRole('button', { name: /Ajuste de saldo/i }));
+    fireEvent.change(screen.getByLabelText('Pago mínimo (opcional)'), {
+      target: { value: '50000' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Cerrar y seguir con Noviembre 2026/i }));
-    await waitFor(() => expect(onNavigatePeriod).toHaveBeenCalledWith('2026-11', true));
+    (api.creditCards.adjustStatement as jest.Mock).mockRejectedValueOnce(new Error('API fail'));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('API fail');
+      expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeEnabled();
+    });
 
-    // Cerrar y salir calls onExitToCard
-    fireEvent.click(screen.getByRole('button', { name: 'Cerrar y salir' }));
-    await waitFor(() => expect(onExitToCard).toHaveBeenCalled());
-
-    // Ctrl+Enter submits sequentially
+    // Submit via Ctrl+Enter
     fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
-    await waitFor(() => expect(onNavigatePeriod).toHaveBeenCalledTimes(2));
+    await waitFor(() => {
+      expect(api.creditCards.adjustStatement).toHaveBeenLastCalledWith(
+        'cc-1',
+        '2026-11',
+        expect.objectContaining({
+          closingDate: '2026-11-24',
+          dueDate: '2026-12-10',
+          nextClosingDate: '2026-12-24',
+          nextDueDate: '2027-01-10',
+          minimumPayment: 50000,
+          balanceAdjustment: {
+            bankTotal: 400000,
+            counterpartType: 'CAPITAL_ADJUSTMENT',
+            counterpartAccountId: null,
+          },
+        }),
+      );
+      expect(onReload).toHaveBeenCalledWith('2026-11');
+      expect(onExitToCard).toHaveBeenCalled();
+    });
+  });
+
+  test('disables controls when card is archived and allows toggle/cancel', () => {
+    const onExitToCard = jest.fn();
+    render(
+      <AdjustStatementWorkspace
+        detail={makeDetail({}, { status: 'INACTIVE' })}
+        accounts={[]}
+        period="2026-11"
+        onReload={jest.fn()}
+        onExitToCard={onExitToCard}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
+    expect(screen.getByLabelText('Fecha de cierre')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Agregar cargo' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(onExitToCard).toHaveBeenCalled();
+  });
+
+  test('handles missing expense account validation and bank adjust toggle', () => {
+    render(
+      <AdjustStatementWorkspace
+        detail={makeDetail({ balanceAdjustmentMeta: null, closingCharges: [] })}
+        accounts={[]}
+        period="2026-11"
+        initialOpenAdjust={false}
+        onReload={jest.fn()}
+        onExitToCard={jest.fn()}
+      />,
+    );
+
+    expect(screen.queryByLabelText('Total según tu banco')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Ajustar al banco'));
+    expect(screen.getByLabelText('Total según tu banco')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar cargo' }));
+    fireEvent.change(screen.getByPlaceholderText('Ej. Mantenimiento'), {
+      target: { value: 'IVA' },
+    });
+    fireEvent.change(screen.getByLabelText('Monto cargo 1'), { target: { value: '3000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Selecciona una categoría de gasto para cada cargo bancario.',
+    );
   });
 });
 
@@ -762,12 +737,10 @@ describe('InstallmentPlanDetailWorkspace Coverage', () => {
     jest.clearAllMocks();
     (api.creditCards.updateInstallmentPlan as jest.Mock).mockResolvedValue(makeDetail());
     (api.creditCards.deleteInstallmentPlan as jest.Mock).mockResolvedValue(undefined);
-    (api.creditCards.undoInstallmentPlanTermination as jest.Mock).mockResolvedValue(makeDetail());
-    (api.creditCards.decayInstallmentPlan as jest.Mock).mockResolvedValue(makeDetail());
-    (api.creditCards.refundInstallmentPlan as jest.Mock).mockResolvedValue(makeDetail());
+    (api.creditCards.cancelPendingInstallments as jest.Mock).mockResolvedValue(makeDetail());
   });
 
-  test('supports editing rows, balancing capital, helper recalc/undo, locked rows, modals, and saving', async () => {
+  test('supports editing rows, balancing capital, helper recalc/undo, locked rows, cancel pending modal, and saving', async () => {
     const onUpdated = jest.fn();
     render(
       <InstallmentPlanDetailWorkspace
@@ -808,14 +781,12 @@ describe('InstallmentPlanDetailWorkspace Coverage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar a cuotas pendientes' }));
     fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }));
 
-    // Modals: decay & refund
-    fireEvent.click(screen.getByRole('button', { name: 'Adelantar cuotas' }));
-    fireEvent.click(screen.getByRole('button', { name: 'ConfirmDecay' }));
-    await waitFor(() => expect(api.creditCards.decayInstallmentPlan).toHaveBeenCalled());
-
-    fireEvent.click(screen.getByRole('button', { name: 'Devolución' }));
-    fireEvent.click(screen.getByRole('button', { name: 'ConfirmPlanRefund' }));
-    await waitFor(() => expect(api.creditCards.refundInstallmentPlan).toHaveBeenCalled());
+    // Unified cancel pending installments modal
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar cuotas pendientes' }));
+    expect(screen.getByTestId('mock-cancel-pending-modal')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'ConfirmCancelPending' }));
+    await waitFor(() => expect(api.creditCards.cancelPendingInstallments).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'CloseCancelPending' }));
 
     // Change description and save via Ctrl+Enter
     fireEvent.change(screen.getByLabelText('Descripción del plan'), {
@@ -825,20 +796,21 @@ describe('InstallmentPlanDetailWorkspace Coverage', () => {
     await waitFor(() => expect(api.creditCards.updateInstallmentPlan).toHaveBeenCalled());
   });
 
-  test('supports undo termination and delete confirmation flow', async () => {
+  test('renders FINISHED plan without cancel pending button and supports delete confirmation flow', async () => {
     const onDeleted = jest.fn();
     render(
       <InstallmentPlanDetailWorkspace
         detail={makeDetail()}
-        plan={{ ...samplePlan, status: 'DECAYED', canUndoTermination: true }}
+        plan={{ ...samplePlan, status: 'FINISHED' }}
         accounts={sampleAccounts}
         onUpdated={jest.fn()}
         onDeleted={onDeleted}
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }));
-    await waitFor(() => expect(api.creditCards.undoInstallmentPlanTermination).toHaveBeenCalled());
+    expect(
+      screen.queryByRole('button', { name: 'Cancelar cuotas pendientes' }),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar eliminación' }));
@@ -860,10 +832,10 @@ describe('CreditCardDetailPage Coverage', () => {
     await waitFor(() => expect(screen.getByText('Not found')).toBeInTheDocument());
   });
 
-  test('renders banners, KPIs (credit balance, high utilization, nextPaymentDue), tabs, modals, and wizards', async () => {
+  test('renders KPIs (credit balance, high utilization, nextPaymentDue), tabs, modals, and wizards', async () => {
     mockSearchParams = new URLSearchParams('tab=installments&edit=balance');
     const detail = makeDetail(
-      { derivedStatus: 'CLOSED', closedAt: '2026-11-25T10:00:00Z', movements: [] },
+      { derivedStatus: 'CLOSED', movements: [] },
       {
         totalDebt: -100000,
         utilizationPct: 90,
@@ -901,8 +873,8 @@ describe('CreditCardDetailPage Coverage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
     expect(mockReplace).toHaveBeenCalledWith('/credit-cards/cc-1?tab=installments');
 
-    // Banners & KPIs
-    expect(screen.getByText(/2 extractos pendientes de cierre/i)).toBeInTheDocument();
+    // KPIs (no pending close banner in Spec 03E)
+    expect(screen.queryByText(/pendientes de cierre/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Extracto con cambios/i)).not.toBeInTheDocument();
     expect(screen.getByText('Saldo a favor')).toBeInTheDocument();
     expect(screen.getByText(/Ya pagado/i)).toBeInTheDocument();

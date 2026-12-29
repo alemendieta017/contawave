@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   addMonthsToPeriod,
   buildCreditCardCycleWindows,
+  comparePeriods,
   CREDIT_CARD_BALANCE_TOLERANCE,
   CreateCreditCardInstallmentPlanRequest,
   CreateCreditCardInstallmentPlanRequestSchema,
@@ -12,25 +13,27 @@ import {
 import { Account } from '../../../accounts/domain/models/account.model';
 import { AccountRepository } from '../../../accounts/domain/repositories/account.repository';
 import { UserCurrencyService } from '../../../currencies/application/services/user-currency.service';
-import { SystemAccountService } from '../../../ledger/application/services/system-account.service';
 import { isControlAccount } from '../../../ledger/application/helpers/transaction-guards.helper';
+import { SystemAccountService } from '../../../ledger/application/services/system-account.service';
 import { TransactionManager } from '../../../shared/application/ports/transaction-manager.port';
 import {
   DomainValidationException,
   EntityNotFoundException,
 } from '../../../shared/domain/exceptions/domain.exception';
-import { distributeInstallmentPrincipals } from '../../domain/calculators/credit-card-calculator';
+import {
+  distributeInstallmentPrincipals,
+  resolveTodayIso,
+} from '../../domain/calculators/credit-card-calculator';
+import { computeOpeningBalanceRemaining } from '../../domain/calculators/credit-card-statement-calculator';
+import { CreditCard, CreditCardStatement } from '../../domain/models/credit-card.model';
 import { CreditCardRepository } from '../../domain/repositories/credit-card.repository';
 import {
   assertInstallmentCapitalMatchesTotal,
   resolveInterestExpenseAccountId,
   validateAscendingUniqueInstallmentPeriods,
 } from '../helpers/credit-card-installment.helper';
-import {
-  computeOpeningBalanceRemaining,
-  isUntouchedOnboardingStatement,
-} from '../../domain/calculators/credit-card-statement-calculator';
-import { CreditCard } from '../../domain/models/credit-card.model';
+import { buildCardPersistedSnapshots } from '../helpers/credit-card-statement-window.helper';
+import { CreditCardDueInterestService } from '../services/credit-card-due-interest.service';
 import { CreditCardReadService } from '../services/credit-card-read.service';
 
 type ParsedCreatePlan = ReturnType<typeof CreateCreditCardInstallmentPlanRequestSchema.parse>;
@@ -40,6 +43,16 @@ interface PreparedInstallmentRow {
   targetStatementPeriod: string;
   principalAmount: number;
   interestAmount: number;
+}
+
+function hasNoCustomStatementData(statement: CreditCardStatement): boolean {
+  if (statement.closingChargesTransactionId) return false;
+  if (Array.isArray(statement.closingChargesJson) && statement.closingChargesJson.length > 0) {
+    return false;
+  }
+  if (statement.balanceAdjustmentTransactionId) return false;
+  if (statement.balanceAdjustmentMetaJson) return false;
+  return statement.minimumPayment === null;
 }
 
 function buildPreparedInstallmentRows(
@@ -115,6 +128,7 @@ export class CreateInstallmentPlanUseCase {
     private readonly systemAccountService: SystemAccountService,
     private readonly userCurrencyService: UserCurrencyService,
     private readonly creditCardReadService: CreditCardReadService,
+    private readonly dueInterestService: CreditCardDueInterestService,
   ) {}
 
   async execute(
@@ -124,6 +138,7 @@ export class CreateInstallmentPlanUseCase {
     timezoneOffset?: number,
   ): Promise<CreditCardDetailResponse> {
     const parsed = CreateCreditCardInstallmentPlanRequestSchema.parse(dto);
+    const todayIso = resolveTodayIso(timezoneOffset);
     let resolvedRateToBase = 1;
 
     await this.txManager.runInTransaction(
@@ -177,6 +192,7 @@ export class CreateInstallmentPlanUseCase {
             totalCapital,
             decimals,
             rateToBase,
+            todayIso,
           });
           purchaseAccountingDate = reclass.purchaseAccountingDate;
           purchaseAmountBase = reclass.purchaseAmountBase;
@@ -225,25 +241,79 @@ export class CreateInstallmentPlanUseCase {
           refundedBilledCapital: null,
           decayFeeTransactionId: null,
           refundTransactionId: null,
-          terminationSnapshotJson: null,
         });
 
+        const earliestRowPeriod = preparedRows.reduce<string | null>(
+          (min, r) =>
+            !min || comparePeriods(r.targetStatementPeriod, min) < 0
+              ? r.targetStatementPeriod
+              : min,
+          null,
+        );
+        const latestRowPeriod = preparedRows.reduce<string | null>(
+          (max, r) =>
+            !max || comparePeriods(r.targetStatementPeriod, max) > 0
+              ? r.targetStatementPeriod
+              : max,
+          null,
+        );
+        const earliestRowDate = earliestRowPeriod
+          ? `${earliestRowPeriod}-01`
+          : purchaseAccountingDate;
+        const windows = buildCreditCardCycleWindows({
+          openingDate: String(card.openingDate),
+          defaultClosingDay: card.defaultClosingDay,
+          defaultDueDay: card.defaultDueDay,
+          todayIso,
+          persistedStatements: buildCardPersistedSnapshots(card.statements || []),
+          earliestMovementDate:
+            earliestRowDate < purchaseAccountingDate ? earliestRowDate : purchaseAccountingDate,
+          latestRequiredPeriod: latestRowPeriod,
+        });
+        const windowByPeriod = new Map(windows.map((w) => [w.period, w]));
+
         await this.creditCardRepository.saveInstallments(
-          preparedRows.map((row) => ({
-            planId: savedPlan.id,
-            installmentNumber: row.installmentNumber,
-            targetStatementPeriod: row.targetStatementPeriod,
-            principalAmount: row.principalAmount,
-            interestAmount: effectiveWithInterest ? row.interestAmount : 0,
-            interestTransactionId: null,
-            absorbedByCatchup: Boolean(
+          preparedRows.map((row) => {
+            const interestAmount = effectiveWithInterest ? row.interestAmount : 0;
+            const win = windowByPeriod.get(row.targetStatementPeriod);
+            const isClosedReclassRow = Boolean(
               parsed.reclassifyFromOpeningBalance &&
               closedReclassPeriod &&
               row.targetStatementPeriod === closedReclassPeriod,
-            ),
-            status: 'SCHEDULED' as const,
-          })),
+            );
+            const isPastPreexistingRow = Boolean(
+              parsed.isPreexisting && win && win.closingDate < todayIso,
+            );
+            const shouldSkip =
+              !effectiveWithInterest ||
+              interestAmount <= 0 ||
+              isClosedReclassRow ||
+              isPastPreexistingRow;
+
+            return {
+              planId: savedPlan.id,
+              installmentNumber: row.installmentNumber,
+              targetStatementPeriod: row.targetStatementPeriod,
+              principalAmount: row.principalAmount,
+              interestAmount,
+              interestTransactionId: null,
+              interestPostingState: (shouldSkip ? 'SKIPPED' : 'PENDING') as 'SKIPPED' | 'PENDING',
+              status: 'SCHEDULED' as const,
+            };
+          }),
         );
+
+        if (!parsed.isPreexisting) {
+          const refreshedCard = await this.creditCardRepository.findById(card.id, userId);
+          if (refreshedCard) {
+            await this.dueInterestService.materializeDueInterestsForCardInCurrentTx({
+              userId,
+              card: refreshedCard,
+              todayIso,
+              rateToBase,
+            });
+          }
+        }
       },
       { isolation: 'SERIALIZABLE' },
     );
@@ -293,6 +363,7 @@ export class CreateInstallmentPlanUseCase {
     totalCapital: number;
     decimals: number;
     rateToBase: number;
+    todayIso: string;
   }): Promise<{
     purchaseAccountingDate: string;
     purchaseAmountBase: number;
@@ -300,8 +371,16 @@ export class CreateInstallmentPlanUseCase {
     purchaseCounterpartId: string;
     closedReclassPeriod: string | null;
   }> {
-    const { userId, card, categoryAccountId, preparedRows, totalCapital, decimals, rateToBase } =
-      params;
+    const {
+      userId,
+      card,
+      categoryAccountId,
+      preparedRows,
+      totalCapital,
+      decimals,
+      rateToBase,
+      todayIso,
+    } = params;
     if (!card.openingTransactionId) {
       throw new DomainValidationException(
         'Esta tarjeta no tiene saldo inicial disponible para detallar.',
@@ -375,29 +454,17 @@ export class CreateInstallmentPlanUseCase {
       openingDate: String(card.openingDate),
       defaultClosingDay: card.defaultClosingDay,
       defaultDueDay: card.defaultDueDay,
-      todayIso: originalAccountingDate,
-      persistedStatements: (card.statements || []).map((st) => ({
-        id: st.id,
-        statementPeriod: st.statementPeriod,
-        closingDate: String(st.closingDate),
-        dueDate: String(st.dueDate),
-        nextClosingDate: st.nextClosingDate ? String(st.nextClosingDate) : null,
-        nextDueDate: st.nextDueDate ? String(st.nextDueDate) : null,
-        minimumPayment: st.minimumPayment !== null ? Number(st.minimumPayment) : null,
-        closingCharges: Array.isArray(st.closingChargesJson) ? st.closingChargesJson : [],
-        closingChargesTransactionId: st.closingChargesTransactionId || null,
-        balanceAdjustmentMeta: st.balanceAdjustmentMetaJson || null,
-        balanceAdjustmentTransactionId: st.balanceAdjustmentTransactionId || null,
-        balanceAdjustmentAmount: 0,
-        closedAt: st.closedAt ? new Date(st.closedAt).toISOString() : null,
-        closedByCatchup: Boolean(st.closedByCatchup),
-      })),
+      todayIso,
+      persistedStatements: buildCardPersistedSnapshots(card.statements || []),
+      earliestMovementDate: originalAccountingDate,
     });
     const openingPeriod =
       existingOverride?.targetStatementPeriod ||
       resolvePeriodForDate(originalAccountingDate, windows);
+    const openingWindow = windows.find((w) => w.period === openingPeriod);
+    const isOpeningPeriodClosed = Boolean(openingWindow && openingWindow.closingDate < todayIso);
     const openingSt = await this.creditCardRepository.findStatement(card.id, openingPeriod);
-    const closedReclassPeriod = openingSt?.closedAt ? openingPeriod : null;
+    const closedReclassPeriod = isOpeningPeriodClosed ? openingPeriod : null;
 
     await this.systemAccountService.deleteTransactionWithBalances(
       userId,
@@ -425,6 +492,7 @@ export class CreateInstallmentPlanUseCase {
         openingPeriod,
         windows,
         openingSt,
+        isOpeningPeriodClosed,
         preparedRows,
         decimals,
       });
@@ -490,26 +558,25 @@ export class CreateInstallmentPlanUseCase {
     openingPeriod: string;
     windows: ReturnType<typeof buildCreditCardCycleWindows>;
     openingSt: Awaited<ReturnType<CreditCardRepository['findStatement']>>;
+    isOpeningPeriodClosed: boolean;
     preparedRows: PreparedInstallmentRow[];
     decimals: number;
   }): Promise<void> {
-    const { userId, card, openingPeriod, windows, openingSt, preparedRows, decimals } = params;
-
-    // Evaluate before clearing openingTransactionId, since onboarding-origin detection reads it.
-    const isOpeningStUntouched =
-      openingSt && openingSt.closedAt !== null
-        ? isUntouchedOnboardingStatement(
-            openingSt,
-            card,
-            openingPeriod,
-            card.installmentPlans || [],
-          )
-        : false;
+    const {
+      userId,
+      card,
+      openingPeriod,
+      windows,
+      openingSt,
+      isOpeningPeriodClosed,
+      preparedRows,
+      decimals,
+    } = params;
 
     card.openingTransactionId = null;
     await this.saveCardSnapshot(card, null);
 
-    if (!openingSt || openingSt.closedAt === null || !isOpeningStUntouched) return;
+    if (!openingSt || !isOpeningPeriodClosed || !hasNoCustomStatementData(openingSt)) return;
 
     const reclassifiedInOpeningPeriod = roundCreditCardMoney(
       preparedRows

@@ -15,6 +15,7 @@ import {
 } from '../../../shared/domain/exceptions/domain.exception';
 import { resolveTodayIso } from '../../domain/calculators/credit-card-calculator';
 import { CreditCardRepository } from '../../domain/repositories/credit-card.repository';
+import { buildCardPersistedSnapshots } from '../helpers/credit-card-statement-window.helper';
 
 @Injectable()
 export class SetTransactionCycleOverrideUseCase {
@@ -53,7 +54,7 @@ export class SetTransactionCycleOverrideUseCase {
 
         if (tx.originModule !== 'MANUAL' || card.openingTransactionId === tx.id) {
           throw new DomainValidationException(
-            'Solo compras en 1 pago, pagos y reintegros manuales pueden reasignarse de ciclo.',
+            'Solo compras en 1 pago, pagos, reintegros e intereses asentados pueden reasignarse de ciclo.',
           );
         }
 
@@ -61,29 +62,12 @@ export class SetTransactionCycleOverrideUseCase {
         const plans = card.installmentPlans || [];
         assertMovableTransaction(tx.id, statements, plans);
 
-        const persistedSnapshots = statements.map((st) => ({
-          id: st.id,
-          statementPeriod: st.statementPeriod,
-          closingDate: String(st.closingDate),
-          dueDate: String(st.dueDate),
-          nextClosingDate: st.nextClosingDate ? String(st.nextClosingDate) : null,
-          nextDueDate: st.nextDueDate ? String(st.nextDueDate) : null,
-          minimumPayment: st.minimumPayment !== null ? Number(st.minimumPayment) : null,
-          closingCharges: Array.isArray(st.closingChargesJson) ? st.closingChargesJson : [],
-          closingChargesTransactionId: st.closingChargesTransactionId || null,
-          balanceAdjustmentTransactionId: st.balanceAdjustmentTransactionId || null,
-          balanceAdjustmentAmount: 0,
-          balanceAdjustmentMeta: st.balanceAdjustmentMetaJson || null,
-          closedAt: st.closedAt ? new Date(st.closedAt).toISOString() : null,
-          closedByCatchup: Boolean(st.closedByCatchup),
-        }));
-
         const windows = buildCreditCardCycleWindows({
           openingDate: String(card.openingDate),
           defaultClosingDay: card.defaultClosingDay,
           defaultDueDay: card.defaultDueDay,
           todayIso,
-          persistedStatements: persistedSnapshots,
+          persistedStatements: buildCardPersistedSnapshots(statements),
           earliestMovementDate: tx.accountingDate,
           latestRequiredPeriod: parsed.targetStatementPeriod,
         });
@@ -159,7 +143,6 @@ function assertMovableTransaction(
     purchaseTransactionId?: string | null;
     decayFeeTransactionId?: string | null;
     refundTransactionId?: string | null;
-    installments?: Array<{ interestTransactionId?: string | null }>;
   }>,
 ): void {
   const isStructuralTx =
@@ -170,12 +153,11 @@ function assertMovableTransaction(
       (p) =>
         p.purchaseTransactionId === txId ||
         p.decayFeeTransactionId === txId ||
-        p.refundTransactionId === txId ||
-        (p.installments || []).some((i) => i.interestTransactionId === txId),
+        p.refundTransactionId === txId,
     );
   if (isStructuralTx) {
     throw new DomainValidationException(
-      'Los movimientos estructurales del extracto o cuotas no pueden moverse de ciclo.',
+      'Los movimientos estructurales del resumen o cuotas no pueden moverse de ciclo.',
     );
   }
 }

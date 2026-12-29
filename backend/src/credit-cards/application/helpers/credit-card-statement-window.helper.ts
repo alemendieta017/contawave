@@ -21,8 +21,6 @@ export function buildCardPersistedSnapshots(
     balanceAdjustmentMeta: st.balanceAdjustmentMetaJson || null,
     balanceAdjustmentTransactionId: st.balanceAdjustmentTransactionId || null,
     balanceAdjustmentAmount: 0,
-    closedAt: st.closedAt ? new Date(st.closedAt).toISOString() : null,
-    closedByCatchup: Boolean(st.closedByCatchup),
   }));
 }
 

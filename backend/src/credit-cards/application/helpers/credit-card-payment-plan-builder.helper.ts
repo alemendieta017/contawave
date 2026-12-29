@@ -15,6 +15,7 @@ import { CreditCard } from '../../domain/models/credit-card.model';
 import { CreditCardRepository } from '../../domain/repositories/credit-card.repository';
 import {
   collectExcludedTransactionIds,
+  collectPostedInterestTransactionIds,
   computeCardCycleChain,
   resolveLatestRequiredPeriod,
 } from '../../domain/calculators/credit-card-statement-calculator';
@@ -123,12 +124,14 @@ export async function buildCreditCardPaymentPlanForCard(
   const statements = card.statements || [];
   const plans = card.installmentPlans || [];
   const excludedLedgerIds = collectExcludedTransactionIds(statements, plans);
+  const postedInterestTxIds = collectPostedInterestTransactionIds(plans);
   const excludedNetPurchaseIds = collectExcludedNetPurchaseIds(card, statements, plans);
 
   const ledgerMovements = extractLedgerMovementsForCard({
     liabilityAccountId: card.liabilityAccountId,
     openingTransactionId: card.openingTransactionId,
     excludedTransactionIds: excludedLedgerIds,
+    postedInterestTxIds,
     transactions,
     decimalPlaces,
   });
