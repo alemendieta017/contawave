@@ -1,12 +1,12 @@
 ---
 name: ticket-factory
 description: >-
-  End-to-end Agentic Software Factory runbook for ContaWave. Pulls a ticket
-  from Notion (01_Proyectos / Contawave / Tablero de tareas) on-demand or next
-  Pendiente item, creates an isolated git worktree on feature/<CODIGO>/<slug>
-  and Spec Pack, orchestrates the 6-stage pipeline via run_workflow, opens a
-  structured GitHub PR for human review, and syncs status/comments back to
-  Notion.
+  End-to-end Agentic Software Factory runbook for ContaWave. Accepts either a
+  Notion ticket (01_Proyectos / Contawave / Tablero de tareas) or a direct
+  conversation/brainstorming//grill-me brief without Notion, creates an isolated
+  git worktree on feature/<CODIGO>/<slug> and Spec Pack, orchestrates the
+  6-stage pipeline via run_workflow, opens a structured GitHub PR for human
+  review, and optionally syncs status/comments back to Notion.
 ---
 
 # ContaWave Ticket Factory (Agentic Pipeline)
@@ -35,15 +35,24 @@ Runbook for executing a Notion ticket autonomously from intake to an executive, 
 
 ## Prerequisites
 
-1. **Notion MCP enabled:** If Notion tools are not visible in `<mcp_servers>`, tell the user to enable the already-installed Notion plugin at `[Notion](customization://notion)` and stop.
-2. **GitHub CLI authenticated:** `gh auth status` must be logged in for opening the final PR (or GitHub plugin in Remote Agents).
-3. **Clean base branch:** Confirm `develop` is up to date (do not pull or mutate unrelated dirty worktrees).
+1. **GitHub CLI authenticated:** `gh auth status` must be logged in for opening the final PR (or GitHub plugin in Remote Agents).
+2. **Clean base branch:** Confirm `develop` is up to date (do not pull or mutate unrelated dirty worktrees).
+3. **Notion MCP (only for Notion mode):** Required only when pulling from or syncing back to Notion. If the user provides a direct brief / `/grill-me` summary without Notion, skip all Notion steps.
 
 ---
 
 ## Execution Procedure
 
-### Step 1 — Ticket Intake from Notion
+### Step 1 — Intake (Two Supported Modes)
+
+#### Mode A — Direct / Brainstorming / `/grill-me` (No Notion required)
+
+- **When to use:** The user describes a feature/bug directly in chat, pastes notes, or just finished a `/grill-me` or brainstorming session and asks to run the pipeline.
+- **Spec ID:** Use the code the user gives, or assign a local ID (e.g. `CW-001` or next unused `CW-NNN` / `ADHOC-NNN` checking `docs/specs/active/` and `docs/specs/archive/`).
+- **Intake snapshot:** Distill the agreed decisions, scope, edge cases, and constraints from the conversation (without losing user wording) into a temporary intake file inside the conversation scratch directory.
+- Leave `--notion-page-id` and `--notion-url` omitted in Step 2, and skip all Notion updates/comments in Steps 2, 4, and 5.
+
+#### Mode B — Ticket Intake from Notion
 
 - **If the user provided a Notion page URL/ID or ticket code (e.g. `SCO-61`):** Fetch the page via `notion-fetch` (or locate it in `collection://3afd233c-f962-8041-90eb-000b54003c5a`) and read `Nombre`, `Codigo`, `Prioridad`, `Complejidad`, `Seleccionar`, `Estado`, subtasks if any, and full markdown body.
 - **If the user asked for the next pending ticket:** Query `collection://3afd233c-f962-8041-90eb-000b54003c5a` via `notion-query-data-sources` filtering `Estado = "Pendiente"`, ordered by `Prioridad` (`Alta` → `Media` → `Baja`) and `Fecha de creación` ascending, and pick the top item. If none exist, report cleanly and stop.
@@ -67,7 +76,7 @@ node scripts/factory-bootstrap.mjs \
 
 Parse the JSON output (`spec_id`, `folder_name`, `spec_dir`, `worktree_path`, `feature_branch` = `feature/<Codigo>/<slug>`).
 
-Ensure dependencies are available in the new worktree if needed (`npm ci` only if `node_modules` is absent in `worktree_path`), and update the Notion ticket via `notion-update-page`:
+Ensure dependencies are available in the new worktree if needed (`npm ci` only if `node_modules` is absent in `worktree_path`). **If running in Notion mode**, update the Notion ticket via `notion-update-page`:
 
 - `Estado` → `En progreso`
 
@@ -101,7 +110,7 @@ Inspect `<spec_dir>/state.json` and the workflow output:
 
 1. **`NEEDS_CLARIFICATION`:**
    - Read blocking questions from `<spec_dir>/01-spec.md`.
-   - Post the questions as a comment on the Notion page (`notion-create-comment`) and move `Estado` back to `Pendiente` (so it is clearly flagged as waiting for input).
+   - _(Notion mode only)_ Post the questions as a comment on the Notion page (`notion-create-comment`) and move `Estado` back to `Pendiente`.
    - Report the questions clearly to the user and recommend `/grill-me` to resolve them before resuming.
 2. **`READY_FOR_REVIEW`:**
    - Verify `<spec_dir>/PR_BODY.md` exists (regenerate with `node scripts/factory-pr-summary.mjs <spec_dir>` if needed).
@@ -118,10 +127,10 @@ Inspect `<spec_dir>/state.json` and the workflow output:
        --title "[<spec_id>] <Ticket Title>" \
        --body-file "<spec_dir>/PR_BODY.md"
      ```
-   - Record the PR URL in `<spec_dir>/state.json` (`pr.url`, `pr.number`), post a comment on the Notion page (`notion-create-comment`) with the PR link and executive summary (keeping `Estado = "En progreso"` until the user merges and marks `Listo`), and share the PR link with the user.
+   - Record the PR URL in `<spec_dir>/state.json` (`pr.url`, `pr.number`), _(Notion mode only)_ post a comment on the Notion page with the PR link and executive summary (keeping `Estado = "En progreso"` until merged), and share the PR link with the user.
 3. **`PAUSED_BUDGET` or `FAILED`:**
    - Keep `<worktree_path>` intact (never destroy work in progress).
-   - Post a comment on the Notion page with the blocking stage and exact failure summary, and report to the user with the path to `<spec_dir>/history.log.md`.
+   - _(Notion mode only)_ Post a comment on the Notion page with the blocking stage and exact failure summary. Report to the user with the path to `<spec_dir>/history.log.md`.
 
 ### Step 5 — Post-Merge Archival (After Human Merges PR)
 
@@ -131,4 +140,4 @@ Once the user approves and merges the PR into `develop`:
 npm run spec:archive -- "<folder_name>"
 ```
 
-Update the Notion ticket `Estado` → `Listo` (and `Finalizado en`), and optionally remove the finished worktree (`git worktree remove "<worktree_path>"`).
+_(Notion mode only)_ Update `Estado` → `Listo` (and `Finalizado en`), and optionally remove the finished worktree (`git worktree remove "<worktree_path>"`).
