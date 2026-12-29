@@ -183,6 +183,26 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
     setError('');
   };
 
+  const renderCreditAppliedHint = (row: CreditCardPaymentPlanRowDto) => {
+    if (row.creditApplied <= 0) return null;
+    return (
+      <div className="text-xs text-emerald-700 dark:text-emerald-400 tabular-nums mt-0.5">
+        {row.debtOfMonth === 0
+          ? `Cubierto con adelanto (−${formatCurrency(row.creditApplied, currency)})`
+          : `−${formatCurrency(row.creditApplied, currency)} de adelanto`}
+      </div>
+    );
+  };
+
+  const renderEndingCreditHint = (row: CreditCardPaymentPlanRowDto) => {
+    if (row.endingCreditBalance <= 0) return null;
+    return (
+      <div className="text-xs text-emerald-700 dark:text-emerald-400 tabular-nums mt-0.5">
+        A favor: {formatCurrency(row.endingCreditBalance, currency)}
+      </div>
+    );
+  };
+
   const renderStatusBadge = (statusLabel: CreditCardPaymentPlanRowDto['statusLabel']) => {
     if (statusLabel === 'EXCEEDS_LIMIT') {
       return (
@@ -362,13 +382,7 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
                     <div className="font-bold tracking-tight tabular-nums text-foreground">
                       {formatCurrency(row.debtOfMonth, currency)}
                     </div>
-                    {row.creditApplied > 0 && (
-                      <div className="text-xs text-emerald-700 dark:text-emerald-400 tabular-nums mt-0.5">
-                        {row.debtOfMonth === 0
-                          ? `Cubierto con adelanto (−${formatCurrency(row.creditApplied, currency)})`
-                          : `−${formatCurrency(row.creditApplied, currency)} de adelanto`}
-                      </div>
-                    )}
+                    {renderCreditAppliedHint(row)}
                   </td>
 
                   <td className="py-2.5 px-4 text-right">
@@ -426,11 +440,7 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
                     <div className="font-bold tracking-tight tabular-nums text-foreground">
                       {formatCurrency(row.endingFinanced, currency)}
                     </div>
-                    {row.endingCreditBalance > 0 && (
-                      <div className="text-xs text-emerald-700 dark:text-emerald-400 tabular-nums mt-0.5">
-                        A favor: {formatCurrency(row.endingCreditBalance, currency)}
-                      </div>
-                    )}
+                    {renderEndingCreditHint(row)}
                   </td>
 
                   <td className="py-3 px-4 whitespace-nowrap">
@@ -482,24 +492,14 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
                   <div className="text-sm font-bold tracking-tight tabular-nums text-foreground">
                     {formatCurrency(row.debtOfMonth, currency)}
                   </div>
-                  {row.creditApplied > 0 && (
-                    <div className="text-xs text-emerald-700 dark:text-emerald-400 tabular-nums mt-0.5">
-                      {row.debtOfMonth === 0
-                        ? `Cubierto con adelanto (−${formatCurrency(row.creditApplied, currency)})`
-                        : `−${formatCurrency(row.creditApplied, currency)} de adelanto`}
-                    </div>
-                  )}
+                  {renderCreditAppliedHint(row)}
                 </div>
                 <div className="text-right">
                   <div className="text-muted-foreground">Saldo financiado</div>
                   <div className="text-sm font-bold tracking-tight tabular-nums text-foreground">
                     {formatCurrency(row.endingFinanced, currency)}
                   </div>
-                  {row.endingCreditBalance > 0 && (
-                    <div className="text-xs text-emerald-700 dark:text-emerald-400 tabular-nums mt-0.5">
-                      A favor: {formatCurrency(row.endingCreditBalance, currency)}
-                    </div>
-                  )}
+                  {renderEndingCreditHint(row)}
                 </div>
               </div>
 

@@ -1,4 +1,8 @@
-import { getAccountCapabilities, TransactionOriginModule } from '@sistema-contable/shared';
+import {
+  getAccountCapabilities,
+  isSubledgerManagedOrigin,
+  TransactionOriginModule,
+} from '@sistema-contable/shared';
 import { DomainValidationException } from '../../shared/domain/exceptions/domain.exception';
 import { Account, Transaction } from '../domain/ledger.model';
 import { LedgerRepository } from '../domain/repositories/ledger.repository';
@@ -56,7 +60,7 @@ export async function assertTransactionMutationAllowed(
   ledgerRepository: LedgerRepository,
   tx: Pick<Transaction, 'id' | 'originModule'>,
 ): Promise<void> {
-  if (tx.originModule && tx.originModule !== 'MANUAL' && tx.originModule !== 'BALANCE_ADJUSTMENT') {
+  if (isSubledgerManagedOrigin(tx.originModule)) {
     const label = getOriginModuleLabel(tx.originModule);
     throw new DomainValidationException(
       `Esta transacción pertenece al módulo de ${label} y solo puede gestionarse desde allí.`,

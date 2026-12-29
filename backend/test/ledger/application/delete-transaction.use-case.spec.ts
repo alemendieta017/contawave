@@ -81,6 +81,35 @@ describe('DeleteTransactionUseCase', () => {
     expect(ledgerRepoMock.deleteTransaction).not.toHaveBeenCalled();
   });
 
+  it('allows deleting legacy BALANCE_ADJUSTMENT transactions cleanly', async () => {
+    const legacyAdjTx = new Transaction(
+      txId,
+      userId,
+      '2026-08-10',
+      'Legacy balance adjustment',
+      [
+        new JournalEntry('je-1', 'acc-exp', 'DEBIT', 200, 200),
+        new JournalEntry('je-2', 'acc-cash', 'CREDIT', 200, 200),
+      ],
+      undefined,
+      'BALANCE_ADJUSTMENT',
+    );
+    ledgerRepoMock.findTransactionById.mockResolvedValue(legacyAdjTx);
+    ledgerRepoMock.findAccountsByIds.mockResolvedValue([
+      new Account('acc-exp', userId, 'Comida', 'EXPENSE', 'cur-pyg'),
+      new Account('acc-cash', userId, 'Caja', 'ASSET', 'cur-pyg'),
+    ]);
+
+    const result = await useCase.execute(userId, txId);
+
+    expect(balanceUpdateMock.updateBalances).toHaveBeenCalledWith(userId, '2026-08-10', [
+      { accountId: 'acc-exp', debitDiff: -200, creditDiff: 0 },
+      { accountId: 'acc-cash', debitDiff: 0, creditDiff: -200 },
+    ]);
+    expect(ledgerRepoMock.deleteTransaction).toHaveBeenCalledWith(txId, userId);
+    expect(result).toEqual({ id: txId, success: true });
+  });
+
   it('reverses balances and deletes manual non-card transaction without checking CC overrides', async () => {
     const tx = new Transaction(txId, userId, '2026-08-10', 'Manual', [
       new JournalEntry('je-1', 'acc-exp', 'DEBIT', 300, 300),

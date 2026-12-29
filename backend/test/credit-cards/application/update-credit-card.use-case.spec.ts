@@ -213,6 +213,7 @@ describe('UpdateCreditCardUseCase', () => {
 
     // 5. Decrease debt with CASH_TRANSFER ("Pagué desde mi cuenta") -> normal PAYMENT settles 2026-12 (1.5M)
     // and advances nextPaymentDue to open cycle 2027-01 (200k due 2027-02-08), clearing Jan outflow to 0!
+    const txIdsBeforePay = new Set(h.transactions.keys());
     const afterPayAdj = await updateCardUc.execute(h.userId, created.card.id, {
       balanceAdjustment: {
         targetTotalDebt: 200000,
@@ -220,6 +221,8 @@ describe('UpdateCreditCardUseCase', () => {
         counterpartAccountId: h.bankAccId,
       },
     });
+    const cashAdjTx = Array.from(h.transactions.values()).find((t) => !txIdsBeforePay.has(t.id));
+    expect(cashAdjTx).toMatchObject({ originModule: 'MANUAL', originEntityId: null });
     expect(afterPayAdj.card.totalDebt).toBe(200000);
     expect(afterPayAdj.card.nextPaymentDue).toMatchObject({
       period: '2027-01',
@@ -236,6 +239,7 @@ describe('UpdateCreditCardUseCase', () => {
     expect(items.find((i) => i.sourceId === `${created.card.id}:2027-01:outflow`)).toBeUndefined();
 
     // 6. Decrease to negative (saldo a favor) with INCOME category works
+    const txIdsBeforeCredit = new Set(h.transactions.keys());
     const afterCredit = await updateCardUc.execute(h.userId, created.card.id, {
       balanceAdjustment: {
         targetTotalDebt: -50000,
@@ -243,6 +247,10 @@ describe('UpdateCreditCardUseCase', () => {
         counterpartAccountId: incomeAccId,
       },
     });
+    const categoryAdjTx = Array.from(h.transactions.values()).find(
+      (t) => !txIdsBeforeCredit.has(t.id),
+    );
+    expect(categoryAdjTx).toMatchObject({ originModule: 'MANUAL', originEntityId: null });
     expect(afterCredit.card.totalDebt).toBe(-50000);
 
     // 7. Reject explicit adjustmentDate <= latestClosedClosingDate

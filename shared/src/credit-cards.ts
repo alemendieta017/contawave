@@ -2164,9 +2164,7 @@ export function runCreditCardPaymentPlanCascade(
 
     let paidAfterClosing = 0;
     let forecastOutflowNative = effectivePayment;
-    let endingFinanced = 0;
-    let creditGenerated = 0;
-    let endingCreditBalance = remainingCreditAfterDebt;
+    let settled = effectivePayment;
 
     if (i === 0) {
       const remAfterWin0 = roundCreditCardMoney(
@@ -2186,13 +2184,7 @@ export function runCreditCardPaymentPlanCascade(
         Math.max(0, remAfterWin0 - appliedLateInM0),
         decimals,
       );
-      const settled0 = Math.max(effectivePayment, paidAfterClosing);
-      endingFinanced = roundCreditCardMoney(Math.max(0, debtOfMonth - settled0), decimals);
-      creditGenerated = roundCreditCardMoney(Math.max(0, settled0 - debtOfMonth), decimals);
-      endingCreditBalance = roundCreditCardMoney(
-        remainingCreditAfterDebt + creditGenerated,
-        decimals,
-      );
+      settled = Math.max(effectivePayment, paidAfterClosing);
     } else if (i === 1) {
       const appliedEarly1 = roundCreditCardMoney(
         Math.min(effectivePayment, earlyPaidForM1),
@@ -2203,23 +2195,19 @@ export function runCreditCardPaymentPlanCascade(
         decimals,
       );
       paidAfterClosing = appliedEarly1;
-      const settled1 = Math.max(effectivePayment, earlyPaidForM1);
-      endingFinanced = roundCreditCardMoney(Math.max(0, debtOfMonth - settled1), decimals);
-      creditGenerated = roundCreditCardMoney(Math.max(0, settled1 - debtOfMonth), decimals);
-      endingCreditBalance = roundCreditCardMoney(
-        remainingCreditAfterDebt + creditGenerated,
-        decimals,
-      );
+      settled = Math.max(effectivePayment, earlyPaidForM1);
     } else {
       paidAfterClosing = 0;
       forecastOutflowNative = effectivePayment;
-      endingFinanced = roundCreditCardMoney(Math.max(0, debtOfMonth - effectivePayment), decimals);
-      creditGenerated = roundCreditCardMoney(Math.max(0, effectivePayment - debtOfMonth), decimals);
-      endingCreditBalance = roundCreditCardMoney(
-        remainingCreditAfterDebt + creditGenerated,
-        decimals,
-      );
+      settled = effectivePayment;
     }
+
+    const endingFinanced = roundCreditCardMoney(Math.max(0, debtOfMonth - settled), decimals);
+    const creditGenerated = roundCreditCardMoney(Math.max(0, settled - debtOfMonth), decimals);
+    const endingCreditBalance = roundCreditCardMoney(
+      remainingCreditAfterDebt + creditGenerated,
+      decimals,
+    );
 
     const realCardPurchasesInMonth = isActual
       ? roundCreditCardMoney(Math.max(0, desc.realCardPurchasesInMonth || 0), decimals)

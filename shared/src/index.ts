@@ -200,6 +200,45 @@ export const TransactionOriginModuleSchema = z.enum([
 ]);
 export type TransactionOriginModule = z.infer<typeof TransactionOriginModuleSchema>;
 
+export function isSubledgerManagedOrigin(originModule?: TransactionOriginModule | null): boolean {
+  return Boolean(
+    originModule && originModule !== 'MANUAL' && originModule !== 'BALANCE_ADJUSTMENT',
+  );
+}
+
+export interface SubledgerOriginMeta {
+  label: string;
+  href: string | null;
+}
+
+export function getSubledgerOriginMeta(
+  originModule?: TransactionOriginModule | null,
+  originEntityId?: string | null,
+): SubledgerOriginMeta | null {
+  if (!isSubledgerManagedOrigin(originModule)) {
+    return null;
+  }
+  switch (originModule) {
+    case 'COMMITMENT':
+      return {
+        label: 'Pagos y Cobros',
+        href: originEntityId ? `/commitments/${originEntityId}` : '/commitments',
+      };
+    case 'LOAN':
+      return {
+        label: 'Préstamos',
+        href: originEntityId ? `/loans/${originEntityId}` : '/loans',
+      };
+    case 'CREDIT_CARD':
+      return {
+        label: 'Tarjetas de Crédito',
+        href: originEntityId ? `/credit-cards/${originEntityId}` : '/credit-cards',
+      };
+    default:
+      return { label: 'Módulo Vinculado', href: null };
+  }
+}
+
 export const AccountType = {
   ASSET: 'ASSET',
   LIABILITY: 'LIABILITY',

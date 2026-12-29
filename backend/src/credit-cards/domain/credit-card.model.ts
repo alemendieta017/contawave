@@ -4,6 +4,7 @@ import {
   CreditCardInstallmentPlanStatus,
   CreditCardInstallmentStatus,
   CreditCardStatus,
+  SystemRole,
   TransactionOriginModule,
 } from '@sistema-contable/shared';
 
@@ -144,7 +145,7 @@ export interface CardLedgerEntryInput {
   account?: {
     name?: string | null;
     isCashOrBank?: boolean;
-    systemRole?: string | null;
+    systemRole?: SystemRole | null;
   } | null;
 }
 

@@ -11,15 +11,15 @@
 
 Esta especificación resuelve **tres defectos concretos de producto y UX** con la arquitectura más simple posible (sin inventar endpoints paralelos ni candados artificiales):
 
-1. **Bug latente en *Planificación de pagos* (truncamiento silencioso sin adelantos):**
+1. **Bug latente en _Planificación de pagos_ (truncamiento silencioso sin adelantos):**
    - Hoy `computeCreditCardPaymentPlan` (`shared/src/credit-cards.ts`) y el preview local de `PaymentPlanningTab.tsx` aplican `effectivePayment = Math.min(debtOfMonth, plannedPayment)`.
    - Cuando el usuario planifica pagar más que **`A pagar`** en un mes (por ejemplo, adelantar `₲ 9.001.977` en Enero cuando `A pagar` es `₲ 0` y la deuda aparece en Febrero, o adelantar pagos con un ingreso extraordinario), el monto se guarda en BD pero se trunca silenciosamente a `0` sin reducir **`A pagar`** de los meses siguientes.
    - Además, `PaymentPlanningTab.tsx` duplica la lógica de cascada localmente en vez de compartir una única función pura desde `@sistema-contable/shared`.
 
 2. **Ajuste de saldo en Tarjetas bloqueado artificialmente como `BALANCE_ADJUSTMENT`:**
-   - En *Cuentas* (`AdjustAccountBalanceUseCase`), ajustar un saldo crea una transacción **`MANUAL`** normal que el usuario puede ver, editar y borrar libremente en *Transacciones*.
-   - En *Tarjetas de Crédito* (`UpdateCreditCardUseCase`), en cambio, Spec 03B etiquetó los ajustes con `originModule: 'BALANCE_ADJUSTMENT'`, dejándolos atrapados por el guardia del Libro Diario (`transaction-guards.ts`) sin ninguna pantalla para editarlos ni borrarlos.
-   - **Solución simple:** tratar el ajuste de saldo de tarjeta exactamente igual que en *Cuentas* — como una **transacción `MANUAL` normal** (editable y borrable desde *Transacciones* y desde *Movimientos del extracto*), excluyendo únicamente asientos contra `Capital` del cálculo de `Consumos estimados` y desbloqueando cualquier asiento legacy que haya quedado con `originModule: 'BALANCE_ADJUSTMENT'`.
+   - En _Cuentas_ (`AdjustAccountBalanceUseCase`), ajustar un saldo crea una transacción **`MANUAL`** normal que el usuario puede ver, editar y borrar libremente en _Transacciones_.
+   - En _Tarjetas de Crédito_ (`UpdateCreditCardUseCase`), en cambio, Spec 03B etiquetó los ajustes con `originModule: 'BALANCE_ADJUSTMENT'`, dejándolos atrapados por el guardia del Libro Diario (`transaction-guards.ts`) sin ninguna pantalla para editarlos ni borrarlos.
+   - **Solución simple:** tratar el ajuste de saldo de tarjeta exactamente igual que en _Cuentas_ — como una **transacción `MANUAL` normal** (editable y borrable desde _Transacciones_ y desde _Movimientos del extracto_), excluyendo únicamente asientos contra `Capital` del cálculo de `Consumos estimados` y desbloqueando cualquier asiento legacy que haya quedado con `originModule: 'BALANCE_ADJUSTMENT'`.
 
 3. **Fricción UX en `Eliminar tarjeta` vs. `Archivar tarjeta`:**
    - El principio contable se mantiene intacto (**Archivar** = tarjeta real que se dejó de usar; **Eliminar** = tarjeta recién creada por error sin transacciones).
@@ -37,10 +37,10 @@ Esta especificación resuelve **tres defectos concretos de producto y UX** con l
    - Cero doble conteo en el mes `ACTUAL` (`M_0`) con pagos reales ya realizados (`paidInWindow0` y `paidAfterClosing1InM0`).
 2. **Paridad Bit-a-Bit Backend ↔ Preview Frontend (DRY):**
    - `PaymentPlanningTab.tsx` elimina su cálculo local duplicado y delega al 100% en la función pura compartida `recalculateCreditCardPaymentPlanPreview` en `@sistema-contable/shared`.
-3. **Ajuste de Saldo = Transacción `MANUAL` Normal (Coherencia con *Cuentas*):**
-   - Todo ajuste generado desde *Editar tarjeta / Editar saldo* (`UpdateCreditCardUseCase`) se asienta con `originModule: 'MANUAL'` y `originEntityId: null`.
+3. **Ajuste de Saldo = Transacción `MANUAL` Normal (Coherencia con _Cuentas_):**
+   - Todo ajuste generado desde _Editar tarjeta / Editar saldo_ (`UpdateCreditCardUseCase`) se asienta con `originModule: 'MANUAL'` y `originEntityId: null`.
    - Los asientos contra la cuenta sistema `CAPITAL` no se suman a `calendarMonthNetPurchases` (`Consumos estimados`) del mes actual.
-   - El **ajuste al cierre del extracto** (`statement.balanceAdjustmentTransactionId`, `originModule: 'CREDIT_CARD'`) permanece intacto bajo el flujo de *Cerrar / Ajustar extracto*.
+   - El **ajuste al cierre del extracto** (`statement.balanceAdjustmentTransactionId`, `originModule: 'CREDIT_CARD'`) permanece intacto bajo el flujo de _Cerrar / Ajustar extracto_.
 4. **Seguridad Intacta en `DeleteCreditCardUseCase`:**
    - No se relaja `DeleteCreditCardUseCase`: una tarjeta con transacciones registradas (compras, pagos, reintegros, ajustes de saldo o planes nuevos) sigue bloqueando la eliminación física hasta que el usuario elimine explícitamente esos movimientos (o archive la tarjeta en deuda `0`).
 5. **Visibilidad Honesta (`Archivar` vs. `Eliminar`):**
@@ -62,9 +62,9 @@ Esta especificación resuelve **tres defectos concretos de producto y UX** con l
    ```
 2. **Extender `CreditCardPaymentPlanRowDto`:**
    ```typescript
-   carryCreditIn: number;        // Saldo a favor / adelanto que entra al mes (>= 0)
-   creditApplied: number;        // Saldo a favor aplicado a la deuda del mes (>= 0)
-   endingCreditBalance: number;  // Saldo a favor remanente al cierre del mes hacia M_{i+1} (>= 0)
+   carryCreditIn: number; // Saldo a favor / adelanto que entra al mes (>= 0)
+   creditApplied: number; // Saldo a favor aplicado a la deuda del mes (>= 0)
+   endingCreditBalance: number; // Saldo a favor remanente al cierre del mes hacia M_{i+1} (>= 0)
    statusLabel: 'TOTALERO' | 'FINANCED' | 'PREPAID' | 'EXCEEDS_LIMIT';
    ```
 3. **Extender `CreditCardPaymentPlanResponse`:**
@@ -92,9 +92,9 @@ Para cada mes $M_i$ ($i = 0, \dots, N-1$), con estado acumulado `carryFinanced =
 
 2. **Pago objetivo del mes (`effectivePayment`) — SIN truncamiento silencioso:**
    - Si `plannedPayment !== null`: `effectivePayment = round(max(0, plannedPayment))`
-   - Si `plannedPayment === null`: `effectivePayment = debtOfMonth` *(pago total automático)*
+   - Si `plannedPayment === null`: `effectivePayment = debtOfMonth` _(pago total automático)_
 
-3. **Liquidación, emisión a *Caja Proyectada* y generación de saldo a favor (`creditGenerated`):**
+3. **Liquidación, emisión a _Caja Proyectada_ y generación de saldo a favor (`creditGenerated`):**
    - **En mes `ACTUAL` ($i = 0$):**
      - `remAfterWin0 = round(max(0, effectivePayment - paidInWindow0))`
      - `appliedLateInM0 = round(min(remAfterWin0, paidAfterClosing1InM0))`
@@ -123,7 +123,7 @@ Para cada mes $M_i$ ($i = 0, \dots, N-1$), con estado acumulado `carryFinanced =
 4. **Saldo proyectado total y alertas suaves:**
    - `projectedTotalBalance = round(endingFinanced - endingCreditBalance + effectivePlannedUsage + futureInstallmentsCapital)`
    - **`EXCEEDS_CREDIT_LIMIT`:** `creditLimit > 0 && projectedTotalBalance > creditLimit + tol`.
-   - **`BELOW_MINIMUM_PAYMENT`:** `minimumPayment > 0 && debtOfMonth > tol && (effectivePayment + creditApplied) + tol < min(minimumPayment, preCreditDebt)` *(el adelanto aplicado cuenta hacia el pago mínimo)*.
+   - **`BELOW_MINIMUM_PAYMENT`:** `minimumPayment > 0 && debtOfMonth > tol && (effectivePayment + creditApplied) + tol < min(minimumPayment, preCreditDebt)` _(el adelanto aplicado cuenta hacia el pago mínimo)_.
    - **`USAGE_EXCEEDS_Q2_BUDGET`:** sin cambios.
    - **`UNAPPLIED_CREDIT_BALANCE` (al cerrar la fila final $M_{N-1}$):** si `endingCreditBalance > tol`, agregar alerta suave (`severity: 'warning'`):
      `"Los pagos planificados superan la deuda proyectada de los próximos ${monthsCount} meses y dejan un saldo a favor al final del período."`
@@ -138,15 +138,15 @@ Para cada mes $M_i$ ($i = 0, \dots, N-1$), con estado acumulado `carryFinanced =
 
 #### Tabla de Escenarios Críticos (MUST PASS en tests)
 
-| Escenario | Situación inicial | Input usuario | Resultado esperado en tabla y *Caja Proyectada* |
-| :--- | :--- | :--- | :--- |
-| **1. Caso de la captura (adelanto total)** | Dic `0`, Ene `0`, Feb `9.001.977` | Ene `plannedPayment = 9.001.977`, Feb vacío (o `0`) | **Ene:** `A pagar 0`, `OUTFLOW 9.001.977`, `endingCreditBalance 9.001.977` (`PREPAID`). **Feb:** `creditApplied 9.001.977`, `A pagar 0`, `OUTFLOW 0` (`TOTALERO`). **Mar:** `0`. Total 12m = `9.001.977`. |
-| **2. Adelanto parcial** | Ene `0`, Feb `9.001.977` | Ene `plannedPayment = 4.000.000`, Feb vacío | **Ene:** `OUTFLOW 4.000.000`, `endingCredit 4.000.000` (`PREPAID`). **Feb:** `creditApplied 4.000.000`, `A pagar 5.001.977`, `OUTFLOW 5.001.977` (`TOTALERO`). |
-| **3. Sobrepago sobre mes con deuda** | Ene `2.000.000`, Feb `5.000.000` | Ene `plannedPayment = 4.000.000` | **Ene:** `OUTFLOW 4.000.000`, `endingCredit 2.000.000` (`PREPAID`). **Feb:** `A pagar 3.000.000`, `OUTFLOW 3.000.000`. |
-| **4. Arrastre multi-mes** | Ene `0`, Feb `3M`, Mar `3M`, Abr `3M` | Ene `plannedPayment = 9.000.000` | **Ene:** `OUTFLOW 9M`, `endingCredit 9M`. **Feb:** `A pagar 0`, `endingCredit 6M`. **Mar:** `A pagar 0`, `endingCredit 3M`. **Abr:** `A pagar 0`, `endingCredit 0`. |
-| **5. `M0` pago real + sobrepago planificado** | `M0` deuda `1M`, ya pagó `1.2M` reales, `M1` deuda `1M` | `M0` `plannedPayment = 1.5M` | **M0:** `forecastOutflow = 300k`, `endingCredit = 500k` (sin duplicar los `200k` ya sobrepagados). **M1:** `A pagar 500k`, `forecastOutflow = 500k`. |
-| **6. Exceso permanente de 12 meses** | Deuda 12m = `0` | Ene `plannedPayment = 5.000.000` | Emite `OUTFLOW 5M` en Ene, arrastra `endingCredit = 5M` al mes 12 y dispara `UNAPPLIED_CREDIT_BALANCE`. |
-| **7. Adelanto cubre pago mínimo** | Feb `baseDue 1M`, `minimumPayment 300k` | Ene `plannedPayment = 400k`, Feb `plannedPayment = 0` | **Feb:** `creditApplied 400k >= 300k` → **NO** dispara `BELOW_MINIMUM_PAYMENT`; `endingFinanced = 600k` (`FINANCED`). |
+| Escenario                                     | Situación inicial                                       | Input usuario                                         | Resultado esperado en tabla y _Caja Proyectada_                                                                                                                                                           |
+| :-------------------------------------------- | :------------------------------------------------------ | :---------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1. Caso de la captura (adelanto total)**    | Dic `0`, Ene `0`, Feb `9.001.977`                       | Ene `plannedPayment = 9.001.977`, Feb vacío (o `0`)   | **Ene:** `A pagar 0`, `OUTFLOW 9.001.977`, `endingCreditBalance 9.001.977` (`PREPAID`). **Feb:** `creditApplied 9.001.977`, `A pagar 0`, `OUTFLOW 0` (`TOTALERO`). **Mar:** `0`. Total 12m = `9.001.977`. |
+| **2. Adelanto parcial**                       | Ene `0`, Feb `9.001.977`                                | Ene `plannedPayment = 4.000.000`, Feb vacío           | **Ene:** `OUTFLOW 4.000.000`, `endingCredit 4.000.000` (`PREPAID`). **Feb:** `creditApplied 4.000.000`, `A pagar 5.001.977`, `OUTFLOW 5.001.977` (`TOTALERO`).                                            |
+| **3. Sobrepago sobre mes con deuda**          | Ene `2.000.000`, Feb `5.000.000`                        | Ene `plannedPayment = 4.000.000`                      | **Ene:** `OUTFLOW 4.000.000`, `endingCredit 2.000.000` (`PREPAID`). **Feb:** `A pagar 3.000.000`, `OUTFLOW 3.000.000`.                                                                                    |
+| **4. Arrastre multi-mes**                     | Ene `0`, Feb `3M`, Mar `3M`, Abr `3M`                   | Ene `plannedPayment = 9.000.000`                      | **Ene:** `OUTFLOW 9M`, `endingCredit 9M`. **Feb:** `A pagar 0`, `endingCredit 6M`. **Mar:** `A pagar 0`, `endingCredit 3M`. **Abr:** `A pagar 0`, `endingCredit 0`.                                       |
+| **5. `M0` pago real + sobrepago planificado** | `M0` deuda `1M`, ya pagó `1.2M` reales, `M1` deuda `1M` | `M0` `plannedPayment = 1.5M`                          | **M0:** `forecastOutflow = 300k`, `endingCredit = 500k` (sin duplicar los `200k` ya sobrepagados). **M1:** `A pagar 500k`, `forecastOutflow = 500k`.                                                      |
+| **6. Exceso permanente de 12 meses**          | Deuda 12m = `0`                                         | Ene `plannedPayment = 5.000.000`                      | Emite `OUTFLOW 5M` en Ene, arrastra `endingCredit = 5M` al mes 12 y dispara `UNAPPLIED_CREDIT_BALANCE`.                                                                                                   |
+| **7. Adelanto cubre pago mínimo**             | Feb `baseDue 1M`, `minimumPayment 300k`                 | Ene `plannedPayment = 400k`, Feb `plannedPayment = 0` | **Feb:** `creditApplied 400k >= 300k` → **NO** dispara `BELOW_MINIMUM_PAYMENT`; `endingFinanced = 600k` (`FINANCED`).                                                                                     |
 
 ### 3.3 Preview DRY en `PaymentPlanningTab.tsx`
 
@@ -198,9 +198,7 @@ export interface CreditCardDeleteBlockContext {
   additionalMovementsCount: number;
 }
 
-export function buildCreditCardDeleteBlockReason(
-  ctx: CreditCardDeleteBlockContext,
-): string | null;
+export function buildCreditCardDeleteBlockReason(ctx: CreditCardDeleteBlockContext): string | null;
 ```
 
 **Reglas de redacción (tuteo sobrio ContaWave):**
@@ -237,7 +235,7 @@ En el pie de `frontend/src/components/credit-cards/EditCreditCardModal.tsx`:
 
 1. **`backend/test/credit-cards/domain/credit-card-calculator.spec.ts` (líneas ~1533–1596):**
    - El test `Spec 03B Sub-Spec 03: BALANCE_ADJUSTMENT ledger extraction & cycle chain` actualmente espera `originModule: 'BALANCE_ADJUSTMENT'`, `isOverridden: false` y `canEditInline: false`.
-   - Actualizarlo para verificar que un asiento `MANUAL` contra `CAPITAL` (y un asiento legacy `BALANCE_ADJUSTMENT`) se clasifica con `kind: 'BALANCE_ADJUSTMENT'` para mostrar el badge humano, pero expone `originModule: 'MANUAL'` y `canEditInline: true` para poder editarse/eliminarse desde *Transacciones* y *Movimientos del extracto*.
+   - Actualizarlo para verificar que un asiento `MANUAL` contra `CAPITAL` (y un asiento legacy `BALANCE_ADJUSTMENT`) se clasifica con `kind: 'BALANCE_ADJUSTMENT'` para mostrar el badge humano, pero expone `originModule: 'MANUAL'` y `canEditInline: true` para poder editarse/eliminarse desde _Transacciones_ y _Movimientos del extracto_.
 2. **`backend/test/credit-cards/application/update-credit-card.use-case.spec.ts` (líneas ~169–186):**
    - Actualizar el caso `Increase debt with CAPITAL_ADJUSTMENT` para verificar explícitamente que la transacción creada en `h.transactions` tiene `originModule === 'MANUAL'` y `originEntityId === null`, además de mantener `planSnapshot.rows[0].realCardPurchasesInMonth === 0`.
 3. **`frontend/src/tests/CreditCardsUI.test.tsx`:**

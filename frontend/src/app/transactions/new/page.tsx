@@ -9,6 +9,7 @@ import {
   TransactionMode,
   QuickOperationType,
   AccountType,
+  getSubledgerOriginMeta,
   type CreateTransactionRequest,
   type CreateCreditCardInstallmentPlanRequest,
   type CreditCardListItemDto,
@@ -243,36 +244,14 @@ function TransactionPageContent() {
     try {
       const tx = await api.transactions.get(id);
       if (tx) {
-        if (
-          tx.originModule &&
-          tx.originModule !== 'MANUAL' &&
-          tx.originModule !== 'BALANCE_ADJUSTMENT'
-        ) {
-          const originHref =
-            tx.originModule === 'COMMITMENT'
-              ? tx.originEntityId
-                ? `/commitments/${tx.originEntityId}`
-                : '/commitments'
-              : tx.originModule === 'LOAN'
-                ? tx.originEntityId
-                  ? `/loans/${tx.originEntityId}`
-                  : '/loans'
-                : tx.originModule === 'CREDIT_CARD'
-                  ? tx.originEntityId
-                    ? `/credit-cards/${tx.originEntityId}`
-                    : '/credit-cards'
-                  : '/commitments';
-          const originLabel =
-            tx.originModule === 'COMMITMENT'
-              ? 'Pagos y Cobros'
-              : tx.originModule === 'LOAN'
-                ? 'Préstamos'
-                : tx.originModule === 'CREDIT_CARD'
-                  ? 'Tarjetas de Crédito'
-                  : 'su módulo de origen';
-          setControlledOrigin({ label: originLabel, href: originHref });
+        const originMeta = getSubledgerOriginMeta(tx.originModule, tx.originEntityId);
+        if (originMeta) {
+          setControlledOrigin({
+            label: originMeta.label,
+            href: originMeta.href ?? '/commitments',
+          });
           setError(
-            `Esta transacción es gestionada por ${originLabel} y no puede ${
+            `Esta transacción es gestionada por ${originMeta.label} y no puede ${
               isEditMode ? 'editarse' : 'duplicarse'
             } manualmente desde el Libro Diario.`,
           );

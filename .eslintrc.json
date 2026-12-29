@@ -25,6 +25,25 @@
               }
             ]
           }
+        ],
+        "no-restricted-syntax": [
+          "error",
+          {
+            "selector": "BinaryExpression[operator='!=='][left.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          },
+          {
+            "selector": "BinaryExpression[operator='!=='][left.property.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          },
+          {
+            "selector": "BinaryExpression[operator='!='][left.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          },
+          {
+            "selector": "BinaryExpression[operator='!='][left.property.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          }
         ]
       }
     },
@@ -63,6 +82,33 @@
                 "message": "domain/ must not depend on application/, infrastructure/, or TypeORM entities."
               }
             ]
+          }
+        ],
+        "no-restricted-syntax": [
+          "error",
+          {
+            "selector": "BinaryExpression[operator='!=='][left.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          },
+          {
+            "selector": "BinaryExpression[operator='!=='][left.property.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          },
+          {
+            "selector": "BinaryExpression[operator='!='][left.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          },
+          {
+            "selector": "BinaryExpression[operator='!='][left.property.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          },
+          {
+            "selector": "TSPropertySignature[key.name=/^(systemRole|originModule|controlType)$/] TSStringKeyword",
+            "message": "Use strict shared enum types (SystemRole, TransactionOriginModule, ControlAccountType) from @sistema-contable/shared instead of raw string in domain models."
+          },
+          {
+            "selector": "PropertyDefinition[key.name=/^(systemRole|originModule|controlType)$/] TSStringKeyword",
+            "message": "Use strict shared enum types (SystemRole, TransactionOriginModule, ControlAccountType) from @sistema-contable/shared instead of raw string in domain models."
           }
         ]
       }
@@ -118,18 +164,6 @@
       }
     },
     {
-      "files": ["backend/src/**/*.spec.ts", "backend/src/**/*.e2e-spec.ts"],
-      "rules": {
-        "no-restricted-syntax": [
-          "error",
-          {
-            "selector": "Program",
-            "message": "Test files (*.spec.ts / *.e2e-spec.ts) are forbidden inside backend/src/. Place all tests in backend/test/."
-          }
-        ]
-      }
-    },
-    {
       "files": [
         "shared/src/**/*.ts",
         "backend/src/**/*.ts",
@@ -138,6 +172,39 @@
       ],
       "rules": {
         "@typescript-eslint/no-explicit-any": "error"
+      }
+    },
+    {
+      "files": ["frontend/src/**/*.ts"],
+      "excludedFiles": ["frontend/src/tests/**"],
+      "rules": {
+        "no-restricted-syntax": [
+          "error",
+          {
+            "selector": "BinaryExpression[operator='!=='][left.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          },
+          {
+            "selector": "BinaryExpression[operator='!=='][left.property.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          },
+          {
+            "selector": "BinaryExpression[operator='!='][left.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          },
+          {
+            "selector": "BinaryExpression[operator='!='][left.property.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          },
+          {
+            "selector": "SwitchStatement[discriminant.property.name='originModule']",
+            "message": "Use getSubledgerOriginMeta() from @sistema-contable/shared instead of switching on originModule in frontend."
+          },
+          {
+            "selector": "SwitchStatement[discriminant.name='originModule']",
+            "message": "Use getSubledgerOriginMeta() from @sistema-contable/shared instead of switching on originModule in frontend."
+          }
+        ]
       }
     },
     {
@@ -153,6 +220,30 @@
           {
             "selector": "Literal[value=0.0001]",
             "message": "Use CREDIT_CARD_BALANCE_TOLERANCE from @sistema-contable/shared instead of hardcoded 0.0001."
+          },
+          {
+            "selector": "BinaryExpression[operator='!=='][left.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          },
+          {
+            "selector": "BinaryExpression[operator='!=='][left.property.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          },
+          {
+            "selector": "BinaryExpression[operator='!='][left.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          },
+          {
+            "selector": "BinaryExpression[operator='!='][left.property.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          },
+          {
+            "selector": "SwitchStatement[discriminant.property.name='originModule']",
+            "message": "Use getSubledgerOriginMeta() from @sistema-contable/shared instead of switching on originModule in frontend."
+          },
+          {
+            "selector": "SwitchStatement[discriminant.name='originModule']",
+            "message": "Use getSubledgerOriginMeta() from @sistema-contable/shared instead of switching on originModule in frontend."
           }
         ]
       }
@@ -165,6 +256,42 @@
           {
             "selector": "Literal[value=0.0001]",
             "message": "Use CREDIT_CARD_BALANCE_TOLERANCE from @sistema-contable/shared instead of hardcoded 0.0001."
+          },
+          {
+            "selector": "BinaryExpression[operator='!=='][left.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          },
+          {
+            "selector": "BinaryExpression[operator='!=='][left.property.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          },
+          {
+            "selector": "BinaryExpression[operator='!='][left.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          },
+          {
+            "selector": "BinaryExpression[operator='!='][left.property.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+            "message": "Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks."
+          },
+          {
+            "selector": "TSPropertySignature[key.name=/^(systemRole|originModule|controlType)$/] TSStringKeyword",
+            "message": "Use strict shared enum types (SystemRole, TransactionOriginModule, ControlAccountType) from @sistema-contable/shared instead of raw string in domain models."
+          },
+          {
+            "selector": "PropertyDefinition[key.name=/^(systemRole|originModule|controlType)$/] TSStringKeyword",
+            "message": "Use strict shared enum types (SystemRole, TransactionOriginModule, ControlAccountType) from @sistema-contable/shared instead of raw string in domain models."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["backend/src/**/*.spec.ts", "backend/src/**/*.e2e-spec.ts"],
+      "rules": {
+        "no-restricted-syntax": [
+          "error",
+          {
+            "selector": "Program",
+            "message": "Test files (*.spec.ts / *.e2e-spec.ts) are forbidden inside backend/src/. Place all tests in backend/test/."
           }
         ]
       }
