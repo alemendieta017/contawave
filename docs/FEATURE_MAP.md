@@ -183,7 +183,13 @@ ContaWave es una plataforma de **contabilidad personal y patrimonial por partida
 
 ### 3.10 `credit-cards` — Tarjetas de Crédito y Extractos
 
-- **Sentido y razón de ser:** Resuelve la complejidad real de las tarjetas de crédito personales: consumos al contado o en cuotas, días de cierre y vencimiento, override de ciclo por transacción, reembolsos, decaimiento/cancelación anticipada de planes de cuotas, extractos cerrados/ajustables y plan de pago futuro.
+- **Sentido y razón de ser (Modelo Mental — leer antes de modificar este módulo):**
+  Tarjetas de Crédito **NO** es un ERP paralelo ni un sistema rígido que le imponga burocracia o tareas pendientes al usuario. Es una capa liviana de **4 ayudas puntuales encima de una cuenta común de Pasivo en el Libro Diario**:
+  1. **El Libro Diario es la única fuente de verdad:** debajo de cada tarjeta vive una cuenta normal de deuda (Pasivo). Cada compra suma deuda, cada pago resta deuda y cada ajuste de saldo suma o resta un delta contra una categoría (`Otros`, etc.) o `Capital`. Si el usuario crea, edita o borra un movimiento pasado, los saldos y extractos se recalculan en cascada **en silencio**, sin flags pegajosos ni burocracia retroactiva.
+  2. **Cortes por fecha (Extractos):** agrupa los movimientos entre una fecha de cierre y la siguiente para mostrar cuánto viene en el resumen del mes y cuándo vence.
+  3. **Cuotas:** permite registrar una compra financiada proyectando cuánto cae en cada resumen futuro sin duplicar el gasto en el Libro Diario.
+  4. **Cierre rápido y Plan de Pagos:** permite confirmar fechas del resumen, cargar comisiones/intereses del banco, ajustar el saldo actual cuando haya diferencia contra el banco y planificar cuánto se va a pagar mes a mes.
+- **Principio anti-sobreingeniería:** antes de agregar estados intermedios, alertas bloqueantes, flags persistidos en BD o acoplamientos desde `ledger` hacia `credit-cards`, validar si el problema ya se resuelve dejando que el Libro Diario recalcule y que el usuario ajuste su saldo actual cuando lo necesite (igual que en cualquier cuenta de efectivo o banco).
 - **Invariantes clave:** La tarjeta está respaldada por una cuenta contable de Pasivo; los consumos en cuotas proyectan vencimientos futuros sin duplicar el gasto, y los pagos reducen el pasivo desde una cuenta de efectivo/banco.
 - **Backend:** `backend/src/credit-cards/` — `CreditCardController` (`/api/credit-cards`: CRUD, `archive`, `reactivate`, `installment-plans` + `decay`/`refund`/`undo-termination`, `payments`, `refunds`, `transactions/:txId/cycle-override`, `statements/:period/close`, `GET/PUT payment-plan`).
 - **Frontend:** `/credit-cards`, `/credit-cards/[id]`, `/credit-cards/[id]/statements/[period]`, además de alias `/tarjetas`, `/tarjetas/[id]`, `/tarjetas/[id]/extractos/[period]`.
