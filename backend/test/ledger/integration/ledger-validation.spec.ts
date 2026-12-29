@@ -1,7 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UserCurrencyService } from '@/currencies/application/services/user-currency.service';
 import { CreateTransactionUseCase } from '@/ledger/application/use-cases/create-transaction.use-case';
-import { CreditCardReviewPort } from '@/ledger/application/ports/credit-card-review.port';
 import { Account, Transaction } from '@/ledger/domain/models/ledger.model';
 import { LedgerRepository } from '@/ledger/domain/repositories/ledger.repository';
 import { BalanceUpdateService } from '@/periods/application/services/balance-update.service';
@@ -53,7 +52,6 @@ describe('Ledger Validation Integration Tests (Double-Entry)', () => {
       deleteTransaction: jest.fn(),
       rebuildTransactionEntries: jest.fn(),
       findAccountForUpdate: jest.fn(),
-      findAccountsByIds: jest.fn().mockResolvedValue([]),
       findAccountBySystemRoleForUpdate: jest.fn(),
       findAccountByNameForUpdate: jest.fn(),
       findAccountsByUser: jest.fn().mockResolvedValue([]),
@@ -61,12 +59,6 @@ describe('Ledger Validation Integration Tests (Double-Entry)', () => {
       saveAccount: jest.fn(),
       getCurrencyDecimalPlaces: jest.fn().mockResolvedValue(2),
       hasSubledgerLink: jest.fn().mockResolvedValue(null),
-    };
-
-    const reviewPortMock: jest.Mocked<CreditCardReviewPort> = {
-      getCycleOverridePeriod: jest.fn().mockResolvedValue(null),
-      findCardsWithStatementsByLiabilityAccounts: jest.fn().mockResolvedValue([]),
-      flagStatementsForReview: jest.fn().mockResolvedValue(undefined),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -79,10 +71,6 @@ describe('Ledger Validation Integration Tests (Double-Entry)', () => {
         {
           provide: LedgerRepository,
           useValue: ledgerRepoMock,
-        },
-        {
-          provide: CreditCardReviewPort,
-          useValue: reviewPortMock,
         },
         {
           provide: EnsurePeriodService,

@@ -40,7 +40,6 @@ export const CreditCardStatementDerivedStatusSchema = z.enum([
   'PENDING_CLOSE',
   'CLOSED',
   'CLOSED_BY_CATCHUP',
-  'NEEDS_REVIEW',
 ]);
 export type CreditCardStatementDerivedStatus = z.infer<
   typeof CreditCardStatementDerivedStatusSchema
@@ -573,8 +572,6 @@ export interface CreditCardStatementSummaryDto {
   minimumPayment: number | null;
   closedAt: string | null;
   closedByCatchup: boolean;
-  needsReview: boolean;
-  lastClosedTotal: number | null;
   derivedStatus: CreditCardStatementDerivedStatus;
   previousClosingBalance: number;
   paymentsRealized: number; // <= 0
@@ -682,7 +679,6 @@ export interface CreditCardListItemDto {
   nextPaymentDue?: CreditCardNextPaymentDueDto | null;
   pendingCloseCount: number;
   pendingClosePeriods: string[];
-  needsReviewCount: number;
   totalDebt: number;
   totalDebtBase: number;
   availableCredit: number | null;
@@ -1326,8 +1322,6 @@ export interface PersistedStatementSnapshot {
   balanceAdjustmentAmount: number;
   closedAt: string | null;
   closedByCatchup: boolean;
-  needsReview: boolean;
-  lastClosedTotal: number | null;
 }
 
 export interface CreditCardCycleWindow {
@@ -1490,14 +1484,11 @@ export function deriveCreditCardStatementStatus(params: {
   closingDate: string;
   closedAt: string | null;
   closedByCatchup: boolean;
-  needsReview: boolean;
   hasActivityOrBalance: boolean;
 }): CreditCardStatementDerivedStatus {
-  const { todayIso, closingDate, closedAt, closedByCatchup, needsReview, hasActivityOrBalance } =
-    params;
+  const { todayIso, closingDate, closedAt, closedByCatchup, hasActivityOrBalance } = params;
 
   if (closedAt !== null) {
-    if (needsReview) return 'NEEDS_REVIEW';
     if (closedByCatchup) return 'CLOSED_BY_CATCHUP';
     return 'CLOSED';
   }
@@ -2016,7 +2007,6 @@ export function computeCreditCardStatementChain(params: {
       closingDate: win.closingDate,
       closedAt: persisted?.closedAt || null,
       closedByCatchup: Boolean(persisted?.closedByCatchup),
-      needsReview: Boolean(persisted?.needsReview),
       hasActivityOrBalance,
     });
 
@@ -2031,8 +2021,6 @@ export function computeCreditCardStatementChain(params: {
       minimumPayment: persisted?.minimumPayment ?? null,
       closedAt: persisted?.closedAt || null,
       closedByCatchup: Boolean(persisted?.closedByCatchup),
-      needsReview: Boolean(persisted?.needsReview),
-      lastClosedTotal: persisted?.lastClosedTotal ?? null,
       derivedStatus,
       previousClosingBalance,
       paymentsRealized,

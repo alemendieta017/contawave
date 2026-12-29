@@ -109,7 +109,6 @@ export function mapCreditCardStateToDetailResponse(
     nextPaymentDue: state.nextPaymentDue,
     pendingCloseCount: state.pendingCloseCycles.length,
     pendingClosePeriods: state.pendingCloseCycles.map((c) => c.period),
-    needsReviewCount: state.needsReviewCount,
     totalDebt: state.totalDebt,
     totalDebtBase: state.totalDebtBase,
     availableCredit: state.availableCredit,

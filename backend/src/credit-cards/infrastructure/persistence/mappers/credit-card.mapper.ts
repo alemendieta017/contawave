@@ -32,8 +32,6 @@ export class CreditCardMapper {
       balanceAdjustmentTransactionId: entity.balanceAdjustmentTransactionId ?? null,
       closedAt: entity.closedAt ?? null,
       closedByCatchup: Boolean(entity.closedByCatchup),
-      needsReview: Boolean(entity.needsReview),
-      lastClosedTotal: entity.lastClosedTotal !== null ? Number(entity.lastClosedTotal) : null,
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,
     };

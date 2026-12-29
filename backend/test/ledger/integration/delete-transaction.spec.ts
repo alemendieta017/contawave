@@ -1,6 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { DeleteTransactionUseCase } from '@/ledger/application/use-cases/delete-transaction.use-case';
-import { CreditCardReviewPort } from '@/ledger/application/ports/credit-card-review.port';
 import { Transaction } from '@/ledger/domain/models/ledger.model';
 import { LedgerRepository } from '@/ledger/domain/repositories/ledger.repository';
 import { BalanceUpdateService } from '@/periods/application/services/balance-update.service';
@@ -23,7 +22,6 @@ describe('Delete Transaction Integration Tests', () => {
       deleteTransaction: jest.fn().mockResolvedValue(undefined),
       rebuildTransactionEntries: jest.fn(),
       findAccountForUpdate: jest.fn(),
-      findAccountsByIds: jest.fn().mockResolvedValue([]),
       findAccountBySystemRoleForUpdate: jest.fn(),
       findAccountByNameForUpdate: jest.fn(),
       findAccountsByUser: jest.fn().mockResolvedValue([]),
@@ -31,12 +29,6 @@ describe('Delete Transaction Integration Tests', () => {
       saveAccount: jest.fn(),
       getCurrencyDecimalPlaces: jest.fn().mockResolvedValue(2),
       hasSubledgerLink: jest.fn().mockResolvedValue(null),
-    };
-
-    const reviewPortMock: jest.Mocked<CreditCardReviewPort> = {
-      getCycleOverridePeriod: jest.fn().mockResolvedValue(null),
-      findCardsWithStatementsByLiabilityAccounts: jest.fn().mockResolvedValue([]),
-      flagStatementsForReview: jest.fn().mockResolvedValue(undefined),
     };
 
     balanceUpdateServiceMock = {
@@ -53,10 +45,6 @@ describe('Delete Transaction Integration Tests', () => {
         {
           provide: LedgerRepository,
           useValue: ledgerRepoMock,
-        },
-        {
-          provide: CreditCardReviewPort,
-          useValue: reviewPortMock,
         },
         {
           provide: BalanceUpdateService,

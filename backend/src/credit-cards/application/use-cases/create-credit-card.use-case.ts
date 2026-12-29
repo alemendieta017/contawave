@@ -372,8 +372,6 @@ export class CreateCreditCardUseCase {
         balanceAdjustmentTransactionId: null,
         closedAt: new Date(),
         closedByCatchup: false,
-        needsReview: false,
-        lastClosedTotal: closedOpeningTotal,
       });
     } else if (schedule.shouldPersistOpenStatementDates || hasRealDates) {
       await this.persistOpenStatement(card.id, schedule);
@@ -504,8 +502,6 @@ export class CreateCreditCardUseCase {
       balanceAdjustmentTransactionId: null,
       closedAt: null,
       closedByCatchup: false,
-      needsReview: false,
-      lastClosedTotal: null,
     });
   }
 

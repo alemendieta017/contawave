@@ -117,8 +117,6 @@ function makeCard(overrides?: Partial<CreditCardListItemDto>): CreditCardListIte
       minimumPayment: 100000,
       closedAt: null,
       closedByCatchup: false,
-      needsReview: false,
-      lastClosedTotal: null,
       derivedStatus: 'OPEN',
       previousClosingBalance: 0,
       paymentsRealized: 0,

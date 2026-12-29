@@ -34,7 +34,6 @@ export abstract class LedgerRepository {
     newAccountingDate?: string,
   ): Promise<Transaction>;
   abstract findAccountForUpdate(accountId: string, userId: string): Promise<Account | null>;
-  abstract findAccountsByIds(accountIds: string[], userId: string): Promise<Account[]>;
   abstract findAccountBySystemRoleForUpdate(
     userId: string,
     role: SystemRole,

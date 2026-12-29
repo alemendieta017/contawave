@@ -1,7 +1,6 @@
 import { UserCurrencyService } from '@/currencies/application/services/user-currency.service';
 import { CreateTransactionUseCase } from '@/ledger/application/use-cases/create-transaction.use-case';
 import { DeleteTransactionUseCase } from '@/ledger/application/use-cases/delete-transaction.use-case';
-import { CreditCardReviewPort } from '@/ledger/application/ports/credit-card-review.port';
 import {
   assertAccountOperableForManualEntry,
   assertTransactionMutationAllowed,
@@ -25,7 +24,6 @@ describe('Ledger Transaction & Control Account Guards', () => {
     deleteTransaction: jest.fn(),
     rebuildTransactionEntries: jest.fn(),
     findAccountForUpdate: jest.fn(),
-    findAccountsByIds: jest.fn(),
     findAccountBySystemRoleForUpdate: jest.fn(),
     findAccountByNameForUpdate: jest.fn(),
     findAccountsByUser: jest.fn(),
@@ -34,12 +32,6 @@ describe('Ledger Transaction & Control Account Guards', () => {
     getCurrencyDecimalPlaces: jest.fn().mockResolvedValue(2),
     hasSubledgerLink: jest.fn().mockResolvedValue(null),
     ...overrides,
-  });
-
-  const buildReviewPortMock = (): jest.Mocked<CreditCardReviewPort> => ({
-    getCycleOverridePeriod: jest.fn().mockResolvedValue(null),
-    findCardsWithStatementsByLiabilityAccounts: jest.fn().mockResolvedValue([]),
-    flagStatementsForReview: jest.fn().mockResolvedValue(undefined),
   });
 
   describe('assertAccountOperableForManualEntry', () => {
@@ -275,7 +267,6 @@ describe('Ledger Transaction & Control Account Guards', () => {
       const useCase = new CreateTransactionUseCase(
         txManager,
         repo,
-        buildReviewPortMock(),
         { updateBalances: jest.fn() } as unknown as BalanceUpdateService,
         { ensurePeriod: jest.fn() } as unknown as EnsurePeriodService,
         {
@@ -314,7 +305,7 @@ describe('Ledger Transaction & Control Account Guards', () => {
         runInTransaction: jest.fn((work: () => Promise<unknown>) => work()),
       } as unknown as TransactionManager;
 
-      const deleteUc = new DeleteTransactionUseCase(txManager, repo, buildReviewPortMock(), {
+      const deleteUc = new DeleteTransactionUseCase(txManager, repo, {
         updateBalances: jest.fn(),
       } as unknown as BalanceUpdateService);
       await expect(deleteUc.execute(userId, 'tx-com')).rejects.toThrow(DomainValidationException);
@@ -322,7 +313,6 @@ describe('Ledger Transaction & Control Account Guards', () => {
       const updateUc = new UpdateTransactionUseCase(
         txManager,
         repo,
-        buildReviewPortMock(),
         { updateBalances: jest.fn() } as unknown as BalanceUpdateService,
         { ensurePeriod: jest.fn() } as unknown as EnsurePeriodService,
         {

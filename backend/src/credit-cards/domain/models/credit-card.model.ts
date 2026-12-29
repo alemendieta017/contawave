@@ -47,8 +47,6 @@ export interface CreditCardStatement {
   balanceAdjustmentTransactionId: string | null;
   closedAt: Date | null;
   closedByCatchup: boolean;
-  needsReview: boolean;
-  lastClosedTotal: number | null;
   createdAt?: Date;
   updatedAt?: Date;
 }

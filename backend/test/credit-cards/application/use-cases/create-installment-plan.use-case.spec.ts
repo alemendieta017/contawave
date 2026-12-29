@@ -345,15 +345,14 @@ describe('CreateInstallmentPlanUseCase', () => {
       preexistingInstallments: [],
     });
 
-    // Simulate manual close of cycle 2027-01 (which owns opening date 2026-12-28) with a custom total
+    // Simulate manual close of cycle 2027-01 (which owns opening date 2026-12-28)
     const janSt = await h.creditCardRepository.findStatement(cardRes.card.id, '2027-01');
     expect(janSt).not.toBeNull();
     janSt!.closedAt = new Date('2027-01-18T15:00:00Z');
-    janSt!.lastClosedTotal = 1234567;
     await h.creditCardRepository.saveStatement(janSt!);
 
     // Partial reclassification without cycleOverride on opening tx
-    await planUc.execute(
+    const afterReclass = await planUc.execute(
       h.userId,
       cardRes.card.id,
       CreateCreditCardInstallmentPlanRequestSchema.parse({
@@ -368,9 +367,10 @@ describe('CreateInstallmentPlanUseCase', () => {
       }),
     );
 
-    // Because 2026-12-28 belongs to cycle 2027-01 (closed manually), 2027-01 must be flagged needsReview
-    const updatedJanSt = await h.creditCardRepository.findStatement(cardRes.card.id, '2027-01');
-    expect(updatedJanSt?.needsReview).toBe(true);
+    // 2027-01 stays CLOSED and recalculates its totalStatement automatically
+    const updatedJanCycle = afterReclass.cycles.find((c) => c.period === '2027-01');
+    expect(updatedJanCycle?.derivedStatus).toBe('CLOSED');
+    expect(updatedJanCycle?.totalStatement).toBe(600000);
   });
 
   it('validates card status, missing card, interest amount mode, and category account restrictions', async () => {
@@ -535,8 +535,8 @@ describe('CreateInstallmentPlanUseCase', () => {
     ).rejects.toThrow(DomainValidationException);
     h.transactions.set(origOpeningId, savedOpeningTx);
 
-    // Non-reclassifying plan hitting closed 2026-12 flags needsReview
-    await planUc.execute(
+    // Non-reclassifying plan hitting closed 2026-12 keeps it CLOSED and recalculates silently
+    const afterNormalPlan = await planUc.execute(
       h.userId,
       cardRes.card.id,
       CreateCreditCardInstallmentPlanRequestSchema.parse({
@@ -549,15 +549,14 @@ describe('CreateInstallmentPlanUseCase', () => {
         firstStatementPeriod: '2026-12',
       }),
     );
-    expect(
-      (await h.creditCardRepository.findStatement(cardRes.card.id, '2026-12'))?.needsReview,
-    ).toBe(true);
+    const decAfterNormal = afterNormalPlan.cycles.find((c) => c.period === '2026-12');
+    expect(decAfterNormal?.derivedStatus).toBe('CLOSED');
+    expect(decAfterNormal?.totalStatement).toBe(1150000);
 
-    // Make opening statement look non-untouched via closingChargesJson and do full reclass -> needsReview stays true
+    // Make opening statement look non-untouched via closingChargesJson and do full reclass -> stays CLOSED (not deleted)
     const stDec = await h.creditCardRepository.findStatement(cardRes.card.id, '2026-12');
     await h.creditCardRepository.saveStatement({
       ...stDec!,
-      needsReview: false,
       closingChargesJson: [
         {
           id: 'c1',
@@ -568,7 +567,7 @@ describe('CreateInstallmentPlanUseCase', () => {
         },
       ],
     });
-    await planUc.execute(
+    const afterFullReclass = await planUc.execute(
       h.userId,
       cardRes.card.id,
       CreateCreditCardInstallmentPlanRequestSchema.parse({
@@ -582,9 +581,10 @@ describe('CreateInstallmentPlanUseCase', () => {
         reclassifyFromOpeningBalance: true,
       }),
     );
-    expect(
-      (await h.creditCardRepository.findStatement(cardRes.card.id, '2026-12'))?.needsReview,
-    ).toBe(true);
+    expect(await h.creditCardRepository.findStatement(cardRes.card.id, '2026-12')).not.toBeNull();
+    expect(afterFullReclass.cycles.find((c) => c.period === '2026-12')?.derivedStatus).toBe(
+      'CLOSED',
+    );
   });
 
   it('keeps untouched closed opening statement when full reclass lands in opening period or another tx exists in that period', async () => {
@@ -602,7 +602,7 @@ describe('CreateInstallmentPlanUseCase', () => {
       counterpartType: 'CAPITAL_ADJUSTMENT',
       preexistingInstallments: [],
     });
-    await planUc.execute(
+    const res1 = await planUc.execute(
       h.userId,
       card1.card.id,
       CreateCreditCardInstallmentPlanRequestSchema.parse({
@@ -617,7 +617,8 @@ describe('CreateInstallmentPlanUseCase', () => {
       }),
     );
     const st1 = await h.creditCardRepository.findStatement(card1.card.id, '2026-12');
-    expect(st1?.lastClosedTotal).toBe(500000);
+    expect(st1).not.toBeNull();
+    expect(res1.cycles.find((c) => c.period === '2026-12')?.totalStatement).toBe(500000);
 
     const card2 = await createUc.execute(h.userId, {
       name: 'Visa Full Other Tx',
@@ -637,7 +638,7 @@ describe('CreateInstallmentPlanUseCase', () => {
       amountBase: 100000,
       originModule: 'MANUAL',
     });
-    await planUc.execute(
+    const res2 = await planUc.execute(
       h.userId,
       card2.card.id,
       CreateCreditCardInstallmentPlanRequestSchema.parse({
@@ -652,6 +653,45 @@ describe('CreateInstallmentPlanUseCase', () => {
       }),
     );
     const st2 = await h.creditCardRepository.findStatement(card2.card.id, '2026-12');
-    expect(st2?.needsReview).toBe(true);
+    expect(st2).not.toBeNull();
+    expect(res2.cycles.find((c) => c.period === '2026-12')?.derivedStatus).toBe('CLOSED');
+    expect(res2.cycles.find((c) => c.period === '2026-12')?.totalStatement).toBe(100000);
+  });
+
+  it('deletes untouched onboarding opening statement when 100% of opening balance is reclassified into future installments', async () => {
+    const h = createInMemoryCardHarness();
+    const { createUc, planUc } = makePlanUseCases(h);
+    jest.setSystemTime(new Date('2026-12-28T12:00:00Z'));
+
+    const card = await createUc.execute(h.userId, {
+      name: 'Visa Full Future Reclass',
+      currencyId: h.pygId,
+      nextClosingDate: '2027-01-18',
+      nextDueDate: '2027-01-06',
+      openingMode: 'EXISTING',
+      openingBalance: 500000,
+      counterpartType: 'CAPITAL_ADJUSTMENT',
+      preexistingInstallments: [],
+    });
+    const openingSt = await h.creditCardRepository.findStatement(card.card.id, '2026-12');
+    expect(openingSt).not.toBeNull();
+
+    await planUc.execute(
+      h.userId,
+      card.card.id,
+      CreateCreditCardInstallmentPlanRequestSchema.parse({
+        description: 'Reclass 100% future',
+        purchaseDate: '2026-12-28',
+        totalCapital: 500000,
+        startInstallmentNumber: 1,
+        installmentsCount: 1,
+        firstStatementPeriod: '2027-01',
+        isPreexisting: true,
+        reclassifyFromOpeningBalance: true,
+      }),
+    );
+
+    expect(h.creditCardRepository.deleteStatement).toHaveBeenCalledWith(openingSt!.id);
+    expect(await h.creditCardRepository.findStatement(card.card.id, '2026-12')).toBeNull();
   });
 });

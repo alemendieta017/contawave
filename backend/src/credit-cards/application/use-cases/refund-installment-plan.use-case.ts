@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
   comparePeriods,
-  CREDIT_CARD_BALANCE_TOLERANCE,
   CreditCardDetailResponse,
   RefundInstallmentPlanRequest,
   RefundInstallmentPlanRequestSchema,
@@ -64,7 +63,6 @@ export class RefundInstallmentPlanUseCase {
         const rateToBase = await this.userCurrencyService.getRateToBase(userId, card.currencyId);
         resolvedRateToBase = rateToBase;
 
-        const statements = card.statements || [];
         targetPeriod = resolvePeriodForCardDate(card, parsed.refundDate, todayIso);
 
         const scheduled = (plan.installments || []).filter((i) => i.status === 'SCHEDULED');
@@ -139,23 +137,6 @@ export class RefundInstallmentPlanUseCase {
           decayFeeTransactionId: null,
           refundTransactionId: transaction.id!,
         });
-
-        const closedAffected = statements.filter((st) => {
-          if (st.closedAt === null || st.needsReview) return false;
-          const touchesBilledPeriod =
-            billedCapital > CREDIT_CARD_BALANCE_TOLERANCE &&
-            comparePeriods(st.statementPeriod, targetPeriod) >= 0;
-          const touchesCancelledInstallment = futureInstallments.some(
-            (fi) => comparePeriods(st.statementPeriod, fi.targetStatementPeriod) >= 0,
-          );
-          return touchesBilledPeriod || touchesCancelledInstallment;
-        });
-        if (closedAffected.length > 0) {
-          for (const st of closedAffected) {
-            st.needsReview = true;
-          }
-          await this.creditCardRepository.saveStatements(closedAffected);
-        }
       },
       { isolation: 'SERIALIZABLE' },
     );

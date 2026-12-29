@@ -24,7 +24,6 @@ describe('SystemAccountService', () => {
     deleteTransaction: jest.fn(),
     rebuildTransactionEntries: jest.fn(),
     findAccountForUpdate: jest.fn(),
-    findAccountsByIds: jest.fn(),
     findAccountBySystemRoleForUpdate: jest.fn(),
     findAccountByNameForUpdate: jest.fn(),
     findAccountsByUser: jest.fn(),

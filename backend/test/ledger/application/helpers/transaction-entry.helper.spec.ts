@@ -1,6 +1,5 @@
 import {
   buildValidatedJournalEntries,
-  collectCreditCardTouches,
   formatSavedTransactionResponse,
 } from '@/ledger/application/helpers/transaction-entry.helper';
 import { Account, JournalEntry, Transaction } from '@/ledger/domain/models/ledger.model';
@@ -25,17 +24,16 @@ describe('transaction-entry.helper', () => {
     } as unknown as LedgerRepository;
 
     const rateMap = new Map<string, number>([['curr-1', 7500]]);
-    const result = await buildValidatedJournalEntries(
+    const journalEntries = await buildValidatedJournalEntries(
       ledgerRepo,
       'user-1',
       [{ accountId: 'acc-1', entryType: 'DEBIT', amount: 10 }],
       rateMap,
     );
 
-    expect(result.journalEntries).toHaveLength(1);
-    expect(result.journalEntries[0].amountBase).toBe(75000);
-    expect(result.journalEntries[0].rateAtDate).toBe(7500);
-    expect(result.accountsById.get('acc-1')).toBe(activeAccount);
+    expect(journalEntries).toHaveLength(1);
+    expect(journalEntries[0].amountBase).toBe(75000);
+    expect(journalEntries[0].rateAtDate).toBe(7500);
   });
 
   it('throws EntityNotFoundException when account does not exist', async () => {
@@ -51,18 +49,6 @@ describe('transaction-entry.helper', () => {
         new Map(),
       ),
     ).rejects.toThrow(EntityNotFoundException);
-  });
-
-  it('collects credit card touches with optional overridePeriod', () => {
-    const entries = [new JournalEntry('je-1', 'acc-1', 'DEBIT', 100, 100, 1)];
-    const accountsById = new Map<string, Account>([['acc-1', activeAccount]]);
-
-    expect(collectCreditCardTouches(entries, accountsById, '2026-03-01')).toEqual([
-      { account: activeAccount, accountingDate: '2026-03-01' },
-    ]);
-    expect(collectCreditCardTouches(entries, accountsById, '2026-03-01', '2026-04')).toEqual([
-      { account: activeAccount, accountingDate: '2026-03-01', overridePeriod: '2026-04' },
-    ]);
   });
 
   it('formats saved transaction response with numeric amounts', () => {

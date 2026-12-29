@@ -476,8 +476,6 @@ describe('credit-cards contracts & domain engine', () => {
       balanceAdjustmentAmount: 5,
       closedAt: '2026-04-20T12:00:00.000Z',
       closedByCatchup: false,
-      needsReview: false,
-      lastClosedTotal: 530,
     };
 
     const installmentPlans: RawCardInstallmentPlan[] = [
@@ -613,17 +611,15 @@ describe('credit-cards contracts & domain engine', () => {
           closingDate: '2026-04-20',
           closedAt: '2026-04-20',
           closedByCatchup: false,
-          needsReview: true,
           hasActivityOrBalance: true,
         }),
-      ).toBe('NEEDS_REVIEW');
+      ).toBe('CLOSED');
       expect(
         deriveCreditCardStatementStatus({
           todayIso: '2026-05-10',
           closingDate: '2026-04-20',
           closedAt: '2026-04-20',
           closedByCatchup: true,
-          needsReview: false,
           hasActivityOrBalance: true,
         }),
       ).toBe('CLOSED_BY_CATCHUP');
@@ -633,7 +629,6 @@ describe('credit-cards contracts & domain engine', () => {
           closingDate: '2026-04-20',
           closedAt: null,
           closedByCatchup: false,
-          needsReview: false,
           hasActivityOrBalance: false,
         }),
       ).toBe('INACTIVE');
@@ -735,8 +730,6 @@ describe('credit-cards contracts & domain engine', () => {
         minimumPayment: 50,
         closedAt: null,
         closedByCatchup: false,
-        needsReview: false,
-        lastClosedTotal: null,
         derivedStatus: 'OPEN',
         previousClosingBalance: 0,
         paymentsRealized: 0,
@@ -779,7 +772,6 @@ describe('credit-cards contracts & domain engine', () => {
         activeStatement,
         pendingCloseCount: 1,
         pendingClosePeriods: ['2026-04'],
-        needsReviewCount: 0,
         totalDebt: 400,
         totalDebtBase: 400,
         availableCredit: 600,
@@ -824,8 +816,6 @@ describe('credit-cards contracts & domain engine', () => {
         minimumPayment: 200,
         closedAt: '2026-04-20T00:00:00.000Z',
         closedByCatchup: false,
-        needsReview: false,
-        lastClosedTotal: 800,
         derivedStatus: 'CLOSED',
         previousClosingBalance: 0,
         paymentsRealized: 0,

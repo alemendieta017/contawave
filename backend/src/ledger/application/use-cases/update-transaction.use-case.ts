@@ -8,13 +8,10 @@ import {
   DomainValidationException,
   EntityNotFoundException,
 } from '../../../shared/domain/exceptions/domain.exception';
-import { Account, Transaction } from '../../domain/models/ledger.model';
+import { Transaction } from '../../domain/models/ledger.model';
 import { LedgerRepository } from '../../domain/repositories/ledger.repository';
-import { markClosedCreditCardStatementsForReview } from '../helpers/credit-card-review-trigger.helper';
-import { CreditCardReviewPort } from '../ports/credit-card-review.port';
 import {
   buildValidatedJournalEntries,
-  collectCreditCardTouches,
   formatSavedTransactionResponse,
 } from '../helpers/transaction-entry.helper';
 import { assertTransactionMutationAllowed } from '../helpers/transaction-guards.helper';
@@ -24,7 +21,6 @@ export class UpdateTransactionUseCase {
   constructor(
     private readonly txManager: TransactionManager,
     private readonly ledgerRepository: LedgerRepository,
-    private readonly creditCardReviewPort: CreditCardReviewPort,
     private readonly balanceUpdateService: BalanceUpdateService,
     private readonly ensurePeriodService: EnsurePeriodService,
     private readonly userCurrencyService: UserCurrencyService,
@@ -50,21 +46,6 @@ export class UpdateTransactionUseCase {
         const newTxDate = dto.accountingDate;
         await this.ensurePeriodService.ensurePeriod(userId, newTxDate.substring(0, 7));
 
-        const oldAccountIds = Array.from(new Set(originalTx.entries.map((e) => e.accountId)));
-        const oldAccountsList =
-          oldAccountIds.length > 0
-            ? await this.ledgerRepository.findAccountsByIds(oldAccountIds, userId)
-            : [];
-        const oldAccountsById = new Map<string, Account>();
-        for (const acc of oldAccountsList) {
-          oldAccountsById.set(acc.id, acc);
-        }
-
-        const hasOldCreditCard = oldAccountsList.some((a) => a.controlType === 'CREDIT_CARD');
-        const overridePeriod = hasOldCreditCard
-          ? await this.creditCardReviewPort.getCycleOverridePeriod(originalTx.id)
-          : null;
-
         // Subtract old balances
         const oldBalanceChanges = originalTx.entries.map((e) => ({
           accountId: e.accountId,
@@ -75,8 +56,12 @@ export class UpdateTransactionUseCase {
         await this.balanceUpdateService.updateBalances(userId, oldTxDate, oldBalanceChanges);
 
         const rateMap = await this.userCurrencyService.getRateMapForUser(userId);
-        const { journalEntries, accountsById: newAccountsById } =
-          await buildValidatedJournalEntries(this.ledgerRepository, userId, dto.entries, rateMap);
+        const journalEntries = await buildValidatedJournalEntries(
+          this.ledgerRepository,
+          userId,
+          dto.entries,
+          rateMap,
+        );
 
         const transactionModel = new Transaction(
           originalTx.id,
@@ -107,21 +92,6 @@ export class UpdateTransactionUseCase {
         }));
 
         await this.balanceUpdateService.updateBalances(userId, newTxDate, newBalanceChanges);
-
-        const cardTouches = [
-          ...collectCreditCardTouches(
-            originalTx.entries,
-            oldAccountsById,
-            oldTxDate,
-            overridePeriod,
-          ),
-          ...collectCreditCardTouches(savedTx.entries, newAccountsById, newTxDate, overridePeriod),
-        ];
-        await markClosedCreditCardStatementsForReview(
-          this.creditCardReviewPort,
-          userId,
-          cardTouches,
-        );
 
         return formatSavedTransactionResponse(savedTx);
       },

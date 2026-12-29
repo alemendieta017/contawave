@@ -93,13 +93,6 @@ export function getStatementStatusBadgeMeta(status: CreditCardStatementDerivedSt
         shortLabel: 'Cerrado',
         badgeClass: 'bg-muted/70 text-muted-foreground border-border/70',
       };
-    case 'NEEDS_REVIEW':
-      return {
-        label: 'Requiere revisión',
-        shortLabel: 'Revisar',
-        badgeClass:
-          'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-700',
-      };
   }
 }
 
@@ -107,7 +100,6 @@ export function getStatementPrimaryCtaLabel(
   status: CreditCardStatementDerivedStatus,
   pendingCount: number,
 ): string {
-  if (status === 'NEEDS_REVIEW') return 'Revisar extracto';
   if (status === 'CLOSED' || status === 'CLOSED_BY_CATCHUP') return 'Ajustar extracto';
   if (pendingCount >= 2 && status === 'PENDING_CLOSE') return 'Cerrar último extracto';
   return 'Cerrar extracto';

@@ -202,7 +202,7 @@ describe('CreateCreditCardUseCase', () => {
     expect(allInClosed.card.totalDebt).toBe(1500000);
     const decA = allInClosed.cycles.find((c) => c.period === '2026-12')!;
     expect(decA.derivedStatus).toBe('CLOSED');
-    expect(decA.lastClosedTotal).toBe(500000);
+    expect(decA.totalStatement).toBe(500000);
     expect(allInClosed.installmentPlans[0].installments[0].absorbedByCatchup).toBe(true);
     expect(allInClosed.installmentPlans[0].installments[1].absorbedByCatchup).toBe(false);
 
@@ -249,7 +249,7 @@ describe('CreateCreditCardUseCase', () => {
     expect(mixed.card.totalDebt).toBe(2500000);
     expect(mixed.card.openingBalanceRemaining).toBe(1000000);
     const decB = mixed.cycles.find((c) => c.period === '2026-12')!;
-    expect(decB.lastClosedTotal).toBe(1500000);
+    expect(decB.totalStatement).toBe(1500000);
 
     // Case C: 100% installments starting in open 2027-01 -> no empty closed 2026-12 statement
     const allInOpen = await createUc.execute(h.userId, {

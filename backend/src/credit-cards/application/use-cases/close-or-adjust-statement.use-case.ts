@@ -198,18 +198,9 @@ export class CloseOrAdjustStatementUseCase {
     parsed: ParsedCloseOrAdjust,
     existingStatements: CreditCardStatement[],
     decimals: number,
-  ): Promise<{
-    statement: CreditCardStatement;
-    wasClosedBefore: boolean;
-    previousClosedTotal: number | null;
-  }> {
+  ): Promise<CreditCardStatement> {
     const existingStatement =
       existingStatements.find((st) => st.statementPeriod === period) || null;
-    const wasClosedBefore = Boolean(existingStatement?.closedAt);
-    const previousClosedTotal =
-      existingStatement && existingStatement.lastClosedTotal !== null
-        ? Number(existingStatement.lastClosedTotal)
-        : null;
     const minimumPayment =
       parsed.minimumPayment !== undefined && parsed.minimumPayment !== null
         ? roundCreditCardMoney(parsed.minimumPayment, decimals)
@@ -239,8 +230,6 @@ export class CloseOrAdjustStatementUseCase {
             balanceAdjustmentTransactionId: null,
             closedAt: null,
             closedByCatchup: false,
-            needsReview: false,
-            lastClosedTotal: null,
           },
     );
 
@@ -254,7 +243,7 @@ export class CloseOrAdjustStatementUseCase {
       }
     }
 
-    return { statement, wasClosedBefore, previousClosedTotal };
+    return statement;
   }
 
   private async processPeriodInstallmentInterests(params: {
@@ -399,18 +388,15 @@ export class CloseOrAdjustStatementUseCase {
       (c) => comparePeriods(c.period, period) < 0 && c.derivedStatus === 'PENDING_CLOSE',
     );
     const hasBankAdjustment = Boolean(parsed.balanceAdjustment);
-    const catchupStatementEntities: CreditCardStatement[] = [];
 
     for (const skipped of skippedPending) {
       const existingOldSt = await this.creditCardRepository.findStatement(card.id, skipped.period);
-      const savedOldSt = await this.creditCardRepository.saveStatement(
+      await this.creditCardRepository.saveStatement(
         existingOldSt
           ? {
               ...existingOldSt,
               closedAt: existingOldSt.closedAt ?? new Date(),
               closedByCatchup: true,
-              needsReview: false,
-              lastClosedTotal: skipped.totalStatement,
             }
           : {
               creditCardId: card.id,
@@ -426,11 +412,8 @@ export class CloseOrAdjustStatementUseCase {
               balanceAdjustmentTransactionId: null,
               closedAt: new Date(),
               closedByCatchup: true,
-              needsReview: false,
-              lastClosedTotal: skipped.totalStatement,
             },
       );
-      catchupStatementEntities.push(savedOldSt);
 
       await this.processCatchupInterestsForPeriod({
         userId,
@@ -443,8 +426,6 @@ export class CloseOrAdjustStatementUseCase {
         getDefaultInterestAcc,
       });
     }
-
-    return catchupStatementEntities;
   }
 
   private async processCatchupInterestsForPeriod(params: {
@@ -560,72 +541,6 @@ export class CloseOrAdjustStatementUseCase {
     return this.creditCardRepository.saveStatement(cleared);
   }
 
-  private async finalizeAndPropagateReview(params: {
-    userId: string;
-    card: CreditCard;
-    statement: CreditCardStatement;
-    period: string;
-    catchupStatementEntities: CreditCardStatement[];
-    wasClosedBefore: boolean;
-    previousClosedTotal: number | null;
-    rateToBase: number;
-    timezoneOffset?: number;
-  }): Promise<void> {
-    const {
-      userId,
-      card,
-      statement,
-      period,
-      catchupStatementEntities,
-      wasClosedBefore,
-      previousClosedTotal,
-      rateToBase,
-      timezoneOffset,
-    } = params;
-    const preFinalDetail = await this.creditCardReadService.getCardDetail(userId, card.id, {
-      requestedPeriod: period,
-      timezoneOffset,
-      rateToBase,
-    });
-    const finalTotal = preFinalDetail.selectedCycle.totalStatement;
-
-    statement.closedAt = new Date();
-    statement.closedByCatchup = false;
-    statement.needsReview = false;
-    statement.lastClosedTotal = finalTotal;
-    await this.creditCardRepository.saveStatement(statement);
-
-    const updatedCatchups: CreditCardStatement[] = [];
-    for (const catchupSt of catchupStatementEntities) {
-      const refreshed = preFinalDetail.cycles.find((c) => c.period === catchupSt.statementPeriod);
-      if (refreshed) {
-        catchupSt.lastClosedTotal = refreshed.totalStatement;
-        updatedCatchups.push(catchupSt);
-      }
-    }
-    if (updatedCatchups.length > 0) {
-      await this.creditCardRepository.saveStatements(updatedCatchups);
-    }
-
-    if (
-      wasClosedBefore &&
-      previousClosedTotal !== null &&
-      Math.abs(finalTotal - previousClosedTotal) >= CREDIT_CARD_BALANCE_TOLERANCE
-    ) {
-      const laterClosed = await this.creditCardRepository.findStatementsByCard(card.id);
-      const toFlag = laterClosed.filter(
-        (st) =>
-          st.closedAt !== null && comparePeriods(st.statementPeriod, period) > 0 && !st.needsReview,
-      );
-      if (toFlag.length > 0) {
-        for (const st of toFlag) {
-          st.needsReview = true;
-        }
-        await this.creditCardRepository.saveStatements(toFlag);
-      }
-    }
-  }
-
   async execute(
     userId: string,
     cardId: string,
@@ -655,7 +570,7 @@ export class CloseOrAdjustStatementUseCase {
         const existingStatements = card.statements || [];
         validateClosingDateOrder(existingStatements, period, parsed.closingDate);
 
-        const header = await this.upsertStatementHeader(
+        const headerStatement = await this.upsertStatementHeader(
           card.id,
           period,
           parsed,
@@ -689,14 +604,14 @@ export class CloseOrAdjustStatementUseCase {
         let statement = await this.processClosingCharges({
           userId,
           card,
-          statement: header.statement,
+          statement: headerStatement,
           period,
           parsed,
           decimals,
           rateToBase,
         });
 
-        const catchupStatementEntities = await this.processCatchupPendingStatements({
+        await this.processCatchupPendingStatements({
           userId,
           card,
           period,
@@ -718,17 +633,9 @@ export class CloseOrAdjustStatementUseCase {
           timezoneOffset,
         });
 
-        await this.finalizeAndPropagateReview({
-          userId,
-          card,
-          statement,
-          period,
-          catchupStatementEntities,
-          wasClosedBefore: header.wasClosedBefore,
-          previousClosedTotal: header.previousClosedTotal,
-          rateToBase,
-          timezoneOffset,
-        });
+        statement.closedAt = new Date();
+        statement.closedByCatchup = false;
+        await this.creditCardRepository.saveStatement(statement);
 
         return this.creditCardReadService.getCardDetail(userId, card.id, {
           requestedPeriod: period,

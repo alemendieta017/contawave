@@ -24,11 +24,9 @@ import {
 import { UserCurrencyService } from '@/currencies/application/services/user-currency.service';
 import { Currency } from '@/currencies/domain/models/currency.model';
 import { CurrencyRepository } from '@/currencies/domain/repositories/currency.repository';
-import { CreditCardReviewPort } from '@/ledger/application/ports/credit-card-review.port';
 import { SystemAccountService } from '@/ledger/application/services/system-account.service';
 import { Transaction } from '@/ledger/domain/models/ledger.model';
 import { TransactionManager } from '@/shared/application/ports/transaction-manager.port';
-import { PersistedStatementSnapshot } from '@sistema-contable/shared';
 
 export function createInMemoryCardHarness() {
   const userId = '11111111-1111-4111-8111-111111111111';
@@ -196,16 +194,6 @@ export function createInMemoryCardHarness() {
       );
       return found ? { ...found } : null;
     }),
-    findStatementsByPeriods: jest.fn(async (creditCardId: string, periods: string[]) => {
-      return Array.from(statements.values())
-        .filter((s) => s.creditCardId === creditCardId && periods.includes(s.statementPeriod))
-        .map((s) => ({ ...s }));
-    }),
-    findStatementsByCard: jest.fn(async (creditCardId: string) => {
-      return Array.from(statements.values())
-        .filter((s) => s.creditCardId === creditCardId)
-        .map((s) => ({ ...s }));
-    }),
     saveStatement: jest.fn(async (st: SaveCreditCardStatementInput) => {
       const id = st.id || nextUuid();
       const existing = statements.get(id);
@@ -218,21 +206,6 @@ export function createInMemoryCardHarness() {
       };
       statements.set(id, saved);
       return { ...saved };
-    }),
-    saveStatements: jest.fn(async (sts: SaveCreditCardStatementInput[]) => {
-      return sts.map((st) => {
-        const id = st.id || nextUuid();
-        const existing = statements.get(id);
-        const now = new Date();
-        const saved: CreditCardStatement = {
-          ...st,
-          id,
-          createdAt: existing?.createdAt ?? st.createdAt ?? now,
-          updatedAt: existing ? now : (st.updatedAt ?? now),
-        };
-        statements.set(id, saved);
-        return { ...saved };
-      });
     }),
     deleteStatement: jest.fn(async (id: string) => {
       statements.delete(id);
@@ -580,58 +553,6 @@ export function createInMemoryCardHarness() {
     ),
   };
 
-  const reviewPort: jest.Mocked<CreditCardReviewPort> = {
-    getCycleOverridePeriod: jest.fn(async (txId: string) => {
-      const found = Array.from(cycleOverrides.values()).find((o) => o.transactionId === txId);
-      return found?.targetStatementPeriod ?? null;
-    }),
-    findCardsWithStatementsByLiabilityAccounts: jest.fn(
-      async (uId: string, liabilityAccountIds: string[]) => {
-        return Array.from(cards.values())
-          .filter((c) => c.userId === uId && liabilityAccountIds.includes(c.liabilityAccountId))
-          .map((c) => {
-            const cardSts: PersistedStatementSnapshot[] = Array.from(statements.values())
-              .filter((s) => s.creditCardId === c.id)
-              .map((st) => ({
-                id: st.id,
-                statementPeriod: st.statementPeriod,
-                closingDate: String(st.closingDate),
-                dueDate: String(st.dueDate),
-                nextClosingDate: st.nextClosingDate ? String(st.nextClosingDate) : null,
-                nextDueDate: st.nextDueDate ? String(st.nextDueDate) : null,
-                minimumPayment: st.minimumPayment !== null ? Number(st.minimumPayment) : null,
-                closingCharges: Array.isArray(st.closingChargesJson) ? st.closingChargesJson : [],
-                closingChargesTransactionId: st.closingChargesTransactionId || null,
-                balanceAdjustmentTransactionId: st.balanceAdjustmentTransactionId || null,
-                balanceAdjustmentAmount: 0,
-                balanceAdjustmentMeta: st.balanceAdjustmentMetaJson || null,
-                closedAt: st.closedAt ? new Date(st.closedAt).toISOString() : null,
-                closedByCatchup: Boolean(st.closedByCatchup),
-                needsReview: Boolean(st.needsReview),
-                lastClosedTotal: st.lastClosedTotal !== null ? Number(st.lastClosedTotal) : null,
-              }));
-            return {
-              id: c.id,
-              liabilityAccountId: c.liabilityAccountId,
-              openingDate: c.openingDate,
-              defaultClosingDay: c.defaultClosingDay,
-              defaultDueDay: c.defaultDueDay,
-              statements: cardSts,
-            };
-          });
-      },
-    ),
-    flagStatementsForReview: jest.fn(async (statementIds: string[]) => {
-      for (const stId of statementIds) {
-        const st = statements.get(stId);
-        if (st) {
-          st.needsReview = true;
-          statements.set(stId, st);
-        }
-      }
-    }),
-  };
-
   const creditCardReadService = new CreditCardReadService(
     creditCardRepository,
     userCurrencyService,
@@ -664,6 +585,5 @@ export function createInMemoryCardHarness() {
     systemAccountService,
     userCurrencyService,
     budgetQuery,
-    reviewPort,
   };
 }

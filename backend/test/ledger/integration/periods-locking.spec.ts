@@ -2,7 +2,6 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { UserCurrencyService } from '@/currencies/application/services/user-currency.service';
 import { CreateTransactionUseCase } from '@/ledger/application/use-cases/create-transaction.use-case';
 import { DeleteTransactionUseCase } from '@/ledger/application/use-cases/delete-transaction.use-case';
-import { CreditCardReviewPort } from '@/ledger/application/ports/credit-card-review.port';
 import { UpdateTransactionUseCase } from '@/ledger/application/use-cases/update-transaction.use-case';
 import { Account, JournalEntry, Transaction } from '@/ledger/domain/models/ledger.model';
 import { LedgerRepository } from '@/ledger/domain/repositories/ledger.repository';
@@ -55,7 +54,6 @@ describe('Continuous Periods Non-Blocking Integration Tests (SCO-42)', () => {
             ),
         ),
       findAccountForUpdate: jest.fn(),
-      findAccountsByIds: jest.fn().mockResolvedValue([]),
       findAccountBySystemRoleForUpdate: jest.fn(),
       findAccountByNameForUpdate: jest.fn(),
       findAccountsByUser: jest.fn().mockResolvedValue([]),
@@ -63,12 +61,6 @@ describe('Continuous Periods Non-Blocking Integration Tests (SCO-42)', () => {
       saveAccount: jest.fn(),
       getCurrencyDecimalPlaces: jest.fn().mockResolvedValue(2),
       hasSubledgerLink: jest.fn().mockResolvedValue(null),
-    };
-
-    const reviewPortMock: jest.Mocked<CreditCardReviewPort> = {
-      getCycleOverridePeriod: jest.fn().mockResolvedValue(null),
-      findCardsWithStatementsByLiabilityAccounts: jest.fn().mockResolvedValue([]),
-      flagStatementsForReview: jest.fn().mockResolvedValue(undefined),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -83,10 +75,6 @@ describe('Continuous Periods Non-Blocking Integration Tests (SCO-42)', () => {
         {
           provide: LedgerRepository,
           useValue: ledgerRepoMock,
-        },
-        {
-          provide: CreditCardReviewPort,
-          useValue: reviewPortMock,
         },
         {
           provide: EnsurePeriodService,

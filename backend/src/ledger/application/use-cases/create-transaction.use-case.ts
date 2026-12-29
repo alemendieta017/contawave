@@ -7,11 +7,8 @@ import { TransactionManager } from '../../../shared/application/ports/transactio
 import { DomainValidationException } from '../../../shared/domain/exceptions/domain.exception';
 import { Transaction } from '../../domain/models/ledger.model';
 import { LedgerRepository } from '../../domain/repositories/ledger.repository';
-import { markClosedCreditCardStatementsForReview } from '../helpers/credit-card-review-trigger.helper';
-import { CreditCardReviewPort } from '../ports/credit-card-review.port';
 import {
   buildValidatedJournalEntries,
-  collectCreditCardTouches,
   formatSavedTransactionResponse,
 } from '../helpers/transaction-entry.helper';
 
@@ -20,7 +17,6 @@ export class CreateTransactionUseCase {
   constructor(
     private readonly txManager: TransactionManager,
     private readonly ledgerRepository: LedgerRepository,
-    private readonly creditCardReviewPort: CreditCardReviewPort,
     private readonly balanceUpdateService: BalanceUpdateService,
     private readonly ensurePeriodService: EnsurePeriodService,
     private readonly userCurrencyService: UserCurrencyService,
@@ -38,8 +34,12 @@ export class CreateTransactionUseCase {
         await this.ensurePeriodService.ensurePeriod(userId, txDate.substring(0, 7));
 
         const rateMap = await this.userCurrencyService.getRateMapForUser(userId);
-        const { journalEntries, accountsById: loadedAccountsById } =
-          await buildValidatedJournalEntries(this.ledgerRepository, userId, dto.entries, rateMap);
+        const journalEntries = await buildValidatedJournalEntries(
+          this.ledgerRepository,
+          userId,
+          dto.entries,
+          rateMap,
+        );
 
         const transactionModel = new Transaction(
           undefined,
@@ -64,13 +64,6 @@ export class CreateTransactionUseCase {
         }));
 
         await this.balanceUpdateService.updateBalances(userId, txDate, balanceChanges);
-
-        const cardTouches = collectCreditCardTouches(savedTx.entries, loadedAccountsById, txDate);
-        await markClosedCreditCardStatementsForReview(
-          this.creditCardReviewPort,
-          userId,
-          cardTouches,
-        );
 
         return formatSavedTransactionResponse(savedTx);
       },

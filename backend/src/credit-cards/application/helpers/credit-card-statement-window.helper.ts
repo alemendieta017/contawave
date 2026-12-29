@@ -4,7 +4,6 @@ import {
   resolvePeriodForDate,
 } from '@sistema-contable/shared';
 import { CreditCard, CreditCardStatement } from '../../domain/models/credit-card.model';
-import { CreditCardRepository } from '../../domain/repositories/credit-card.repository';
 
 export function buildCardPersistedSnapshots(
   statements: CreditCardStatement[],
@@ -24,8 +23,6 @@ export function buildCardPersistedSnapshots(
     balanceAdjustmentAmount: 0,
     closedAt: st.closedAt ? new Date(st.closedAt).toISOString() : null,
     closedByCatchup: Boolean(st.closedByCatchup),
-    needsReview: Boolean(st.needsReview),
-    lastClosedTotal: st.lastClosedTotal !== null ? Number(st.lastClosedTotal) : null,
   }));
 }
 
@@ -44,19 +41,4 @@ export function resolvePeriodForCardDate(
     earliestMovementDate: dateIso,
   });
   return resolvePeriodForDate(dateIso, windows);
-}
-
-export async function markClosedStatementForReviewOnDate(
-  creditCardRepository: CreditCardRepository,
-  card: CreditCard,
-  dateIso: string,
-  todayIso: string,
-): Promise<string> {
-  const targetPeriod = resolvePeriodForCardDate(card, dateIso, todayIso);
-  const affectedSt = (card.statements || []).find((s) => s.statementPeriod === targetPeriod);
-  if (affectedSt && affectedSt.closedAt !== null && !affectedSt.needsReview) {
-    affectedSt.needsReview = true;
-    await creditCardRepository.saveStatement(affectedSt);
-  }
-  return targetPeriod;
 }

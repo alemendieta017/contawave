@@ -83,8 +83,6 @@ export function RefundInstallmentModal({
         balanceAdjustmentMeta: c.balanceAdjustmentMeta,
         closedAt: c.closedAt,
         closedByCatchup: c.closedByCatchup,
-        needsReview: c.needsReview,
-        lastClosedTotal: c.lastClosedTotal,
       })),
       earliestMovementDate: refundDate,
     });

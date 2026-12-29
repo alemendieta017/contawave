@@ -1,5 +1,4 @@
 import { UserCurrencyService } from '@/currencies/application/services/user-currency.service';
-import { CreditCardReviewPort } from '@/ledger/application/ports/credit-card-review.port';
 import { UpdateTransactionUseCase } from '@/ledger/application/use-cases/update-transaction.use-case';
 import { Account, JournalEntry, Transaction } from '@/ledger/domain/models/ledger.model';
 import { LedgerRepository } from '@/ledger/domain/repositories/ledger.repository';
@@ -16,7 +15,6 @@ describe('UpdateTransactionUseCase', () => {
   const txId = 'tx-1';
   let txManagerMock: { runInTransaction: jest.Mock };
   let ledgerRepoMock: jest.Mocked<LedgerRepository>;
-  let ccReviewPortMock: jest.Mocked<CreditCardReviewPort>;
   let balanceUpdateMock: { updateBalances: jest.Mock };
   let ensurePeriodMock: { ensurePeriod: jest.Mock };
   let userCurrencyMock: { getRateMapForUser: jest.Mock };
@@ -24,20 +22,6 @@ describe('UpdateTransactionUseCase', () => {
 
   const cashAcc = new Account('acc-cash', userId, 'Banco', 'ASSET', 'cur-pyg');
   const expAcc = new Account('acc-exp', userId, 'Comida', 'EXPENSE', 'cur-pyg');
-  const ccAcc = new Account(
-    'acc-cc',
-    userId,
-    'Visa',
-    'LIABILITY',
-    'cur-pyg',
-    null,
-    'ACTIVE',
-    null,
-    null,
-    false,
-    true,
-    'CREDIT_CARD',
-  );
 
   const existingTx = new Transaction(
     txId,
@@ -63,7 +47,6 @@ describe('UpdateTransactionUseCase', () => {
       deleteTransaction: jest.fn(),
       rebuildTransactionEntries: jest.fn(),
       findAccountForUpdate: jest.fn(),
-      findAccountsByIds: jest.fn(),
       findAccountBySystemRoleForUpdate: jest.fn(),
       findAccountByNameForUpdate: jest.fn(),
       findAccountsByUser: jest.fn(),
@@ -71,12 +54,6 @@ describe('UpdateTransactionUseCase', () => {
       saveAccount: jest.fn(),
       getCurrencyDecimalPlaces: jest.fn(),
       hasSubledgerLink: jest.fn().mockResolvedValue(null),
-    };
-
-    ccReviewPortMock = {
-      getCycleOverridePeriod: jest.fn().mockResolvedValue(null),
-      findCardsWithStatementsByLiabilityAccounts: jest.fn().mockResolvedValue([]),
-      flagStatementsForReview: jest.fn(),
     };
 
     balanceUpdateMock = { updateBalances: jest.fn().mockResolvedValue(undefined) };
@@ -88,7 +65,6 @@ describe('UpdateTransactionUseCase', () => {
     useCase = new UpdateTransactionUseCase(
       txManagerMock as unknown as TransactionManager,
       ledgerRepoMock,
-      ccReviewPortMock,
       balanceUpdateMock as unknown as BalanceUpdateService,
       ensurePeriodMock as unknown as EnsurePeriodService,
       userCurrencyMock as unknown as UserCurrencyService,
@@ -157,7 +133,6 @@ describe('UpdateTransactionUseCase', () => {
       'BALANCE_ADJUSTMENT',
     );
     ledgerRepoMock.findTransactionById.mockResolvedValue(legacyAdjTx);
-    ledgerRepoMock.findAccountsByIds.mockResolvedValue([expAcc, cashAcc]);
     ledgerRepoMock.findAccountForUpdate.mockImplementation(async (id) =>
       id === 'acc-exp' ? expAcc : cashAcc,
     );
@@ -198,7 +173,7 @@ describe('UpdateTransactionUseCase', () => {
     expect(result.entries).toHaveLength(2);
   });
 
-  it('reverses old balances, rebuilds entries, applies new balances, and checks CC review when moving from/to card', async () => {
+  it('reverses old balances, rebuilds entries, and applies new balances when moving from card to cash', async () => {
     const cardTx = new Transaction(
       txId,
       userId,
@@ -212,8 +187,6 @@ describe('UpdateTransactionUseCase', () => {
       'MANUAL',
     );
     ledgerRepoMock.findTransactionById.mockResolvedValue(cardTx);
-    ledgerRepoMock.findAccountsByIds.mockResolvedValue([expAcc, ccAcc]);
-    ccReviewPortMock.getCycleOverridePeriod.mockResolvedValue('2026-07');
     ledgerRepoMock.findAccountForUpdate.mockImplementation(async (id) =>
       id === 'acc-exp' ? expAcc : cashAcc,
     );
@@ -234,7 +207,6 @@ describe('UpdateTransactionUseCase', () => {
     });
 
     expect(ensurePeriodMock.ensurePeriod).toHaveBeenCalledWith(userId, '2026-08');
-    expect(ccReviewPortMock.getCycleOverridePeriod).toHaveBeenCalledWith(txId);
     expect(balanceUpdateMock.updateBalances).toHaveBeenNthCalledWith(1, userId, '2026-07-10', [
       { accountId: 'acc-exp', debitDiff: -100, creditDiff: 0 },
       { accountId: 'acc-cc', debitDiff: 0, creditDiff: -100 },
@@ -243,17 +215,12 @@ describe('UpdateTransactionUseCase', () => {
       { accountId: 'acc-exp', debitDiff: 250, creditDiff: 0 },
       { accountId: 'acc-cash', debitDiff: 0, creditDiff: 250 },
     ]);
-    expect(ccReviewPortMock.findCardsWithStatementsByLiabilityAccounts).toHaveBeenCalledWith(
-      userId,
-      ['acc-cc'],
-    );
     expect(result.description).toBe('Now cash');
     expect(result.entries).toHaveLength(2);
   });
 
   it('rejects unbalanced replacement entries before rebuilding transaction', async () => {
     ledgerRepoMock.findTransactionById.mockResolvedValue(existingTx);
-    ledgerRepoMock.findAccountsByIds.mockResolvedValue([expAcc, cashAcc]);
     ledgerRepoMock.findAccountForUpdate.mockImplementation(async (id) =>
       id === 'acc-exp' ? expAcc : cashAcc,
     );

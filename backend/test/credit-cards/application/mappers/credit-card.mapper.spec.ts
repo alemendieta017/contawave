@@ -41,8 +41,6 @@ describe('credit-card.mapper', () => {
           balanceAdjustmentTransactionId: null,
           closedAt: new Date('2026-09-25T10:00:00.000Z'),
           closedByCatchup: false,
-          needsReview: false,
-          lastClosedTotal: 0,
         },
       ],
       installmentPlans: [

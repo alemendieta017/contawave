@@ -49,15 +49,7 @@ export abstract class CreditCardRepository {
     creditCardId: string,
     statementPeriod: string,
   ): Promise<CreditCardStatement | null>;
-  abstract findStatementsByPeriods(
-    creditCardId: string,
-    periods: string[],
-  ): Promise<CreditCardStatement[]>;
-  abstract findStatementsByCard(creditCardId: string): Promise<CreditCardStatement[]>;
   abstract saveStatement(statement: SaveCreditCardStatementInput): Promise<CreditCardStatement>;
-  abstract saveStatements(
-    statements: SaveCreditCardStatementInput[],
-  ): Promise<CreditCardStatement[]>;
   abstract deleteStatement(id: string): Promise<void>;
 
   abstract findInstallmentPlan(

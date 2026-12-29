@@ -31,7 +31,6 @@ export interface ComputedCreditCardState {
   activeStatement: ComputedCycle;
   selectedCycle: ComputedCycle;
   pendingCloseCycles: ComputedCycle[];
-  needsReviewCount: number;
   creditLimit: number | null;
   totalDebt: number;
   totalDebtBase: number;
@@ -103,8 +102,6 @@ export function buildPersistedSnapshots(
       balanceAdjustmentAmount: roundCreditCardMoney(balanceAdjustmentAmount, decimalPlaces),
       closedAt: formatNullableIsoTimestamp(st.closedAt),
       closedByCatchup: Boolean(st.closedByCatchup),
-      needsReview: Boolean(st.needsReview),
-      lastClosedTotal: st.lastClosedTotal !== null ? Number(st.lastClosedTotal) : null,
     };
   });
 }
@@ -219,7 +216,7 @@ function hasStatementMetadata(statement: CreditCardStatement): boolean {
   if (statement.balanceAdjustmentMetaJson) return true;
   if (statement.minimumPayment !== null) return true;
   if (statement.closedByCatchup) return true;
-  return Boolean(statement.needsReview);
+  return false;
 }
 
 export function isUntouchedOnboardingStatement(
@@ -483,17 +480,14 @@ export function computeCreditCardState(params: {
     nowIso,
   });
 
-  const pendingOrReview = cycles.filter(
-    (c) => c.derivedStatus === 'PENDING_CLOSE' || c.derivedStatus === 'NEEDS_REVIEW',
-  );
+  const pendingCloseCycles = cycles.filter((c) => c.derivedStatus === 'PENDING_CLOSE');
   const openCycles = cycles.filter((c) => c.derivedStatus === 'OPEN');
   const currentOpenCycle = openCycles[0] || cycles[cycles.length - 1];
   const activeStatement =
-    pendingOrReview.length > 0 ? pendingOrReview[pendingOrReview.length - 1] : currentOpenCycle;
+    pendingCloseCycles.length > 0
+      ? pendingCloseCycles[pendingCloseCycles.length - 1]
+      : currentOpenCycle;
   const selectedCycle = (requestedPeriod && cycleMap.get(requestedPeriod)) || activeStatement;
-
-  const pendingCloseCycles = cycles.filter((c) => c.derivedStatus === 'PENDING_CLOSE');
-  const needsReviewCount = cycles.filter((c) => c.derivedStatus === 'NEEDS_REVIEW').length;
 
   const creditLimit = card.creditLimit !== null ? Number(card.creditLimit) : null;
   const debtSource = currentOpenCycle ?? activeStatement;
@@ -554,7 +548,6 @@ export function computeCreditCardState(params: {
     activeStatement,
     selectedCycle,
     pendingCloseCycles,
-    needsReviewCount,
     creditLimit,
     totalDebt,
     totalDebtBase,

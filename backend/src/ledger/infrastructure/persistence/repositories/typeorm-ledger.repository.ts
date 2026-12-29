@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { In } from 'typeorm';
 import { AccountEntity } from '../../../../accounts/infrastructure/persistence/entities/account.entity';
 import { TypeOrmTransactionManager } from '../../../../shared/infrastructure/database/typeorm-transaction-manager';
 import {
@@ -121,16 +120,6 @@ export class TypeOrmLedgerRepository extends LedgerRepository {
       lock: { mode: 'pessimistic_write' },
     });
     return entity ? LedgerMapper.toDomainAccount(entity) : null;
-  }
-
-  async findAccountsByIds(accountIds: string[], userId: string): Promise<Account[]> {
-    if (accountIds.length === 0) {
-      return [];
-    }
-    const entities = await this.txManager.getManager().find(AccountEntity, {
-      where: { id: In(accountIds), userId },
-    });
-    return entities.map((e) => LedgerMapper.toDomainAccount(e));
   }
 
   async findAccountBySystemRoleForUpdate(

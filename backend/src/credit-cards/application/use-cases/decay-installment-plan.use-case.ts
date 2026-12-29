@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import {
-  comparePeriods,
   CreditCardDetailResponse,
   DecayInstallmentPlanRequest,
   DecayInstallmentPlanRequestSchema,
+  comparePeriods,
   roundCreditCardMoney,
 } from '@sistema-contable/shared';
 import { Account } from '../../../accounts/domain/models/account.model';
@@ -67,7 +67,6 @@ export class DecayInstallmentPlanUseCase {
         const rateToBase = await this.userCurrencyService.getRateToBase(userId, card.currencyId);
         resolvedRateToBase = rateToBase;
 
-        const statements = card.statements || [];
         targetPeriod = resolvePeriodForCardDate(card, parsed.decayDate, todayIso);
 
         const futureInstallments = (plan.installments || []).filter(
@@ -131,8 +130,6 @@ export class DecayInstallmentPlanUseCase {
           decayFeeTransactionId: decayFeeTxId,
           refundTransactionId: null,
         });
-
-        await this.flagClosedAffectedStatements(statements, targetPeriod);
       },
       { isolation: 'SERIALIZABLE' },
     );
@@ -172,23 +169,5 @@ export class DecayInstallmentPlanUseCase {
       userId,
       userBaseCurrency.id,
     );
-  }
-
-  private async flagClosedAffectedStatements(
-    statements: NonNullable<Awaited<ReturnType<CreditCardRepository['findById']>>>['statements'],
-    targetPeriod: string,
-  ): Promise<void> {
-    const closedAffected = (statements || []).filter(
-      (st) =>
-        st.closedAt !== null &&
-        !st.needsReview &&
-        comparePeriods(st.statementPeriod, targetPeriod) >= 0,
-    );
-    if (closedAffected.length > 0) {
-      for (const st of closedAffected) {
-        st.needsReview = true;
-      }
-      await this.creditCardRepository.saveStatements(closedAffected);
-    }
   }
 }

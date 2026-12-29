@@ -70,11 +70,7 @@ function makeTempId(): string {
   return `tmp-${Date.now()}-${tempIdCounter}`;
 }
 
-function getStatementPageTitle(
-  derivedStatus: CreditCardDetailResponse['selectedCycle']['derivedStatus'],
-  isEditingClosed: boolean,
-): string {
-  if (derivedStatus === 'NEEDS_REVIEW') return 'Revisar extracto';
+function getStatementPageTitle(isEditingClosed: boolean): string {
   if (isEditingClosed) return 'Ajustar extracto';
   return 'Cerrar extracto';
 }
@@ -83,7 +79,6 @@ function getPrimaryStatementCtaLabel(params: {
   submitting: boolean;
   sequentialMode: boolean;
   nextSeqPeriod: string | null;
-  derivedStatus: CreditCardDetailResponse['selectedCycle']['derivedStatus'];
   isEditingClosed: boolean;
   catchUpOlderPending: boolean;
   olderPendingCount: number;
@@ -92,7 +87,6 @@ function getPrimaryStatementCtaLabel(params: {
   if (params.sequentialMode && params.nextSeqPeriod) {
     return `Cerrar y seguir con ${formatStatementPeriodLabel(params.nextSeqPeriod)} →`;
   }
-  if (params.derivedStatus === 'NEEDS_REVIEW') return 'Confirmar revisión';
   if (params.isEditingClosed) return 'Guardar cambios';
   if (!params.sequentialMode && params.catchUpOlderPending && params.olderPendingCount > 0) {
     return `Cerrar y poner al día (${params.olderPendingCount + 1})`;
@@ -426,7 +420,7 @@ function getMovementItemState(
 function getSelectedCycleEditMeta(selectedCycle: CreditCardDetailResponse['selectedCycle']) {
   const isEditingClosed =
     selectedCycle.derivedStatus === 'CLOSED' || selectedCycle.derivedStatus === 'CLOSED_BY_CATCHUP';
-  const pageTitle = getStatementPageTitle(selectedCycle.derivedStatus, isEditingClosed);
+  const pageTitle = getStatementPageTitle(isEditingClosed);
   return { isEditingClosed, pageTitle };
 }
 
@@ -855,7 +849,6 @@ export function StatementCloseWorkspace({
     submitting,
     sequentialMode,
     nextSeqPeriod,
-    derivedStatus: selectedCycle.derivedStatus,
     isEditingClosed,
     catchUpOlderPending,
     olderPendingCount: olderPendingCycles.length,
@@ -905,17 +898,6 @@ export function StatementCloseWorkspace({
           </span>
         </div>
       </div>
-
-      {/* Review Banner */}
-      {selectedCycle.derivedStatus === 'NEEDS_REVIEW' && (
-        <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 p-4 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          <div>
-            <strong>Se detectaron cambios posteriores al cierre:</strong> revisa los movimientos y
-            confirma el extracto (ajusta el saldo solo si difiere del banco) para marcarlo al día.
-          </div>
-        </div>
-      )}
 
       {/* Multi-pending Catch-up / Sequential Banner */}
       {!sequentialMode && olderPendingCycles.length > 0 && (

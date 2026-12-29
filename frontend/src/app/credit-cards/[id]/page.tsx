@@ -327,7 +327,7 @@ export default function CreditCardDetailPage() {
         </div>
       )}
 
-      {/* Banners for multi-pending or needs_review */}
+      {/* Banners for multi-pending */}
       {card.pendingCloseCount >= 2 && (
         <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs text-amber-900 dark:text-amber-200">
@@ -350,21 +350,6 @@ export default function CreditCardDetailPage() {
               </Link>
             )}
           </div>
-        </div>
-      )}
-
-      {selectedCycle.derivedStatus === 'NEEDS_REVIEW' && (
-        <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="text-xs text-amber-900 dark:text-amber-200">
-            <strong>Extracto con cambios:</strong> se modificó o eliminó un movimiento después de
-            cerrar este extracto.
-          </div>
-          <Link
-            href={`/credit-cards/${card.id}/statements/${selectedCycle.period}`}
-            className="inline-flex items-center justify-center min-h-11 px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition shrink-0"
-          >
-            Revisar extracto
-          </Link>
         </div>
       )}
 

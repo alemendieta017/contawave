@@ -170,8 +170,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
             balanceAdjustmentAmount: 0,
             closedAt: '2026-08-26T10:00:00Z',
             closedByCatchup: false,
-            needsReview: false,
-            lastClosedTotal: 0,
           },
         ],
       });
@@ -183,15 +181,14 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
     });
   });
 
-  describe('deriveCreditCardStatementStatus (6 derived states)', () => {
-    it('derives all 6 states accurately', () => {
+  describe('deriveCreditCardStatementStatus (5 derived states)', () => {
+    it('derives all 5 states accurately', () => {
       expect(
         deriveCreditCardStatementStatus({
           todayIso: '2026-10-20',
           closingDate: '2026-10-24',
           closedAt: null,
           closedByCatchup: false,
-          needsReview: false,
           hasActivityOrBalance: false,
         }),
       ).toBe('OPEN');
@@ -202,7 +199,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
           closingDate: '2026-10-24',
           closedAt: null,
           closedByCatchup: false,
-          needsReview: false,
           hasActivityOrBalance: false,
         }),
       ).toBe('INACTIVE');
@@ -213,7 +209,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
           closingDate: '2026-10-24',
           closedAt: null,
           closedByCatchup: false,
-          needsReview: false,
           hasActivityOrBalance: true,
         }),
       ).toBe('PENDING_CLOSE');
@@ -224,7 +219,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
           closingDate: '2026-10-24',
           closedAt: '2026-10-25T10:00:00Z',
           closedByCatchup: false,
-          needsReview: false,
           hasActivityOrBalance: true,
         }),
       ).toBe('CLOSED');
@@ -235,21 +229,9 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
           closingDate: '2026-10-24',
           closedAt: '2026-10-25T10:00:00Z',
           closedByCatchup: true,
-          needsReview: false,
           hasActivityOrBalance: true,
         }),
       ).toBe('CLOSED_BY_CATCHUP');
-
-      expect(
-        deriveCreditCardStatementStatus({
-          todayIso: '2026-10-25',
-          closingDate: '2026-10-24',
-          closedAt: '2026-10-25T10:00:00Z',
-          closedByCatchup: false,
-          needsReview: true,
-          hasActivityOrBalance: true,
-        }),
-      ).toBe('NEEDS_REVIEW');
     });
   });
 
@@ -519,8 +501,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
         minimumPayment: null,
         closedAt: null,
         closedByCatchup: false,
-        needsReview: false,
-        lastClosedTotal: null,
         derivedStatus: 'PENDING_CLOSE' as const,
         previousClosingBalance: 0,
         paymentsRealized: 0,
@@ -564,7 +544,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
           activeStatement: { ...dummyStatement, totalStatement: 1000000, forecastPayable: 1000000 },
           pendingCloseCount: 2,
           pendingClosePeriods: ['2026-09', '2026-10'],
-          needsReviewCount: 0,
           totalDebt: 1000000,
           totalDebtBase: 1000000,
           availableCredit: 4000000,
@@ -604,7 +583,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
           },
           pendingCloseCount: 1,
           pendingClosePeriods: ['2026-10'],
-          needsReviewCount: 0,
           totalDebt: 200,
           totalDebtBase: 1500000,
           availableCredit: 800,
@@ -917,8 +895,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
       minimumPayment: null,
       closedAt: null,
       closedByCatchup: false,
-      needsReview: false,
-      lastClosedTotal: null,
       derivedStatus: 'PENDING_CLOSE' as const,
       previousClosingBalance: 0,
       paymentsRealized: 0,
@@ -1239,8 +1215,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
             balanceAdjustmentAmount: 0,
             closedAt: '2026-12-19T12:00:00.000Z',
             closedByCatchup: false,
-            needsReview: false,
-            lastClosedTotal: 1500000,
           },
         ],
       });
@@ -1282,8 +1256,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
         minimumPayment: 200000,
         closedAt: '2026-12-19T00:00:00.000Z',
         closedByCatchup: false,
-        needsReview: false,
-        lastClosedTotal: 1500000,
         previousClosingBalance: 0,
         paymentsRealized: 0,
         financedBalance: 0,
@@ -1318,7 +1290,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
         closingDate: '2027-01-18',
         dueDate: '2027-02-06',
         closedAt: null,
-        lastClosedTotal: null,
         derivedStatus: 'OPEN' as const,
         paymentsRealized: 0,
         forecastPayable: 1800000,
@@ -1702,8 +1673,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
       minimumPayment,
       closedAt: null,
       closedByCatchup: false,
-      needsReview: false,
-      lastClosedTotal: null,
       derivedStatus: 'OPEN' as const,
       previousClosingBalance: 0,
       paymentsRealized: 0,

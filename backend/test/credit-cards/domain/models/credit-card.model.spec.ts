@@ -28,8 +28,6 @@ describe('CreditCard Domain Model Contracts', () => {
       balanceAdjustmentTransactionId: null,
       closedAt: new Date('2026-10-25T10:00:00.000Z'),
       closedByCatchup: false,
-      needsReview: false,
-      lastClosedTotal: 1000000,
     };
 
     const installment: CreditCardInstallment = {

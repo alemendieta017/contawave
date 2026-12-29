@@ -99,26 +99,6 @@ export class TypeOrmCreditCardRepository extends CreditCardRepository {
     return entity ? CreditCardMapper.statementToDomain(entity) : null;
   }
 
-  async findStatementsByPeriods(
-    creditCardId: string,
-    periods: string[],
-  ): Promise<CreditCardStatement[]> {
-    if (periods.length === 0) return [];
-    const entities =
-      (await this.txManager.getManager().find(CreditCardStatementEntity, {
-        where: { creditCardId, statementPeriod: In(periods) },
-      })) || [];
-    return entities.map((e) => CreditCardMapper.statementToDomain(e));
-  }
-
-  async findStatementsByCard(creditCardId: string): Promise<CreditCardStatement[]> {
-    const entities =
-      (await this.txManager.getManager().find(CreditCardStatementEntity, {
-        where: { creditCardId },
-      })) || [];
-    return entities.map((e) => CreditCardMapper.statementToDomain(e));
-  }
-
   async saveStatement(statement: SaveCreditCardStatementInput): Promise<CreditCardStatement> {
     const manager = this.txManager.getManager();
     const created = manager.create(CreditCardStatementEntity, {
@@ -136,38 +116,9 @@ export class TypeOrmCreditCardRepository extends CreditCardRepository {
       balanceAdjustmentTransactionId: statement.balanceAdjustmentTransactionId,
       closedAt: statement.closedAt,
       closedByCatchup: statement.closedByCatchup,
-      needsReview: statement.needsReview,
-      lastClosedTotal: statement.lastClosedTotal,
     });
     const saved = await manager.save(CreditCardStatementEntity, created);
     return CreditCardMapper.statementToDomain(saved);
-  }
-
-  async saveStatements(statements: SaveCreditCardStatementInput[]): Promise<CreditCardStatement[]> {
-    if (statements.length === 0) return [];
-    const manager = this.txManager.getManager();
-    const entities = statements.map((st) =>
-      manager.create(CreditCardStatementEntity, {
-        ...(st.id ? { id: st.id } : {}),
-        creditCardId: st.creditCardId,
-        statementPeriod: st.statementPeriod,
-        closingDate: st.closingDate,
-        dueDate: st.dueDate,
-        nextClosingDate: st.nextClosingDate,
-        nextDueDate: st.nextDueDate,
-        minimumPayment: st.minimumPayment,
-        closingChargesJson: st.closingChargesJson,
-        closingChargesTransactionId: st.closingChargesTransactionId,
-        balanceAdjustmentMetaJson: st.balanceAdjustmentMetaJson,
-        balanceAdjustmentTransactionId: st.balanceAdjustmentTransactionId,
-        closedAt: st.closedAt,
-        closedByCatchup: st.closedByCatchup,
-        needsReview: st.needsReview,
-        lastClosedTotal: st.lastClosedTotal,
-      }),
-    );
-    const saved = await manager.save(CreditCardStatementEntity, entities);
-    return saved.map((e) => CreditCardMapper.statementToDomain(e));
   }
 
   async deleteStatement(id: string): Promise<void> {

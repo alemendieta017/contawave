@@ -54,7 +54,7 @@ describe('CloseOrAdjustStatementUseCase', () => {
     jest.useRealTimers();
   });
 
-  it('closes statement with A1 interest override, compound closing charges & balance adjustment, then cascades needsReview on re-edit', async () => {
+  it('closes statement with A1 interest override, compound closing charges & balance adjustment, then recalculates later closed statements on re-edit', async () => {
     const h = createInMemoryCardHarness();
     const createUc = new CreateCreditCardUseCase(
       h.txManager,
@@ -155,7 +155,7 @@ describe('CloseOrAdjustStatementUseCase', () => {
     expect(closedOct.selectedCycle.totalStatement).toBe(2150000);
     expect(closedOct.selectedCycle.balanceAdjustment).toBe(20000); // 1.08M + 1M + 50k = 2.13M -> +20k adj
 
-    // Re-edit Sep 2026 changing closing charge from 20k to 30k => Oct must become NEEDS_REVIEW!
+    // Re-edit Sep 2026 changing closing charge from 20k to 30k => Oct stays CLOSED and recalculates silently
     const reeditedSep = await closeUc.execute(
       h.userId,
       cardRes.card.id,
@@ -169,7 +169,9 @@ describe('CloseOrAdjustStatementUseCase', () => {
     );
     expect(reeditedSep.selectedCycle.totalStatement).toBe(1090000);
     const octAfterReedit = reeditedSep.cycles.find((c) => c.period === '2026-10');
-    expect(octAfterReedit?.derivedStatus).toBe('NEEDS_REVIEW');
+    expect(octAfterReedit?.derivedStatus).toBe('CLOSED');
+    expect(octAfterReedit?.totalStatement).toBe(2160000);
+    expect(reeditedSep.card.totalDebt).toBe(2160000);
   });
 
   it('catches up multiple pending statements in Case A (bankTotal absorbs A1) and Case B (posts skipped A1 interests)', async () => {
@@ -378,8 +380,6 @@ describe('CloseOrAdjustStatementUseCase', () => {
       balanceAdjustmentTransactionId: null,
       closedAt: null,
       closedByCatchup: false,
-      needsReview: false,
-      lastClosedTotal: null,
     });
 
     // Close 2026-09 and 2026-11
@@ -710,8 +710,6 @@ describe('CloseOrAdjustStatementUseCase', () => {
       balanceAdjustmentTransactionId: null,
       closedAt: null,
       closedByCatchup: false,
-      needsReview: false,
-      lastClosedTotal: null,
     });
 
     // Override zeroInst interest to 0 and set nextClosingDate/nextDueDate

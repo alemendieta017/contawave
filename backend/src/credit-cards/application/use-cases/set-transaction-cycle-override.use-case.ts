@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import {
   addMonthsToPeriod,
   buildCreditCardCycleWindows,
-  comparePeriods,
   CreditCardDetailResponse,
   resolvePeriodForDate,
   SetTransactionCycleOverrideRequest,
@@ -77,8 +76,6 @@ export class SetTransactionCycleOverrideUseCase {
           balanceAdjustmentMeta: st.balanceAdjustmentMetaJson || null,
           closedAt: st.closedAt ? new Date(st.closedAt).toISOString() : null,
           closedByCatchup: Boolean(st.closedByCatchup),
-          needsReview: Boolean(st.needsReview),
-          lastClosedTotal: st.lastClosedTotal !== null ? Number(st.lastClosedTotal) : null,
         }));
 
         const windows = buildCreditCardCycleWindows({
@@ -93,21 +90,13 @@ export class SetTransactionCycleOverrideUseCase {
 
         const naturalPeriod = resolvePeriodForDate(tx.accountingDate, windows);
         const existingOverride = await this.creditCardRepository.findCycleOverride(card.id, tx.id);
-        const oldEffectivePeriod = existingOverride?.targetStatementPeriod || naturalPeriod;
 
-        const newEffectivePeriod = await this.persistCycleOverride(
+        await this.persistCycleOverride(
           card.id,
           tx.id,
           naturalPeriod,
           parsed.targetStatementPeriod,
           existingOverride,
-        );
-
-        await this.markClosedStatementsForReview(
-          statements,
-          oldEffectivePeriod,
-          newEffectivePeriod,
-          options.requestedPeriod,
         );
       },
       { isolation: 'SERIALIZABLE' },
@@ -157,32 +146,6 @@ export class SetTransactionCycleOverrideUseCase {
       });
     }
     return nextAfterNatural;
-  }
-
-  private async markClosedStatementsForReview(
-    statements: NonNullable<Awaited<ReturnType<CreditCardRepository['findById']>>>['statements'],
-    oldEffectivePeriod: string,
-    newEffectivePeriod: string,
-    requestedPeriod?: string,
-  ): Promise<void> {
-    if (oldEffectivePeriod === newEffectivePeriod) return;
-    const earliestChanged =
-      comparePeriods(oldEffectivePeriod, newEffectivePeriod) <= 0
-        ? oldEffectivePeriod
-        : newEffectivePeriod;
-    const closedToReview = (statements || []).filter(
-      (st) =>
-        st.closedAt !== null &&
-        !st.needsReview &&
-        comparePeriods(st.statementPeriod, earliestChanged) >= 0 &&
-        st.statementPeriod !== requestedPeriod,
-    );
-    if (closedToReview.length > 0) {
-      for (const st of closedToReview) {
-        st.needsReview = true;
-      }
-      await this.creditCardRepository.saveStatements(closedToReview);
-    }
   }
 }
 

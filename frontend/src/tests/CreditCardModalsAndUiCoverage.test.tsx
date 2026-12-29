@@ -156,8 +156,6 @@ const openStatement: CreditCardStatementSummaryDto = {
   minimumPayment: null,
   closedAt: null,
   closedByCatchup: false,
-  needsReview: false,
-  lastClosedTotal: null,
   derivedStatus: 'OPEN',
   previousClosingBalance: 0,
   paymentsRealized: 0,
@@ -200,7 +198,6 @@ const baseCard: CreditCardListItemDto = {
   activeStatement: openStatement,
   pendingCloseCount: 0,
   pendingClosePeriods: [],
-  needsReviewCount: 0,
   totalDebt: 800000,
   totalDebtBase: 800000,
   availableCredit: 4200000,
@@ -243,13 +240,11 @@ describe('credit-card-ui helpers', () => {
       'PENDING_CLOSE',
       'CLOSED',
       'CLOSED_BY_CATCHUP',
-      'NEEDS_REVIEW',
     ];
     for (const s of statuses) {
       expect(getStatementStatusBadgeMeta(s).label).toBeTruthy();
     }
 
-    expect(getStatementPrimaryCtaLabel('NEEDS_REVIEW', 0)).toBe('Revisar extracto');
     expect(getStatementPrimaryCtaLabel('CLOSED', 0)).toBe('Ajustar extracto');
     expect(getStatementPrimaryCtaLabel('CLOSED_BY_CATCHUP', 0)).toBe('Ajustar extracto');
     expect(getStatementPrimaryCtaLabel('PENDING_CLOSE', 2)).toBe('Cerrar último extracto');

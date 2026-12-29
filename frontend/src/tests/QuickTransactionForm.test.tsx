@@ -647,7 +647,6 @@ describe('QuickTransactionForm Component (T007)', () => {
       activeStatement: {} as CreditCardListItemDto['activeStatement'],
       pendingCloseCount: 0,
       pendingClosePeriods: [],
-      needsReviewCount: 0,
       totalDebt: 0,
       totalDebtBase: 0,
       availableCredit: 10000000,

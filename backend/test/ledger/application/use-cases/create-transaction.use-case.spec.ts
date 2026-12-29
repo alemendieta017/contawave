@@ -1,6 +1,5 @@
 import { UserCurrencyService } from '@/currencies/application/services/user-currency.service';
 import { CreateTransactionUseCase } from '@/ledger/application/use-cases/create-transaction.use-case';
-import { CreditCardReviewPort } from '@/ledger/application/ports/credit-card-review.port';
 import { Account, JournalEntry, Transaction } from '@/ledger/domain/models/ledger.model';
 import { LedgerRepository } from '@/ledger/domain/repositories/ledger.repository';
 import { BalanceUpdateService } from '@/periods/application/services/balance-update.service';
@@ -15,7 +14,6 @@ describe('CreateTransactionUseCase', () => {
   const userId = 'user-1';
   let txManagerMock: { runInTransaction: jest.Mock };
   let ledgerRepoMock: jest.Mocked<LedgerRepository>;
-  let ccReviewPortMock: jest.Mocked<CreditCardReviewPort>;
   let balanceUpdateMock: { updateBalances: jest.Mock };
   let ensurePeriodMock: { ensurePeriod: jest.Mock };
   let userCurrencyMock: { getRateMapForUser: jest.Mock };
@@ -81,7 +79,6 @@ describe('CreateTransactionUseCase', () => {
       deleteTransaction: jest.fn(),
       rebuildTransactionEntries: jest.fn(),
       findAccountForUpdate: jest.fn(),
-      findAccountsByIds: jest.fn(),
       findAccountBySystemRoleForUpdate: jest.fn(),
       findAccountByNameForUpdate: jest.fn(),
       findAccountsByUser: jest.fn(),
@@ -89,12 +86,6 @@ describe('CreateTransactionUseCase', () => {
       saveAccount: jest.fn(),
       getCurrencyDecimalPlaces: jest.fn(),
       hasSubledgerLink: jest.fn(),
-    };
-
-    ccReviewPortMock = {
-      getCycleOverridePeriod: jest.fn(),
-      findCardsWithStatementsByLiabilityAccounts: jest.fn().mockResolvedValue([]),
-      flagStatementsForReview: jest.fn(),
     };
 
     balanceUpdateMock = { updateBalances: jest.fn().mockResolvedValue(undefined) };
@@ -111,7 +102,6 @@ describe('CreateTransactionUseCase', () => {
     useCase = new CreateTransactionUseCase(
       txManagerMock as unknown as TransactionManager,
       ledgerRepoMock,
-      ccReviewPortMock,
       balanceUpdateMock as unknown as BalanceUpdateService,
       ensurePeriodMock as unknown as EnsurePeriodService,
       userCurrencyMock as unknown as UserCurrencyService,
@@ -186,7 +176,7 @@ describe('CreateTransactionUseCase', () => {
     expect(ledgerRepoMock.saveTransaction).not.toHaveBeenCalled();
   });
 
-  it('creates balanced multi-currency transaction, ensures period, updates balances, and skips CC query when no card account is involved', async () => {
+  it('creates balanced multi-currency transaction, ensures period, and updates balances', async () => {
     ledgerRepoMock.findAccountForUpdate.mockImplementation(async (id) =>
       id === 'acc-exp' ? usdExpenseAccount : cashAccount,
     );
@@ -208,7 +198,6 @@ describe('CreateTransactionUseCase', () => {
       { accountId: 'acc-exp', debitDiff: 75000, creditDiff: 0 },
       { accountId: 'acc-cash', debitDiff: 0, creditDiff: 75000 },
     ]);
-    expect(ccReviewPortMock.findCardsWithStatementsByLiabilityAccounts).not.toHaveBeenCalled();
     expect(result).toEqual({
       id: 'tx-saved-1',
       accountingDate: '2026-08-15',
@@ -234,13 +223,13 @@ describe('CreateTransactionUseCase', () => {
     });
   });
 
-  it('triggers credit card statement review check when a CREDIT_CARD account is used', async () => {
+  it('allows creating a manual transaction involving a CREDIT_CARD account without review side effects', async () => {
     const expPyg = new Account('acc-exp-pyg', userId, 'Alimentos', 'EXPENSE', 'cur-pyg');
     ledgerRepoMock.findAccountForUpdate.mockImplementation(async (id) =>
       id === 'acc-cc' ? ccLiabilityAccount : expPyg,
     );
 
-    await useCase.execute(userId, {
+    const result = await useCase.execute(userId, {
       accountingDate: '2026-08-15',
       description: 'Compra con tarjeta',
       entries: [
@@ -249,9 +238,10 @@ describe('CreateTransactionUseCase', () => {
       ],
     });
 
-    expect(ccReviewPortMock.findCardsWithStatementsByLiabilityAccounts).toHaveBeenCalledWith(
-      userId,
-      ['acc-cc'],
-    );
+    expect(balanceUpdateMock.updateBalances).toHaveBeenCalledWith(userId, '2026-08-15', [
+      { accountId: 'acc-exp-pyg', debitDiff: 120000, creditDiff: 0 },
+      { accountId: 'acc-cc', debitDiff: 0, creditDiff: 120000 },
+    ]);
+    expect(result.entries).toHaveLength(2);
   });
 });

@@ -74,12 +74,6 @@ export class CreditCardStatementEntity {
   @Column({ name: 'closed_by_catchup', type: 'boolean', default: false })
   closedByCatchup: boolean;
 
-  @Column({ name: 'needs_review', type: 'boolean', default: false })
-  needsReview: boolean;
-
-  @Column({ name: 'last_closed_total', type: 'decimal', precision: 18, scale: 4, nullable: true })
-  lastClosedTotal: number | null;
-
   @CreateDateColumn({ name: 'created_at', type: 'timestamp with time zone' })
   createdAt: Date;
 

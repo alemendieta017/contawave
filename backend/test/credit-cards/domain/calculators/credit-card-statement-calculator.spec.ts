@@ -55,8 +55,6 @@ describe('credit-card-statement-calculator', () => {
           balanceAdjustmentTransactionId: 'tx-adj',
           closedAt: new Date('2026-09-25T10:00:00.000Z'),
           closedByCatchup: true,
-          needsReview: false,
-          lastClosedTotal: 500,
         },
         {
           id: 'st-2',
@@ -73,8 +71,6 @@ describe('credit-card-statement-calculator', () => {
           balanceAdjustmentTransactionId: null,
           closedAt: null,
           closedByCatchup: false,
-          needsReview: false,
-          lastClosedTotal: null,
         },
       ];
 
@@ -101,7 +97,6 @@ describe('credit-card-statement-calculator', () => {
           minimumPayment: 50.25,
           closedAt: '2026-09-25T10:00:00.000Z',
           closedByCatchup: true,
-          lastClosedTotal: 500,
         }),
       );
       expect(snapshots[1]).toEqual(
@@ -109,7 +104,6 @@ describe('credit-card-statement-calculator', () => {
           balanceAdjustmentAmount: 0,
           minimumPayment: null,
           closedAt: null,
-          lastClosedTotal: null,
         }),
       );
     });
@@ -262,8 +256,6 @@ describe('credit-card-statement-calculator', () => {
       balanceAdjustmentTransactionId: null,
       closedAt: new Date('2026-09-01T10:00:01.000Z'),
       closedByCatchup: false,
-      needsReview: false,
-      lastClosedTotal: null,
       createdAt: new Date('2026-09-01T10:00:00.000Z'),
       updatedAt: new Date('2026-09-01T10:00:00.500Z'),
     };
@@ -291,7 +283,7 @@ describe('credit-card-statement-calculator', () => {
       ).toBe(false);
       expect(
         isUntouchedOnboardingStatement(
-          { ...baseStatement, needsReview: true },
+          { ...baseStatement, closedByCatchup: true },
           baseCard,
           '2026-09',
           [],
@@ -564,6 +556,71 @@ describe('credit-card-statement-calculator', () => {
       expect(state.totalDebt).toBe(0);
       expect(state.canArchive).toBe(false);
       expect(state.archiveBlockReason).toBe('La tarjeta tiene cuotas futuras programadas.');
+    });
+
+    it('selects the current OPEN cycle as activeStatement when a past CLOSED statement changed and there are no PENDING_CLOSE cycles', () => {
+      const card: CreditCard = {
+        id: 'cc-open-active',
+        userId: 'u-1',
+        name: 'Visa Activa',
+        currencyId: 'cur-pyg',
+        liabilityAccountId: 'liab-1',
+        defaultClosingDay: 24,
+        defaultDueDay: 10,
+        creditLimit: 5000,
+        openingDate: '2026-09-01',
+        openingTransactionId: null,
+        status: 'ACTIVE',
+        currency: { id: 'cur-pyg', code: 'PYG', symbol: '₲', decimalPlaces: 0, rateToBase: 1 },
+        statements: [
+          {
+            id: 'st-sep',
+            creditCardId: 'cc-open-active',
+            statementPeriod: '2026-09',
+            closingDate: '2026-09-24',
+            dueDate: '2026-10-10',
+            nextClosingDate: null,
+            nextDueDate: null,
+            minimumPayment: null,
+            closingChargesJson: [],
+            closingChargesTransactionId: null,
+            balanceAdjustmentMetaJson: null,
+            balanceAdjustmentTransactionId: null,
+            closedAt: new Date('2026-09-25T10:00:00.000Z'),
+            closedByCatchup: false,
+          },
+        ],
+        installmentPlans: [],
+      };
+      const state = computeCreditCardState({
+        card,
+        transactions: [
+          {
+            id: 'tx-retro',
+            accountingDate: '2026-09-10',
+            description: 'Gasto histórico agregado después del cierre',
+            entries: [
+              { accountId: 'exp-1', entryType: 'DEBIT', amount: 300 },
+              {
+                accountId: 'liab-1',
+                entryType: 'CREDIT',
+                amount: 300,
+                account: { name: 'Visa Activa', isCashOrBank: false },
+              },
+            ],
+          },
+        ],
+        cycleOverridesMap: new Map(),
+        todayIso: '2026-10-20',
+        rateToBase: 1,
+        nowIso: '2026-10-20T12:00:00.000Z',
+      });
+      const sepCycle = state.cycles.find((c) => c.period === '2026-09');
+      expect(sepCycle?.derivedStatus).toBe('CLOSED');
+      expect(sepCycle?.totalStatement).toBe(300);
+      expect(state.pendingCloseCycles).toHaveLength(0);
+      expect(state.activeStatement.period).toBe('2026-10');
+      expect(state.activeStatement.derivedStatus).toBe('OPEN');
     });
   });
 });

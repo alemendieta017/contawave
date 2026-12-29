@@ -36,8 +36,6 @@ describe('CreditCardMapper (Persistence -> Domain)', () => {
       balanceAdjustmentTransactionId: null,
       closedAt,
       closedByCatchup: true,
-      needsReview: false,
-      lastClosedTotal: '950000.0000' as unknown as number,
     });
 
     const mapped = CreditCardMapper.statementToDomain(entity);
@@ -64,8 +62,6 @@ describe('CreditCardMapper (Persistence -> Domain)', () => {
       balanceAdjustmentTransactionId: null,
       closedAt,
       closedByCatchup: true,
-      needsReview: false,
-      lastClosedTotal: 950000,
     });
 
     const minimal = Object.assign(new CreditCardStatementEntity(), {
@@ -83,12 +79,9 @@ describe('CreditCardMapper (Persistence -> Domain)', () => {
       balanceAdjustmentTransactionId: undefined,
       closedAt: undefined,
       closedByCatchup: false,
-      needsReview: false,
-      lastClosedTotal: null,
     });
     const mappedMinimal = CreditCardMapper.statementToDomain(minimal);
     expect(mappedMinimal.minimumPayment).toBeNull();
-    expect(mappedMinimal.lastClosedTotal).toBeNull();
     expect(mappedMinimal.closingChargesJson).toEqual([]);
     expect(mappedMinimal.closedAt).toBeNull();
   });

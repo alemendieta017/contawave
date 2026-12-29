@@ -14,10 +14,8 @@ import {
   DomainValidationException,
   EntityNotFoundException,
 } from '../../../shared/domain/exceptions/domain.exception';
-import { resolveTodayIso } from '../../domain/calculators/credit-card-calculator';
 import { CreditCardRepository } from '../../domain/repositories/credit-card.repository';
 import { CreditCardReadService } from '../services/credit-card-read.service';
-import { markClosedStatementForReviewOnDate } from '../helpers/credit-card-statement-window.helper';
 
 @Injectable()
 export class RecordCreditCardPaymentUseCase {
@@ -37,7 +35,6 @@ export class RecordCreditCardPaymentUseCase {
     timezoneOffset?: number,
   ): Promise<CreditCardDetailResponse> {
     const parsed = RecordCreditCardPaymentRequestSchema.parse(dto);
-    const todayIso = resolveTodayIso(timezoneOffset);
     let resolvedRateToBase = 1;
 
     await this.txManager.runInTransaction(
@@ -83,14 +80,6 @@ export class RecordCreditCardPaymentUseCase {
           originModule: 'MANUAL',
           originEntityId: null,
         });
-
-        // If payment lands in an already-closed statement, mark needsReview = true
-        await markClosedStatementForReviewOnDate(
-          this.creditCardRepository,
-          card,
-          parsed.paidAt,
-          todayIso,
-        );
       },
       { isolation: 'SERIALIZABLE' },
     );

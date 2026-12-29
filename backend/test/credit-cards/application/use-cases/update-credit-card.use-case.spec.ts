@@ -295,21 +295,30 @@ describe('UpdateCreditCardUseCase', () => {
     });
     expect(h.transactions.size).toBe(txCountBeforeNoop);
 
-    // 9. Same-day early close override: closing 2027-01 on 2026-12-20 puts default-date adjustment in 2027-02 without flagging 2027-01 needsReview
-    await closeUc.execute(h.userId, created.card.id, '2027-01', {
+    // 9. Same-day early close override: closing 2027-01 on 2026-12-20 puts default-date adjustment in 2027-02 leaving 2027-01 totalStatement unchanged
+    const closedJan = await closeUc.execute(h.userId, created.card.id, '2027-01', {
       closingDate: '2027-01-20',
       dueDate: '2027-02-08',
       closingCharges: [],
       installmentInterestOverrides: [],
       catchUpOlderPending: false,
     });
+    const janTotalBeforeAdj = closedJan.cycles.find((c) => c.period === '2027-01')?.totalStatement;
     const afterSameDayAdj = await updateCardUc.execute(h.userId, created.card.id, {
       balanceAdjustment: {
         targetTotalDebt: 550000,
         counterpartType: 'CAPITAL_ADJUSTMENT',
       },
     });
-    expect(afterSameDayAdj.cycles.find((c) => c.period === '2027-01')?.needsReview).toBe(false);
+    expect(afterSameDayAdj.cycles.find((c) => c.period === '2027-01')?.derivedStatus).toBe(
+      'CLOSED',
+    );
+    expect(afterSameDayAdj.cycles.find((c) => c.period === '2027-01')?.totalStatement).toBe(
+      janTotalBeforeAdj,
+    );
+    expect(
+      afterSameDayAdj.cycles.find((c) => c.period === '2027-02')?.balanceAdjustment,
+    ).toBeGreaterThan(0);
     expect(afterSameDayAdj.card.totalDebt).toBe(550000);
 
     // 10. Reject balanceAdjustment on archived card

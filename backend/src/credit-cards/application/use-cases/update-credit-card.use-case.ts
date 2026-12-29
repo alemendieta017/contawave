@@ -344,8 +344,6 @@ export class UpdateCreditCardUseCase {
             balanceAdjustmentTransactionId: null,
             closedAt: null,
             closedByCatchup: false,
-            needsReview: false,
-            lastClosedTotal: null,
           },
     );
   }

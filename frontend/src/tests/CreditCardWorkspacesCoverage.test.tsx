@@ -223,8 +223,6 @@ const closedCycle: CreditCardStatementSummaryDto = {
   minimumPayment: null,
   closedAt: '2026-09-25T10:00:00Z',
   closedByCatchup: false,
-  needsReview: false,
-  lastClosedTotal: 500000,
   derivedStatus: 'CLOSED',
   previousClosingBalance: 0,
   paymentsRealized: 0,
@@ -366,7 +364,6 @@ const baseCard: CreditCardListItemDto = {
   activeStatement: pendingCurrentCycle,
   pendingCloseCount: 2,
   pendingClosePeriods: ['2026-10', '2026-11'],
-  needsReviewCount: 0,
   totalDebt: 800000,
   totalDebtBase: 800000,
   availableCredit: 4200000,
@@ -475,11 +472,11 @@ describe('StatementCloseWorkspace Coverage', () => {
     (api.creditCards.recordRefund as jest.Mock).mockResolvedValue(undefined);
   });
 
-  test('renders NEEDS_REVIEW banner, handles search, defer/revert override, inline edit, and A1 interest edit', async () => {
+  test('renders CLOSED adjustment state, handles search, defer/revert override, inline edit, and A1 interest edit', async () => {
     const onReload = jest.fn().mockResolvedValue(undefined);
     render(
       <StatementCloseWorkspace
-        detail={makeDetail({ derivedStatus: 'NEEDS_REVIEW', needsReview: true })}
+        detail={makeDetail({ derivedStatus: 'CLOSED', closedAt: '2026-11-25T10:00:00Z' })}
         accounts={sampleAccounts}
         period="2026-11"
         onReload={onReload}
@@ -488,7 +485,8 @@ describe('StatementCloseWorkspace Coverage', () => {
       />,
     );
 
-    expect(screen.getByText(/Se detectaron cambios posteriores al cierre/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Ajustar extracto/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeInTheDocument();
     expect(screen.getByText(/Movido desde Noviembre 2026/i)).toBeInTheDocument();
 
     // Search filters and shows empty state
@@ -865,7 +863,7 @@ describe('CreditCardDetailPage Coverage', () => {
   test('renders banners, KPIs (credit balance, high utilization, nextPaymentDue), tabs, modals, and wizards', async () => {
     mockSearchParams = new URLSearchParams('tab=installments&edit=balance');
     const detail = makeDetail(
-      { derivedStatus: 'NEEDS_REVIEW', needsReview: true, movements: [] },
+      { derivedStatus: 'CLOSED', closedAt: '2026-11-25T10:00:00Z', movements: [] },
       {
         totalDebt: -100000,
         utilizationPct: 90,
@@ -905,7 +903,7 @@ describe('CreditCardDetailPage Coverage', () => {
 
     // Banners & KPIs
     expect(screen.getByText(/2 extractos pendientes de cierre/i)).toBeInTheDocument();
-    expect(screen.getByText(/Extracto con cambios/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Extracto con cambios/i)).not.toBeInTheDocument();
     expect(screen.getByText('Saldo a favor')).toBeInTheDocument();
     expect(screen.getByText(/Ya pagado/i)).toBeInTheDocument();
 

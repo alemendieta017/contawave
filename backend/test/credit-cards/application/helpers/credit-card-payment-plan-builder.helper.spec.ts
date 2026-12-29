@@ -205,8 +205,6 @@ describe('credit-card-payment-plan-builder', () => {
       balanceAdjustmentTransactionId: txAdj.transaction.id!,
       closedAt: new Date('2026-11-24T12:00:00Z'),
       closedByCatchup: false,
-      needsReview: false,
-      lastClosedTotal: 500000,
     });
 
     const savedPlan = await h.creditCardRepository.saveInstallmentPlan({

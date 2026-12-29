@@ -244,13 +244,6 @@ export class CreateInstallmentPlanUseCase {
             status: 'SCHEDULED' as const,
           })),
         );
-
-        if (!parsed.reclassifyFromOpeningBalance && preparedRows.length > 0) {
-          await this.flagAffectedClosedStatements(
-            card.id,
-            preparedRows.map((r) => r.targetStatementPeriod),
-          );
-        }
       },
       { isolation: 'SERIALIZABLE' },
     );
@@ -398,8 +391,6 @@ export class CreateInstallmentPlanUseCase {
         balanceAdjustmentAmount: 0,
         closedAt: st.closedAt ? new Date(st.closedAt).toISOString() : null,
         closedByCatchup: Boolean(st.closedByCatchup),
-        needsReview: Boolean(st.needsReview),
-        lastClosedTotal: st.lastClosedTotal !== null ? Number(st.lastClosedTotal) : null,
       })),
     });
     const openingPeriod =
@@ -447,11 +438,6 @@ export class CreateInstallmentPlanUseCase {
         newOpeningNative,
         historicalRate,
         existingOverrideTarget: existingOverride?.targetStatementPeriod ?? null,
-        openingSt,
-        isOpeningStUntouched,
-        reclassifiedInOpeningPeriod,
-        existingInOpeningPeriod,
-        decimals,
       });
     } else {
       await this.clearExhaustedOpeningTransaction({
@@ -463,7 +449,6 @@ export class CreateInstallmentPlanUseCase {
         isOpeningStUntouched,
         reclassifiedInOpeningPeriod,
         existingInOpeningPeriod,
-        decimals,
       });
     }
 
@@ -485,11 +470,6 @@ export class CreateInstallmentPlanUseCase {
     newOpeningNative: number;
     historicalRate: number;
     existingOverrideTarget: string | null;
-    openingSt: Awaited<ReturnType<CreditCardRepository['findStatement']>>;
-    isOpeningStUntouched: boolean;
-    reclassifiedInOpeningPeriod: number;
-    existingInOpeningPeriod: number;
-    decimals: number;
   }): Promise<void> {
     const {
       userId,
@@ -500,11 +480,6 @@ export class CreateInstallmentPlanUseCase {
       newOpeningNative,
       historicalRate,
       existingOverrideTarget,
-      openingSt,
-      isOpeningStUntouched,
-      reclassifiedInOpeningPeriod,
-      existingInOpeningPeriod,
-      decimals,
     } = params;
 
     const { transaction: newOpeningTx } = await this.systemAccountService.postDoubleEntry(userId, {
@@ -529,17 +504,6 @@ export class CreateInstallmentPlanUseCase {
         targetStatementPeriod: existingOverrideTarget,
       });
     }
-    if (openingSt && openingSt.closedAt !== null) {
-      if (isOpeningStUntouched) {
-        openingSt.lastClosedTotal = roundCreditCardMoney(
-          newOpeningNative + reclassifiedInOpeningPeriod + existingInOpeningPeriod,
-          decimals,
-        );
-      } else {
-        openingSt.needsReview = true;
-      }
-      await this.creditCardRepository.saveStatement(openingSt);
-    }
   }
 
   private async clearExhaustedOpeningTransaction(params: {
@@ -551,7 +515,6 @@ export class CreateInstallmentPlanUseCase {
     isOpeningStUntouched: boolean;
     reclassifiedInOpeningPeriod: number;
     existingInOpeningPeriod: number;
-    decimals: number;
   }): Promise<void> {
     const {
       userId,
@@ -562,29 +525,17 @@ export class CreateInstallmentPlanUseCase {
       isOpeningStUntouched,
       reclassifiedInOpeningPeriod,
       existingInOpeningPeriod,
-      decimals,
     } = params;
 
     card.openingTransactionId = null;
     await this.saveCardSnapshot(card, null);
 
-    if (!openingSt || openingSt.closedAt === null) return;
-
-    if (!isOpeningStUntouched) {
-      openingSt.needsReview = true;
-      await this.creditCardRepository.saveStatement(openingSt);
-      return;
-    }
+    if (!openingSt || openingSt.closedAt === null || !isOpeningStUntouched) return;
 
     if (
       reclassifiedInOpeningPeriod > CREDIT_CARD_BALANCE_TOLERANCE ||
       existingInOpeningPeriod > CREDIT_CARD_BALANCE_TOLERANCE
     ) {
-      openingSt.lastClosedTotal = roundCreditCardMoney(
-        reclassifiedInOpeningPeriod + existingInOpeningPeriod,
-        decimals,
-      );
-      await this.creditCardRepository.saveStatement(openingSt);
       return;
     }
 
@@ -600,9 +551,6 @@ export class CreateInstallmentPlanUseCase {
     });
     if (!hasOtherTx) {
       await this.creditCardRepository.deleteStatement(openingSt.id);
-    } else {
-      openingSt.needsReview = true;
-      await this.creditCardRepository.saveStatement(openingSt);
     }
   }
 
@@ -620,22 +568,5 @@ export class CreateInstallmentPlanUseCase {
       openingTransactionId,
       status: card.status,
     });
-  }
-
-  private async flagAffectedClosedStatements(
-    cardId: string,
-    targetPeriods: string[],
-  ): Promise<void> {
-    const affectedClosed = await this.creditCardRepository.findStatementsByPeriods(
-      cardId,
-      Array.from(new Set(targetPeriods)),
-    );
-    const toFlag = (affectedClosed || []).filter((st) => st.closedAt !== null && !st.needsReview);
-    if (toFlag.length > 0) {
-      for (const st of toFlag) {
-        st.needsReview = true;
-      }
-      await this.creditCardRepository.saveStatements(toFlag);
-    }
   }
 }
