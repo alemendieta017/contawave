@@ -73,7 +73,10 @@ export function extractLedgerMovementsForCard(params: {
     let kind: RawCardLedgerMovement['kind'];
     if (openingTransactionId && tx.id === openingTransactionId) {
       kind = 'OPENING_BALANCE';
-    } else if (tx.originModule === 'BALANCE_ADJUSTMENT') {
+    } else if (
+      tx.originModule === 'BALANCE_ADJUSTMENT' ||
+      primaryCounterpart?.account?.systemRole === 'CAPITAL'
+    ) {
       kind = 'BALANCE_ADJUSTMENT';
     } else if (netCredit < 0) {
       kind = touchesCash ? 'PAYMENT' : 'REFUND';

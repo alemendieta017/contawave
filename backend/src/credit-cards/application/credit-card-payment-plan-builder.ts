@@ -130,6 +130,7 @@ export async function buildCreditCardPaymentPlanForCard(
     if (excludedNetPurchaseIds.has(tx.id)) continue;
     if (tx.originModule === 'BALANCE_ADJUSTMENT') continue;
     const entries = tx.entries || [];
+    if (entries.some((e) => e.account?.systemRole === 'CAPITAL')) continue;
     const touchesCash = entries.some((e) => Boolean(e.account?.isCashOrBank));
     if (touchesCash) continue;
 

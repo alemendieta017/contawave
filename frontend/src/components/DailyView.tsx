@@ -44,7 +44,9 @@ function getOriginMeta(
   originModule?: TransactionOriginModule,
   originEntityId?: string | null,
 ): { label: string; href: string | null } | null {
-  if (!originModule || originModule === 'MANUAL') return null;
+  if (!originModule || originModule === 'MANUAL' || originModule === 'BALANCE_ADJUSTMENT') {
+    return null;
+  }
   switch (originModule) {
     case 'COMMITMENT':
       return {
@@ -61,8 +63,6 @@ function getOriginMeta(
         label: 'Tarjetas de Crédito',
         href: originEntityId ? `/credit-cards/${originEntityId}` : '/credit-cards',
       };
-    case 'BALANCE_ADJUSTMENT':
-      return { label: 'Ajuste de Saldo', href: '/accounts' };
     default:
       return { label: 'Módulo Vinculado', href: null };
   }

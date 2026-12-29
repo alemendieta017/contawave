@@ -243,7 +243,11 @@ function TransactionPageContent() {
     try {
       const tx = await api.transactions.get(id);
       if (tx) {
-        if (tx.originModule && tx.originModule !== 'MANUAL') {
+        if (
+          tx.originModule &&
+          tx.originModule !== 'MANUAL' &&
+          tx.originModule !== 'BALANCE_ADJUSTMENT'
+        ) {
           const originHref =
             tx.originModule === 'COMMITMENT'
               ? tx.originEntityId
@@ -257,9 +261,7 @@ function TransactionPageContent() {
                   ? tx.originEntityId
                     ? `/credit-cards/${tx.originEntityId}`
                     : '/credit-cards'
-                  : tx.originModule === 'BALANCE_ADJUSTMENT'
-                    ? '/accounts'
-                    : '/commitments';
+                  : '/commitments';
           const originLabel =
             tx.originModule === 'COMMITMENT'
               ? 'Pagos y Cobros'

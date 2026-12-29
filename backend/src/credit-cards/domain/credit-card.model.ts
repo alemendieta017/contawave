@@ -144,6 +144,7 @@ export interface CardLedgerEntryInput {
   account?: {
     name?: string | null;
     isCashOrBank?: boolean;
+    systemRole?: string | null;
   } | null;
 }
 
@@ -153,5 +154,6 @@ export interface CardLedgerTransactionInput {
   accountingDate: string;
   description: string;
   originModule?: TransactionOriginModule;
+  originEntityId?: string | null;
   entries: CardLedgerEntryInput[];
 }

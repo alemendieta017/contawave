@@ -173,8 +173,8 @@ export class UpdateCreditCardUseCase {
               debitAccountId: isIncrease ? counterpartAcc.id : card.liabilityAccountId,
               creditAccountId: isIncrease ? card.liabilityAccountId : counterpartAcc.id,
               amountBase,
-              originModule: isNormalPayment ? 'MANUAL' : 'BALANCE_ADJUSTMENT',
-              originEntityId: isNormalPayment ? null : card.id,
+              originModule: 'MANUAL',
+              originEntityId: null,
             });
 
             if (

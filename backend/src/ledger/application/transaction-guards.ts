@@ -56,7 +56,7 @@ export async function assertTransactionMutationAllowed(
   ledgerRepository: LedgerRepository,
   tx: Pick<Transaction, 'id' | 'originModule'>,
 ): Promise<void> {
-  if (tx.originModule && tx.originModule !== 'MANUAL') {
+  if (tx.originModule && tx.originModule !== 'MANUAL' && tx.originModule !== 'BALANCE_ADJUSTMENT') {
     const label = getOriginModuleLabel(tx.originModule);
     throw new DomainValidationException(
       `Esta transacción pertenece al módulo de ${label} y solo puede gestionarse desde allí.`,

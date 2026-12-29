@@ -166,7 +166,8 @@ describe('UpdateCreditCardUseCase', () => {
       }),
     ).rejects.toThrow(DomainValidationException);
 
-    // 3. Increase debt with CAPITAL_ADJUSTMENT -> BALANCE_ADJUSTMENT (excluded from plannedUsage!)
+    // 3. Increase debt with CAPITAL_ADJUSTMENT -> MANUAL transaction (excluded from plannedUsage!)
+    const txCountBeforeInc = h.transactions.size;
     const afterInc = await updateCardUc.execute(h.userId, created.card.id, {
       balanceAdjustment: {
         targetTotalDebt: 1700000,
@@ -175,6 +176,11 @@ describe('UpdateCreditCardUseCase', () => {
       },
     });
     expect(afterInc.card.totalDebt).toBe(1700000);
+    expect(h.transactions.size).toBe(txCountBeforeInc + 1);
+    const capAdjTx = Array.from(h.transactions.values()).find(
+      (t) => t.description === 'Comisión olvidada',
+    );
+    expect(capAdjTx).toMatchObject({ originModule: 'MANUAL', originEntityId: null });
     const planSnapshot = await buildCreditCardPaymentPlanForCard(
       h.creditCardRepository,
       h.budgetQuery,

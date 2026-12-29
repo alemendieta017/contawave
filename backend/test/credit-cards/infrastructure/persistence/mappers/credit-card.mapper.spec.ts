@@ -248,12 +248,13 @@ describe('CreditCardMapper (Persistence -> Domain)', () => {
       ],
     });
     const txInput = CreditCardMapper.transactionToInput(txEntity);
+    expect(txInput.originEntityId).toBeNull();
     expect(txInput.entries).toEqual([
       {
         accountId: 'liab-1',
         entryType: 'CREDIT',
         amount: 150,
-        account: { name: 'Visa Gold', isCashOrBank: false },
+        account: { name: 'Visa Gold', isCashOrBank: false, systemRole: null },
       },
       {
         accountId: 'exp-1',
