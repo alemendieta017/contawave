@@ -43,6 +43,7 @@ La lógica backend se estructura directamente bajo `backend/src/` en **14 Bounde
 - Inversión de dependencias en NestJS mediante clases abstractas o tokens (`Symbol`) para desacoplar casos de uso de implementaciones.
 - **Imports:** rutas relativas **únicamente** dentro de `backend/src/`; el alias `@/*` está reservado exclusivamente para `backend/test/` (para garantizar que `backend/dist/` funcione sin alias en producción).
 - **Guardrails automáticos (`eslint.config.mjs`):** ESLint 10 Flat Config + SonarJS v4 bloquean en build/lint cualquier archivo suelto en raíz de `domain/` o `application/`, cualquier importación prohibida en `domain/`, `application/`, `mappers/` y `dto/`, cualquier constructo impuro en `mappers/` (`async`, `throw`, `new Date()`, `Date.now()`, `getTodayIsoDate()`), el uso de `@/*` en `backend/src/` y la presencia de `*.spec.ts` / `*.e2e-spec.ts` dentro de `backend/src/`.
+- **Composición anti-wipeout en `eslint.config.mjs`:** en ESLint Flat Config, un bloque posterior que redefina `no-restricted-imports` o `no-restricted-syntax` reemplaza por completo las opciones anteriores; componer siempre los arreglos de reglas con spread (`...BASE_PATTERNS`, `...LOOSE_FILE_SELECTOR`) para no anular guardrails previos.
 
 ---
 
@@ -132,6 +133,7 @@ Ninguna tarea se considera completa ni entregable si no supera el 100% de estas 
 1. **ESLint 10 + SonarJS v4 (Flat Config):** `0 errors` y `0 warnings` con `npm run lint` (`eslint --max-warnings=0 .` sobre `eslint.config.mjs`). **Cero listas de exclusión heredadas** para archivos productivos. Prohibido `eslint-disable` sin justificación crítica documentada.
 2. **Prettier:** Código 100% formateado con `npm run format:check` (corregir con `npm run format`).
 3. **Type-Check & Dependencias:** Cero errores de tipos en todos los workspaces con `npm run type-check` (TypeScript 6). Cero bloque `overrides`, cero parches dummy y cero `--legacy-peer-deps` (Dockerfiles en `node:26-alpine`); `npm audit --audit-level=high` con `0` vulnerabilidades críticas/altas.
+   - **Imports CJS bajo TypeScript 6.0:** usar default imports (`import bcrypt from 'bcrypt'`, `import cookieParser from 'cookie-parser'`, `import request from 'supertest'`) en lugar de `import * as ...` (evita `TS2349` y fallos de `jest.spyOn`). En `backend/src/main.ts`, mantener `new ExpressAdapter()` explícito y `app.set('query parser', 'extended')`.
 4. **Guardrails de Diseño, Duplicación y Código Muerto:**
    - `npm run check:guardrails` (`scripts/check-guardrails.mjs`): sistema de diseño UI y `next-env.d.ts`.
    - `npm run check:duplication` (`jscpd`, `.jscpd.json`): duplicación de código controlada bajo umbral (`< 2%`).
@@ -140,6 +142,7 @@ Ninguna tarea se considera completa ni entregable si no supera el 100% de estas 
    - `shared`: `>= 80%` bloqueante en S/B/F/L (`shared/jest.config.js`).
    - `backend`: `>= 90%` S/L, `>= 80%` B, `>= 92%` F global + `95–100%` en `domain/`, los 4 calculadores (`commitment-calculator`, `credit-card-calculator`, `credit-card-statement-calculator`, `loan-calculator`) y `balance-update.service.ts` (`backend/jest.config.js`).
    - `frontend`: `>= 80%` bloqueante real en S/B/F/L sobre todo `src/**/*.{ts,tsx}` (excluyendo `tests/`, `types/`, `*.d.ts`) con `@happy-dom/jest-environment` (`frontend/jest.config.js`).
+   - **Ejecución de Jest 30:** en `backend`, ejecutar siempre con `node --experimental-vm-modules` (por ESM de NestJS 12); en `frontend` (`@happy-dom/jest-environment`), mockear `window.confirm`/`alert`/`print` por asignación directa o `Object.defineProperty` en lugar de `jest.spyOn`.
    - **Regla Espejo 1:1:** todos los tests del backend viven en `backend/test/` espejando exactamente la estructura `backend/src/<contexto>/` (unitarios 1:1 `.spec.ts` para cada archivo con lógica/comportamiento + carpetas `<contexto>/integration/` y `<contexto>/e2e/`). Está **prohibido** colocar archivos `*.spec.ts` o `*.e2e-spec.ts` dentro de `backend/src/`.
 6. **Git Hooks (`.husky/`):**
    - `pre-commit` (rápido): `npx lint-staged && npm run type-check && npm run check:guardrails`.
