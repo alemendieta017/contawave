@@ -215,8 +215,7 @@ function hasStatementMetadata(statement: CreditCardStatement): boolean {
   if (statement.balanceAdjustmentTransactionId) return true;
   if (statement.balanceAdjustmentMetaJson) return true;
   if (statement.minimumPayment !== null) return true;
-  if (statement.closedByCatchup) return true;
-  return false;
+  return Boolean(statement.closedByCatchup);
 }
 
 export function isUntouchedOnboardingStatement(

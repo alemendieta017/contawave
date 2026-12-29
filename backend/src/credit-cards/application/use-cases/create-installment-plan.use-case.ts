@@ -407,27 +407,6 @@ export class CreateInstallmentPlanUseCase {
       await this.creditCardRepository.deleteCycleOverride(existingOverride.id);
     }
 
-    const isOpeningStUntouched = openingSt
-      ? isUntouchedOnboardingStatement(openingSt, card, openingPeriod, card.installmentPlans || [])
-      : false;
-    const reclassifiedInOpeningPeriod = roundCreditCardMoney(
-      preparedRows
-        .filter((r) => r.targetStatementPeriod === openingPeriod)
-        .reduce((s, r) => s + r.principalAmount, 0),
-      decimals,
-    );
-    const existingInOpeningPeriod = roundCreditCardMoney(
-      (card.installmentPlans || []).reduce(
-        (sum, p) =>
-          sum +
-          (p.installments || [])
-            .filter((i) => i.targetStatementPeriod === openingPeriod && i.status === 'SCHEDULED')
-            .reduce((is, i) => is + Number(i.principalAmount || 0), 0),
-        0,
-      ),
-      decimals,
-    );
-
     if (newOpeningNative >= CREDIT_CARD_BALANCE_TOLERANCE) {
       await this.replacePartialOpeningTransaction({
         userId,
@@ -446,9 +425,8 @@ export class CreateInstallmentPlanUseCase {
         openingPeriod,
         windows,
         openingSt,
-        isOpeningStUntouched,
-        reclassifiedInOpeningPeriod,
-        existingInOpeningPeriod,
+        preparedRows,
+        decimals,
       });
     }
 
@@ -512,25 +490,44 @@ export class CreateInstallmentPlanUseCase {
     openingPeriod: string;
     windows: ReturnType<typeof buildCreditCardCycleWindows>;
     openingSt: Awaited<ReturnType<CreditCardRepository['findStatement']>>;
-    isOpeningStUntouched: boolean;
-    reclassifiedInOpeningPeriod: number;
-    existingInOpeningPeriod: number;
+    preparedRows: PreparedInstallmentRow[];
+    decimals: number;
   }): Promise<void> {
-    const {
-      userId,
-      card,
-      openingPeriod,
-      windows,
-      openingSt,
-      isOpeningStUntouched,
-      reclassifiedInOpeningPeriod,
-      existingInOpeningPeriod,
-    } = params;
+    const { userId, card, openingPeriod, windows, openingSt, preparedRows, decimals } = params;
+
+    // Evaluate before clearing openingTransactionId, since onboarding-origin detection reads it.
+    const isOpeningStUntouched =
+      openingSt && openingSt.closedAt !== null
+        ? isUntouchedOnboardingStatement(
+            openingSt,
+            card,
+            openingPeriod,
+            card.installmentPlans || [],
+          )
+        : false;
 
     card.openingTransactionId = null;
     await this.saveCardSnapshot(card, null);
 
     if (!openingSt || openingSt.closedAt === null || !isOpeningStUntouched) return;
+
+    const reclassifiedInOpeningPeriod = roundCreditCardMoney(
+      preparedRows
+        .filter((r) => r.targetStatementPeriod === openingPeriod)
+        .reduce((s, r) => s + r.principalAmount, 0),
+      decimals,
+    );
+    const existingInOpeningPeriod = roundCreditCardMoney(
+      (card.installmentPlans || []).reduce(
+        (sum, p) =>
+          sum +
+          (p.installments || [])
+            .filter((i) => i.targetStatementPeriod === openingPeriod && i.status === 'SCHEDULED')
+            .reduce((is, i) => is + Number(i.principalAmount || 0), 0),
+        0,
+      ),
+      decimals,
+    );
 
     if (
       reclassifiedInOpeningPeriod > CREDIT_CARD_BALANCE_TOLERANCE ||

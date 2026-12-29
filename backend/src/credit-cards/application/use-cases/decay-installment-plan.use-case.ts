@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import {
+  comparePeriods,
   CreditCardDetailResponse,
   DecayInstallmentPlanRequest,
   DecayInstallmentPlanRequestSchema,
-  comparePeriods,
   roundCreditCardMoney,
 } from '@sistema-contable/shared';
 import { Account } from '../../../accounts/domain/models/account.model';
