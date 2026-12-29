@@ -1,7 +1,8 @@
-import { CloseOrAdjustStatementUseCase } from '@/credit-cards/application/use-cases/close-or-adjust-statement.use-case';
+import { CreditCardDueInterestService } from '@/credit-cards/application/services/credit-card-due-interest.service';
+import { AdjustStatementUseCase } from '@/credit-cards/application/use-cases/adjust-statement.use-case';
+import { CancelPendingInstallmentsUseCase } from '@/credit-cards/application/use-cases/cancel-pending-installments.use-case';
 import { CreateCreditCardUseCase } from '@/credit-cards/application/use-cases/create-credit-card.use-case';
 import { CreateInstallmentPlanUseCase } from '@/credit-cards/application/use-cases/create-installment-plan.use-case';
-import { DecayInstallmentPlanUseCase } from '@/credit-cards/application/use-cases/decay-installment-plan.use-case';
 import { UpdateInstallmentPlanUseCase } from '@/credit-cards/application/use-cases/update-installment-plan.use-case';
 import { DomainValidationException } from '@/shared/domain/exceptions/domain.exception';
 import { createInMemoryCardHarness } from '../../helpers/credit-card-harness';
@@ -19,6 +20,13 @@ describe('UpdateInstallmentPlanUseCase', () => {
 
   const setup = () => {
     const h = createInMemoryCardHarness();
+    const dueInterestService = new CreditCardDueInterestService(
+      h.txManager,
+      h.creditCardRepository,
+      h.accountRepository,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
     const createUc = new CreateCreditCardUseCase(
       h.txManager,
       h.creditCardRepository,
@@ -35,14 +43,16 @@ describe('UpdateInstallmentPlanUseCase', () => {
       h.systemAccountService,
       h.userCurrencyService,
       h.creditCardReadService,
+      dueInterestService,
     );
-    const closeUc = new CloseOrAdjustStatementUseCase(
+    const adjustUc = new AdjustStatementUseCase(
       h.txManager,
       h.creditCardRepository,
       h.accountRepository,
       h.systemAccountService,
       h.userCurrencyService,
       h.creditCardReadService,
+      dueInterestService,
     );
     const updatePlanUc = new UpdateInstallmentPlanUseCase(
       h.txManager,
@@ -51,7 +61,7 @@ describe('UpdateInstallmentPlanUseCase', () => {
       h.userCurrencyService,
       h.creditCardReadService,
     );
-    const decayUc = new DecayInstallmentPlanUseCase(
+    const cancelUc = new CancelPendingInstallmentsUseCase(
       h.txManager,
       h.creditCardRepository,
       h.accountRepository,
@@ -59,11 +69,11 @@ describe('UpdateInstallmentPlanUseCase', () => {
       h.userCurrencyService,
       h.creditCardReadService,
     );
-    return { h, createUc, planUc, closeUc, updatePlanUc, decayUc };
+    return { h, createUc, planUc, adjustUc, updatePlanUc, cancelUc };
   };
 
   it('preserves installmentsCount = 12 for preexisting plan (start=4, 0 locked), allows skipping months, and keeps locked rows immutable', async () => {
-    const { h, createUc, planUc, closeUc, updatePlanUc } = setup();
+    const { h, createUc, planUc, adjustUc, updatePlanUc } = setup();
     const card = await createUc.execute(h.userId, {
       name: 'Visa Itaú',
       currencyId: h.pygId,
@@ -140,13 +150,11 @@ describe('UpdateInstallmentPlanUseCase', () => {
     expect(p1.installments[2].targetStatementPeriod).toBe('2027-04');
     expect(p1.withInterest).toBe(true);
 
-    // Close 2027-01 -> locks installment #4
-    await closeUc.execute(h.userId, card.card.id, '2027-01', {
-      closingDate: '2027-01-18',
+    // Move 2027-01 closingDate before todayIso (2026-12-20) -> locks installment #4
+    await adjustUc.execute(h.userId, card.card.id, '2027-01', {
+      closingDate: '2026-12-19',
       dueDate: '2027-02-06',
       closingCharges: [],
-      installmentInterestOverrides: [],
-      catchUpOlderPending: false,
     });
 
     // Reject assigning to closed period 2027-01
@@ -264,8 +272,8 @@ describe('UpdateInstallmentPlanUseCase', () => {
     expect(updated.installmentPlans[0].installments[8].installmentNumber).toBe(12);
   });
 
-  it('rejects editing a DECAYED plan', async () => {
-    const { h, createUc, planUc, updatePlanUc, decayUc } = setup();
+  it('rejects editing a FINISHED plan', async () => {
+    const { h, createUc, planUc, updatePlanUc, cancelUc } = setup();
     const card = await createUc.execute(h.userId, {
       name: 'Visa',
       currencyId: h.pygId,
@@ -291,9 +299,11 @@ describe('UpdateInstallmentPlanUseCase', () => {
       reclassifyFromOpeningBalance: false,
     });
     const planId = created.installmentPlans[0].id;
-    await decayUc.execute(h.userId, card.card.id, planId, {
-      decayDate: '2026-12-21',
-      decayFee: 0,
+    await cancelUc.execute(h.userId, card.card.id, planId, {
+      mode: 'ACCELERATE',
+      effectiveDate: '2026-12-21',
+      includeBilledCapital: false,
+      feeAmount: 0,
     });
 
     await expect(

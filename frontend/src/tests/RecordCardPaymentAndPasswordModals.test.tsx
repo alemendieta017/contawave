@@ -115,8 +115,6 @@ function makeCard(overrides?: Partial<CreditCardListItemDto>): CreditCardListIte
       nextClosingDate: '2027-01-20',
       nextDueDate: '2027-02-05',
       minimumPayment: 100000,
-      closedAt: null,
-      closedByCatchup: false,
       derivedStatus: 'OPEN',
       previousClosingBalance: 0,
       paymentsRealized: 0,

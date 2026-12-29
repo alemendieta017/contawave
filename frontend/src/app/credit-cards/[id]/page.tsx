@@ -35,7 +35,6 @@ import {
   CC_MODAL_CARD,
   CC_MODAL_OVERLAY,
   formatCardDateShort,
-  getStatementPrimaryCtaLabel,
   getTodayLocalIso,
 } from '../../../components/credit-cards/credit-card-ui';
 
@@ -256,11 +255,6 @@ export default function CreditCardDetailPage() {
   }
 
   const { card, cycles, selectedCycle, installmentPlans } = detail;
-  const primaryStatementCta = getStatementPrimaryCtaLabel(
-    selectedCycle.derivedStatus,
-    card.pendingCloseCount,
-  );
-  const oldestPendingPeriod = card.pendingClosePeriods[0];
 
   return (
     <div className="max-w-7xl mx-auto p-4 md:p-8 space-y-6">
@@ -324,32 +318,6 @@ export default function CreditCardDetailPage() {
         >
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
-        </div>
-      )}
-
-      {/* Banners for multi-pending */}
-      {card.pendingCloseCount >= 2 && (
-        <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="text-xs text-amber-900 dark:text-amber-200">
-            <strong>Tienes {card.pendingCloseCount} extractos pendientes de cierre.</strong> Cierra
-            el último para ponerte al día.
-          </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <Link
-              href={`/credit-cards/${card.id}/statements/${card.pendingClosePeriods[card.pendingClosePeriods.length - 1]}`}
-              className="inline-flex items-center justify-center min-h-11 px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition"
-            >
-              Cerrar último extracto
-            </Link>
-            {oldestPendingPeriod && (
-              <Link
-                href={`/credit-cards/${card.id}/statements/${oldestPendingPeriod}?mode=sequential`}
-                className={CC_BTN_SECONDARY}
-              >
-                Cerrar mes a mes
-              </Link>
-            )}
-          </div>
         </div>
       )}
 
@@ -483,7 +451,7 @@ export default function CreditCardDetailPage() {
             cycles={cycles}
             onCycleChange={handleCycleChange}
             actionHref={`/credit-cards/${card.id}/statements/${selectedCycle.period}`}
-            actionLabel={primaryStatementCta}
+            actionLabel="Ajustar resumen"
             onEditOpenDates={
               card.status === 'ACTIVE' ? () => setEditModalFocus('dates') : undefined
             }
@@ -494,6 +462,9 @@ export default function CreditCardDetailPage() {
             currency={cardCurrency}
             liabilityAccountId={card.liabilityAccountId}
             cardId={card.id}
+            selectedPeriod={selectedCycle.period}
+            onUpdated={(updated) => setDetail(updated)}
+            onReload={() => loadData(selectedCycle.period)}
             onOpenRefundModal={() => setShowRefundModal(true)}
           />
         </div>

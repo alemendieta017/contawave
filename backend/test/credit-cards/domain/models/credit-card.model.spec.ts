@@ -26,8 +26,6 @@ describe('CreditCard Domain Model Contracts', () => {
       closingChargesTransactionId: 'tx-chg',
       balanceAdjustmentMetaJson: null,
       balanceAdjustmentTransactionId: null,
-      closedAt: new Date('2026-10-25T10:00:00.000Z'),
-      closedByCatchup: false,
     };
 
     const installment: CreditCardInstallment = {
@@ -38,7 +36,7 @@ describe('CreditCard Domain Model Contracts', () => {
       principalAmount: 500000,
       interestAmount: 10000,
       interestTransactionId: null,
-      absorbedByCatchup: false,
+      interestPostingState: 'PENDING',
       status: 'SCHEDULED',
     };
 
@@ -64,7 +62,6 @@ describe('CreditCard Domain Model Contracts', () => {
       refundedBilledCapital: null,
       decayFeeTransactionId: null,
       refundTransactionId: null,
-      terminationSnapshotJson: null,
       installments: [installment],
     };
 

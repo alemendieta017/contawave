@@ -191,7 +191,7 @@ function EditBalanceDeltaPanel({
             La deuda cambió en {sign} {formatCurrency(Math.abs(debtDelta), cardCurrency)}
           </h3>
           <p className="text-xs text-muted-foreground">
-            Elegí cómo reflejar esta diferencia al guardar para mantener tu Balance al día.
+            Elige cómo reflejar esta diferencia al guardar para mantener tu Balance al día.
           </p>
         </div>
         <span className="px-2.5 py-0.5 rounded-full text-xs font-bold tracking-tight tabular-nums bg-card border border-border text-foreground">
@@ -703,7 +703,7 @@ export function EditCreditCardModal({
           {isBelowFutureInstallments && (
             <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 p-3 text-xs text-amber-900 dark:text-amber-200 space-y-0.5">
               <div className="font-semibold tabular-nums">
-                Tenés {formatCurrency(card.futureInstallments, cardCurrency)} en cuotas futuras
+                Tienes {formatCurrency(card.futureInstallments, cardCurrency)} en cuotas futuras
                 pendientes
               </div>
               <p>

@@ -31,7 +31,6 @@ import {
   CC_BTN_SECONDARY,
   CC_BTN_TONAL,
   formatCardDateShort,
-  getStatementPrimaryCtaLabel,
   getStatementStatusBadgeMeta,
 } from '../../components/credit-cards/credit-card-ui';
 
@@ -42,7 +41,6 @@ const DEFAULT_KPIS: CreditCardsPortfolioKpisDto = {
   utilizationPct: null,
   activeCardsCount: 0,
   archivedCardsCount: 0,
-  totalPendingCloseCount: 0,
   nextDue: null,
 };
 
@@ -243,14 +241,6 @@ export default function CreditCardsPage() {
           }
           valueClassName="whitespace-normal break-words text-lg sm:text-xl xl:text-2xl"
           icon={<CalendarClock className="w-5 h-5 text-muted-foreground" />}
-          badge={
-            kpis.totalPendingCloseCount > 0 ? (
-              <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800">
-                {kpis.totalPendingCloseCount}{' '}
-                {kpis.totalPendingCloseCount === 1 ? 'extracto por cerrar' : 'extractos por cerrar'}
-              </span>
-            ) : undefined
-          }
           footer={
             <p className="text-xs text-muted-foreground tabular-nums">
               {kpis.nextDue
@@ -295,10 +285,6 @@ export default function CreditCardsPage() {
             };
             const st = card.activeStatement;
             const statusMeta = getStatementStatusBadgeMeta(st.derivedStatus);
-            const primaryCta = getStatementPrimaryCtaLabel(
-              st.derivedStatus,
-              card.pendingCloseCount,
-            );
 
             return (
               <div
@@ -337,7 +323,7 @@ export default function CreditCardsPage() {
                       <p className="text-xs text-muted-foreground tabular-nums mt-0.5">
                         {(() => {
                           if (card.nextPaymentDue === undefined) {
-                            return `Extracto ${st.label} · Vence ${formatCardDateShort(st.dueDate)}`;
+                            return `Resumen ${st.label} · Vence ${formatCardDateShort(st.dueDate)}`;
                           }
                           if (!card.nextPaymentDue) {
                             return `Al día · Próximo cierre ${formatCardDateShort(st.closingDate)}`;
@@ -345,7 +331,7 @@ export default function CreditCardsPage() {
                           if (card.nextPaymentDue.period !== st.period) {
                             return `Vence ${formatCardDateShort(card.nextPaymentDue.dueDate)} · ${formatCurrency(card.nextPaymentDue.amount, cardCurrency)} por pagar`;
                           }
-                          return `Extracto ${st.label} · Vence ${formatCardDateShort(card.nextPaymentDue.dueDate)}`;
+                          return `Resumen ${st.label} · Vence ${formatCardDateShort(card.nextPaymentDue.dueDate)}`;
                         })()}
                       </p>
                     </div>
@@ -357,9 +343,7 @@ export default function CreditCardsPage() {
                       statusMeta.badgeClass,
                     )}
                   >
-                    {card.pendingCloseCount >= 2 && st.derivedStatus === 'PENDING_CLOSE'
-                      ? `${card.pendingCloseCount} por cerrar`
-                      : statusMeta.label}
+                    {statusMeta.label}
                   </span>
                 </div>
 
@@ -367,7 +351,7 @@ export default function CreditCardsPage() {
                 <div className="border-t border-border/60 pt-3.5 space-y-3">
                   <div className="grid grid-cols-3 gap-3">
                     <div className="min-w-0">
-                      <div className="text-xs text-muted-foreground truncate">Total extracto</div>
+                      <div className="text-xs text-muted-foreground truncate">Total resumen</div>
                       <div className="text-sm sm:text-base font-bold tracking-tight tabular-nums text-foreground mt-0.5">
                         {formatCurrency(st.totalStatement, cardCurrency)}
                       </div>
@@ -427,7 +411,7 @@ export default function CreditCardsPage() {
                       href={`/credit-cards/${card.id}/statements/${st.period}`}
                       className={CC_BTN_SECONDARY}
                     >
-                      {primaryCta}
+                      Ajustar resumen
                     </Link>
                   </div>
 

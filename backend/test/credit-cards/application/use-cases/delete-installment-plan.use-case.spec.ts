@@ -1,3 +1,4 @@
+import { CreditCardDueInterestService } from '@/credit-cards/application/services/credit-card-due-interest.service';
 import { CreateCreditCardUseCase } from '@/credit-cards/application/use-cases/create-credit-card.use-case';
 import { CreateInstallmentPlanUseCase } from '@/credit-cards/application/use-cases/create-installment-plan.use-case';
 import { DeleteInstallmentPlanUseCase } from '@/credit-cards/application/use-cases/delete-installment-plan.use-case';
@@ -20,6 +21,13 @@ describe('DeleteInstallmentPlanUseCase', () => {
 
   it('cleanly deletes installment plan and reverts its ledger transactions', async () => {
     const h = createInMemoryCardHarness();
+    const dueInterestService = new CreditCardDueInterestService(
+      h.txManager,
+      h.creditCardRepository,
+      h.accountRepository,
+      h.systemAccountService,
+      h.userCurrencyService,
+    );
     const createUc = new CreateCreditCardUseCase(
       h.txManager,
       h.creditCardRepository,
@@ -36,6 +44,7 @@ describe('DeleteInstallmentPlanUseCase', () => {
       h.systemAccountService,
       h.userCurrencyService,
       h.creditCardReadService,
+      dueInterestService,
     );
     const deletePlanUc = new DeleteInstallmentPlanUseCase(
       h.txManager,

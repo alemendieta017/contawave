@@ -383,8 +383,6 @@ const buildStatement = (
   nextClosingDate: '2026-06-20',
   nextDueDate: '2026-07-05',
   minimumPayment: 150000,
-  closedAt: null,
-  closedByCatchup: false,
   derivedStatus: 'OPEN',
   previousClosingBalance: 0,
   paymentsRealized: 0,
@@ -445,8 +443,6 @@ const buildCard = (overrides: Partial<CreditCardListItemDto> = {}): CreditCardLi
   totalDebt: 3000000,
   totalDebtBase: 3000000,
   utilizationPct: 30,
-  pendingCloseCount: 0,
-  pendingClosePeriods: [],
   futureInstallments: 0,
   futureInstallmentsBase: 0,
   activeInstallmentPlansCount: 0,
@@ -1071,7 +1067,6 @@ describe('CreditCardsPage branch coverage', () => {
         utilizationPct: null,
         activeCardsCount: 0,
         archivedCardsCount: 0,
-        totalPendingCloseCount: 0,
         nextDue: null,
       },
     });
@@ -1096,10 +1091,9 @@ describe('CreditCardsPage branch coverage', () => {
       creditLimit: 5000000,
       availableCredit: 500000,
       totalDebt: 4500000,
-      pendingCloseCount: 2,
       activeStatement: buildStatement({
         totalStatement: 4500000,
-        derivedStatus: 'PENDING_CLOSE',
+        derivedStatus: 'CLOSED',
       }),
       nextPaymentDue: buildNextDue({
         period: '2026-04',
@@ -1134,7 +1128,6 @@ describe('CreditCardsPage branch coverage', () => {
         utilizationPct: 90,
         activeCardsCount: 3,
         archivedCardsCount: 1,
-        totalPendingCloseCount: 2,
         nextDue: {
           creditCardId: 'cc-1',
           creditCardName: 'Visa Platino',
@@ -1150,8 +1143,6 @@ describe('CreditCardsPage branch coverage', () => {
     render(<CreditCardsPage />);
 
     expect(await screen.findByText('Visa Platino')).toBeInTheDocument();
-    expect(screen.getByText('2 extractos por cerrar')).toBeInTheDocument();
-    expect(screen.getByText('2 por cerrar')).toBeInTheDocument();
     expect(screen.getByText('Saldo a favor')).toBeInTheDocument();
     expect(screen.getByText(/Al día · Próximo cierre/)).toBeInTheDocument();
 

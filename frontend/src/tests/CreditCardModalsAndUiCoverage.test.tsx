@@ -15,7 +15,6 @@ import {
   formatCardDateShort,
   getInstallmentPlanStatusBadgeMeta,
   getMovementKindBadgeMeta,
-  getStatementPrimaryCtaLabel,
   getStatementStatusBadgeMeta,
   getTodayLocalIso,
   matchesMovementFilter,
@@ -154,8 +153,6 @@ const openStatement: CreditCardStatementSummaryDto = {
   nextClosingDate: null,
   nextDueDate: null,
   minimumPayment: null,
-  closedAt: null,
-  closedByCatchup: false,
   derivedStatus: 'OPEN',
   previousClosingBalance: 0,
   paymentsRealized: 0,
@@ -196,8 +193,6 @@ const baseCard: CreditCardListItemDto = {
   status: 'ACTIVE',
   activePeriod: '2026-11',
   activeStatement: openStatement,
-  pendingCloseCount: 0,
-  pendingClosePeriods: [],
   totalDebt: 800000,
   totalDebtBase: 800000,
   availableCredit: 4200000,
@@ -233,23 +228,11 @@ describe('credit-card-ui helpers', () => {
     expect(getTodayLocalIso()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
-  test('returns metadata for all statement statuses and primary CTA labels', () => {
-    const statuses: CreditCardStatementDerivedStatus[] = [
-      'OPEN',
-      'INACTIVE',
-      'PENDING_CLOSE',
-      'CLOSED',
-      'CLOSED_BY_CATCHUP',
-    ];
+  test('returns metadata for all statement statuses', () => {
+    const statuses: CreditCardStatementDerivedStatus[] = ['OPEN', 'INACTIVE', 'CLOSED'];
     for (const s of statuses) {
       expect(getStatementStatusBadgeMeta(s).label).toBeTruthy();
     }
-
-    expect(getStatementPrimaryCtaLabel('CLOSED', 0)).toBe('Ajustar extracto');
-    expect(getStatementPrimaryCtaLabel('CLOSED_BY_CATCHUP', 0)).toBe('Ajustar extracto');
-    expect(getStatementPrimaryCtaLabel('PENDING_CLOSE', 2)).toBe('Cerrar último extracto');
-    expect(getStatementPrimaryCtaLabel('PENDING_CLOSE', 1)).toBe('Cerrar extracto');
-    expect(getStatementPrimaryCtaLabel('OPEN', 0)).toBe('Cerrar extracto');
   });
 
   test('returns metadata for all movement kinds, plan statuses, and matches filter tabs', () => {
@@ -270,7 +253,7 @@ describe('credit-card-ui helpers', () => {
       expect(getMovementKindBadgeMeta(k).label).toBeTruthy();
     }
 
-    const planStatuses: CreditCardInstallmentPlanStatus[] = ['ACTIVE', 'DECAYED', 'REFUNDED'];
+    const planStatuses: CreditCardInstallmentPlanStatus[] = ['ACTIVE', 'FINISHED'];
     for (const ps of planStatuses) {
       expect(getInstallmentPlanStatusBadgeMeta(ps).label).toBeTruthy();
     }

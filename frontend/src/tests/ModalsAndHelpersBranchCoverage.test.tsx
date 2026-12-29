@@ -36,6 +36,12 @@ jest.mock('../services/api', () => ({
     accounts: {
       adjustBalance: jest.fn(),
     },
+    creditCards: {
+      setTransactionCycleOverride: jest.fn(),
+    },
+    transactions: {
+      delete: jest.fn(),
+    },
   },
 }));
 
@@ -102,7 +108,6 @@ const makeMovement = (overrides: Partial<CreditCardMovementDto> = {}): CreditCar
     isOverridden: false,
     effectivePeriod: '2026-05',
     interestPosted: true,
-    absorbedByCatchup: false,
     ...overrides,
   }) as CreditCardMovementDto;
 
@@ -374,7 +379,6 @@ describe('StatementMovementsList', () => {
         originModule: 'CREDIT_CARD',
         transactionId: null,
         interestPosted: false,
-        absorbedByCatchup: false,
       }),
       makeMovement({
         id: 'm3',
@@ -415,8 +419,8 @@ describe('StatementMovementsList', () => {
       />,
     );
 
-    expect(screen.getByText('Pasado al extracto 2026-06')).toBeInTheDocument();
-    expect(screen.getByText('Pendiente de confirmar al cerrar')).toBeInTheDocument();
+    expect(screen.getAllByText('Pasado al resumen 2026-06').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Estimado').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Compra Farmacia').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Editar →')).toHaveLength(2);
 
@@ -451,6 +455,125 @@ describe('StatementMovementsList', () => {
         'No hay movimientos registrados para este filtro en el extracto seleccionado.',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('handles inline cycle override, delete confirmation, and action errors for MANUAL movements', async () => {
+    const onUpdated = jest.fn();
+    const onReload = jest.fn().mockResolvedValue(undefined);
+    (api.creditCards.setTransactionCycleOverride as jest.Mock).mockResolvedValue({
+      card: { id: 'card-1' },
+    });
+    (api.transactions.delete as jest.Mock).mockResolvedValue(undefined);
+
+    const movements: CreditCardMovementDto[] = [
+      makeMovement({
+        id: 'mv-defer',
+        transactionId: 'tx-defer',
+        description: 'Compra Borde',
+        originModule: 'MANUAL',
+        naturalPeriod: '2026-05',
+        effectivePeriod: '2026-05',
+        canDeferToNext: true,
+        canRevertDefer: false,
+      }),
+      makeMovement({
+        id: 'mv-revert',
+        transactionId: 'tx-revert',
+        description: 'Interés Cuota Confirmado',
+        kind: 'INSTALLMENT_INTEREST',
+        originModule: 'MANUAL',
+        interestPosted: true,
+        naturalPeriod: '2026-05',
+        effectivePeriod: '2026-06',
+        canDeferToNext: false,
+        canRevertDefer: true,
+      }),
+    ];
+
+    render(
+      <StatementMovementsList
+        movements={movements}
+        currency={baseCurrency}
+        liabilityAccountId="acc-cc"
+        cardId="card-1"
+        selectedPeriod="2026-05"
+        onUpdated={onUpdated}
+        onReload={onReload}
+        onOpenRefundModal={jest.fn()}
+      />,
+    );
+
+    // Defer to next summary
+    fireEvent.click(screen.getAllByRole('button', { name: 'Pasar al próximo' })[0]);
+    await waitFor(() => {
+      expect(api.creditCards.setTransactionCycleOverride).toHaveBeenCalledWith(
+        'card-1',
+        'tx-defer',
+        { targetStatementPeriod: '2026-06' },
+        '2026-05',
+      );
+      expect(onUpdated).toHaveBeenCalledTimes(1);
+    });
+
+    // Revert override error path
+    (api.creditCards.setTransactionCycleOverride as jest.Mock).mockRejectedValueOnce(
+      new Error('Error al mover'),
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: 'Volver a este resumen' })[0]);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Error al mover');
+
+    // Delete cancel and confirm
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Eliminar Interés Cuota Confirmado' })[0],
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: 'Cancelar' })[0]);
+    expect(api.transactions.delete).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Eliminar Interés Cuota Confirmado' })[0],
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: 'Confirmar' })[0]);
+    await waitFor(() => {
+      expect(api.transactions.delete).toHaveBeenCalledWith('tx-revert');
+      expect(onReload).toHaveBeenCalledTimes(1);
+    });
+
+    // Delete error path
+    (api.transactions.delete as jest.Mock).mockRejectedValueOnce(new Error('Error al eliminar'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Eliminar Compra Borde' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Confirmar' })[0]);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Error al eliminar');
+  });
+
+  it('calls onReload after cycle override when onUpdated is omitted', async () => {
+    const onReload = jest.fn().mockResolvedValue(undefined);
+    (api.creditCards.setTransactionCycleOverride as jest.Mock).mockResolvedValue({});
+
+    render(
+      <StatementMovementsList
+        movements={[
+          makeMovement({
+            id: 'mv-only-reload',
+            transactionId: 'tx-only-reload',
+            description: 'Compra Reload',
+            originModule: 'MANUAL',
+            naturalPeriod: '2026-05',
+            canDeferToNext: true,
+          }),
+        ]}
+        currency={baseCurrency}
+        liabilityAccountId="acc-cc"
+        cardId="card-1"
+        onReload={onReload}
+        onOpenRefundModal={jest.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Pasar al próximo' })[0]);
+    await waitFor(() => {
+      expect(api.creditCards.setTransactionCycleOverride).toHaveBeenCalled();
+      expect(onReload).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

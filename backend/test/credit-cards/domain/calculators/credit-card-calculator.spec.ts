@@ -168,8 +168,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
             balanceAdjustmentMeta: null,
             balanceAdjustmentTransactionId: null,
             balanceAdjustmentAmount: 0,
-            closedAt: '2026-08-26T10:00:00Z',
-            closedByCatchup: false,
           },
         ],
       });
@@ -181,14 +179,12 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
     });
   });
 
-  describe('deriveCreditCardStatementStatus (5 derived states)', () => {
-    it('derives all 5 states accurately', () => {
+  describe('deriveCreditCardStatementStatus (3 calendar-derived states)', () => {
+    it('derives OPEN, INACTIVE, and CLOSED accurately', () => {
       expect(
         deriveCreditCardStatementStatus({
           todayIso: '2026-10-20',
           closingDate: '2026-10-24',
-          closedAt: null,
-          closedByCatchup: false,
           hasActivityOrBalance: false,
         }),
       ).toBe('OPEN');
@@ -197,8 +193,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
         deriveCreditCardStatementStatus({
           todayIso: '2026-10-25',
           closingDate: '2026-10-24',
-          closedAt: null,
-          closedByCatchup: false,
           hasActivityOrBalance: false,
         }),
       ).toBe('INACTIVE');
@@ -207,31 +201,9 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
         deriveCreditCardStatementStatus({
           todayIso: '2026-10-25',
           closingDate: '2026-10-24',
-          closedAt: null,
-          closedByCatchup: false,
-          hasActivityOrBalance: true,
-        }),
-      ).toBe('PENDING_CLOSE');
-
-      expect(
-        deriveCreditCardStatementStatus({
-          todayIso: '2026-10-25',
-          closingDate: '2026-10-24',
-          closedAt: '2026-10-25T10:00:00Z',
-          closedByCatchup: false,
           hasActivityOrBalance: true,
         }),
       ).toBe('CLOSED');
-
-      expect(
-        deriveCreditCardStatementStatus({
-          todayIso: '2026-10-25',
-          closingDate: '2026-10-24',
-          closedAt: '2026-10-25T10:00:00Z',
-          closedByCatchup: true,
-          hasActivityOrBalance: true,
-        }),
-      ).toBe('CLOSED_BY_CATCHUP');
     });
   });
 
@@ -316,7 +288,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
           refundedBilledCapital: null,
           decayFeeTransactionId: null,
           refundTransactionId: null,
-          canUndoTermination: false,
           createdAt: '2026-10-01T00:00:00Z',
           installments: [
             {
@@ -326,7 +297,7 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
               principalAmount: 1000000,
               interestAmount: 50000,
               interestTransactionId: null,
-              absorbedByCatchup: false,
+              interestPostingState: 'PENDING',
               status: 'SCHEDULED',
             },
             {
@@ -336,7 +307,7 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
               principalAmount: 1000000,
               interestAmount: 50000,
               interestTransactionId: null,
-              absorbedByCatchup: false,
+              interestPostingState: 'PENDING',
               status: 'SCHEDULED',
             },
             {
@@ -346,7 +317,7 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
               principalAmount: 1000000,
               interestAmount: 50000,
               interestTransactionId: null,
-              absorbedByCatchup: false,
+              interestPostingState: 'PENDING',
               status: 'SCHEDULED',
             },
           ],
@@ -363,7 +334,7 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
 
       const sep = cycleMap.get('2026-09')!;
       expect(sep.totalStatement).toBe(1000000);
-      expect(sep.derivedStatus).toBe('PENDING_CLOSE');
+      expect(sep.derivedStatus).toBe('CLOSED');
 
       const oct = cycleMap.get('2026-10')!;
       expect(oct.previousClosingBalance).toBe(1000000);
@@ -489,7 +460,7 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
   });
 
   describe('computeCreditCardsPortfolioKpis', () => {
-    it('converts multi-currency active cards to base currency and counts total PENDING_CLOSE statements', () => {
+    it('converts multi-currency active cards to base currency and builds portfolio KPIs', () => {
       const dummyStatement = {
         id: null,
         period: '2026-10',
@@ -499,9 +470,7 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
         nextClosingDate: null,
         nextDueDate: null,
         minimumPayment: null,
-        closedAt: null,
-        closedByCatchup: false,
-        derivedStatus: 'PENDING_CLOSE' as const,
+        derivedStatus: 'CLOSED' as const,
         previousClosingBalance: 0,
         paymentsRealized: 0,
         financedBalance: 0,
@@ -542,8 +511,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
           status: 'ACTIVE',
           activePeriod: '2026-10',
           activeStatement: { ...dummyStatement, totalStatement: 1000000, forecastPayable: 1000000 },
-          pendingCloseCount: 2,
-          pendingClosePeriods: ['2026-09', '2026-10'],
           totalDebt: 1000000,
           totalDebtBase: 1000000,
           availableCredit: 4000000,
@@ -581,8 +548,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
             totalStatement: 200,
             forecastPayable: 200,
           },
-          pendingCloseCount: 1,
-          pendingClosePeriods: ['2026-10'],
           totalDebt: 200,
           totalDebtBase: 1500000,
           availableCredit: 800,
@@ -604,7 +569,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
       expect(kpis.totalCreditLimitBase).toBe(12500000);
       expect(kpis.totalAvailableCreditBase).toBe(10000000);
       expect(kpis.utilizationPct).toBe(20);
-      expect(kpis.totalPendingCloseCount).toBe(3);
       expect(kpis.archivedCardsCount).toBe(1);
       expect(kpis.nextDue?.creditCardId).toBe('c-2');
       expect(kpis.nextDue?.dueDate).toBe('2026-11-05');
@@ -696,7 +660,7 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
           installmentsCount: 3,
           withInterest: true,
           isPreexisting: false,
-          status: 'DECAYED',
+          status: 'FINISHED',
           terminatedAtDate: '2026-10-05',
           terminatedStatementPeriod: '2026-10',
           acceleratedCapitalAmount: 400000,
@@ -706,7 +670,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
           decayFeeAccountId: 'exp-int',
           decayFeeAccountName: 'Intereses',
           refundTransactionId: null,
-          canUndoTermination: true,
           createdAt: '2026-09-10T00:00:00Z',
           installments: [
             {
@@ -716,7 +679,7 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
               principalAmount: 400000,
               interestAmount: 0,
               interestTransactionId: null,
-              absorbedByCatchup: false,
+              interestPostingState: 'PENDING',
               status: 'SCHEDULED',
             },
             {
@@ -726,7 +689,7 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
               principalAmount: 400000,
               interestAmount: 0,
               interestTransactionId: null,
-              absorbedByCatchup: false,
+              interestPostingState: 'PENDING',
               status: 'SCHEDULED',
             },
             {
@@ -736,8 +699,8 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
               principalAmount: 400000,
               interestAmount: 25000,
               interestTransactionId: null,
-              absorbedByCatchup: false,
-              status: 'ACCELERATED',
+              interestPostingState: 'PENDING',
+              status: 'CANCELLED',
             },
           ],
         },
@@ -782,14 +745,13 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
         installmentsCount: 3,
         withInterest: false,
         isPreexisting: false,
-        status: 'REFUNDED',
+        status: 'FINISHED',
         terminatedAtDate: '2026-10-10',
         terminatedStatementPeriod: '2026-10',
         acceleratedCapitalAmount: null,
         refundedBilledCapital: 800000,
         decayFeeTransactionId: null,
         refundTransactionId: 'tx-refund',
-        canUndoTermination: true,
         createdAt: '2026-09-05T00:00:00Z',
         installments: [
           {
@@ -799,7 +761,7 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
             principalAmount: 400000,
             interestAmount: 0,
             interestTransactionId: null,
-            absorbedByCatchup: false,
+            interestPostingState: 'PENDING',
             status: 'SCHEDULED',
           },
           {
@@ -809,7 +771,7 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
             principalAmount: 400000,
             interestAmount: 0,
             interestTransactionId: null,
-            absorbedByCatchup: false,
+            interestPostingState: 'PENDING',
             status: 'SCHEDULED',
           },
           {
@@ -819,7 +781,7 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
             principalAmount: 400000,
             interestAmount: 0,
             interestTransactionId: null,
-            absorbedByCatchup: false,
+            interestPostingState: 'PENDING',
             status: 'CANCELLED',
           },
         ],
@@ -854,7 +816,7 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
             principalAmount: 600000,
             interestAmount: 0,
             interestTransactionId: null,
-            absorbedByCatchup: false,
+            interestPostingState: 'PENDING',
             status: 'CANCELLED',
           },
           {
@@ -864,7 +826,7 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
             principalAmount: 600000,
             interestAmount: 0,
             interestTransactionId: null,
-            absorbedByCatchup: false,
+            interestPostingState: 'PENDING',
             status: 'CANCELLED',
           },
         ],
@@ -893,9 +855,7 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
       nextClosingDate: null,
       nextDueDate: null,
       minimumPayment: null,
-      closedAt: null,
-      closedByCatchup: false,
-      derivedStatus: 'PENDING_CLOSE' as const,
+      derivedStatus: 'CLOSED' as const,
       previousClosingBalance: 0,
       paymentsRealized: 0,
       financedBalance: 0,
@@ -1213,8 +1173,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
             balanceAdjustmentMeta: null,
             balanceAdjustmentTransactionId: null,
             balanceAdjustmentAmount: 0,
-            closedAt: '2026-12-19T12:00:00.000Z',
-            closedByCatchup: false,
           },
         ],
       });
@@ -1254,8 +1212,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
         nextClosingDate: null,
         nextDueDate: null,
         minimumPayment: 200000,
-        closedAt: '2026-12-19T00:00:00.000Z',
-        closedByCatchup: false,
         previousClosingBalance: 0,
         paymentsRealized: 0,
         financedBalance: 0,
@@ -1289,7 +1245,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
         label: 'Enero 2027',
         closingDate: '2027-01-18',
         dueDate: '2027-02-06',
-        closedAt: null,
         derivedStatus: 'OPEN' as const,
         paymentsRealized: 0,
         forecastPayable: 1800000,
@@ -1671,8 +1626,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
       nextClosingDate: null,
       nextDueDate: null,
       minimumPayment,
-      closedAt: null,
-      closedByCatchup: false,
       derivedStatus: 'OPEN' as const,
       previousClosingBalance: 0,
       paymentsRealized: 0,
@@ -1910,45 +1863,18 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
   });
 
   describe('Spec 03C: buildCreditCardDeleteBlockReason', () => {
-    it('returns null when card has no closed statements, interests, plans, or extra movements', () => {
+    it('returns null when card has no non-preexisting plans or extra movements', () => {
       expect(
         buildCreditCardDeleteBlockReason({
-          hasClosedStatements: false,
-          postedPlanInterests: false,
           nonPreexistingPlansCount: 0,
           additionalMovementsCount: 0,
         }),
       ).toBeNull();
     });
 
-    it('reports closed statements when hasClosedStatements or postedPlanInterests is true', () => {
-      expect(
-        buildCreditCardDeleteBlockReason({
-          hasClosedStatements: true,
-          postedPlanInterests: false,
-          nonPreexistingPlansCount: 2,
-          additionalMovementsCount: 3,
-        }),
-      ).toBe(
-        'Tiene extractos cerrados y no se puede eliminar. Puedes archivarla cuando su deuda sea 0.',
-      );
-      expect(
-        buildCreditCardDeleteBlockReason({
-          hasClosedStatements: false,
-          postedPlanInterests: true,
-          nonPreexistingPlansCount: 0,
-          additionalMovementsCount: 0,
-        }),
-      ).toBe(
-        'Tiene extractos cerrados y no se puede eliminar. Puedes archivarla cuando su deuda sea 0.',
-      );
-    });
-
     it('formats singular and plural messages accurately', () => {
       expect(
         buildCreditCardDeleteBlockReason({
-          hasClosedStatements: false,
-          postedPlanInterests: false,
           nonPreexistingPlansCount: 0,
           additionalMovementsCount: 1,
         }),
@@ -1957,8 +1883,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
       );
       expect(
         buildCreditCardDeleteBlockReason({
-          hasClosedStatements: false,
-          postedPlanInterests: false,
           nonPreexistingPlansCount: 1,
           additionalMovementsCount: 0,
         }),
@@ -1967,8 +1891,6 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
       );
       expect(
         buildCreditCardDeleteBlockReason({
-          hasClosedStatements: false,
-          postedPlanInterests: false,
           nonPreexistingPlansCount: 2,
           additionalMovementsCount: 3,
         }),

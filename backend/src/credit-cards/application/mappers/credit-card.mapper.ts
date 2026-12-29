@@ -61,7 +61,6 @@ export function mapInstallmentPlansToDto(params: {
       refundedBilledCapital: raw.refundedBilledCapital,
       decayFeeTransactionId: raw.decayFeeTransactionId,
       refundTransactionId: raw.refundTransactionId,
-      canUndoTermination: raw.canUndoTermination,
       nextInstallmentPeriod: nextInst?.targetStatementPeriod || null,
       nextInstallmentNumber: nextInst?.installmentNumber || null,
       futureCapital: roundCreditCardMoney(
@@ -73,7 +72,7 @@ export function mapInstallmentPlansToDto(params: {
         planId: raw.id,
         isLocked:
           i.status !== 'SCHEDULED' ||
-          Boolean(i.interestTransactionId) ||
+          i.interestPostingState === 'POSTED' ||
           closedPeriods.has(i.targetStatementPeriod),
       })),
       createdAt: raw.createdAt,
@@ -107,8 +106,6 @@ export function mapCreditCardStateToDetailResponse(
     activePeriod: state.activeStatement.period,
     activeStatement: activeSummary,
     nextPaymentDue: state.nextPaymentDue,
-    pendingCloseCount: state.pendingCloseCycles.length,
-    pendingClosePeriods: state.pendingCloseCycles.map((c) => c.period),
     totalDebt: state.totalDebt,
     totalDebtBase: state.totalDebtBase,
     availableCredit: state.availableCredit,

@@ -63,7 +63,7 @@ export default function InstallmentPlanDetailPage() {
       <div className="max-w-4xl mx-auto p-6 space-y-4">
         <Link
           href={cardId ? `/credit-cards/${cardId}?tab=installments` : '/credit-cards'}
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Volver a Cuotas</span>

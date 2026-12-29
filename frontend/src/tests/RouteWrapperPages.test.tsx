@@ -109,37 +109,26 @@ jest.mock('../components/credit-cards/InstallmentPlanDetailWorkspace', () => ({
   ),
 }));
 
-jest.mock('../components/credit-cards/StatementCloseWorkspace', () => ({
-  StatementCloseWorkspace: ({
+jest.mock('../components/credit-cards/AdjustStatementWorkspace', () => ({
+  AdjustStatementWorkspace: ({
     period,
-    sequentialMode,
     initialOpenAdjust,
     accounts,
     onReload,
-    onNavigatePeriod,
     onExitToCard,
   }: {
     period: string;
-    sequentialMode: boolean;
     initialOpenAdjust: boolean;
     accounts: AccountOption[];
     onReload: (targetPeriod?: string) => Promise<void>;
-    onNavigatePeriod: (nextPeriod: string, sequential?: boolean) => void;
     onExitToCard: () => void;
   }) => (
     <div data-testid="statement-workspace">
       <span data-testid="statement-period">{period}</span>
-      <span data-testid="statement-sequential">{String(sequentialMode)}</span>
       <span data-testid="statement-adjust">{String(initialOpenAdjust)}</span>
       <span data-testid="statement-accounts-count">{accounts.length}</span>
       <button type="button" onClick={() => void onReload('2026-04')}>
         Trigger Reload
-      </button>
-      <button type="button" onClick={() => onNavigatePeriod('2026-05', true)}>
-        Navigate Sequential
-      </button>
-      <button type="button" onClick={() => onNavigatePeriod('2026-05', false)}>
-        Navigate Normal
       </button>
       <button type="button" onClick={onExitToCard}>
         Exit To Card
@@ -377,7 +366,7 @@ describe('Credit Card Sub-Route Wrapper Pages', () => {
 
   it('renders CreditCardStatementClosePage and handles navigation callbacks', async () => {
     mockParams = { id: 'card-1', period: '2026-03' };
-    mockSearchParams = new URLSearchParams('mode=sequential&openAdjust=true');
+    mockSearchParams = new URLSearchParams('openAdjust=true');
     mockedApi.creditCards.get.mockResolvedValue(sampleCardDetail);
     mockedApi.accounts.summary.mockResolvedValue([sampleAccount]);
 
@@ -388,7 +377,6 @@ describe('Credit Card Sub-Route Wrapper Pages', () => {
     });
 
     expect(screen.getByTestId('statement-period')).toHaveTextContent('2026-03');
-    expect(screen.getByTestId('statement-sequential')).toHaveTextContent('true');
     expect(screen.getByTestId('statement-adjust')).toHaveTextContent('true');
     expect(screen.getByTestId('statement-accounts-count')).toHaveTextContent('1');
 
@@ -396,14 +384,6 @@ describe('Credit Card Sub-Route Wrapper Pages', () => {
     await waitFor(() => {
       expect(mockedApi.creditCards.get).toHaveBeenCalledWith('card-1', '2026-04');
     });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Navigate Sequential' }));
-    expect(mockPush).toHaveBeenCalledWith(
-      '/credit-cards/card-1/statements/2026-05?mode=sequential',
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Navigate Normal' }));
-    expect(mockPush).toHaveBeenCalledWith('/credit-cards/card-1/statements/2026-05');
 
     fireEvent.click(screen.getByRole('button', { name: 'Exit To Card' }));
     expect(mockPush).toHaveBeenCalledWith('/credit-cards/card-1?period=2026-03');
@@ -430,7 +410,7 @@ describe('Credit Card Sub-Route Wrapper Pages', () => {
     render(<CreditCardStatementClosePage />);
 
     await waitFor(() => {
-      expect(screen.getByText('Extracto no encontrado.')).toBeInTheDocument();
+      expect(screen.getByText('Resumen no encontrado.')).toBeInTheDocument();
     });
   });
 

@@ -51,9 +51,8 @@ import {
   RecordCreditCardPaymentRequest,
   RecordCreditCardRefundRequest,
   SetTransactionCycleOverrideRequest,
-  CloseOrAdjustStatementRequest,
-  DecayInstallmentPlanRequest,
-  RefundInstallmentPlanRequest,
+  AdjustStatementRequest,
+  CancelPendingInstallmentsRequest,
   UpsertCreditCardPaymentPlanRequest,
   CreditCardPaymentPlanResponse,
   AuthResponse,
@@ -1168,63 +1167,33 @@ export const api = {
       return handleResponse(res);
     },
 
-    async closeOrAdjustStatement(
+    async adjustStatement(
       id: string,
       period: string,
-      data: CloseOrAdjustStatementRequest,
+      data: AdjustStatementRequest,
     ): Promise<CreditCardDetailResponse> {
       const tzOffset = new Date().getTimezoneOffset();
       const res = await apiFetch(
-        `${API_BASE_URL}/credit-cards/${id}/statements/${period}/close?timezoneOffset=${tzOffset}`,
+        `${API_BASE_URL}/credit-cards/${id}/statements/${period}?timezoneOffset=${tzOffset}`,
         {
-          method: 'POST',
+          method: 'PUT',
           body: JSON.stringify(data),
         },
       );
       return handleResponse(res);
     },
 
-    async decayInstallmentPlan(
+    async cancelPendingInstallments(
       id: string,
       planId: string,
-      data: DecayInstallmentPlanRequest,
+      data: CancelPendingInstallmentsRequest,
     ): Promise<CreditCardDetailResponse> {
       const tzOffset = new Date().getTimezoneOffset();
       const res = await apiFetch(
-        `${API_BASE_URL}/credit-cards/${id}/installment-plans/${planId}/decay?timezoneOffset=${tzOffset}`,
+        `${API_BASE_URL}/credit-cards/${id}/installment-plans/${planId}/cancel-pending?timezoneOffset=${tzOffset}`,
         {
           method: 'POST',
           body: JSON.stringify(data),
-        },
-      );
-      return handleResponse(res);
-    },
-
-    async refundInstallmentPlan(
-      id: string,
-      planId: string,
-      data: RefundInstallmentPlanRequest,
-    ): Promise<CreditCardDetailResponse> {
-      const tzOffset = new Date().getTimezoneOffset();
-      const res = await apiFetch(
-        `${API_BASE_URL}/credit-cards/${id}/installment-plans/${planId}/refund?timezoneOffset=${tzOffset}`,
-        {
-          method: 'POST',
-          body: JSON.stringify(data),
-        },
-      );
-      return handleResponse(res);
-    },
-
-    async undoInstallmentPlanTermination(
-      id: string,
-      planId: string,
-    ): Promise<CreditCardDetailResponse> {
-      const tzOffset = new Date().getTimezoneOffset();
-      const res = await apiFetch(
-        `${API_BASE_URL}/credit-cards/${id}/installment-plans/${planId}/undo-termination?timezoneOffset=${tzOffset}`,
-        {
-          method: 'POST',
         },
       );
       return handleResponse(res);

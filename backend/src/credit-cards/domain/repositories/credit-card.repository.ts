@@ -92,6 +92,9 @@ export abstract class CreditCardRepository {
     userId: string,
   ): Promise<CardLedgerTransactionInput | null>;
 
+  abstract hasPendingInstallmentInterestsForUser(userId: string): Promise<boolean>;
+  abstract acquireDueInterestUserLock(userId: string): Promise<void>;
+
   abstract deleteCardGraph(
     userId: string,
     cardId: string,

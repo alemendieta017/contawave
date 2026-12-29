@@ -33,9 +33,13 @@ function resolveMovementKind(
   netCredit: number,
   touchesCash: boolean,
   isCapitalCounterpart: boolean,
+  postedInterestTxIds?: Set<string>,
 ): RawCardLedgerMovement['kind'] {
   if (openingTransactionId && tx.id === openingTransactionId) {
     return 'OPENING_BALANCE';
+  }
+  if (postedInterestTxIds?.has(tx.id)) {
+    return 'INSTALLMENT_INTEREST';
   }
   if (tx.originModule === 'BALANCE_ADJUSTMENT' || isCapitalCounterpart) {
     return 'BALANCE_ADJUSTMENT';
@@ -51,6 +55,7 @@ function mapTransactionToCardMovement(
   liabilityAccountId: string,
   openingTransactionId: string | null,
   decimalPlaces: number,
+  postedInterestTxIds?: Set<string>,
 ): RawCardLedgerMovement | null {
   const entries = Array.isArray(tx.entries) ? tx.entries : [];
   const cardEntries = entries.filter((e) => e.accountId === liabilityAccountId);
@@ -78,6 +83,7 @@ function mapTransactionToCardMovement(
     netCredit,
     touchesCash,
     primaryCounterpart?.account?.systemRole === 'CAPITAL',
+    postedInterestTxIds,
   );
 
   return {
@@ -97,6 +103,7 @@ export function extractLedgerMovementsForCard(params: {
   liabilityAccountId: string;
   openingTransactionId: string | null;
   excludedTransactionIds: Set<string>;
+  postedInterestTxIds?: Set<string>;
   transactions: CardLedgerTransactionInput[];
   decimalPlaces: number;
 }): RawCardLedgerMovement[] {
@@ -104,6 +111,7 @@ export function extractLedgerMovementsForCard(params: {
     liabilityAccountId,
     openingTransactionId,
     excludedTransactionIds,
+    postedInterestTxIds,
     transactions,
     decimalPlaces,
   } = params;
@@ -120,6 +128,7 @@ export function extractLedgerMovementsForCard(params: {
       liabilityAccountId,
       openingTransactionId,
       decimalPlaces,
+      postedInterestTxIds,
     );
     if (movement) {
       movements.push(movement);

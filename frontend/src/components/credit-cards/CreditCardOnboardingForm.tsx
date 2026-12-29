@@ -321,8 +321,8 @@ export function CreditCardOnboardingForm({
     const next = preexistingPlans.filter((_, i) => i !== idx);
     setPlanMetaByIndex((prev) => {
       const remapped: Record<number, CreditCardInstallmentWizardResult['wizardMeta']> = {};
-      Object.entries(prev).forEach(([k, val]) => {
-        const keyNum = Number(k);
+      Object.entries(prev).forEach(([dayKey, val]) => {
+        const keyNum = Number(dayKey);
         if (keyNum < idx) remapped[keyNum] = val;
         else if (keyNum > idx) remapped[keyNum - 1] = val;
       });

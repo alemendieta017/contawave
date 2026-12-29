@@ -13,18 +13,15 @@ import {
 import { CreditCardInstallmentPlanStatus } from '@sistema-contable/shared';
 import { AccountEntity } from '../../../../accounts/infrastructure/persistence/entities/account.entity';
 import { TransactionEntity } from '../../../../ledger/infrastructure/persistence/entities/transaction.entity';
-import { InstallmentTerminationSnapshot } from '../../../domain/models/credit-card.model';
 import { CreditCardInstallmentEntity } from './credit-card-installment.entity';
 import { CreditCardEntity } from './credit-card.entity';
-
-export type { InstallmentTerminationSnapshot };
 
 @Entity('credit_card_installment_plans')
 @Index(['purchaseTransactionId'], { unique: true })
 @Check(`"total_capital" > 0`)
 @Check(`"start_installment_number" >= 1`)
 @Check(`"installments_count" >= 1`)
-@Check(`"status" IN ('ACTIVE', 'DECAYED', 'REFUNDED')`)
+@Check(`"status" IN ('ACTIVE', 'FINISHED')`)
 export class CreditCardInstallmentPlanEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -118,9 +115,6 @@ export class CreditCardInstallmentPlanEntity {
   @ManyToOne(() => TransactionEntity, { onDelete: 'SET NULL', nullable: true })
   @JoinColumn({ name: 'refund_transaction_id' })
   refundTransaction: TransactionEntity | null;
-
-  @Column({ name: 'termination_snapshot_json', type: 'jsonb', nullable: true })
-  terminationSnapshotJson: InstallmentTerminationSnapshot | null;
 
   @OneToMany(() => CreditCardInstallmentEntity, (inst) => inst.plan)
   installments: CreditCardInstallmentEntity[];

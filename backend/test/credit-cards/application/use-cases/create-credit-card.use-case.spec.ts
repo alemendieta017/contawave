@@ -61,10 +61,10 @@ describe('CreateCreditCardUseCase', () => {
     });
 
     // Invariant 2.8: Opening balance (1.5M) + Heladera (9 * 200k = 1.8M) + TV (3 * 300k = 900k) = 4.2M
-    // Unposted A1 interest (9 * 20k = 180k) is tracked separately and NEVER inflates totalDebt.
+    // Past onboarding installments (2025) are marked SKIPPED so they never auto-post retroactively.
     expect(detail.card.liabilityAccountName).toBe('Mastercard Ueno');
     expect(detail.card.totalDebt).toBe(4200000);
-    expect(detail.selectedCycle.unpostedInstallmentInterest).toBe(180000);
+    expect(detail.selectedCycle.unpostedInstallmentInterest).toBe(0);
     expect(detail.installmentPlans).toHaveLength(2);
     // Opening period 2025-01 was in the past vs today => auto-closed!
     const openingCycle = detail.cycles.find((c) => c.period === '2025-01');
@@ -203,8 +203,8 @@ describe('CreateCreditCardUseCase', () => {
     const decA = allInClosed.cycles.find((c) => c.period === '2026-12')!;
     expect(decA.derivedStatus).toBe('CLOSED');
     expect(decA.totalStatement).toBe(500000);
-    expect(allInClosed.installmentPlans[0].installments[0].absorbedByCatchup).toBe(true);
-    expect(allInClosed.installmentPlans[0].installments[1].absorbedByCatchup).toBe(false);
+    expect(allInClosed.installmentPlans[0].installments[0].interestPostingState).toBe('SKIPPED');
+    expect(allInClosed.installmentPlans[0].installments[1].interestPostingState).toBe('PENDING');
 
     // Case B: Mixed debt 2.5M = 1.0M normal + 1.5M in 3 installments starting 2026-12 -> dec = 1.5M
     const mixed = await createUc.execute(h.userId, {
@@ -298,7 +298,6 @@ describe('CreateCreditCardUseCase', () => {
       '2027-01',
     );
     expect(persistedOpenSt).not.toBeNull();
-    expect(persistedOpenSt?.closedAt).toBeNull();
     expect(persistedOpenSt?.closingDate).toBe('2027-01-18');
     expect(persistedOpenSt?.dueDate).toBe('2027-02-06');
 

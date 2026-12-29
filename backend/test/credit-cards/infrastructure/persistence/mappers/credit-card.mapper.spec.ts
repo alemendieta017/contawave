@@ -12,7 +12,6 @@ import { TransactionEntity } from '@/ledger/infrastructure/persistence/entities/
 
 describe('CreditCardMapper (Persistence -> Domain)', () => {
   it('maps CreditCardStatementEntity with numeric casts and nullable fields', () => {
-    const closedAt = new Date('2026-10-25T10:00:00.000Z');
     const entity = Object.assign(new CreditCardStatementEntity(), {
       id: 'st-1',
       creditCardId: 'cc-1',
@@ -34,8 +33,6 @@ describe('CreditCardMapper (Persistence -> Domain)', () => {
         counterpartAccountId: 'exp-1',
       },
       balanceAdjustmentTransactionId: null,
-      closedAt,
-      closedByCatchup: true,
     });
 
     const mapped = CreditCardMapper.statementToDomain(entity);
@@ -60,8 +57,6 @@ describe('CreditCardMapper (Persistence -> Domain)', () => {
         counterpartAccountId: 'exp-1',
       },
       balanceAdjustmentTransactionId: null,
-      closedAt,
-      closedByCatchup: true,
     });
 
     const minimal = Object.assign(new CreditCardStatementEntity(), {
@@ -77,13 +72,10 @@ describe('CreditCardMapper (Persistence -> Domain)', () => {
       closingChargesTransactionId: undefined,
       balanceAdjustmentMetaJson: undefined,
       balanceAdjustmentTransactionId: undefined,
-      closedAt: undefined,
-      closedByCatchup: false,
     });
     const mappedMinimal = CreditCardMapper.statementToDomain(minimal);
     expect(mappedMinimal.minimumPayment).toBeNull();
     expect(mappedMinimal.closingChargesJson).toEqual([]);
-    expect(mappedMinimal.closedAt).toBeNull();
   });
 
   it('maps CreditCardInstallmentEntity and CreditCardInstallmentPlanEntity', () => {
@@ -95,7 +87,7 @@ describe('CreditCardMapper (Persistence -> Domain)', () => {
       principalAmount: '250000.0000' as unknown as number,
       interestAmount: '15000.0000' as unknown as number,
       interestTransactionId: 'tx-int',
-      absorbedByCatchup: true,
+      interestPostingState: 'POSTED',
       status: 'SCHEDULED',
     });
 
@@ -107,7 +99,7 @@ describe('CreditCardMapper (Persistence -> Domain)', () => {
       principalAmount: 250000,
       interestAmount: 15000,
       interestTransactionId: 'tx-int',
-      absorbedByCatchup: true,
+      interestPostingState: 'POSTED',
       status: 'SCHEDULED',
     });
 
@@ -126,16 +118,13 @@ describe('CreditCardMapper (Persistence -> Domain)', () => {
       installmentsCount: 2,
       withInterest: true,
       isPreexisting: false,
-      status: 'DECAYED',
+      status: 'FINISHED',
       terminatedAtDate: '2026-10-15',
       terminatedStatementPeriod: '2026-10',
       acceleratedCapitalAmount: '250000.0000' as unknown as number,
       refundedBilledCapital: null,
       decayFeeTransactionId: 'tx-fee',
       refundTransactionId: null,
-      terminationSnapshotJson: {
-        affectedInstallments: [{ id: 'inst-2', installmentNumber: 2, previousStatus: 'SCHEDULED' }],
-      },
       installments: [instEntity],
       createdAt: new Date('2026-10-01T00:00:00.000Z'),
     });
@@ -144,6 +133,7 @@ describe('CreditCardMapper (Persistence -> Domain)', () => {
     expect(mappedPlan.categoryAccountName).toBe('Hogar');
     expect(mappedPlan.interestExpenseAccountName).toBe('Intereses');
     expect(mappedPlan.totalCapital).toBe(500000);
+    expect(mappedPlan.status).toBe('FINISHED');
     expect(mappedPlan.acceleratedCapitalAmount).toBe(250000);
     expect(mappedPlan.refundedBilledCapital).toBeNull();
     expect(mappedPlan.installments).toHaveLength(1);

@@ -63,7 +63,7 @@ export function InstallmentPlansTab({
           </p>
           {openingRemaining > 0 && card.totalDebt > 0 && (
             <p className="text-xs text-muted-foreground tabular-nums">
-              Tenés {formatCurrency(openingRemaining, currency)} de saldo inicial sin detallar.
+              Tienes {formatCurrency(openingRemaining, currency)} de saldo inicial sin detallar.
             </p>
           )}
         </div>
@@ -81,7 +81,7 @@ export function InstallmentPlansTab({
               <Link
                 key={plan.id}
                 href={`/credit-cards/${card.id}/installments/${plan.id}`}
-                className="block rounded-xl border border-border bg-card shadow-xs hover:border-primary/40 hover:shadow-md transition p-4 sm:p-5 space-y-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="block rounded-xl border border-border bg-card shadow-xs hover:border-indigo-300 dark:hover:border-indigo-700/70 hover:shadow-md transition p-4 sm:p-5 space-y-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div className="space-y-1 min-w-0">
@@ -137,14 +137,14 @@ export function InstallmentPlansTab({
                     </div>
                     <div className="h-2 rounded-full bg-muted overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-primary transition-all"
+                        className="h-full rounded-full bg-indigo-600 dark:bg-indigo-500 transition-all"
                         style={{ width: `${progressPct}%` }}
                       />
                     </div>
                   </div>
                 )}
 
-                <div className="flex items-center justify-end pt-1 text-xs font-semibold text-primary gap-1">
+                <div className="flex items-center justify-end pt-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 gap-1">
                   <span>Ver y editar cuotas</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </div>

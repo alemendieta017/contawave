@@ -9,9 +9,8 @@ import {
 import CreditCardsPage from '../app/credit-cards/page';
 import CreditCardDetailPage from '../app/credit-cards/[id]/page';
 import { StatementCompactBar } from '../components/credit-cards/StatementCompactBar';
-import { StatementCloseWorkspace } from '../components/credit-cards/StatementCloseWorkspace';
-import { DecayInstallmentModal } from '../components/credit-cards/DecayInstallmentModal';
-import { RefundInstallmentModal } from '../components/credit-cards/RefundInstallmentModal';
+import { AdjustStatementWorkspace } from '../components/credit-cards/AdjustStatementWorkspace';
+import { CancelPendingInstallmentsModal } from '../components/credit-cards/CancelPendingInstallmentsModal';
 import { CreditCardInstallmentWizard } from '../components/credit-cards/CreditCardInstallmentWizard';
 import {
   CreditCardOnboardingForm,
@@ -47,10 +46,8 @@ jest.mock('../services/api', () => ({
       recordPayment: jest.fn(),
       recordRefund: jest.fn(),
       setTransactionCycleOverride: jest.fn(),
-      closeOrAdjustStatement: jest.fn(),
-      decayInstallmentPlan: jest.fn(),
-      refundInstallmentPlan: jest.fn(),
-      undoInstallmentPlanTermination: jest.fn(),
+      adjustStatement: jest.fn(),
+      cancelPendingInstallments: jest.fn(),
       getPaymentPlan: jest.fn(),
       upsertPaymentPlan: jest.fn(),
     },
@@ -72,9 +69,7 @@ const sampleStatement = {
   nextClosingDate: null,
   nextDueDate: null,
   minimumPayment: 200000,
-  closedAt: null,
-  closedByCatchup: false,
-  derivedStatus: 'PENDING_CLOSE' as const,
+  derivedStatus: 'CLOSED' as const,
   previousClosingBalance: 1000000,
   paymentsRealized: -400000,
   financedBalance: 600000,
@@ -114,8 +109,6 @@ const sampleCard = {
   status: 'ACTIVE' as const,
   activePeriod: '2026-10',
   activeStatement: sampleStatement,
-  pendingCloseCount: 1,
-  pendingClosePeriods: ['2026-10'],
   totalDebt: 2225000,
   totalDebtBase: 2225000,
   availableCredit: 7775000,
@@ -157,7 +150,6 @@ describe('Credit Cards UI (Sub-Spec 01)', () => {
         utilizationPct: 22.3,
         activeCardsCount: 1,
         archivedCardsCount: 0,
-        totalPendingCloseCount: 1,
         nextDue: {
           creditCardId: 'cc-1',
           creditCardName: 'Visa Itaú',
@@ -184,8 +176,8 @@ describe('Credit Cards UI (Sub-Spec 01)', () => {
 
     expect(screen.getAllByText(/Línea Disponible/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Cupo disponible/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/Extracto Octubre 2026/i)).toBeInTheDocument();
-    expect(screen.getByText('Pendiente de cierre')).toBeInTheDocument();
+    expect(screen.getByText(/Resumen Octubre 2026/i)).toBeInTheDocument();
+    expect(screen.getByText('Cerrado')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Visa Itaú'));
     expect(pushMock).toHaveBeenCalledWith('/credit-cards/cc-1');
@@ -200,12 +192,12 @@ describe('Credit Cards UI (Sub-Spec 01)', () => {
         cycles={[sampleStatement]}
         onCycleChange={onCycleChange}
         actionHref="/credit-cards/cc-1/statements/2026-10"
-        actionLabel="Cerrar extracto"
+        actionLabel="Ajustar resumen"
       />,
     );
 
     expect(screen.getByLabelText('Extracto')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Cerrar extracto' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ajustar resumen' })).toBeInTheDocument();
     expect(screen.queryByTestId('statement-breakdown-panel')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Ver desglose/i }));
 
@@ -214,7 +206,7 @@ describe('Credit Cards UI (Sub-Spec 01)', () => {
     expect(panel).toHaveTextContent('Pagos realizados');
     expect(panel).toHaveTextContent('Reintegros y devoluciones');
     expect(panel).toHaveTextContent('Saldo financiado');
-    expect(panel).toHaveTextContent('intereses estimados de cuotas que se confirman al cerrar');
+    expect(panel).toHaveTextContent(/registran automáticamente/i);
   });
 
   test('renders /credit-cards/[id] with Tabs 1 & 2 and allows switching to Compras en Cuotas', async () => {
@@ -247,7 +239,6 @@ describe('Credit Cards UI (Sub-Spec 01)', () => {
           refundedBilledCapital: null,
           decayFeeTransactionId: null,
           refundTransactionId: null,
-          canUndoTermination: false,
           nextInstallmentPeriod: '2026-11',
           nextInstallmentNumber: 1,
           futureCapital: 1200000,
@@ -291,8 +282,8 @@ describe('Credit Cards UI (Sub-Spec 02)', () => {
     jest.clearAllMocks();
   });
 
-  test('StatementCloseWorkspace renders multi-pending catch-up banner, Closing Charges, 3-tile Balance Adjustment and submits payload', async () => {
-    const sepPending = {
+  test('AdjustStatementWorkspace renders live summary, closing charges, balance adjustment tiles, and submits payload', async () => {
+    const sepClosed = {
       ...sampleStatement,
       id: 'st-sep',
       period: '2026-09',
@@ -302,87 +293,48 @@ describe('Credit Cards UI (Sub-Spec 02)', () => {
       totalStatement: 500000,
       movements: [],
     };
-    const octPending = {
+    const octClosed = {
       ...sampleStatement,
       period: '2026-10',
       label: 'Octubre 2026',
-      movements: [
-        {
-          id: 'mv-1',
-          kind: 'PURCHASE' as const,
-          transactionId: 'tx-1',
-          date: '2026-10-24',
-          description: 'Supermercado borde',
-          counterpartAccountId: 'exp-int',
-          counterpartAccountName: 'Supermercado',
-          amount: 200000,
-          touchesCash: false,
-          originModule: 'MANUAL' as const,
-          naturalPeriod: '2026-10',
-          effectivePeriod: '2026-10',
-          isOverridden: false,
-          canEditInline: true,
-          canDeferToNext: true,
-          canRevertDefer: false,
-        },
-      ],
+      movements: [],
     };
 
     const detailRes: CreditCardDetailResponse = {
-      card: {
-        ...sampleCard,
-        pendingCloseCount: 2,
-        pendingClosePeriods: ['2026-09', '2026-10'],
-      },
-      cycles: [sepPending, octPending],
-      selectedCycle: octPending,
+      card: sampleCard,
+      cycles: [sepClosed, octClosed],
+      selectedCycle: octClosed,
       installmentPlans: [],
     };
 
-    (api.creditCards.closeOrAdjustStatement as jest.Mock).mockResolvedValue(detailRes);
-    (api.creditCards.setTransactionCycleOverride as jest.Mock).mockResolvedValue(detailRes);
+    (api.creditCards.adjustStatement as jest.Mock).mockResolvedValue(detailRes);
 
     const onExit = jest.fn();
     render(
-      <StatementCloseWorkspace
+      <AdjustStatementWorkspace
         detail={detailRes}
         accounts={sampleAccountOptions}
         period="2026-10"
         initialOpenAdjust
         onReload={jest.fn()}
-        onNavigatePeriod={jest.fn()}
         onExitToCard={onExit}
       />,
     );
 
-    expect(screen.getByText(/Cerrar extracto · Octubre 2026/i)).toBeInTheDocument();
-    expect(screen.getByText(/1 anterior pendiente/i)).toBeInTheDocument();
-    expect(screen.getByText('Cerrar y poner al día (2)')).toBeInTheDocument();
+    expect(screen.getByText(/Ajustar resumen · Octubre 2026/i)).toBeInTheDocument();
 
-    // Test Pasar al próximo on border movement
-    fireEvent.click(screen.getByRole('button', { name: /Pasar al próximo/i }));
-    await waitFor(() => {
-      expect(api.creditCards.setTransactionCycleOverride).toHaveBeenCalledWith(
-        'cc-1',
-        'tx-1',
-        { targetStatementPeriod: '2026-11' },
-        '2026-10',
-      );
-    });
-
-    // Enter bank total triggering 3-tile selector
-    const bankInput = screen.getByLabelText(/Total del extracto según tu banco/i);
+    // Enter bank total triggering origin tiles
+    const bankInput = screen.getByLabelText(/Total según tu banco/i);
     fireEvent.change(bankInput, { target: { value: '1050000' } });
     expect(screen.getAllByText('Ajuste de saldo').length).toBeGreaterThan(0);
 
-    // Submit close
-    fireEvent.click(screen.getByRole('button', { name: /Cerrar y poner al día \(2\)/i }));
+    // Submit adjustment
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     await waitFor(() => {
-      expect(api.creditCards.closeOrAdjustStatement).toHaveBeenCalledWith(
+      expect(api.creditCards.adjustStatement).toHaveBeenCalledWith(
         'cc-1',
         '2026-10',
         expect.objectContaining({
-          catchUpOlderPending: true,
           balanceAdjustment: expect.objectContaining({
             bankTotal: 1050000,
             counterpartType: 'CAPITAL_ADJUSTMENT',
@@ -393,7 +345,7 @@ describe('Credit Cards UI (Sub-Spec 02)', () => {
     });
   });
 
-  test('DecayInstallmentModal & RefundInstallmentModal submit cleanly', async () => {
+  test('CancelPendingInstallmentsModal handles REFUND and ACCELERATE modes, validations, errors, and close', async () => {
     const plan = {
       id: 'plan-1',
       creditCardId: 'cc-1',
@@ -418,7 +370,6 @@ describe('Credit Cards UI (Sub-Spec 02)', () => {
       refundedBilledCapital: null,
       decayFeeTransactionId: null,
       refundTransactionId: null,
-      canUndoTermination: false,
       nextInstallmentPeriod: '2026-11',
       nextInstallmentNumber: 2,
       futureCapital: 800000,
@@ -431,7 +382,7 @@ describe('Credit Cards UI (Sub-Spec 02)', () => {
           principalAmount: 400000,
           interestAmount: 0,
           interestTransactionId: null,
-          absorbedByCatchup: false,
+          interestPostingState: 'POSTED' as const,
           status: 'SCHEDULED' as const,
         },
         {
@@ -442,54 +393,110 @@ describe('Credit Cards UI (Sub-Spec 02)', () => {
           principalAmount: 400000,
           interestAmount: 0,
           interestTransactionId: null,
-          absorbedByCatchup: false,
+          interestPostingState: 'PENDING' as const,
+          status: 'SCHEDULED' as const,
+        },
+        {
+          id: 'i3',
+          planId: 'plan-1',
+          installmentNumber: 3,
+          targetStatementPeriod: '2026-12',
+          principalAmount: 400000,
+          interestAmount: 0,
+          interestTransactionId: null,
+          interestPostingState: 'PENDING' as const,
           status: 'SCHEDULED' as const,
         },
       ],
       createdAt: '2026-10-01T00:00:00Z',
     };
 
-    const onDecay = jest.fn().mockResolvedValue(undefined);
+    const onSubmit = jest.fn().mockResolvedValue(undefined);
+    const onClose = jest.fn();
     const { rerender } = render(
-      <DecayInstallmentModal
-        isOpen
-        onClose={jest.fn()}
-        card={sampleCard}
-        plan={plan}
-        currency={{ code: 'PYG', symbol: '₲', decimalPlaces: 0 }}
-        accounts={sampleAccountOptions}
-        onSubmit={onDecay}
-      />,
-    );
-
-    fireEvent.change(screen.getByLabelText(/Comisión o cargo bancario/i), {
-      target: { value: '25000' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Confirmar adelanto/i }));
-    await waitFor(() => {
-      expect(onDecay).toHaveBeenCalledWith('plan-1', expect.objectContaining({ decayFee: 25000 }));
-    });
-
-    const onRefund = jest.fn().mockResolvedValue(undefined);
-    rerender(
-      <RefundInstallmentModal
-        isOpen
-        onClose={jest.fn()}
+      <CancelPendingInstallmentsModal
+        isOpen={false}
+        onClose={onClose}
         card={sampleCard}
         cycles={[sampleStatement]}
         plan={plan}
         currency={{ code: 'PYG', symbol: '₲', decimalPlaces: 0 }}
         accounts={sampleAccountOptions}
-        onSubmit={onRefund}
+        onSubmit={onSubmit}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /Confirmar devolución/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    rerender(
+      <CancelPendingInstallmentsModal
+        isOpen
+        onClose={onClose}
+        card={sampleCard}
+        cycles={[sampleStatement]}
+        plan={plan}
+        currency={{ code: 'PYG', symbol: '₲', decimalPlaces: 0 }}
+        accounts={sampleAccountOptions}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    // Move effective date to October so 2026-11 and 2026-12 are future rows
+    fireEvent.change(screen.getByLabelText('Fecha efectiva'), { target: { value: '2026-10-15' } });
+    fireEvent.click(screen.getByLabelText(/Incluir también el capital ya facturado/i));
+
+    // Error handling path
+    onSubmit.mockRejectedValueOnce(new Error('Fallo cancelación'));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Fallo cancelación');
+
+    // Success REFUND with includeBilledCapital
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
     await waitFor(() => {
-      expect(onRefund).toHaveBeenCalledWith(
+      expect(onSubmit).toHaveBeenLastCalledWith(
         'plan-1',
-        expect.objectContaining({ counterpartAccountId: 'exp-int' }),
+        expect.objectContaining({
+          mode: 'REFUND',
+          effectiveDate: '2026-10-15',
+          includeBilledCapital: true,
+          counterpartAccountId: 'exp-int',
+          feeAmount: 0,
+        }),
+      );
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    // Switch to ACCELERATE with fee, then test futureCount === 0 validation
+    fireEvent.click(screen.getByRole('button', { name: /Adelantar al resumen actual/i }));
+    fireEvent.change(screen.getByLabelText(/Comisión bancaria por adelanto/i), {
+      target: { value: '25000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenLastCalledWith(
+        'plan-1',
+        expect.objectContaining({
+          mode: 'ACCELERATE',
+          feeAmount: 25000,
+        }),
       );
     });
+
+    fireEvent.change(screen.getByLabelText('Fecha efectiva'), { target: { value: '2027-02-15' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'No hay cuotas futuras posteriores al resumen seleccionado para adelantar.',
+    );
+
+    // Switch back to REFUND with no includeBilledCapital and 0 future rows -> validation
+    fireEvent.click(screen.getByRole('button', { name: /Devolución \/ cancelación/i }));
+    fireEvent.click(screen.getByLabelText(/Incluir también el capital ya facturado/i));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'No hay cuotas pendientes ni capital disponible para devolver.',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar modal' }));
+    expect(onClose).toHaveBeenCalled();
   });
 });
 
@@ -651,7 +658,7 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Ver preview de cuotas/i }));
 
     expect(
-      screen.getByText('Podés ajustar cualquier cuota antes de confirmar.'),
+      screen.getByText('Puedes ajustar cualquier cuota antes de confirmar.'),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Confirmar cuotas/i }));
 
@@ -752,7 +759,6 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
       refundedBilledCapital: null,
       decayFeeTransactionId: null,
       refundTransactionId: null,
-      canUndoTermination: false,
       nextInstallmentPeriod: '2026-11',
       nextInstallmentNumber: 2,
       futureCapital: 1000000,
@@ -766,7 +772,7 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
           principalAmount: 500000,
           interestAmount: 0,
           interestTransactionId: null,
-          absorbedByCatchup: false,
+          interestPostingState: 'POSTED' as const,
           status: 'SCHEDULED' as const,
           isLocked: true,
         },
@@ -778,7 +784,7 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
           principalAmount: 500000,
           interestAmount: 0,
           interestTransactionId: null,
-          absorbedByCatchup: false,
+          interestPostingState: 'PENDING' as const,
           status: 'SCHEDULED' as const,
           isLocked: false,
         },
@@ -790,19 +796,18 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
           principalAmount: 500000,
           interestAmount: 0,
           interestTransactionId: null,
-          absorbedByCatchup: false,
+          interestPostingState: 'PENDING' as const,
           status: 'SCHEDULED' as const,
           isLocked: false,
         },
       ],
     };
 
-    const closedOct = { ...sampleStatement, period: '2026-10', closedAt: '2026-10-24T12:00:00Z' };
+    const closedOct = { ...sampleStatement, period: '2026-10' };
     const openNov = {
       ...sampleStatement,
       period: '2026-11',
       label: 'Noviembre 2026',
-      closedAt: null,
       derivedStatus: 'OPEN' as const,
     };
 
@@ -858,9 +863,9 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
     });
   });
 
-  it('shows autocompleted next-month dates by default in StatementCloseWorkspace', () => {
+  it('shows autocompleted next-month dates by default in AdjustStatementWorkspace', () => {
     render(
-      <StatementCloseWorkspace
+      <AdjustStatementWorkspace
         detail={{
           card: { ...sampleCard, defaultClosingDay: 24, defaultDueDay: 10 },
           cycles: [sampleStatement],
@@ -870,7 +875,6 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
         accounts={[]}
         period="2026-10"
         onReload={jest.fn()}
-        onNavigatePeriod={jest.fn()}
         onExitToCard={jest.fn()}
       />,
     );

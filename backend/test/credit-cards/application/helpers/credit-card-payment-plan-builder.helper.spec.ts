@@ -203,8 +203,6 @@ describe('credit-card-payment-plan-builder', () => {
       closingChargesTransactionId: txCharge.transaction.id!,
       balanceAdjustmentMetaJson: null,
       balanceAdjustmentTransactionId: txAdj.transaction.id!,
-      closedAt: new Date('2026-11-24T12:00:00Z'),
-      closedByCatchup: false,
     });
 
     const savedPlan = await h.creditCardRepository.saveInstallmentPlan({
@@ -226,7 +224,6 @@ describe('credit-card-payment-plan-builder', () => {
       refundedBilledCapital: null,
       decayFeeTransactionId: txDecayFee.transaction.id!,
       refundTransactionId: txPlanRefund.transaction.id!,
-      terminationSnapshotJson: null,
     });
 
     await h.creditCardRepository.saveInstallments([
@@ -237,7 +234,7 @@ describe('credit-card-payment-plan-builder', () => {
         principalAmount: 150000,
         interestAmount: 10000,
         interestTransactionId: txInterest.transaction.id!,
-        absorbedByCatchup: false,
+        interestPostingState: 'POSTED',
         status: 'SCHEDULED',
       },
       {
@@ -247,7 +244,7 @@ describe('credit-card-payment-plan-builder', () => {
         principalAmount: 150000,
         interestAmount: 0,
         interestTransactionId: null,
-        absorbedByCatchup: false,
+        interestPostingState: 'SKIPPED',
         status: 'SCHEDULED',
       },
     ]);

@@ -1,6 +1,7 @@
 import {
   CreditCardBalanceAdjustmentMetaDto,
   CreditCardClosingChargeItemDto,
+  CreditCardInstallmentInterestPostingState,
   CreditCardInstallmentPlanStatus,
   CreditCardInstallmentStatus,
   CreditCardStatus,
@@ -9,14 +10,6 @@ import {
 } from '@sistema-contable/shared';
 
 export type { CreditCardStatus };
-
-export interface InstallmentTerminationSnapshot {
-  affectedInstallments: Array<{
-    id: string;
-    installmentNumber: number;
-    previousStatus: 'SCHEDULED';
-  }>;
-}
 
 interface CreditCardCurrencyRef {
   id: string;
@@ -45,8 +38,6 @@ export interface CreditCardStatement {
   closingChargesTransactionId: string | null;
   balanceAdjustmentMetaJson: CreditCardBalanceAdjustmentMetaDto | null;
   balanceAdjustmentTransactionId: string | null;
-  closedAt: Date | null;
-  closedByCatchup: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -59,7 +50,7 @@ export interface CreditCardInstallment {
   principalAmount: number;
   interestAmount: number;
   interestTransactionId: string | null;
-  absorbedByCatchup: boolean;
+  interestPostingState: CreditCardInstallmentInterestPostingState;
   status: CreditCardInstallmentStatus;
 }
 
@@ -85,7 +76,6 @@ export interface CreditCardInstallmentPlan {
   refundedBilledCapital: number | null;
   decayFeeTransactionId: string | null;
   refundTransactionId: string | null;
-  terminationSnapshotJson: InstallmentTerminationSnapshot | null;
   installments?: CreditCardInstallment[];
   createdAt?: Date;
 }

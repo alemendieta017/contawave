@@ -141,25 +141,25 @@ function validateWizardStep1(params: {
     return 'Una compra nueva en cuotas debe tener al menos 2 cuotas.';
   }
   if (!params.isPreexisting && params.accountsCount > 0 && !params.categoryAccountId) {
-    return 'Seleccioná la categoría de gasto.';
+    return 'Selecciona la categoría de gasto.';
   }
   if (params.baseInput === 'PMT' && (!Number(params.pmtStr) || Number(params.pmtStr) <= 0)) {
-    return 'Ingresá el valor de cada cuota.';
+    return 'Ingresa el valor de cada cuota.';
   }
   if (
     params.baseInput === 'CAPITAL' &&
     (!Number(params.capitalStr) || Number(params.capitalStr) <= 0)
   ) {
     return params.isPreexisting
-      ? 'Ingresá el capital pendiente.'
-      : 'Ingresá el monto total de la compra.';
+      ? 'Ingresa el capital pendiente.'
+      : 'Ingresa el monto total de la compra.';
   }
   if (params.hasInterest) {
     const interestError = validateInterestFields(params);
     if (interestError) return interestError;
   }
   if (params.totalCapital <= 0 || params.hasZeroPrincipal) {
-    return 'Revisá los valores: el capital de cada cuota debe ser mayor a 0.';
+    return 'Revisa los valores: el capital de cada cuota debe ser mayor a 0.';
   }
   return null;
 }
@@ -503,7 +503,7 @@ function WizardStep2Preview({
         <div>
           <h4 className="text-sm font-semibold text-foreground">{description}</h4>
           <p className="text-xs text-muted-foreground">
-            Podés ajustar cualquier cuota antes de confirmar.
+            Puedes ajustar cualquier cuota antes de confirmar.
           </p>
         </div>
         {editedRows && (

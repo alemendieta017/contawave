@@ -7,17 +7,24 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
-import { CreditCardInstallmentStatus } from '@sistema-contable/shared';
+import {
+  CreditCardInstallmentInterestPostingState,
+  CreditCardInstallmentStatus,
+} from '@sistema-contable/shared';
 import { TransactionEntity } from '../../../../ledger/infrastructure/persistence/entities/transaction.entity';
 import { CreditCardInstallmentPlanEntity } from './credit-card-installment-plan.entity';
 
 @Entity('credit_card_installments')
 @Index(['planId', 'installmentNumber'], { unique: true })
 @Index(['targetStatementPeriod'])
+@Index('IDX_cc_installments_pending_interest', ['planId', 'targetStatementPeriod'], {
+  where: `"interest_posting_state" = 'PENDING' AND "status" = 'SCHEDULED'`,
+})
 @Check(`"installment_number" >= 1`)
 @Check(`"principal_amount" > 0`)
 @Check(`"interest_amount" >= 0`)
-@Check(`"status" IN ('SCHEDULED', 'ACCELERATED', 'CANCELLED')`)
+@Check(`"status" IN ('SCHEDULED', 'CANCELLED')`)
+@Check(`"interest_posting_state" IN ('PENDING', 'POSTED', 'SKIPPED')`)
 export class CreditCardInstallmentEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -50,8 +57,8 @@ export class CreditCardInstallmentEntity {
   @JoinColumn({ name: 'interest_transaction_id' })
   interestTransaction: TransactionEntity | null;
 
-  @Column({ name: 'absorbed_by_catchup', type: 'boolean', default: false })
-  absorbedByCatchup: boolean;
+  @Column({ name: 'interest_posting_state', type: 'varchar', length: 10, default: 'PENDING' })
+  interestPostingState: CreditCardInstallmentInterestPostingState;
 
   @Column({ type: 'varchar', length: 15, default: 'SCHEDULED' })
   status: CreditCardInstallmentStatus;

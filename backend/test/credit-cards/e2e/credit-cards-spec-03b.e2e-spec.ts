@@ -330,5 +330,91 @@ describe('Credit Cards Spec 03B (E2E)', () => {
       .get('/api/accounts/summary')
       .set('Authorization', `Bearer ${accessToken}`);
     expect(Number(afterSummary.body.totalLiabilities)).toBe(liabBeforeBase);
+
+    // 9. Spec 03E: PUT statements/:period, JIT due-interest materialization, free Ledger edit/delete, and POST cancel-pending
+    const pastClosing = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+    const pastDue = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+    const currentMonth = today.slice(0, 7);
+    const jitCardRes = await request(app.getHttpServer())
+      .post('/api/credit-cards?timezoneOffset=180')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        name: 'Visa 03E JIT',
+        currencyId: pygCurrency.id,
+        defaultClosingDay: 31,
+        defaultDueDay: 10,
+        openingMode: 'NEW',
+        openingDate: pastClosing,
+      });
+    expect(jitCardRes.status).toBe(201);
+    const jitCardId = jitCardRes.body.card.id;
+
+    // Create 3-installment plan with interest starting currentMonth (still open since closing day = 31 >= today)
+    const jitPlanRes = await request(app.getHttpServer())
+      .post(`/api/credit-cards/${jitCardId}/installment-plans?timezoneOffset=180`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        description: 'Audio 03E',
+        purchaseDate: pastClosing,
+        totalCapital: 900000,
+        startInstallmentNumber: 1,
+        installmentsCount: 3,
+        firstStatementPeriod: currentMonth,
+        withInterest: true,
+        interestInputMode: 'PER_INSTALLMENT',
+        interestAmountPerInstallment: 15000,
+        isPreexisting: true,
+        reclassifyFromOpeningBalance: false,
+      });
+    expect(jitPlanRes.status).toBe(201);
+    const jitPlanId = jitPlanRes.body.installmentPlans[0].id;
+
+    // Advance current month closing date to <= today via PUT /statements/:period to trigger JIT interest materialization
+    const adjustRes = await request(app.getHttpServer())
+      .put(`/api/credit-cards/${jitCardId}/statements/${currentMonth}?timezoneOffset=180`)
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        closingDate: pastClosing,
+        dueDate: pastDue,
+        minimumPayment: 100000,
+        closingCharges: [],
+      });
+    expect(adjustRes.status).toBe(200);
+    const firstInst = adjustRes.body.installmentPlans[0].installments[0];
+    expect(firstInst.interestPostingState).toBe('POSTED');
+    expect(firstInst.interestTransactionId).toBeTruthy();
+
+    // Free Ledger delete of posted interest transaction (no subledger lock, and JIT does NOT recreate it!)
+    const delIntRes = await request(app.getHttpServer())
+      .delete(`/api/transactions/${firstInst.interestTransactionId}`)
+      .set('Authorization', `Bearer ${accessToken}`);
+    expect(delIntRes.status).toBe(200);
+
+    const afterDelDetail = await request(app.getHttpServer())
+      .get(`/api/credit-cards/${jitCardId}?timezoneOffset=180`)
+      .set('Authorization', `Bearer ${accessToken}`);
+    expect(afterDelDetail.status).toBe(200);
+    expect(afterDelDetail.body.installmentPlans[0].installments[0].interestPostingState).toBe(
+      'POSTED',
+    );
+    expect(
+      afterDelDetail.body.installmentPlans[0].installments[0].interestTransactionId,
+    ).toBeNull();
+
+    // Cancel pending future installments (ACCELERATE) finishes plan and clears futureInstallments
+    const cancelRes = await request(app.getHttpServer())
+      .post(
+        `/api/credit-cards/${jitCardId}/installment-plans/${jitPlanId}/cancel-pending?timezoneOffset=180`,
+      )
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        mode: 'ACCELERATE',
+        effectiveDate: today,
+        feeAmount: 0,
+      });
+    expect(cancelRes.status).toBe(201);
+    expect(cancelRes.body.installmentPlans[0].status).toBe('FINISHED');
+    expect(cancelRes.body.card.futureInstallments).toBe(0);
+    expect(cancelRes.body.card.totalDebt).toBe(900000);
   });
 });

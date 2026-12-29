@@ -237,6 +237,25 @@ describe('Ledger Transaction & Control Account Guards', () => {
         DomainValidationException,
       );
     });
+
+    it('allows editing and deleting MANUAL posted installment interest transactions when hasSubledgerLink returns null', async () => {
+      const postedInterestTx = new Transaction(
+        'tx-cc-interest',
+        userId,
+        '2026-11-24',
+        'Interés cuota 1/3 · Notebook',
+        [],
+        undefined,
+        'MANUAL',
+        null,
+      );
+      const repo = buildLedgerRepoMock({
+        hasSubledgerLink: jest.fn().mockResolvedValue(null),
+      });
+      await expect(
+        assertTransactionMutationAllowed(repo, postedInterestTx),
+      ).resolves.toBeUndefined();
+    });
   });
 
   describe('UseCases integration with guards', () => {

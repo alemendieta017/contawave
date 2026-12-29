@@ -30,7 +30,7 @@ export class DeleteCreditCardUseCase {
         if (!detail.card.canDelete) {
           throw new DomainValidationException(
             detail.card.deleteBlockReason ||
-              'No se puede eliminar una tarjeta con movimientos o extractos cerrados.',
+              'No se puede eliminar una tarjeta que ya tiene compras o pagos registrados.',
           );
         }
 
@@ -40,19 +40,22 @@ export class DeleteCreditCardUseCase {
         }
 
         const plans = card.installmentPlans || [];
-        const planTxIds = plans.map((p) => p.purchaseTransactionId).filter(Boolean);
-        const openingTxId = card.openingTransactionId;
+        const txIdsToDelete = new Set<string>();
+        for (const p of plans) {
+          if (p.purchaseTransactionId) txIdsToDelete.add(p.purchaseTransactionId);
+          for (const inst of p.installments || []) {
+            if (inst.interestTransactionId) txIdsToDelete.add(inst.interestTransactionId);
+          }
+        }
+        if (card.openingTransactionId) txIdsToDelete.add(card.openingTransactionId);
 
         await this.creditCardRepository.deleteCardGraph(
           userId,
           card.id,
           card.liabilityAccountId,
           async () => {
-            for (const txId of planTxIds) {
+            for (const txId of txIdsToDelete) {
               await this.systemAccountService.deleteTransactionWithBalances(userId, txId);
-            }
-            if (openingTxId) {
-              await this.systemAccountService.deleteTransactionWithBalances(userId, openingTxId);
             }
           },
         );

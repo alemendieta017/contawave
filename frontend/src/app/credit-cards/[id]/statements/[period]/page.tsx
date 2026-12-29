@@ -8,16 +8,15 @@ import { CreditCardDetailResponse } from '@sistema-contable/shared';
 import { api } from '../../../../../services/api';
 import type { AccountOption } from '../../../../../types/account';
 import { getErrorMessage } from '../../../../../lib/utils';
-import { StatementCloseWorkspace } from '../../../../../components/credit-cards/StatementCloseWorkspace';
+import { AdjustStatementWorkspace } from '../../../../../components/credit-cards/AdjustStatementWorkspace';
 
-export default function CreditCardStatementClosePage() {
+export default function CreditCardStatementAdjustPage() {
   const params = useParams<{ id: string; period: string }>();
   const router = useRouter();
   const searchParams = useSearchParams();
 
   const cardId = params?.id || '';
   const period = params?.period || '';
-  const sequentialMode = searchParams.get('mode') === 'sequential';
   const openAdjust = searchParams.get('openAdjust') === 'true';
 
   const [detail, setDetail] = useState<CreditCardDetailResponse | null>(null);
@@ -37,7 +36,7 @@ export default function CreditCardStatementClosePage() {
         setDetail(ccDetail);
         setAccounts(Array.isArray(accRes) ? accRes : accRes?.accounts || []);
       } catch (err: unknown) {
-        setError(getErrorMessage(err, 'No se pudo cargar el extracto.'));
+        setError(getErrorMessage(err, 'No se pudo cargar el resumen.'));
       } finally {
         setLoading(false);
       }
@@ -70,25 +69,19 @@ export default function CreditCardStatementClosePage() {
           <span>Volver a la tarjeta</span>
         </Link>
         <div className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 p-4 text-sm text-rose-700 dark:text-rose-300">
-          {error || 'Extracto no encontrado.'}
+          {error || 'Resumen no encontrado.'}
         </div>
       </div>
     );
   }
 
   return (
-    <StatementCloseWorkspace
+    <AdjustStatementWorkspace
       detail={detail}
       accounts={accounts}
       period={period}
-      sequentialMode={sequentialMode}
       initialOpenAdjust={openAdjust}
       onReload={loadData}
-      onNavigatePeriod={(nextPeriod, sequential) =>
-        router.push(
-          `/credit-cards/${cardId}/statements/${nextPeriod}${sequential ? '?mode=sequential' : ''}`,
-        )
-      }
       onExitToCard={() => router.push(`/credit-cards/${cardId}?period=${period}`)}
     />
   );
