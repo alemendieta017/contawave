@@ -512,6 +512,8 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
         baseDue: idx === 0 ? 1000000 : 0,
         carryFinancedIn: 0,
         carryPlannedUsageIn: 0,
+        carryCreditIn: 0,
+        creditApplied: 0,
         debtOfMonth: idx === 0 ? 1000000 : 0,
         plannedUsage: 0,
         realCardPurchasesInMonth: 0,
@@ -525,6 +527,7 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
         forecastInflowNative: 0,
         forecastInflowBase: 0,
         endingFinanced: 0,
+        endingCreditBalance: 0,
         futureInstallmentsCapital: 0,
         projectedTotalBalance: 0,
         minimumPayment: idx === 0 ? 300000 : null,
@@ -557,6 +560,7 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
         totalPlannedPaymentsBase: 1000000,
         monthsWithFinancingCount: 0,
         monthsExceedingLimitCount: 1,
+        endingCreditBalanceNative: 0,
       },
     };
 
@@ -1020,5 +1024,125 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Ver preview de cuotas/i }));
     expect(screen.getByLabelText(/Capital cuota 2/i)).toHaveValue('500.000');
     expect(screen.getByLabelText(/Capital cuota 3/i)).toHaveValue('500.000');
+  });
+
+  test('PaymentPlanningTab applies advance payment live to next month and warns on permanent surplus', async () => {
+    const sampleRows = Array.from({ length: 12 }, (_, idx) => {
+      const m = (idx % 12) + 1;
+      const y = 2027 + Math.floor(idx / 12);
+      const periodStr = `${y}-${String(m).padStart(2, '0')}`;
+      const baseDue = idx === 1 ? 9001977 : 0;
+      return {
+        duePeriod: periodStr,
+        duePeriodLabel: `Mes ${periodStr}`,
+        statementPeriod: periodStr,
+        statementClosingDate: `${periodStr}-18`,
+        statementDueDate: `${periodStr}-06`,
+        periodStatus: (idx === 0 ? 'ACTUAL' : 'PROYECTADO') as 'ACTUAL' | 'PROYECTADO',
+        baseDue,
+        carryFinancedIn: 0,
+        carryPlannedUsageIn: 0,
+        carryCreditIn: 0,
+        creditApplied: 0,
+        debtOfMonth: baseDue,
+        plannedUsage: 0,
+        realCardPurchasesInMonth: 0,
+        effectivePlannedUsage: 0,
+        plannedPayment: null,
+        effectivePayment: baseDue,
+        isTotalero: true,
+        paidAfterClosing: 0,
+        forecastOutflowNative: baseDue,
+        forecastOutflowBase: baseDue,
+        forecastInflowNative: 0,
+        forecastInflowBase: 0,
+        endingFinanced: 0,
+        endingCreditBalance: 0,
+        futureInstallmentsCapital: 0,
+        projectedTotalBalance: 0,
+        minimumPayment: null,
+        statusLabel: 'TOTALERO' as const,
+        warnings: [],
+      };
+    });
+
+    const planRes = {
+      creditCardId: 'cc-1',
+      currencyCode: 'PYG',
+      currencySymbol: '₲',
+      decimalPlaces: 0,
+      rateToBase: 1,
+      creditLimit: 15000000,
+      monthsCount: 12,
+      cascadeBaseState: {
+        initialCreditBalance: 0,
+        paidInWindow0: 0,
+        paidAfterClosing1InM0: 0,
+      },
+      rows: sampleRows,
+      warnings: [],
+      summary: {
+        totalPlannedUsageNative: 0,
+        totalPlannedUsageBase: 0,
+        totalPlannedPaymentsNative: 9001977,
+        totalPlannedPaymentsBase: 9001977,
+        monthsWithFinancingCount: 0,
+        monthsExceedingLimitCount: 0,
+        endingCreditBalanceNative: 0,
+      },
+    };
+
+    (api.creditCards.getPaymentPlan as jest.Mock).mockResolvedValue(planRes);
+
+    render(
+      <PaymentPlanningTab
+        card={sampleCard}
+        currency={{ code: 'PYG', symbol: '₲', decimalPlaces: 0 }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Planificación de pagos (12 meses)')).toBeInTheDocument();
+    });
+
+    const janPayInput = screen.getByLabelText(/Pago planificado Mes 2027-01/i);
+    fireEvent.change(janPayInput, { target: { value: '9001977' } });
+
+    expect(screen.getByTestId('ending-financed-2027-01')).toHaveTextContent('9.001.977');
+    expect(screen.getAllByText('Adelanto').length).toBeGreaterThan(0);
+    expect(screen.getByTestId('debt-of-month-2027-02')).toHaveTextContent('0');
+    expect(screen.getByTestId('debt-of-month-2027-02')).toHaveTextContent('Cubierto con adelanto');
+
+    // Overshoot past total 12m debt to trigger UNAPPLIED_CREDIT_BALANCE
+    fireEvent.change(janPayInput, { target: { value: '12000000' } });
+    expect(screen.getByTestId('payment-plan-warnings')).toHaveTextContent(
+      'superan la deuda proyectada de los próximos 12 meses',
+    );
+  });
+
+  test('EditCreditCardModal always renders disabled Eliminar tarjeta button with deleteBlockReason when canDelete is false', () => {
+    render(
+      <EditCreditCardModal
+        isOpen
+        onClose={jest.fn()}
+        card={{
+          ...sampleCard,
+          canDelete: false,
+          deleteBlockReason:
+            'Tiene 2 movimientos registrados. Elimínalos primero para poder eliminar la tarjeta, o archívala cuando su deuda sea 0.',
+        }}
+        accounts={[]}
+        onUpdated={jest.fn()}
+        onDeleted={jest.fn()}
+      />,
+    );
+
+    const deleteBtn = screen.getByRole('button', { name: /Eliminar tarjeta/i });
+    expect(deleteBtn).toBeDisabled();
+    expect(
+      screen.getByText(
+        'Tiene 2 movimientos registrados. Elimínalos primero para poder eliminar la tarjeta, o archívala cuando su deuda sea 0.',
+      ),
+    ).toBeInTheDocument();
   });
 });

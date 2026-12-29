@@ -1,5 +1,6 @@
 import {
   buildCreditCardCycleWindows,
+  buildCreditCardDeleteBlockReason,
   comparePeriods,
   computeCreditCardNextPaymentDue,
   computeCreditCardStatementChain,
@@ -410,24 +411,26 @@ function resolveDeleteState(params: {
   const hasClosedStatements = statements.some(
     (s) => s.closedAt !== null && !isUntouchedOnboardingStatement(s, card, openingPeriod, plans),
   );
-  const nonPreexistingPlans = plans.some((p) => !p.isPreexisting);
+  const nonPreexistingPlansCount = plans.filter((p) => !p.isPreexisting).length;
   const postedPlanInterests = plans.some((p) =>
     (p.installments || []).some((i) => Boolean(i.interestTransactionId)),
   );
   const allowedTxIds = new Set<string>();
   if (card.openingTransactionId) allowedTxIds.add(card.openingTransactionId);
   for (const p of plans) {
-    if (p.isPreexisting) allowedTxIds.add(p.purchaseTransactionId);
+    allowedTxIds.add(p.purchaseTransactionId);
   }
-  const hasAdditionalMovements = transactions.some((t) => !allowedTxIds.has(t.id));
+  const additionalMovementsCount = transactions.filter((t) => !allowedTxIds.has(t.id)).length;
 
-  const canDelete =
-    !hasClosedStatements && !nonPreexistingPlans && !postedPlanInterests && !hasAdditionalMovements;
+  const deleteBlockReason = buildCreditCardDeleteBlockReason({
+    hasClosedStatements,
+    postedPlanInterests,
+    nonPreexistingPlansCount,
+    additionalMovementsCount,
+  });
   return {
-    canDelete,
-    deleteBlockReason: canDelete
-      ? null
-      : 'No se puede eliminar una tarjeta con movimientos o extractos cerrados. Puedes archivarla cuando su saldo sea 0.',
+    canDelete: deleteBlockReason === null,
+    deleteBlockReason,
   };
 }
 

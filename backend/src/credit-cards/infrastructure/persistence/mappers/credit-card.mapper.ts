@@ -156,6 +156,7 @@ export class CreditCardMapper {
       accountingDate: String(entity.accountingDate),
       description: entity.description,
       originModule: entity.originModule,
+      originEntityId: entity.originEntityId ?? null,
       entries: (entity.entries || []).map((e) => ({
         accountId: e.accountId,
         entryType: e.entryType,
@@ -166,6 +167,7 @@ export class CreditCardMapper {
           ? {
               name: e.account.name,
               isCashOrBank: Boolean(e.account.isCashOrBank),
+              systemRole: e.account.systemRole ?? null,
             }
           : null,
       })),

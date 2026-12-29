@@ -79,6 +79,7 @@ function computeCalendarMonthNetPurchases(
   for (const tx of transactions) {
     if (excludedNetPurchaseIds.has(tx.id) || tx.originModule === 'BALANCE_ADJUSTMENT') continue;
     const entries = tx.entries || [];
+    if (entries.some((e) => e.account?.systemRole === 'CAPITAL')) continue;
     if (entries.some((e) => Boolean(e.account?.isCashOrBank))) continue;
 
     const netCredit = computeLiabilityNetCredit(entries, liabilityAccountId);

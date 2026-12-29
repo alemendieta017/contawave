@@ -13,7 +13,7 @@ import {
   Lock,
 } from 'lucide-react';
 import Link from 'next/link';
-import type { TransactionOriginModule } from '@sistema-contable/shared';
+import { getSubledgerOriginMeta, type TransactionOriginModule } from '@sistema-contable/shared';
 import { cn, formatCurrency, CurrencyInfo } from '../lib/utils';
 
 interface Entry {
@@ -38,34 +38,6 @@ interface Transaction {
   originModule?: TransactionOriginModule;
   originEntityId?: string | null;
   entries: Entry[];
-}
-
-function getOriginMeta(
-  originModule?: TransactionOriginModule,
-  originEntityId?: string | null,
-): { label: string; href: string | null } | null {
-  if (!originModule || originModule === 'MANUAL') return null;
-  switch (originModule) {
-    case 'COMMITMENT':
-      return {
-        label: 'Pagos y Cobros',
-        href: originEntityId ? `/commitments/${originEntityId}` : '/commitments',
-      };
-    case 'LOAN':
-      return {
-        label: 'Préstamos',
-        href: originEntityId ? `/loans/${originEntityId}` : '/loans',
-      };
-    case 'CREDIT_CARD':
-      return {
-        label: 'Tarjetas de Crédito',
-        href: originEntityId ? `/credit-cards/${originEntityId}` : '/credit-cards',
-      };
-    case 'BALANCE_ADJUSTMENT':
-      return { label: 'Ajuste de Saldo', href: '/accounts' };
-    default:
-      return { label: 'Módulo Vinculado', href: null };
-  }
 }
 
 interface DailyViewProps {
@@ -149,7 +121,7 @@ export default function DailyView({ transactions, onDelete, baseCurrency }: Dail
             <div className="space-y-1">
               {sortedDayTxs.map((tx) => {
                 const isExpanded = expandedTxId === tx.id;
-                const originMeta = getOriginMeta(tx.originModule, tx.originEntityId);
+                const originMeta = getSubledgerOriginMeta(tx.originModule, tx.originEntityId);
                 const isControlled = Boolean(originMeta);
 
                 // Check dominant type for icon

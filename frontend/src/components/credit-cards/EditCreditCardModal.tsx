@@ -759,10 +759,11 @@ export function EditCreditCardModal({
                 </button>
               )}
 
-              {card.canDelete && !confirmDelete && (
+              {!confirmDelete && (
                 <button
                   type="button"
-                  disabled={submitting}
+                  disabled={!card.canDelete || submitting}
+                  title={card.deleteBlockReason || undefined}
                   onClick={() => setConfirmDelete(true)}
                   className={CC_BTN_DESTRUCTIVE_OUTLINE}
                 >
@@ -772,8 +773,14 @@ export function EditCreditCardModal({
               )}
             </div>
 
-            {card.status === 'ACTIVE' && !card.canArchive && card.archiveBlockReason && (
-              <p className="text-xs text-muted-foreground">{card.archiveBlockReason}</p>
+            {((card.status === 'ACTIVE' && !card.canArchive && card.archiveBlockReason) ||
+              (!card.canDelete && card.deleteBlockReason)) && (
+              <div className="text-xs text-muted-foreground space-y-1">
+                {card.status === 'ACTIVE' && !card.canArchive && card.archiveBlockReason && (
+                  <p>{card.archiveBlockReason}</p>
+                )}
+                {!card.canDelete && card.deleteBlockReason && <p>{card.deleteBlockReason}</p>}
+              </div>
             )}
 
             {confirmDelete && (

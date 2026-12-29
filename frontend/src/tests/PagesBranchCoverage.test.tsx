@@ -516,8 +516,7 @@ describe('NewTransactionPage branch coverage', () => {
     ['LOAN', null, 'Préstamos', '/loans'],
     ['CREDIT_CARD', 'cc-9', 'Tarjetas de Crédito', '/credit-cards/cc-9'],
     ['CREDIT_CARD', null, 'Tarjetas de Crédito', '/credit-cards'],
-    ['BALANCE_ADJUSTMENT', 'a-1', 'su módulo de origen', '/accounts'],
-    ['UNKNOWN_MOD', null, 'su módulo de origen', '/commitments'],
+    ['UNKNOWN_MOD', null, 'Módulo Vinculado', '/commitments'],
   ])(
     'blocks edit for controlled origin %s (entity=%s)',
     async (originModule, originEntityId, label, href) => {
@@ -535,6 +534,26 @@ describe('NewTransactionPage branch coverage', () => {
       expect(screen.getByText(/no puede editarse manualmente/i)).toBeInTheDocument();
     },
   );
+
+  test('allows editing legacy BALANCE_ADJUSTMENT transaction from the ledger', async () => {
+    mockSearchParams = new URLSearchParams('edit=tx-adj');
+    (api.transactions.get as jest.Mock).mockResolvedValue({
+      id: 'tx-adj',
+      originModule: 'BALANCE_ADJUSTMENT',
+      originEntityId: 'cc-1',
+      accountingDate: '2026-05-10',
+      description: 'Ajuste legacy',
+      entries: [
+        { accountId: 'acc-1', entryType: 'DEBIT', amount: 100 },
+        { accountId: 'acc-2', entryType: 'CREDIT', amount: 100 },
+      ],
+    });
+
+    render(<NewTransactionPage />);
+
+    expect(await screen.findByTestId('free-journal-form')).toBeInTheDocument();
+    expect(screen.queryByText(/no puede editarse manualmente/i)).not.toBeInTheDocument();
+  });
 
   test('blocks clone for controlled origin and handles transaction get error', async () => {
     mockSearchParams = new URLSearchParams('cloneFrom=tx-ctrl');

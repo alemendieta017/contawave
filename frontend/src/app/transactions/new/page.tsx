@@ -9,6 +9,7 @@ import {
   TransactionMode,
   QuickOperationType,
   AccountType,
+  getSubledgerOriginMeta,
   type CreateTransactionRequest,
   type CreateCreditCardInstallmentPlanRequest,
   type CreditCardListItemDto,
@@ -140,33 +141,6 @@ function resolveInitialOperationType(typeParam: string | null): QuickOperationTy
   return QuickOperationType.EXPENSE;
 }
 
-function getControlledOriginMeta(
-  originModule: string,
-  originEntityId?: string | null,
-): { label: string; href: string } {
-  switch (originModule) {
-    case 'COMMITMENT':
-      return {
-        label: 'Pagos y Cobros',
-        href: originEntityId ? `/commitments/${originEntityId}` : '/commitments',
-      };
-    case 'LOAN':
-      return {
-        label: 'Préstamos',
-        href: originEntityId ? `/loans/${originEntityId}` : '/loans',
-      };
-    case 'CREDIT_CARD':
-      return {
-        label: 'Tarjetas de Crédito',
-        href: originEntityId ? `/credit-cards/${originEntityId}` : '/credit-cards',
-      };
-    case 'BALANCE_ADJUSTMENT':
-      return { label: 'su módulo de origen', href: '/accounts' };
-    default:
-      return { label: 'su módulo de origen', href: '/commitments' };
-  }
-}
-
 function getTransactionPageTitle(isEditMode: boolean, isCloneMode: boolean): string {
   if (isEditMode) return 'Editar Asiento Contable';
   if (isCloneMode) return 'Clonar Asiento Contable';
@@ -279,9 +253,12 @@ function TransactionPageContent() {
     try {
       const tx = await api.transactions.get(id);
       if (tx) {
-        if (tx.originModule && tx.originModule !== 'MANUAL') {
-          const originMeta = getControlledOriginMeta(tx.originModule, tx.originEntityId);
-          setControlledOrigin(originMeta);
+        const originMeta = getSubledgerOriginMeta(tx.originModule, tx.originEntityId);
+        if (originMeta) {
+          setControlledOrigin({
+            label: originMeta.label,
+            href: originMeta.href ?? '/commitments',
+          });
           setError(
             `Esta transacción es gestionada por ${originMeta.label} y no puede ${
               isEditMode ? 'editarse' : 'duplicarse'

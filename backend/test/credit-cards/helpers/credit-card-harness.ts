@@ -150,7 +150,9 @@ export function createInMemoryCardHarness() {
       const acc = accounts.get(e.accountId);
       return {
         ...e,
-        account: acc ? { name: acc.name, isCashOrBank: acc.isCashOrBank } : null,
+        account: acc
+          ? { name: acc.name, isCashOrBank: acc.isCashOrBank, systemRole: acc.systemRole ?? null }
+          : null,
       };
     }),
   });
@@ -489,6 +491,7 @@ export function createInMemoryCardHarness() {
         accountingDate: params.accountingDate,
         description: params.description,
         originModule: params.originModule || 'MANUAL',
+        originEntityId: params.originEntityId ?? null,
         entries: [debitEntry, creditEntry],
       };
       transactions.set(txId, tx);
@@ -533,6 +536,7 @@ export function createInMemoryCardHarness() {
         accountingDate: params.accountingDate,
         description: params.description,
         originModule: params.originModule || 'MANUAL',
+        originEntityId: params.originEntityId ?? null,
         entries,
       };
       transactions.set(txId, tx);

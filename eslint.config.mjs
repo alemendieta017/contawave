@@ -161,6 +161,61 @@ const FRONTEND_INPUT_MODE_SELECTOR = {
     'Numeric <input type="number"> must specify inputMode ("numeric" or "decimal") per AGENTS.md §3.3.',
 };
 
+const ORIGIN_OWNERSHIP_SYNTAX_SELECTORS = [
+  {
+    selector:
+      "BinaryExpression[operator='!=='][left.property.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+    message:
+      'Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks.',
+  },
+  {
+    selector:
+      "BinaryExpression[operator='!='][left.property.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+    message:
+      'Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks.',
+  },
+  {
+    selector:
+      "BinaryExpression[operator='!=='][left.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+    message:
+      'Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks.',
+  },
+  {
+    selector:
+      "BinaryExpression[operator='!='][left.name='originModule'][right.value='BALANCE_ADJUSTMENT']",
+    message:
+      'Use isSubledgerManagedOrigin() or getSubledgerOriginMeta() from @sistema-contable/shared instead of duplicating originModule ownership checks.',
+  },
+];
+
+const DOMAIN_ENUM_SYNTAX_SELECTORS = [
+  {
+    selector:
+      'TSPropertySignature[key.name=/^(systemRole|originModule|controlType)$/] TSStringKeyword',
+    message:
+      'Use strict shared enum types (SystemRole, TransactionOriginModule, ControlAccountType) from @sistema-contable/shared instead of raw string in domain models.',
+  },
+  {
+    selector:
+      'PropertyDefinition[key.name=/^(systemRole|originModule|controlType)$/] TSStringKeyword',
+    message:
+      'Use strict shared enum types (SystemRole, TransactionOriginModule, ControlAccountType) from @sistema-contable/shared instead of raw string in domain models.',
+  },
+];
+
+const FRONTEND_ORIGIN_SWITCH_SELECTORS = [
+  {
+    selector: "SwitchStatement[discriminant.property.name='originModule']",
+    message:
+      'Use getSubledgerOriginMeta() from @sistema-contable/shared instead of switching on originModule in frontend.',
+  },
+  {
+    selector: "SwitchStatement[discriminant.name='originModule']",
+    message:
+      'Use getSubledgerOriginMeta() from @sistema-contable/shared instead of switching on originModule in frontend.',
+  },
+];
+
 const DTO_IMPORT_PATTERNS = [
   ...BACKEND_SRC_IMPORT_PATTERNS,
   {
@@ -244,6 +299,7 @@ export default tseslint.config(
     files: ['backend/src/**/*.ts'],
     rules: {
       'no-restricted-imports': ['error', { patterns: BACKEND_SRC_IMPORT_PATTERNS }],
+      'no-restricted-syntax': ['error', ...ORIGIN_OWNERSHIP_SYNTAX_SELECTORS],
     },
   },
 
@@ -256,13 +312,41 @@ export default tseslint.config(
       'backend/src/shared/application/*.ts',
     ],
     rules: {
-      'no-restricted-syntax': ['error', LOOSE_FILE_SELECTOR],
+      'no-restricted-syntax': ['error', LOOSE_FILE_SELECTOR, ...ORIGIN_OWNERSHIP_SYNTAX_SELECTORS],
     },
   },
 
   // Domain layer purity (composable with backend/src)
   {
     files: ['backend/src/*/domain/**/*.ts', 'backend/src/shared/domain/**/*.ts'],
+    ignores: [
+      'backend/src/*/domain/*.ts',
+      'backend/src/shared/domain/*.ts',
+      'backend/src/credit-cards/**',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: DOMAIN_IMPORT_PATHS,
+          patterns: DOMAIN_IMPORT_PATTERNS,
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        ...ORIGIN_OWNERSHIP_SYNTAX_SELECTORS,
+        ...DOMAIN_ENUM_SYNTAX_SELECTORS,
+      ],
+    },
+  },
+
+  // Domain layer imports for credit-cards & loose domain files (rules composed elsewhere)
+  {
+    files: [
+      'backend/src/credit-cards/domain/**/*.ts',
+      'backend/src/*/domain/*.ts',
+      'backend/src/shared/domain/*.ts',
+    ],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -302,7 +386,11 @@ export default tseslint.config(
           patterns: [...APP_IMPORT_PATTERNS, ...MAPPER_IMPORT_PATTERNS],
         },
       ],
-      'no-restricted-syntax': ['error', ...MAPPER_SYNTAX_SELECTORS],
+      'no-restricted-syntax': [
+        'error',
+        ...MAPPER_SYNTAX_SELECTORS,
+        ...ORIGIN_OWNERSHIP_SYNTAX_SELECTORS,
+      ],
     },
   },
 
@@ -325,7 +413,11 @@ export default tseslint.config(
           patterns: [...BACKEND_SRC_IMPORT_PATTERNS, ...MAPPER_IMPORT_PATTERNS],
         },
       ],
-      'no-restricted-syntax': ['error', ...MAPPER_SYNTAX_SELECTORS],
+      'no-restricted-syntax': [
+        'error',
+        ...MAPPER_SYNTAX_SELECTORS,
+        ...ORIGIN_OWNERSHIP_SYNTAX_SELECTORS,
+      ],
     },
   },
 
@@ -352,13 +444,24 @@ export default tseslint.config(
       'backend/src/credit-cards/infrastructure/persistence/mappers/**/*.ts',
     ],
     rules: {
-      'no-restricted-syntax': ['error', CREDIT_CARD_TOLERANCE_SELECTOR],
+      'no-restricted-syntax': [
+        'error',
+        CREDIT_CARD_TOLERANCE_SELECTOR,
+        ...ORIGIN_OWNERSHIP_SYNTAX_SELECTORS,
+        ...DOMAIN_ENUM_SYNTAX_SELECTORS,
+      ],
     },
   },
   {
     files: ['backend/src/credit-cards/domain/*.ts', 'backend/src/credit-cards/application/*.ts'],
     rules: {
-      'no-restricted-syntax': ['error', LOOSE_FILE_SELECTOR, CREDIT_CARD_TOLERANCE_SELECTOR],
+      'no-restricted-syntax': [
+        'error',
+        LOOSE_FILE_SELECTOR,
+        CREDIT_CARD_TOLERANCE_SELECTOR,
+        ...ORIGIN_OWNERSHIP_SYNTAX_SELECTORS,
+        ...DOMAIN_ENUM_SYNTAX_SELECTORS,
+      ],
     },
   },
   {
@@ -367,7 +470,12 @@ export default tseslint.config(
       'backend/src/credit-cards/infrastructure/persistence/mappers/**/*.ts',
     ],
     rules: {
-      'no-restricted-syntax': ['error', ...MAPPER_SYNTAX_SELECTORS, CREDIT_CARD_TOLERANCE_SELECTOR],
+      'no-restricted-syntax': [
+        'error',
+        ...MAPPER_SYNTAX_SELECTORS,
+        CREDIT_CARD_TOLERANCE_SELECTOR,
+        ...ORIGIN_OWNERSHIP_SYNTAX_SELECTORS,
+      ],
     },
   },
 
@@ -388,6 +496,17 @@ export default tseslint.config(
 
   // Frontend UI guardrails
   {
+    files: ['frontend/src/**/*.ts'],
+    ignores: ['frontend/src/tests/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...ORIGIN_OWNERSHIP_SYNTAX_SELECTORS,
+        ...FRONTEND_ORIGIN_SWITCH_SELECTORS,
+      ],
+    },
+  },
+  {
     files: ['frontend/src/**/*.tsx'],
     ignores: ['frontend/src/tests/**'],
     rules: {
@@ -395,6 +514,8 @@ export default tseslint.config(
         'error',
         FRONTEND_INPUT_MODE_SELECTOR,
         CREDIT_CARD_TOLERANCE_SELECTOR,
+        ...ORIGIN_OWNERSHIP_SYNTAX_SELECTORS,
+        ...FRONTEND_ORIGIN_SWITCH_SELECTORS,
       ],
     },
   },

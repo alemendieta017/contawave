@@ -1,6 +1,7 @@
 import {
   addMonthsToPeriod,
   buildCreditCardCycleWindows,
+  buildCreditCardDeleteBlockReason,
   buildCreditCardInstallmentSchedule,
   clampDayToMonth,
   CloseOrAdjustStatementRequestSchema,
@@ -19,6 +20,7 @@ import {
   deriveCreditCardStatementStatus,
   formatStatementPeriodLabel,
   PreexistingInstallmentInputSchema,
+  recalculateCreditCardPaymentPlanPreview,
   RecordCreditCardPaymentRequestSchema,
   RecordCreditCardRefundRequestSchema,
   RefundInstallmentPlanRequestSchema,
@@ -881,6 +883,83 @@ describe('credit-cards contracts & domain engine', () => {
       expect(plan.rows[0].warnings.some((w) => w.code === 'USAGE_EXCEEDS_Q2_BUDGET')).toBe(true);
       expect(plan.summary.monthsWithFinancingCount).toBeGreaterThanOrEqual(1);
       expect(plan.summary.monthsExceedingLimitCount).toBeGreaterThanOrEqual(1);
+
+      const prepaidPreview = recalculateCreditCardPaymentPlanPreview(plan, [
+        { duePeriod: '2026-05', plannedUsage: 0, plannedPayment: 5000 },
+      ]);
+      expect(prepaidPreview.rows[0].statusLabel).toBe('PREPAID');
+      expect(prepaidPreview.rows[0].endingCreditBalance).toBeGreaterThan(0);
+      expect(prepaidPreview.warnings.some((w) => w.code === 'UNAPPLIED_CREDIT_BALANCE')).toBe(true);
+      expect(prepaidPreview.summary.endingCreditBalanceNative).toBeGreaterThan(0);
+
+      const withoutCascadeBase = recalculateCreditCardPaymentPlanPreview(
+        { ...plan, cascadeBaseState: undefined },
+        [],
+      );
+      expect(withoutCascadeBase.rows).toHaveLength(4);
+    });
+
+    it('builds actionable delete block reasons for all combinations', () => {
+      expect(
+        buildCreditCardDeleteBlockReason({
+          hasClosedStatements: false,
+          postedPlanInterests: false,
+          nonPreexistingPlansCount: 0,
+          additionalMovementsCount: 0,
+        }),
+      ).toBeNull();
+      expect(
+        buildCreditCardDeleteBlockReason({
+          hasClosedStatements: true,
+          postedPlanInterests: false,
+          nonPreexistingPlansCount: 0,
+          additionalMovementsCount: 0,
+        }),
+      ).toContain('extractos cerrados');
+      expect(
+        buildCreditCardDeleteBlockReason({
+          hasClosedStatements: false,
+          postedPlanInterests: true,
+          nonPreexistingPlansCount: 0,
+          additionalMovementsCount: 0,
+        }),
+      ).toContain('extractos cerrados');
+      expect(
+        buildCreditCardDeleteBlockReason({
+          hasClosedStatements: false,
+          postedPlanInterests: false,
+          nonPreexistingPlansCount: 1,
+          additionalMovementsCount: 0,
+        }),
+      ).toContain('Elimínala');
+      expect(
+        buildCreditCardDeleteBlockReason({
+          hasClosedStatements: false,
+          postedPlanInterests: false,
+          nonPreexistingPlansCount: 0,
+          additionalMovementsCount: 1,
+        }),
+      ).toContain('Elimínalo');
+      expect(
+        buildCreditCardDeleteBlockReason({
+          hasClosedStatements: false,
+          postedPlanInterests: false,
+          nonPreexistingPlansCount: 2,
+          additionalMovementsCount: 3,
+        }),
+      ).toBe(
+        'Tiene 2 compras en cuotas y 3 movimientos registrados. Elimínalos primero para poder eliminar la tarjeta, o archívala cuando su deuda sea 0.',
+      );
+      expect(
+        buildCreditCardDeleteBlockReason({
+          hasClosedStatements: false,
+          postedPlanInterests: false,
+          nonPreexistingPlansCount: 1,
+          additionalMovementsCount: 1,
+        }),
+      ).toBe(
+        'Tiene 1 compra en cuotas y 1 movimiento registrados. Elimínalos primero para poder eliminar la tarjeta, o archívala cuando su deuda sea 0.',
+      );
     });
   });
 });

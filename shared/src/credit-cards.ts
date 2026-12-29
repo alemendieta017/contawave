@@ -445,13 +445,23 @@ export type UpsertCreditCardPaymentPlanRequest = z.infer<
 >;
 
 export type CreditCardPaymentPlanWarningCode =
-  'EXCEEDS_CREDIT_LIMIT' | 'BELOW_MINIMUM_PAYMENT' | 'USAGE_EXCEEDS_Q2_BUDGET';
+  | 'EXCEEDS_CREDIT_LIMIT'
+  | 'BELOW_MINIMUM_PAYMENT'
+  | 'USAGE_EXCEEDS_Q2_BUDGET'
+  | 'UNAPPLIED_CREDIT_BALANCE';
 
 export interface CreditCardPaymentPlanWarningDto {
   code: CreditCardPaymentPlanWarningCode;
   duePeriod: string;
   message: string;
   severity: 'warning' | 'info';
+}
+
+export interface CreditCardPaymentPlanCascadeBaseState {
+  initialCreditBalance: number;
+  paidInWindow0: number;
+  paidAfterClosing1InM0: number;
+  q2BudgetOutflowBaseByPeriod?: Record<string, number>;
 }
 
 export interface CreditCardPaymentPlanRowDto {
@@ -464,6 +474,8 @@ export interface CreditCardPaymentPlanRowDto {
   baseDue: number;
   carryFinancedIn: number;
   carryPlannedUsageIn: number;
+  carryCreditIn: number;
+  creditApplied: number;
   debtOfMonth: number;
   plannedUsage: number;
   realCardPurchasesInMonth: number;
@@ -477,10 +489,11 @@ export interface CreditCardPaymentPlanRowDto {
   forecastInflowNative: number;
   forecastInflowBase: number;
   endingFinanced: number;
+  endingCreditBalance: number;
   futureInstallmentsCapital: number;
   projectedTotalBalance: number;
   minimumPayment: number | null;
-  statusLabel: 'TOTALERO' | 'FINANCED' | 'EXCEEDS_LIMIT';
+  statusLabel: 'TOTALERO' | 'FINANCED' | 'PREPAID' | 'EXCEEDS_LIMIT';
   warnings: CreditCardPaymentPlanWarningDto[];
 }
 
@@ -492,6 +505,7 @@ export interface CreditCardPaymentPlanResponse {
   rateToBase: number;
   creditLimit: number | null;
   monthsCount: number;
+  cascadeBaseState?: CreditCardPaymentPlanCascadeBaseState;
   rows: CreditCardPaymentPlanRowDto[];
   warnings: CreditCardPaymentPlanWarningDto[];
   summary: {
@@ -501,6 +515,7 @@ export interface CreditCardPaymentPlanResponse {
     totalPlannedPaymentsBase: number;
     monthsWithFinancingCount: number;
     monthsExceedingLimitCount: number;
+    endingCreditBalanceNative: number;
   };
 }
 
@@ -1561,7 +1576,6 @@ function resolveMovementOriginModule(
   kind: RawCardLedgerMovement['kind'],
 ): CreditCardMovementDto['originModule'] {
   if (kind === 'OPENING_BALANCE') return 'CREDIT_CARD';
-  if (kind === 'BALANCE_ADJUSTMENT') return 'BALANCE_ADJUSTMENT';
   return 'MANUAL';
 }
 
@@ -1619,7 +1633,7 @@ function appendLedgerMovements(params: {
       naturalPeriod,
       effectivePeriod,
       isOverridden,
-      canEditInline: !isSystemKind,
+      canEditInline: mv.kind !== 'OPENING_BALANCE',
       canDeferToNext:
         !isSystemKind && !isOverridden && windowByPeriod.has(addMonthsToPeriod(naturalPeriod, 1)),
       canRevertDefer: !isSystemKind && isOverridden,
@@ -2313,8 +2327,8 @@ function computePaymentPlanRowCashflow(params: {
   paidAfterClosing: number;
   forecastOutflowNative: number;
   endingFinanced: number;
+  creditGenerated: number;
   nextEarlyPaidForM1: number;
-  overpaidCredit: number;
 } {
   const {
     index,
@@ -2326,58 +2340,49 @@ function computePaymentPlanRowCashflow(params: {
     decimals,
   } = params;
 
+  let paidAfterClosing = 0;
+  let forecastOutflowNative = effectivePayment;
+  let settled = effectivePayment;
+  let nextEarlyPaidForM1 = earlyPaidForM1;
+
   if (index === 0) {
     const remAfterWin0 = roundCreditCardMoney(
       Math.max(0, effectivePayment - paidInWindow0),
       decimals,
     );
-    const overpaidCredit = roundCreditCardMoney(Math.max(0, paidInWindow0 - debtOfMonth), decimals);
     const appliedLateInM0 = roundCreditCardMoney(
       Math.min(remAfterWin0, paidAfterClosing1InM0),
       decimals,
     );
-    const nextEarlyPaidForM1 = roundCreditCardMoney(
+    nextEarlyPaidForM1 = roundCreditCardMoney(
       Math.max(0, paidAfterClosing1InM0 - appliedLateInM0),
       decimals,
     );
-    const paidAfterClosing = roundCreditCardMoney(paidInWindow0 + appliedLateInM0, decimals);
-    const settled0 = Math.max(effectivePayment, paidAfterClosing);
-    return {
-      paidAfterClosing,
-      forecastOutflowNative: roundCreditCardMoney(
-        Math.max(0, remAfterWin0 - appliedLateInM0),
-        decimals,
-      ),
-      endingFinanced: roundCreditCardMoney(Math.max(0, debtOfMonth - settled0), decimals),
-      nextEarlyPaidForM1,
-      overpaidCredit,
-    };
-  }
-
-  if (index === 1) {
+    paidAfterClosing = roundCreditCardMoney(paidInWindow0 + appliedLateInM0, decimals);
+    forecastOutflowNative = roundCreditCardMoney(
+      Math.max(0, remAfterWin0 - appliedLateInM0),
+      decimals,
+    );
+    settled = Math.max(effectivePayment, paidAfterClosing);
+  } else if (index === 1) {
     const appliedEarly1 = roundCreditCardMoney(
       Math.min(effectivePayment, earlyPaidForM1),
       decimals,
     );
-    const settled1 = Math.max(effectivePayment, appliedEarly1);
-    return {
-      paidAfterClosing: appliedEarly1,
-      forecastOutflowNative: roundCreditCardMoney(
-        Math.max(0, effectivePayment - appliedEarly1),
-        decimals,
-      ),
-      endingFinanced: roundCreditCardMoney(Math.max(0, debtOfMonth - settled1), decimals),
-      nextEarlyPaidForM1: earlyPaidForM1,
-      overpaidCredit: 0,
-    };
+    paidAfterClosing = appliedEarly1;
+    forecastOutflowNative = roundCreditCardMoney(
+      Math.max(0, effectivePayment - appliedEarly1),
+      decimals,
+    );
+    settled = Math.max(effectivePayment, earlyPaidForM1);
   }
 
   return {
-    paidAfterClosing: 0,
-    forecastOutflowNative: effectivePayment,
-    endingFinanced: roundCreditCardMoney(Math.max(0, debtOfMonth - effectivePayment), decimals),
-    nextEarlyPaidForM1: earlyPaidForM1,
-    overpaidCredit: 0,
+    paidAfterClosing,
+    forecastOutflowNative,
+    endingFinanced: roundCreditCardMoney(Math.max(0, debtOfMonth - settled), decimals),
+    creditGenerated: roundCreditCardMoney(Math.max(0, settled - debtOfMonth), decimals),
+    nextEarlyPaidForM1,
   };
 }
 
@@ -2387,6 +2392,8 @@ function collectPaymentPlanRowWarnings(params: {
   creditLimit: number | null;
   minimumPayment: number | null;
   debtOfMonth: number;
+  preCreditDebt: number;
+  creditApplied: number;
   effectivePayment: number;
   plannedUsage: number;
   rateToBase: number;
@@ -2398,6 +2405,8 @@ function collectPaymentPlanRowWarnings(params: {
     creditLimit,
     minimumPayment,
     debtOfMonth,
+    preCreditDebt,
+    creditApplied,
     effectivePayment,
     plannedUsage,
     rateToBase,
@@ -2425,7 +2434,8 @@ function collectPaymentPlanRowWarnings(params: {
     minimumPayment !== null &&
     minimumPayment > 0 &&
     debtOfMonth > CREDIT_CARD_BALANCE_TOLERANCE &&
-    effectivePayment + CREDIT_CARD_BALANCE_TOLERANCE < Math.min(minimumPayment, debtOfMonth)
+    effectivePayment + creditApplied + CREDIT_CARD_BALANCE_TOLERANCE <
+      Math.min(minimumPayment, preCreditDebt)
   ) {
     warnings.push({
       code: 'BELOW_MINIMUM_PAYMENT',
@@ -2455,9 +2465,11 @@ function collectPaymentPlanRowWarnings(params: {
 function resolvePaymentPlanStatusLabel(
   exceedsCreditLimit: boolean,
   endingFinanced: number,
+  endingCreditBalance: number,
 ): CreditCardPaymentPlanRowDto['statusLabel'] {
   if (exceedsCreditLimit) return 'EXCEEDS_LIMIT';
   if (endingFinanced > CREDIT_CARD_BALANCE_TOLERANCE) return 'FINANCED';
+  if (endingCreditBalance > CREDIT_CARD_BALANCE_TOLERANCE) return 'PREPAID';
   return 'TOTALERO';
 }
 
@@ -2527,11 +2539,328 @@ function resolveSavedPlanAmounts(
       ? roundCreditCardMoney(Math.max(0, savedItem.plannedPayment), decimals)
       : null;
   const isTotalero = plannedPayment === null;
+  // Do NOT silently truncate explicit plannedPayment — excess generates endingCreditBalance.
   const effectivePayment =
     plannedPayment !== null
-      ? roundCreditCardMoney(Math.min(debtOfMonth, plannedPayment), decimals)
+      ? roundCreditCardMoney(Math.max(0, plannedPayment), decimals)
       : debtOfMonth;
   return { plannedUsage, plannedPayment, isTotalero, effectivePayment };
+}
+
+export interface CreditCardPaymentPlanBaseRowDescriptor {
+  duePeriod: string;
+  duePeriodLabel: string;
+  statementPeriod: string;
+  statementClosingDate: string;
+  statementDueDate: string;
+  periodStatus: 'ACTUAL' | 'PROYECTADO';
+  baseDue: number;
+  realCardPurchasesInMonth: number;
+  futureInstallmentsCapital: number;
+  minimumPayment: number | null;
+}
+
+export interface RunCreditCardPaymentPlanCascadeInput {
+  creditCardId: string;
+  currencyCode: string;
+  currencySymbol: string;
+  decimalPlaces: number;
+  rateToBase: number;
+  creditLimit: number | null;
+  monthsCount: number;
+  baseRows: CreditCardPaymentPlanBaseRowDescriptor[];
+  planByDuePeriod: Map<string, CreditCardPaymentPlanItemInput>;
+  cascadeBaseState: CreditCardPaymentPlanCascadeBaseState;
+}
+
+export function runCreditCardPaymentPlanCascade(
+  input: RunCreditCardPaymentPlanCascadeInput,
+): CreditCardPaymentPlanResponse {
+  const decimals = input.decimalPlaces ?? 0;
+  const rateToBase = input.rateToBase > 0 ? input.rateToBase : 1;
+  const {
+    initialCreditBalance,
+    paidInWindow0,
+    paidAfterClosing1InM0,
+    q2BudgetOutflowBaseByPeriod,
+  } = input.cascadeBaseState;
+
+  const rows: CreditCardPaymentPlanRowDto[] = [];
+  const allWarnings: CreditCardPaymentPlanWarningDto[] = [];
+
+  let carryFinanced = 0;
+  let carryPlannedUsage = 0;
+  let carryCreditBalance = roundCreditCardMoney(Math.max(0, initialCreditBalance), decimals);
+  let earlyPaidForM1 = 0;
+
+  let totalPlannedUsageNative = 0;
+  let totalPlannedPaymentsNative = 0;
+  let monthsWithFinancingCount = 0;
+  let monthsExceedingLimitCount = 0;
+  const rowsCount = input.baseRows.length;
+
+  for (let i = 0; i < rowsCount; i++) {
+    const desc = input.baseRows[i];
+    const isActual = desc.periodStatus === 'ACTUAL';
+
+    const carryFinancedIn = roundCreditCardMoney(carryFinanced, decimals);
+    const carryPlannedUsageIn = roundCreditCardMoney(carryPlannedUsage, decimals);
+    const carryCreditIn = roundCreditCardMoney(carryCreditBalance, decimals);
+
+    const preCreditDebt = roundCreditCardMoney(
+      Math.max(0, carryFinancedIn + carryPlannedUsageIn + desc.baseDue),
+      decimals,
+    );
+    const creditApplied = roundCreditCardMoney(Math.min(preCreditDebt, carryCreditIn), decimals);
+    const remainingCreditAfterDebt = roundCreditCardMoney(
+      Math.max(0, carryCreditIn - creditApplied),
+      decimals,
+    );
+    const debtOfMonth = roundCreditCardMoney(Math.max(0, preCreditDebt - creditApplied), decimals);
+
+    const { plannedUsage, plannedPayment, isTotalero, effectivePayment } = resolveSavedPlanAmounts(
+      input.planByDuePeriod.get(desc.duePeriod),
+      debtOfMonth,
+      decimals,
+    );
+
+    const cashflow = computePaymentPlanRowCashflow({
+      index: i,
+      debtOfMonth,
+      effectivePayment,
+      paidInWindow0,
+      paidAfterClosing1InM0,
+      earlyPaidForM1,
+      decimals,
+    });
+    earlyPaidForM1 = cashflow.nextEarlyPaidForM1;
+    const endingCreditBalance = roundCreditCardMoney(
+      remainingCreditAfterDebt + cashflow.creditGenerated,
+      decimals,
+    );
+
+    const realCardPurchasesInMonth = isActual
+      ? roundCreditCardMoney(Math.max(0, desc.realCardPurchasesInMonth || 0), decimals)
+      : 0;
+    const effectivePlannedUsage = isActual
+      ? roundCreditCardMoney(Math.max(0, plannedUsage - realCardPurchasesInMonth), decimals)
+      : plannedUsage;
+    const futureInstallmentsCapital = roundCreditCardMoney(
+      desc.futureInstallmentsCapital || 0,
+      decimals,
+    );
+    const projectedTotalBalance = roundCreditCardMoney(
+      cashflow.endingFinanced -
+        endingCreditBalance +
+        effectivePlannedUsage +
+        futureInstallmentsCapital,
+      decimals,
+    );
+
+    const { warnings: rowWarnings, exceedsCreditLimit } = collectPaymentPlanRowWarnings({
+      duePeriod: desc.duePeriod,
+      projectedTotalBalance,
+      creditLimit: input.creditLimit,
+      minimumPayment: desc.minimumPayment,
+      debtOfMonth,
+      preCreditDebt,
+      creditApplied,
+      effectivePayment,
+      plannedUsage,
+      rateToBase,
+      q2BudgetOutflowBaseByPeriod,
+    });
+
+    if (i === rowsCount - 1 && endingCreditBalance > CREDIT_CARD_BALANCE_TOLERANCE) {
+      rowWarnings.push({
+        code: 'UNAPPLIED_CREDIT_BALANCE',
+        duePeriod: desc.duePeriod,
+        severity: 'warning',
+        message: `Los pagos planificados superan la deuda proyectada de los próximos ${input.monthsCount} meses y dejan un saldo a favor al final del período.`,
+      });
+    }
+
+    allWarnings.push(...rowWarnings);
+    monthsExceedingLimitCount += exceedsCreditLimit ? 1 : 0;
+    monthsWithFinancingCount += cashflow.endingFinanced > CREDIT_CARD_BALANCE_TOLERANCE ? 1 : 0;
+
+    totalPlannedUsageNative = roundCreditCardMoney(
+      totalPlannedUsageNative + plannedUsage,
+      decimals,
+    );
+    totalPlannedPaymentsNative = roundCreditCardMoney(
+      totalPlannedPaymentsNative + effectivePayment,
+      decimals,
+    );
+
+    rows.push({
+      duePeriod: desc.duePeriod,
+      duePeriodLabel: desc.duePeriodLabel,
+      statementPeriod: desc.statementPeriod,
+      statementClosingDate: desc.statementClosingDate,
+      statementDueDate: desc.statementDueDate,
+      periodStatus: desc.periodStatus,
+      baseDue: desc.baseDue,
+      carryFinancedIn,
+      carryPlannedUsageIn,
+      carryCreditIn,
+      creditApplied,
+      debtOfMonth,
+      plannedUsage,
+      realCardPurchasesInMonth,
+      effectivePlannedUsage,
+      plannedPayment,
+      effectivePayment,
+      isTotalero,
+      paidAfterClosing: cashflow.paidAfterClosing,
+      forecastOutflowNative: cashflow.forecastOutflowNative,
+      forecastOutflowBase: roundCreditCardMoney(cashflow.forecastOutflowNative * rateToBase, 4),
+      forecastInflowNative: effectivePlannedUsage,
+      forecastInflowBase: roundCreditCardMoney(effectivePlannedUsage * rateToBase, 4),
+      endingFinanced: cashflow.endingFinanced,
+      endingCreditBalance,
+      futureInstallmentsCapital,
+      projectedTotalBalance,
+      minimumPayment: desc.minimumPayment,
+      statusLabel: resolvePaymentPlanStatusLabel(
+        exceedsCreditLimit,
+        cashflow.endingFinanced,
+        endingCreditBalance,
+      ),
+      warnings: rowWarnings,
+    });
+
+    carryFinanced = cashflow.endingFinanced;
+    carryPlannedUsage = effectivePlannedUsage;
+    carryCreditBalance = endingCreditBalance;
+  }
+
+  return {
+    creditCardId: input.creditCardId,
+    currencyCode: input.currencyCode,
+    currencySymbol: input.currencySymbol,
+    decimalPlaces: decimals,
+    rateToBase,
+    creditLimit: input.creditLimit,
+    monthsCount: input.monthsCount,
+    cascadeBaseState: {
+      initialCreditBalance,
+      paidInWindow0,
+      paidAfterClosing1InM0,
+      q2BudgetOutflowBaseByPeriod,
+    },
+    rows,
+    warnings: allWarnings,
+    summary: {
+      totalPlannedUsageNative,
+      totalPlannedUsageBase: roundCreditCardMoney(totalPlannedUsageNative * rateToBase, 4),
+      totalPlannedPaymentsNative,
+      totalPlannedPaymentsBase: roundCreditCardMoney(totalPlannedPaymentsNative * rateToBase, 4),
+      monthsWithFinancingCount,
+      monthsExceedingLimitCount,
+      endingCreditBalanceNative: rows.length > 0 ? rows[rows.length - 1].endingCreditBalance : 0,
+    },
+  };
+}
+
+export function recalculateCreditCardPaymentPlanPreview(
+  basePlan: CreditCardPaymentPlanResponse,
+  overrides: CreditCardPaymentPlanItemInput[],
+): CreditCardPaymentPlanResponse {
+  const overrideMap = new Map<string, CreditCardPaymentPlanItemInput>();
+  for (const item of overrides) {
+    overrideMap.set(item.duePeriod, item);
+  }
+
+  const planByDuePeriod = new Map<string, CreditCardPaymentPlanItemInput>();
+  const baseRows: CreditCardPaymentPlanBaseRowDescriptor[] = basePlan.rows.map((row) => {
+    const ov = overrideMap.get(row.duePeriod);
+    planByDuePeriod.set(
+      row.duePeriod,
+      ov ?? {
+        duePeriod: row.duePeriod,
+        plannedUsage: row.plannedUsage,
+        plannedPayment: row.plannedPayment,
+      },
+    );
+    return {
+      duePeriod: row.duePeriod,
+      duePeriodLabel: row.duePeriodLabel,
+      statementPeriod: row.statementPeriod,
+      statementClosingDate: row.statementClosingDate,
+      statementDueDate: row.statementDueDate,
+      periodStatus: row.periodStatus,
+      baseDue: row.baseDue,
+      realCardPurchasesInMonth: row.realCardPurchasesInMonth,
+      futureInstallmentsCapital: row.futureInstallmentsCapital,
+      minimumPayment: row.minimumPayment,
+    };
+  });
+
+  const cascadeBaseState: CreditCardPaymentPlanCascadeBaseState = basePlan.cascadeBaseState ?? {
+    initialCreditBalance: basePlan.rows[0]?.carryCreditIn ?? 0,
+    paidInWindow0: basePlan.rows[0]?.paidAfterClosing ?? 0,
+    paidAfterClosing1InM0: 0,
+  };
+
+  return runCreditCardPaymentPlanCascade({
+    creditCardId: basePlan.creditCardId,
+    currencyCode: basePlan.currencyCode,
+    currencySymbol: basePlan.currencySymbol,
+    decimalPlaces: basePlan.decimalPlaces,
+    rateToBase: basePlan.rateToBase,
+    creditLimit: basePlan.creditLimit,
+    monthsCount: basePlan.monthsCount,
+    baseRows,
+    planByDuePeriod,
+    cascadeBaseState,
+  });
+}
+
+export interface CreditCardDeleteBlockContext {
+  hasClosedStatements: boolean;
+  postedPlanInterests: boolean;
+  nonPreexistingPlansCount: number;
+  additionalMovementsCount: number;
+}
+
+function formatItemCount(count: number, singular: string, plural: string): string {
+  return count === 1 ? `1 ${singular}` : `${count} ${plural}`;
+}
+
+export function buildCreditCardDeleteBlockReason(ctx: CreditCardDeleteBlockContext): string | null {
+  const {
+    hasClosedStatements,
+    postedPlanInterests,
+    nonPreexistingPlansCount,
+    additionalMovementsCount,
+  } = ctx;
+
+  if (hasClosedStatements || postedPlanInterests) {
+    return 'Tiene extractos cerrados y no se puede eliminar. Puedes archivarla cuando su deuda sea 0.';
+  }
+
+  const totalItems = nonPreexistingPlansCount + additionalMovementsCount;
+  if (totalItems === 0) return null;
+
+  if (totalItems === 1) {
+    const label =
+      nonPreexistingPlansCount === 1 ? '1 compra en cuotas registrada' : '1 movimiento registrado';
+    return `Tiene ${label}. Elimínala primero para poder eliminar la tarjeta, o archívala cuando su deuda sea 0.`.replace(
+      'Elimínala',
+      nonPreexistingPlansCount === 1 ? 'Elimínala' : 'Elimínalo',
+    );
+  }
+
+  const parts: string[] = [];
+  if (nonPreexistingPlansCount > 0) {
+    parts.push(formatItemCount(nonPreexistingPlansCount, 'compra en cuotas', 'compras en cuotas'));
+  }
+  if (additionalMovementsCount > 0) {
+    parts.push(formatItemCount(additionalMovementsCount, 'movimiento', 'movimientos'));
+  }
+
+  return `Tiene ${parts.join(' y ')} registrados. Elimínalos primero para poder eliminar la tarjeta, o archívala cuando su deuda sea 0.`;
 }
 
 export function computeCreditCardPaymentPlan(
@@ -2582,20 +2911,8 @@ export function computeCreditCardPaymentPlan(
     decimals,
   );
 
-  const rows: CreditCardPaymentPlanRowDto[] = [];
-  const allWarnings: CreditCardPaymentPlanWarningDto[] = [];
-
-  let carryFinanced = 0;
-  let carryPlannedUsage = 0;
-  let carryCreditBalance = 0;
-  let earlyPaidForM1 = 0;
-
-  let totalPlannedUsageNative = 0;
-  let totalPlannedPaymentsNative = 0;
-  let monthsWithFinancingCount = 0;
-  let monthsExceedingLimitCount = 0;
-
-  for (const desc of monthDescriptors) {
+  let initialCreditBalance = 0;
+  const baseRows: CreditCardPaymentPlanBaseRowDescriptor[] = monthDescriptors.map((desc) => {
     const isActual = desc.index === 0;
     const { rawBaseDue, extraCreditBalance } = resolveCycleRawBaseDue({
       index: desc.index,
@@ -2604,56 +2921,15 @@ export function computeCreditCardPaymentPlan(
       activeScheduledInstallments,
       decimals,
     });
-    carryCreditBalance = roundCreditCardMoney(carryCreditBalance + extraCreditBalance, decimals);
-
-    const carryFinancedIn = roundCreditCardMoney(carryFinanced, decimals);
-    const carryPlannedUsageIn = roundCreditCardMoney(carryPlannedUsage, decimals);
-    const preCreditDebt = roundCreditCardMoney(
-      Math.max(0, carryFinancedIn + carryPlannedUsageIn + rawBaseDue),
-      decimals,
-    );
-    const creditApplied = roundCreditCardMoney(
-      Math.min(preCreditDebt, carryCreditBalance),
-      decimals,
-    );
-    carryCreditBalance = roundCreditCardMoney(
-      Math.max(0, carryCreditBalance - creditApplied),
-      decimals,
-    );
-
-    const debtOfMonth = roundCreditCardMoney(Math.max(0, preCreditDebt - creditApplied), decimals);
-    const { plannedUsage, plannedPayment, isTotalero, effectivePayment } = resolveSavedPlanAmounts(
-      planByDuePeriod.get(desc.duePeriod),
-      debtOfMonth,
-      decimals,
-    );
-
-    const cashflow = computePaymentPlanRowCashflow({
-      index: desc.index,
-      debtOfMonth,
-      effectivePayment,
-      paidInWindow0,
-      paidAfterClosing1InM0,
-      earlyPaidForM1,
-      decimals,
-    });
-    earlyPaidForM1 = cashflow.nextEarlyPaidForM1;
-    carryCreditBalance = roundCreditCardMoney(
-      carryCreditBalance + cashflow.overpaidCredit,
-      decimals,
-    );
-
+    if (isActual) {
+      initialCreditBalance = roundCreditCardMoney(Math.max(0, extraCreditBalance), decimals);
+    }
     const realCardPurchasesInMonth = isActual
       ? roundCreditCardMoney(
           Math.max(0, input.calendarMonthNetPurchases[desc.duePeriod] || 0),
           decimals,
         )
       : 0;
-    const effectivePlannedUsage = roundCreditCardMoney(
-      Math.max(0, plannedUsage - realCardPurchasesInMonth),
-      decimals,
-    );
-
     const futureInstallmentsCapital = roundCreditCardMoney(
       activeScheduledInstallments
         .filter((inst) => comparePeriods(inst.targetStatementPeriod, desc.statementPeriod) > 0)
@@ -2661,37 +2937,7 @@ export function computeCreditCardPaymentPlan(
       decimals,
     );
 
-    const projectedTotalBalance = roundCreditCardMoney(
-      cashflow.endingFinanced + effectivePlannedUsage + futureInstallmentsCapital,
-      decimals,
-    );
-
-    const minimumPayment = desc.cycle?.minimumPayment ?? null;
-    const { warnings: rowWarnings, exceedsCreditLimit } = collectPaymentPlanRowWarnings({
-      duePeriod: desc.duePeriod,
-      projectedTotalBalance,
-      creditLimit: input.creditLimit,
-      minimumPayment,
-      debtOfMonth,
-      effectivePayment,
-      plannedUsage,
-      rateToBase,
-      q2BudgetOutflowBaseByPeriod: input.q2BudgetOutflowBaseByPeriod,
-    });
-    allWarnings.push(...rowWarnings);
-    monthsExceedingLimitCount += exceedsCreditLimit ? 1 : 0;
-    monthsWithFinancingCount += cashflow.endingFinanced > CREDIT_CARD_BALANCE_TOLERANCE ? 1 : 0;
-
-    totalPlannedUsageNative = roundCreditCardMoney(
-      totalPlannedUsageNative + plannedUsage,
-      decimals,
-    );
-    totalPlannedPaymentsNative = roundCreditCardMoney(
-      totalPlannedPaymentsNative + effectivePayment,
-      decimals,
-    );
-
-    rows.push({
+    return {
       duePeriod: desc.duePeriod,
       duePeriodLabel: formatStatementPeriodLabel(desc.duePeriod),
       statementPeriod: desc.statementPeriod,
@@ -2699,33 +2945,13 @@ export function computeCreditCardPaymentPlan(
       statementDueDate: desc.dueDate,
       periodStatus: isActual ? 'ACTUAL' : 'PROYECTADO',
       baseDue: rawBaseDue,
-      carryFinancedIn,
-      carryPlannedUsageIn,
-      debtOfMonth,
-      plannedUsage,
       realCardPurchasesInMonth,
-      effectivePlannedUsage,
-      plannedPayment,
-      effectivePayment,
-      isTotalero,
-      paidAfterClosing: cashflow.paidAfterClosing,
-      forecastOutflowNative: cashflow.forecastOutflowNative,
-      forecastOutflowBase: roundCreditCardMoney(cashflow.forecastOutflowNative * rateToBase, 4),
-      forecastInflowNative: effectivePlannedUsage,
-      forecastInflowBase: roundCreditCardMoney(effectivePlannedUsage * rateToBase, 4),
-      endingFinanced: cashflow.endingFinanced,
       futureInstallmentsCapital,
-      projectedTotalBalance,
-      minimumPayment,
-      statusLabel: resolvePaymentPlanStatusLabel(exceedsCreditLimit, cashflow.endingFinanced),
-      warnings: rowWarnings,
-    });
+      minimumPayment: desc.cycle?.minimumPayment ?? null,
+    };
+  });
 
-    carryFinanced = cashflow.endingFinanced;
-    carryPlannedUsage = effectivePlannedUsage;
-  }
-
-  return {
+  return runCreditCardPaymentPlanCascade({
     creditCardId: input.creditCardId,
     currencyCode: input.currencyCode,
     currencySymbol: input.currencySymbol,
@@ -2733,15 +2959,13 @@ export function computeCreditCardPaymentPlan(
     rateToBase,
     creditLimit: input.creditLimit,
     monthsCount,
-    rows,
-    warnings: allWarnings,
-    summary: {
-      totalPlannedUsageNative,
-      totalPlannedUsageBase: roundCreditCardMoney(totalPlannedUsageNative * rateToBase, 4),
-      totalPlannedPaymentsNative,
-      totalPlannedPaymentsBase: roundCreditCardMoney(totalPlannedPaymentsNative * rateToBase, 4),
-      monthsWithFinancingCount,
-      monthsExceedingLimitCount,
+    baseRows,
+    planByDuePeriod,
+    cascadeBaseState: {
+      initialCreditBalance,
+      paidInWindow0,
+      paidAfterClosing1InM0,
+      q2BudgetOutflowBaseByPeriod: input.q2BudgetOutflowBaseByPeriod,
     },
-  };
+  });
 }

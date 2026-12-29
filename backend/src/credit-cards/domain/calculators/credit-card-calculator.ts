@@ -32,11 +32,12 @@ function resolveMovementKind(
   openingTransactionId: string | null,
   netCredit: number,
   touchesCash: boolean,
+  isCapitalCounterpart: boolean,
 ): RawCardLedgerMovement['kind'] {
   if (openingTransactionId && tx.id === openingTransactionId) {
     return 'OPENING_BALANCE';
   }
-  if (tx.originModule === 'BALANCE_ADJUSTMENT') {
+  if (tx.originModule === 'BALANCE_ADJUSTMENT' || isCapitalCounterpart) {
     return 'BALANCE_ADJUSTMENT';
   }
   if (netCredit < 0) {
@@ -71,7 +72,13 @@ function mapTransactionToCardMovement(
   const counterparts = entries.filter((e) => e.accountId !== liabilityAccountId);
   const touchesCash = counterparts.some((e) => Boolean(e.account?.isCashOrBank));
   const primaryCounterpart = counterparts[0] || null;
-  const kind = resolveMovementKind(tx, openingTransactionId, netCredit, touchesCash);
+  const kind = resolveMovementKind(
+    tx,
+    openingTransactionId,
+    netCredit,
+    touchesCash,
+    primaryCounterpart?.account?.systemRole === 'CAPITAL',
+  );
 
   return {
     id: `tx-${tx.id}`,

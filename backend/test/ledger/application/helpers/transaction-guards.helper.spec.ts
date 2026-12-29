@@ -196,6 +196,22 @@ describe('Ledger Transaction & Control Account Guards', () => {
       await expect(assertTransactionMutationAllowed(repo, manualTx)).resolves.toBeUndefined();
     });
 
+    it('allows mutation for legacy BALANCE_ADJUSTMENT transactions without subledger links', async () => {
+      const repo = buildLedgerRepoMock();
+      const legacyAdjTx = new Transaction(
+        'tx-legacy-adj',
+        userId,
+        '2026-11-16',
+        'Ajuste de saldo legacy',
+        [],
+        undefined,
+        'BALANCE_ADJUSTMENT',
+        null,
+      );
+
+      await expect(assertTransactionMutationAllowed(repo, legacyAdjTx)).resolves.toBeUndefined();
+    });
+
     it('blocks mutating legacy untagged transactions linked to commitments, loans, or credit cards', async () => {
       const legacyTx = new Transaction(
         'tx-legacy',

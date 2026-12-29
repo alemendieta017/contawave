@@ -4,6 +4,7 @@ import {
   CreditCardInstallmentPlanStatus,
   CreditCardInstallmentStatus,
   CreditCardStatus,
+  SystemRole,
   TransactionOriginModule,
 } from '@sistema-contable/shared';
 
@@ -137,6 +138,7 @@ interface CardLedgerEntryInput {
   account?: {
     name?: string | null;
     isCashOrBank?: boolean;
+    systemRole?: SystemRole | null;
   } | null;
 }
 
@@ -146,5 +148,6 @@ export interface CardLedgerTransactionInput {
   accountingDate: string;
   description: string;
   originModule?: TransactionOriginModule;
+  originEntityId?: string | null;
   entries: CardLedgerEntryInput[];
 }

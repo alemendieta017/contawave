@@ -146,6 +146,58 @@ describe('UpdateTransactionUseCase', () => {
     expect(balanceUpdateMock.updateBalances).not.toHaveBeenCalled();
   });
 
+  it('allows updating legacy BALANCE_ADJUSTMENT transactions cleanly', async () => {
+    const legacyAdjTx = new Transaction(
+      txId,
+      userId,
+      '2026-07-10',
+      'Legacy balance adjustment',
+      existingTx.entries,
+      undefined,
+      'BALANCE_ADJUSTMENT',
+    );
+    ledgerRepoMock.findTransactionById.mockResolvedValue(legacyAdjTx);
+    ledgerRepoMock.findAccountsByIds.mockResolvedValue([expAcc, cashAcc]);
+    ledgerRepoMock.findAccountForUpdate.mockImplementation(async (id) =>
+      id === 'acc-exp' ? expAcc : cashAcc,
+    );
+    ledgerRepoMock.rebuildTransactionEntries.mockResolvedValue(
+      new Transaction(
+        txId,
+        userId,
+        '2026-08-05',
+        'Updated legacy adjustment',
+        [
+          new JournalEntry('je-new-1', 'acc-exp', 'DEBIT', 150, 150, 1),
+          new JournalEntry('je-new-2', 'acc-cash', 'CREDIT', 150, 150, 1),
+        ],
+        undefined,
+        'BALANCE_ADJUSTMENT',
+      ),
+    );
+
+    const result = await useCase.execute(userId, txId, {
+      accountingDate: '2026-08-05',
+      description: 'Updated legacy adjustment',
+      entries: [
+        { accountId: 'acc-exp', entryType: 'DEBIT', amount: 150 },
+        { accountId: 'acc-cash', entryType: 'CREDIT', amount: 150 },
+      ],
+    });
+
+    expect(balanceUpdateMock.updateBalances).toHaveBeenNthCalledWith(1, userId, '2026-07-10', [
+      { accountId: 'acc-exp', debitDiff: -100, creditDiff: 0 },
+      { accountId: 'acc-cash', debitDiff: 0, creditDiff: -100 },
+    ]);
+    expect(balanceUpdateMock.updateBalances).toHaveBeenNthCalledWith(2, userId, '2026-08-05', [
+      { accountId: 'acc-exp', debitDiff: 150, creditDiff: 0 },
+      { accountId: 'acc-cash', debitDiff: 0, creditDiff: 150 },
+    ]);
+    expect(ledgerRepoMock.rebuildTransactionEntries).toHaveBeenCalled();
+    expect(result.description).toBe('Updated legacy adjustment');
+    expect(result.entries).toHaveLength(2);
+  });
+
   it('reverses old balances, rebuilds entries, applies new balances, and checks CC review when moving from/to card', async () => {
     const cardTx = new Transaction(
       txId,

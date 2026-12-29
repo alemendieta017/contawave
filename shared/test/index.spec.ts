@@ -3,8 +3,11 @@ import {
   CreateLoanRequestSchema,
   getLatestDeletableLoanAllocation,
   getNextPayableLoanInstallment,
+  getSubledgerOriginMeta,
   hasReauthCredential,
+  isSubledgerManagedOrigin,
   LoanCapitalAdjustmentInputSchema,
+  type TransactionOriginModule,
   PayLoanInstallmentRequestSchema,
   UpdateLoanPlanRequestSchema,
 } from '@sistema-contable/shared';
@@ -235,6 +238,51 @@ describe('shared index helpers & refinement schemas', () => {
       expect(fallback?.allocationId).toBe('a1');
       expect(fallback?.paidAt).toBe('');
       expect(fallback?.createdAt).toBe('invalid-date');
+    });
+  });
+
+  describe('subledger origin helpers', () => {
+    it('classifies subledger-managed origins accurately', () => {
+      expect(isSubledgerManagedOrigin(undefined)).toBe(false);
+      expect(isSubledgerManagedOrigin(null)).toBe(false);
+      expect(isSubledgerManagedOrigin('MANUAL')).toBe(false);
+      expect(isSubledgerManagedOrigin('BALANCE_ADJUSTMENT')).toBe(false);
+      expect(isSubledgerManagedOrigin('COMMITMENT')).toBe(true);
+      expect(isSubledgerManagedOrigin('LOAN')).toBe(true);
+      expect(isSubledgerManagedOrigin('CREDIT_CARD')).toBe(true);
+    });
+
+    it('returns localized labels and hrefs for subledger origins', () => {
+      expect(getSubledgerOriginMeta('MANUAL', 'x')).toBeNull();
+      expect(getSubledgerOriginMeta('BALANCE_ADJUSTMENT', 'x')).toBeNull();
+      expect(getSubledgerOriginMeta('COMMITMENT', 'c1')).toEqual({
+        label: 'Pagos y Cobros',
+        href: '/commitments/c1',
+      });
+      expect(getSubledgerOriginMeta('COMMITMENT', null)).toEqual({
+        label: 'Pagos y Cobros',
+        href: '/commitments',
+      });
+      expect(getSubledgerOriginMeta('LOAN', 'l1')).toEqual({
+        label: 'Préstamos',
+        href: '/loans/l1',
+      });
+      expect(getSubledgerOriginMeta('LOAN')).toEqual({
+        label: 'Préstamos',
+        href: '/loans',
+      });
+      expect(getSubledgerOriginMeta('CREDIT_CARD', 'cc1')).toEqual({
+        label: 'Tarjetas de Crédito',
+        href: '/credit-cards/cc1',
+      });
+      expect(getSubledgerOriginMeta('CREDIT_CARD')).toEqual({
+        label: 'Tarjetas de Crédito',
+        href: '/credit-cards',
+      });
+      expect(getSubledgerOriginMeta('OTHER' as TransactionOriginModule, 'x')).toEqual({
+        label: 'Módulo Vinculado',
+        href: null,
+      });
     });
   });
 });

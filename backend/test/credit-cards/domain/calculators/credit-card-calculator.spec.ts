@@ -1,6 +1,7 @@
 import {
   AccountType,
   buildCreditCardCycleWindows,
+  buildCreditCardDeleteBlockReason,
   buildCreditCardInstallmentSchedule,
   clampDayToMonth,
   computeCreditCardNextPaymentDue,
@@ -13,6 +14,7 @@ import {
   getAccountCapabilities,
   RawCardInstallmentPlan,
   RawCardLedgerMovement,
+  recalculateCreditCardPaymentPlanPreview,
   resolveCreditCardOnboardingSchedule,
 } from '@sistema-contable/shared';
 import {
@@ -1530,25 +1532,46 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
     });
   });
 
-  describe('Spec 03B Sub-Spec 03: BALANCE_ADJUSTMENT ledger extraction & cycle chain', () => {
-    it('classifies originModule BALANCE_ADJUSTMENT as BALANCE_ADJUSTMENT and excludes it from isOverridden', () => {
+  describe('Spec 03B Sub-Spec 03 / Spec 03C: BALANCE_ADJUSTMENT ledger extraction & cycle chain', () => {
+    it('classifies MANUAL against CAPITAL and legacy BALANCE_ADJUSTMENT as BALANCE_ADJUSTMENT kind, exposed as editable MANUAL', () => {
       const txs: CardLedgerTransactionInput[] = [
         {
-          id: 'tx-bal-adj',
+          id: 'tx-bal-adj-manual',
           accountingDate: '2026-12-19',
           description: '[Tarjeta] Ajuste de saldo · Visa',
-          originModule: 'BALANCE_ADJUSTMENT',
+          originModule: 'MANUAL',
+          originEntityId: null,
           entries: [
             {
               accountId: 'cap',
               entryType: 'DEBIT',
               amount: 150000,
-              account: { name: 'Capital', isCashOrBank: false },
+              account: { name: 'Capital', isCashOrBank: false, systemRole: 'CAPITAL' },
             },
             {
               accountId: 'cc-liab',
               entryType: 'CREDIT',
               amount: 150000,
+              account: { name: 'Visa', isCashOrBank: false, systemRole: null },
+            },
+          ],
+        },
+        {
+          id: 'tx-bal-adj-legacy',
+          accountingDate: '2026-12-19',
+          description: '[Tarjeta] Ajuste legacy · Visa',
+          originModule: 'BALANCE_ADJUSTMENT',
+          entries: [
+            {
+              accountId: 'cap',
+              entryType: 'DEBIT',
+              amount: 50000,
+              account: { name: 'Capital', isCashOrBank: false },
+            },
+            {
+              accountId: 'cc-liab',
+              entryType: 'CREDIT',
+              amount: 50000,
               account: { name: 'Visa', isCashOrBank: false },
             },
           ],
@@ -1566,6 +1589,11 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
         touchesCash: false,
         amount: 150000,
       });
+      expect(extracted[1]).toMatchObject({
+        kind: 'BALANCE_ADJUSTMENT',
+        touchesCash: false,
+        amount: 50000,
+      });
 
       const windows = buildCreditCardCycleWindows({
         openingDate: '2026-12-01',
@@ -1578,16 +1606,28 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
         windows,
         ledgerMovements: extracted,
         installmentPlans: [],
-        cycleOverrides: new Map([['tx-bal-adj', '2027-01']]),
+        cycleOverrides: new Map([
+          ['tx-bal-adj-manual', '2027-01'],
+          ['tx-bal-adj-legacy', '2027-01'],
+        ]),
         todayIso: '2026-12-20',
         decimalPlaces: 0,
       });
       const jan = cycleMap.get('2027-01')!;
-      expect(jan.balanceAdjustment).toBe(150000);
+      expect(jan.balanceAdjustment).toBe(200000);
       expect(jan.movements[0]).toMatchObject({
-        originModule: 'BALANCE_ADJUSTMENT',
+        kind: 'BALANCE_ADJUSTMENT',
+        originModule: 'MANUAL',
         isOverridden: false,
-        canEditInline: false,
+        canEditInline: true,
+        canDeferToNext: false,
+        canRevertDefer: false,
+      });
+      expect(jan.movements[1]).toMatchObject({
+        kind: 'BALANCE_ADJUSTMENT',
+        originModule: 'MANUAL',
+        isOverridden: false,
+        canEditInline: true,
         canDeferToNext: false,
         canRevertDefer: false,
       });
@@ -1640,6 +1680,332 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
       expect(result).toHaveLength(2);
       expect(result[0].kind).toBe('OPENING_BALANCE');
       expect(result[1].kind).toBe('PURCHASE');
+    });
+  });
+
+  describe('Spec 03C: Advance payments in 12-month payment plan cascade', () => {
+    const buildBaseCycle = (
+      period: string,
+      closingDate: string,
+      dueDate: string,
+      totalStatement: number,
+      netPurchasesAndInstallments = totalStatement,
+      minimumPayment: number | null = null,
+    ) => ({
+      id: `st-${period}`,
+      period,
+      label: period,
+      closingDate,
+      dueDate,
+      nextClosingDate: null,
+      nextDueDate: null,
+      minimumPayment,
+      closedAt: null,
+      closedByCatchup: false,
+      needsReview: false,
+      lastClosedTotal: null,
+      derivedStatus: 'OPEN' as const,
+      previousClosingBalance: 0,
+      paymentsRealized: 0,
+      financedBalance: 0,
+      purchasesAndInstallmentsGross: netPurchasesAndInstallments,
+      refundsAndCredits: 0,
+      netPurchasesAndInstallments,
+      financialCharges: 0,
+      balanceAdjustment: 0,
+      totalStatement,
+      futureInstallments: 0,
+      totalDebt: totalStatement,
+      forecastPayable: totalStatement,
+      unpostedInstallmentInterest: 0,
+      deferredMovedOutAmount: 0,
+      closingCharges: [],
+      closingChargesTransactionId: null,
+      balanceAdjustmentTransactionId: null,
+      balanceAdjustmentMeta: null,
+      movementsCount: 0,
+    });
+
+    const basePlanInput = (
+      overrides: Partial<Parameters<typeof computeCreditCardPaymentPlan>[0]>,
+    ) => ({
+      creditCardId: 'cc-1',
+      creditCardName: 'Visa',
+      currencyCode: 'PYG',
+      currencySymbol: '₲',
+      decimalPlaces: 0,
+      rateToBase: 1,
+      creditLimit: null,
+      defaultClosingDay: 18,
+      defaultDueDay: 6,
+      todayIso: '2027-01-05',
+      monthsCount: 12,
+      cycles: [],
+      installmentPlans: [],
+      cashPayments: [],
+      calendarMonthNetPurchases: {},
+      persistedPlanItems: [],
+      ...overrides,
+    });
+
+    it('Scenario 1: full advance in Jan covers Feb debt completely without truncation', () => {
+      const plan = computeCreditCardPaymentPlan(
+        basePlanInput({
+          cycles: [
+            buildBaseCycle('2026-12', '2026-12-18', '2027-01-06', 0, 0),
+            buildBaseCycle('2027-01', '2027-01-18', '2027-02-06', 9001977, 9001977),
+          ],
+          persistedPlanItems: [
+            { duePeriod: '2027-01', plannedUsage: 0, plannedPayment: 9001977 },
+            { duePeriod: '2027-02', plannedUsage: 0, plannedPayment: null },
+          ],
+        }),
+      );
+
+      const jan = plan.rows[0];
+      const feb = plan.rows[1];
+      const mar = plan.rows[2];
+
+      expect(jan.debtOfMonth).toBe(0);
+      expect(jan.effectivePayment).toBe(9001977);
+      expect(jan.forecastOutflowNative).toBe(9001977);
+      expect(jan.endingCreditBalance).toBe(9001977);
+      expect(jan.statusLabel).toBe('PREPAID');
+
+      expect(feb.carryCreditIn).toBe(9001977);
+      expect(feb.creditApplied).toBe(9001977);
+      expect(feb.debtOfMonth).toBe(0);
+      expect(feb.forecastOutflowNative).toBe(0);
+      expect(feb.endingCreditBalance).toBe(0);
+      expect(feb.statusLabel).toBe('TOTALERO');
+
+      expect(mar.debtOfMonth).toBe(0);
+      expect(mar.forecastOutflowNative).toBe(0);
+      expect(plan.summary.totalPlannedPaymentsNative).toBe(9001977);
+      expect(plan.summary.endingCreditBalanceNative).toBe(0);
+    });
+
+    it('Scenario 2: partial advance reduces next month payable', () => {
+      const plan = computeCreditCardPaymentPlan(
+        basePlanInput({
+          cycles: [
+            buildBaseCycle('2026-12', '2026-12-18', '2027-01-06', 0, 0),
+            buildBaseCycle('2027-01', '2027-01-18', '2027-02-06', 9001977, 9001977),
+          ],
+          persistedPlanItems: [{ duePeriod: '2027-01', plannedUsage: 0, plannedPayment: 4000000 }],
+        }),
+      );
+
+      expect(plan.rows[0].forecastOutflowNative).toBe(4000000);
+      expect(plan.rows[0].endingCreditBalance).toBe(4000000);
+      expect(plan.rows[0].statusLabel).toBe('PREPAID');
+
+      expect(plan.rows[1].creditApplied).toBe(4000000);
+      expect(plan.rows[1].debtOfMonth).toBe(5001977);
+      expect(plan.rows[1].forecastOutflowNative).toBe(5001977);
+      expect(plan.rows[1].statusLabel).toBe('TOTALERO');
+    });
+
+    it('Scenario 3: overpayment on a month with debt carries surplus forward', () => {
+      const plan = computeCreditCardPaymentPlan(
+        basePlanInput({
+          cycles: [
+            buildBaseCycle('2026-12', '2026-12-18', '2027-01-06', 2000000, 2000000),
+            buildBaseCycle('2027-01', '2027-01-18', '2027-02-06', 5000000, 5000000),
+          ],
+          persistedPlanItems: [{ duePeriod: '2027-01', plannedUsage: 0, plannedPayment: 4000000 }],
+        }),
+      );
+
+      expect(plan.rows[0].forecastOutflowNative).toBe(4000000);
+      expect(plan.rows[0].endingCreditBalance).toBe(2000000);
+      expect(plan.rows[0].statusLabel).toBe('PREPAID');
+      expect(plan.rows[1].debtOfMonth).toBe(3000000);
+      expect(plan.rows[1].forecastOutflowNative).toBe(3000000);
+    });
+
+    it('Scenario 4: multi-month carry consumes credit across Feb, Mar, Apr', () => {
+      const plan = computeCreditCardPaymentPlan(
+        basePlanInput({
+          cycles: [
+            buildBaseCycle('2026-12', '2026-12-18', '2027-01-06', 0, 0),
+            buildBaseCycle('2027-01', '2027-01-18', '2027-02-06', 3000000, 3000000),
+            buildBaseCycle('2027-02', '2027-02-18', '2027-03-06', 3000000, 3000000),
+            buildBaseCycle('2027-03', '2027-03-18', '2027-04-06', 3000000, 3000000),
+          ],
+          persistedPlanItems: [{ duePeriod: '2027-01', plannedUsage: 0, plannedPayment: 9000000 }],
+        }),
+      );
+
+      expect(plan.rows[0].endingCreditBalance).toBe(9000000);
+      expect(plan.rows[1].debtOfMonth).toBe(0);
+      expect(plan.rows[1].endingCreditBalance).toBe(6000000);
+      expect(plan.rows[2].debtOfMonth).toBe(0);
+      expect(plan.rows[2].endingCreditBalance).toBe(3000000);
+      expect(plan.rows[3].debtOfMonth).toBe(0);
+      expect(plan.rows[3].endingCreditBalance).toBe(0);
+    });
+
+    it('Scenario 5: M0 real overpayment + higher planned payment avoids double-counting', () => {
+      const plan = computeCreditCardPaymentPlan(
+        basePlanInput({
+          cycles: [
+            buildBaseCycle('2026-12', '2026-12-18', '2027-01-06', 1000000, 1000000),
+            buildBaseCycle('2027-01', '2027-01-18', '2027-02-06', 1000000, 1000000),
+          ],
+          cashPayments: [{ date: '2027-01-03', amount: 1200000 }],
+          persistedPlanItems: [{ duePeriod: '2027-01', plannedUsage: 0, plannedPayment: 1500000 }],
+        }),
+      );
+
+      expect(plan.rows[0].forecastOutflowNative).toBe(300000);
+      expect(plan.rows[0].endingCreditBalance).toBe(500000);
+      expect(plan.rows[1].debtOfMonth).toBe(500000);
+      expect(plan.rows[1].forecastOutflowNative).toBe(500000);
+    });
+
+    it('Scenario 6: permanent surplus over 12 months triggers UNAPPLIED_CREDIT_BALANCE', () => {
+      const plan = computeCreditCardPaymentPlan(
+        basePlanInput({
+          cycles: [buildBaseCycle('2026-12', '2026-12-18', '2027-01-06', 0, 0)],
+          persistedPlanItems: [{ duePeriod: '2027-01', plannedUsage: 0, plannedPayment: 5000000 }],
+        }),
+      );
+
+      expect(plan.rows[0].forecastOutflowNative).toBe(5000000);
+      expect(plan.rows[11].endingCreditBalance).toBe(5000000);
+      expect(plan.summary.endingCreditBalanceNative).toBe(5000000);
+      expect(plan.warnings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            code: 'UNAPPLIED_CREDIT_BALANCE',
+            duePeriod: plan.rows[11].duePeriod,
+            severity: 'warning',
+          }),
+        ]),
+      );
+    });
+
+    it('Scenario 7: advance covering minimumPayment suppresses BELOW_MINIMUM_PAYMENT', () => {
+      const plan = computeCreditCardPaymentPlan(
+        basePlanInput({
+          cycles: [
+            buildBaseCycle('2026-12', '2026-12-18', '2027-01-06', 0, 0),
+            buildBaseCycle('2027-01', '2027-01-18', '2027-02-06', 1000000, 1000000, 300000),
+          ],
+          persistedPlanItems: [
+            { duePeriod: '2027-01', plannedUsage: 0, plannedPayment: 400000 },
+            { duePeriod: '2027-02', plannedUsage: 0, plannedPayment: 0 },
+          ],
+        }),
+      );
+
+      expect(plan.rows[1].creditApplied).toBe(400000);
+      expect(plan.rows[1].endingFinanced).toBe(600000);
+      expect(plan.rows[1].statusLabel).toBe('FINANCED');
+      expect(plan.rows[1].warnings.find((w) => w.code === 'BELOW_MINIMUM_PAYMENT')).toBeUndefined();
+    });
+
+    it('recalculateCreditCardPaymentPlanPreview matches computeCreditCardPaymentPlan bit-for-bit', () => {
+      const items = [
+        { duePeriod: '2027-01', plannedUsage: 500000, plannedPayment: 9001977 },
+        { duePeriod: '2027-02', plannedUsage: 200000, plannedPayment: 0 },
+      ];
+      const base = computeCreditCardPaymentPlan(
+        basePlanInput({
+          creditLimit: 12000000,
+          cycles: [
+            buildBaseCycle('2026-12', '2026-12-18', '2027-01-06', 0, 0),
+            buildBaseCycle('2027-01', '2027-01-18', '2027-02-06', 9001977, 9001977, 500000),
+          ],
+          cashPayments: [{ date: '2027-01-03', amount: 100000 }],
+          calendarMonthNetPurchases: { '2027-01': 150000 },
+          persistedPlanItems: [],
+        }),
+      );
+      const fullWithItems = computeCreditCardPaymentPlan(
+        basePlanInput({
+          creditLimit: 12000000,
+          cycles: [
+            buildBaseCycle('2026-12', '2026-12-18', '2027-01-06', 0, 0),
+            buildBaseCycle('2027-01', '2027-01-18', '2027-02-06', 9001977, 9001977, 500000),
+          ],
+          cashPayments: [{ date: '2027-01-03', amount: 100000 }],
+          calendarMonthNetPurchases: { '2027-01': 150000 },
+          persistedPlanItems: items,
+        }),
+      );
+      const preview = recalculateCreditCardPaymentPlanPreview(base, items);
+      expect(preview).toEqual(fullWithItems);
+    });
+  });
+
+  describe('Spec 03C: buildCreditCardDeleteBlockReason', () => {
+    it('returns null when card has no closed statements, interests, plans, or extra movements', () => {
+      expect(
+        buildCreditCardDeleteBlockReason({
+          hasClosedStatements: false,
+          postedPlanInterests: false,
+          nonPreexistingPlansCount: 0,
+          additionalMovementsCount: 0,
+        }),
+      ).toBeNull();
+    });
+
+    it('reports closed statements when hasClosedStatements or postedPlanInterests is true', () => {
+      expect(
+        buildCreditCardDeleteBlockReason({
+          hasClosedStatements: true,
+          postedPlanInterests: false,
+          nonPreexistingPlansCount: 2,
+          additionalMovementsCount: 3,
+        }),
+      ).toBe(
+        'Tiene extractos cerrados y no se puede eliminar. Puedes archivarla cuando su deuda sea 0.',
+      );
+      expect(
+        buildCreditCardDeleteBlockReason({
+          hasClosedStatements: false,
+          postedPlanInterests: true,
+          nonPreexistingPlansCount: 0,
+          additionalMovementsCount: 0,
+        }),
+      ).toBe(
+        'Tiene extractos cerrados y no se puede eliminar. Puedes archivarla cuando su deuda sea 0.',
+      );
+    });
+
+    it('formats singular and plural messages accurately', () => {
+      expect(
+        buildCreditCardDeleteBlockReason({
+          hasClosedStatements: false,
+          postedPlanInterests: false,
+          nonPreexistingPlansCount: 0,
+          additionalMovementsCount: 1,
+        }),
+      ).toBe(
+        'Tiene 1 movimiento registrado. Elimínalo primero para poder eliminar la tarjeta, o archívala cuando su deuda sea 0.',
+      );
+      expect(
+        buildCreditCardDeleteBlockReason({
+          hasClosedStatements: false,
+          postedPlanInterests: false,
+          nonPreexistingPlansCount: 1,
+          additionalMovementsCount: 0,
+        }),
+      ).toBe(
+        'Tiene 1 compra en cuotas registrada. Elimínala primero para poder eliminar la tarjeta, o archívala cuando su deuda sea 0.',
+      );
+      expect(
+        buildCreditCardDeleteBlockReason({
+          hasClosedStatements: false,
+          postedPlanInterests: false,
+          nonPreexistingPlansCount: 2,
+          additionalMovementsCount: 3,
+        }),
+      ).toBe(
+        'Tiene 2 compras en cuotas y 3 movimientos registrados. Elimínalos primero para poder eliminar la tarjeta, o archívala cuando su deuda sea 0.',
+      );
     });
   });
 });

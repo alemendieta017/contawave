@@ -3,11 +3,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, RotateCcw, Save } from 'lucide-react';
 import {
-  CREDIT_CARD_BALANCE_TOLERANCE,
   CreditCardListItemDto,
+  CreditCardPaymentPlanItemInput,
   CreditCardPaymentPlanResponse,
   CreditCardPaymentPlanRowDto,
   parseMoneyNumber,
+  recalculateCreditCardPaymentPlanPreview,
   roundCreditCardMoney,
 } from '@sistema-contable/shared';
 import { api } from '../../services/api';
@@ -23,26 +24,6 @@ export interface PaymentPlanningTabProps {
 interface DraftRowValues {
   plannedUsage: string;
   plannedPayment: string;
-}
-
-interface ComputedPlanRow {
-  baseRow: CreditCardPaymentPlanRowDto;
-  debtOfMonth: number;
-  endingFinanced: number;
-  effectivePayment: number;
-  plannedUsage: number;
-  statusLabel: CreditCardPaymentPlanRowDto['statusLabel'];
-  usageEdited: boolean;
-  paymentEdited: boolean;
-}
-
-function resolvePaymentPlanStatus(
-  exceedsLimit: boolean,
-  endingFinanced: number,
-): CreditCardPaymentPlanRowDto['statusLabel'] {
-  if (exceedsLimit) return 'EXCEEDS_LIMIT';
-  if (endingFinanced > CREDIT_CARD_BALANCE_TOLERANCE) return 'FINANCED';
-  return 'TOTALERO';
 }
 
 export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) {
@@ -106,87 +87,46 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
     });
   }, [plan, drafts, parseNonNegative]);
 
-  // Live cascade preview matching backend logic so Saldo financiado & Estado update immediately
-  const liveRows = useMemo<ComputedPlanRow[]>(() => {
+  const draftItems = useMemo<CreditCardPaymentPlanItemInput[]>(() => {
     if (!plan) return [];
-    const decimals = card.decimalPlaces;
-
-    if (!isDirty) {
-      return plan.rows.map((row) => ({
-        baseRow: row,
-        debtOfMonth: row.debtOfMonth,
-        endingFinanced: row.endingFinanced,
-        effectivePayment: row.effectivePayment,
-        plannedUsage: row.plannedUsage,
-        statusLabel: row.statusLabel,
-        usageEdited: false,
-        paymentEdited: false,
-      }));
-    }
-
-    let carryFinanced = 0;
-    let carryPlannedUsage = 0;
-
     return plan.rows.map((row) => {
-      const d = drafts[row.duePeriod] || { plannedUsage: '', plannedPayment: '' };
-      const plannedUsage = parseNonNegative(d.plannedUsage);
-      const plannedPayment =
-        d.plannedPayment.trim().length > 0 ? parseNonNegative(d.plannedPayment) : null;
-
-      const debtOfMonth = roundCreditCardMoney(
-        Math.max(0, carryFinanced + carryPlannedUsage + row.baseDue),
-        decimals,
-      );
-      const effectivePayment =
-        plannedPayment !== null
-          ? roundCreditCardMoney(Math.min(debtOfMonth, plannedPayment), decimals)
-          : debtOfMonth;
-      const settled = Math.max(effectivePayment, row.paidAfterClosing);
-      const endingFinanced = roundCreditCardMoney(Math.max(0, debtOfMonth - settled), decimals);
-      const effectivePlannedUsage =
-        row.periodStatus === 'ACTUAL'
-          ? roundCreditCardMoney(Math.max(0, plannedUsage - row.realCardPurchasesInMonth), decimals)
-          : plannedUsage;
-      const projectedTotalBalance = roundCreditCardMoney(
-        endingFinanced + effectivePlannedUsage + row.futureInstallmentsCapital,
-        decimals,
-      );
-
-      const exceedsLimit =
-        plan.creditLimit !== null &&
-        plan.creditLimit > 0 &&
-        projectedTotalBalance > plan.creditLimit + CREDIT_CARD_BALANCE_TOLERANCE;
-
-      const statusLabel = resolvePaymentPlanStatus(exceedsLimit, endingFinanced);
-
-      carryFinanced = endingFinanced;
-      carryPlannedUsage = effectivePlannedUsage;
-
+      const d = drafts[row.duePeriod];
+      if (!d) {
+        return {
+          duePeriod: row.duePeriod,
+          plannedUsage: row.plannedUsage,
+          plannedPayment: row.plannedPayment,
+        };
+      }
       return {
-        baseRow: row,
-        debtOfMonth,
-        endingFinanced,
-        effectivePayment,
-        plannedUsage,
-        statusLabel,
-        usageEdited: plannedUsage !== row.plannedUsage,
-        paymentEdited: plannedPayment !== row.plannedPayment,
+        duePeriod: row.duePeriod,
+        plannedUsage: parseNonNegative(d.plannedUsage),
+        plannedPayment:
+          d.plannedPayment.trim().length > 0 ? parseNonNegative(d.plannedPayment) : null,
       };
     });
-  }, [plan, drafts, isDirty, card.decimalPlaces, parseNonNegative]);
+  }, [plan, drafts, parseNonNegative]);
 
-  const liveTotals = useMemo(() => {
-    const decimals = card.decimalPlaces;
-    const totalUsage = roundCreditCardMoney(
-      liveRows.reduce((sum, r) => sum + r.plannedUsage, 0),
-      decimals,
-    );
-    const totalPayments = roundCreditCardMoney(
-      liveRows.reduce((sum, r) => sum + r.effectivePayment, 0),
-      decimals,
-    );
-    return { totalUsage, totalPayments };
-  }, [liveRows, card.decimalPlaces]);
+  const livePlan = useMemo<CreditCardPaymentPlanResponse | null>(() => {
+    if (!plan) return null;
+    if (!isDirty) return plan;
+    return recalculateCreditCardPaymentPlanPreview(plan, draftItems);
+  }, [plan, isDirty, draftItems]);
+
+  const editedByPeriod = useMemo(() => {
+    const map = new Map<string, { usageEdited: boolean; paymentEdited: boolean }>();
+    if (!plan) return map;
+    for (let i = 0; i < plan.rows.length; i++) {
+      const base = plan.rows[i];
+      const item = draftItems[i];
+      if (!item) continue;
+      map.set(base.duePeriod, {
+        usageEdited: item.plannedUsage !== base.plannedUsage,
+        paymentEdited: item.plannedPayment !== base.plannedPayment,
+      });
+    }
+    return map;
+  }, [plan, draftItems]);
 
   const handleSave = async () => {
     if (!plan) return;
@@ -243,6 +183,26 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
     setError('');
   };
 
+  const renderCreditAppliedHint = (row: CreditCardPaymentPlanRowDto) => {
+    if (row.creditApplied <= 0) return null;
+    return (
+      <div className="text-xs text-emerald-700 dark:text-emerald-400 tabular-nums mt-0.5">
+        {row.debtOfMonth === 0
+          ? `Cubierto con adelanto (−${formatCurrency(row.creditApplied, currency)})`
+          : `−${formatCurrency(row.creditApplied, currency)} de adelanto`}
+      </div>
+    );
+  };
+
+  const renderEndingCreditHint = (row: CreditCardPaymentPlanRowDto) => {
+    if (row.endingCreditBalance <= 0) return null;
+    return (
+      <div className="text-xs text-emerald-700 dark:text-emerald-400 tabular-nums mt-0.5">
+        A favor: {formatCurrency(row.endingCreditBalance, currency)}
+      </div>
+    );
+  };
+
   const renderStatusBadge = (statusLabel: CreditCardPaymentPlanRowDto['statusLabel']) => {
     if (statusLabel === 'EXCEEDS_LIMIT') {
       return (
@@ -255,6 +215,13 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/80 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300">
           Financiado
+        </span>
+      );
+    }
+    if (statusLabel === 'PREPAID') {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800/60 dark:bg-sky-950/40 dark:text-sky-300">
+          Adelanto
         </span>
       );
     }
@@ -274,7 +241,7 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
     );
   }
 
-  if (!plan) {
+  if (!plan || !livePlan) {
     return (
       <div className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 p-4 text-xs text-rose-700 dark:text-rose-300">
         {error || 'No se pudo cargar la planificación de pagos.'}
@@ -293,7 +260,8 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
           <p className="text-xs text-muted-foreground leading-relaxed max-w-3xl">
             Estima cuánto vas a gastar con la tarjeta y cuánto planeas pagar cada mes para
             reflejarlo en tu <strong className="text-foreground">Caja Proyectada</strong>. Si dejas
-            el pago vacío, asumimos que pagas el total del mes.
+            el pago vacío, asumimos el pago total del mes; si ingresas un monto mayor, el excedente
+            se aplica como adelanto al mes siguiente.
           </p>
         </div>
 
@@ -340,7 +308,7 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
       )}
 
       {/* Warnings */}
-      {plan.warnings.length > 0 && (
+      {livePlan.warnings.length > 0 && (
         <div
           data-testid="payment-plan-warnings"
           className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 p-4 space-y-1.5"
@@ -350,7 +318,7 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
             <span>Avisos sobre tu planificación</span>
           </div>
           <ul className="space-y-1 text-xs text-amber-800 dark:text-amber-300 pl-6 list-disc">
-            {plan.warnings.map((w, idx) => (
+            {livePlan.warnings.map((w, idx) => (
               <li key={`${w.code}-${w.duePeriod}-${idx}`}>{w.message}</li>
             ))}
           </ul>
@@ -371,9 +339,12 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
             </tr>
           </thead>
           <tbody className="divide-y divide-border/70 text-sm">
-            {liveRows.map((item) => {
-              const row = item.baseRow;
+            {livePlan.rows.map((row) => {
               const d = drafts[row.duePeriod] || { plannedUsage: '', plannedPayment: '' };
+              const edited = editedByPeriod.get(row.duePeriod) || {
+                usageEdited: false,
+                paymentEdited: false,
+              };
 
               return (
                 <tr key={row.duePeriod} className="hover:bg-muted/20 transition-colors">
@@ -404,8 +375,14 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
                     )}
                   </td>
 
-                  <td className="py-3 px-4 text-right font-bold tracking-tight tabular-nums text-foreground whitespace-nowrap">
-                    {formatCurrency(item.debtOfMonth, currency)}
+                  <td
+                    data-testid={`debt-of-month-${row.duePeriod}`}
+                    className="py-3 px-4 text-right whitespace-nowrap"
+                  >
+                    <div className="font-bold tracking-tight tabular-nums text-foreground">
+                      {formatCurrency(row.debtOfMonth, currency)}
+                    </div>
+                    {renderCreditAppliedHint(row)}
                   </td>
 
                   <td className="py-2.5 px-4 text-right">
@@ -425,7 +402,7 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
                       }
                       className={cn(
                         'w-36 min-h-11 rounded-lg border bg-slate-50/70 dark:bg-slate-950/50 px-3 py-1.5 text-sm text-right font-bold tracking-tight text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring transition',
-                        item.usageEdited
+                        edited.usageEdited
                           ? 'border-indigo-400 dark:border-indigo-500'
                           : 'border-border',
                       )}
@@ -436,7 +413,7 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
                     <MoneyInput
                       decimalPlaces={card.decimalPlaces}
                       aria-label={`Pago planificado ${row.duePeriodLabel}`}
-                      placeholder={`Pago total (${formatCurrency(item.debtOfMonth, currency)})`}
+                      placeholder={`Pago total (${formatCurrency(row.debtOfMonth, currency)})`}
                       value={d.plannedPayment}
                       onValueChange={(raw) =>
                         setDrafts((prev) => ({
@@ -449,7 +426,7 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
                       }
                       className={cn(
                         'w-48 min-h-11 rounded-lg border bg-slate-50/70 dark:bg-slate-950/50 px-3 py-1.5 text-sm text-right font-bold tracking-tight text-foreground placeholder:text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring transition',
-                        item.paymentEdited
+                        edited.paymentEdited
                           ? 'border-indigo-400 dark:border-indigo-500'
                           : 'border-border',
                       )}
@@ -458,13 +435,16 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
 
                   <td
                     data-testid={`ending-financed-${row.duePeriod}`}
-                    className="py-3 px-4 text-right font-bold tracking-tight tabular-nums text-foreground whitespace-nowrap"
+                    className="py-3 px-4 text-right whitespace-nowrap"
                   >
-                    {formatCurrency(item.endingFinanced, currency)}
+                    <div className="font-bold tracking-tight tabular-nums text-foreground">
+                      {formatCurrency(row.endingFinanced, currency)}
+                    </div>
+                    {renderEndingCreditHint(row)}
                   </td>
 
                   <td className="py-3 px-4 whitespace-nowrap">
-                    {renderStatusBadge(item.statusLabel)}
+                    {renderStatusBadge(row.statusLabel)}
                   </td>
                 </tr>
               );
@@ -475,9 +455,12 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
 
       {/* Mobile Stacked Cards (Zero Horizontal Scroll) */}
       <div className="md:hidden space-y-3">
-        {liveRows.map((item) => {
-          const row = item.baseRow;
+        {livePlan.rows.map((row) => {
           const d = drafts[row.duePeriod] || { plannedUsage: '', plannedPayment: '' };
+          const edited = editedByPeriod.get(row.duePeriod) || {
+            usageEdited: false,
+            paymentEdited: false,
+          };
 
           return (
             <div
@@ -500,21 +483,23 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
                     {row.periodStatus === 'ACTUAL' ? 'Mes actual' : 'Proyectado'}
                   </span>
                 </div>
-                {renderStatusBadge(item.statusLabel)}
+                {renderStatusBadge(row.statusLabel)}
               </div>
 
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div>
                   <div className="text-muted-foreground">A pagar</div>
                   <div className="text-sm font-bold tracking-tight tabular-nums text-foreground">
-                    {formatCurrency(item.debtOfMonth, currency)}
+                    {formatCurrency(row.debtOfMonth, currency)}
                   </div>
+                  {renderCreditAppliedHint(row)}
                 </div>
                 <div className="text-right">
                   <div className="text-muted-foreground">Saldo financiado</div>
                   <div className="text-sm font-bold tracking-tight tabular-nums text-foreground">
-                    {formatCurrency(item.endingFinanced, currency)}
+                    {formatCurrency(row.endingFinanced, currency)}
                   </div>
+                  {renderEndingCreditHint(row)}
                 </div>
               </div>
 
@@ -542,7 +527,7 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
                     }
                     className={cn(
                       'w-full min-h-11 rounded-lg border bg-slate-50/70 dark:bg-slate-950/50 px-3 py-2 text-sm text-right font-bold tracking-tight text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                      item.usageEdited
+                      edited.usageEdited
                         ? 'border-indigo-400 dark:border-indigo-500'
                         : 'border-border',
                     )}
@@ -559,7 +544,7 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
                   <MoneyInput
                     id={`mob-pay-${row.duePeriod}`}
                     decimalPlaces={card.decimalPlaces}
-                    placeholder={`Pago total (${formatCurrency(item.debtOfMonth, currency)})`}
+                    placeholder={`Pago total (${formatCurrency(row.debtOfMonth, currency)})`}
                     value={d.plannedPayment}
                     onValueChange={(raw) =>
                       setDrafts((prev) => ({
@@ -572,7 +557,7 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
                     }
                     className={cn(
                       'w-full min-h-11 rounded-lg border bg-slate-50/70 dark:bg-slate-950/50 px-3 py-2 text-sm text-right font-bold tracking-tight text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                      item.paymentEdited
+                      edited.paymentEdited
                         ? 'border-indigo-400 dark:border-indigo-500'
                         : 'border-border',
                     )}
@@ -588,11 +573,19 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
       <div className="rounded-xl border border-border/70 bg-muted/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2 text-muted-foreground">
           <Info className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-          <span>Resumen de los próximos {plan.monthsCount} meses</span>
+          <span>Resumen de los próximos {livePlan.monthsCount} meses</span>
         </div>
         <div className="font-bold tracking-tight tabular-nums text-foreground">
-          {formatCurrency(liveTotals.totalUsage, currency)} en consumos estimados ·{' '}
-          {formatCurrency(liveTotals.totalPayments, currency)} en pagos planificados
+          {formatCurrency(livePlan.summary.totalPlannedUsageNative, currency)} en consumos estimados
+          · {formatCurrency(livePlan.summary.totalPlannedPaymentsNative, currency)} en pagos
+          planificados
+          {livePlan.summary.endingCreditBalanceNative > 0 && (
+            <>
+              {' '}
+              · Saldo a favor final:{' '}
+              {formatCurrency(livePlan.summary.endingCreditBalanceNative, currency)}
+            </>
+          )}
         </div>
       </div>
 
