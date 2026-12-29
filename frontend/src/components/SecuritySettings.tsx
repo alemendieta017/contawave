@@ -178,11 +178,10 @@ export default function SecuritySettings() {
               !canSubmit ? 'opacity-50 cursor-not-allowed' : 'hover:opacity-95 cursor-pointer',
             )}
           >
-            {isSubmitting
-              ? 'Guardando...'
-              : isPasswordless
-                ? 'Establecer contraseña'
-                : 'Actualizar'}
+            {(() => {
+              if (isSubmitting) return 'Guardando...';
+              return isPasswordless ? 'Establecer contraseña' : 'Actualizar';
+            })()}
           </button>
         </div>
       </form>

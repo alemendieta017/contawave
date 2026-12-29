@@ -15,11 +15,11 @@ import {
   UpdateContactRequest,
   UpdateContactRequestSchema,
 } from '@sistema-contable/shared';
-import { CurrentUser } from '../../../auth/infrastructure/http/current-user.decorator';
-import { JwtAuthGuard } from '../../../auth/infrastructure/http/jwt-auth.guard';
+import { CurrentUser } from '../../../auth/infrastructure/http/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../../../auth/infrastructure/http/guards/jwt-auth.guard';
 import { UserEntity } from '../../../auth/infrastructure/persistence/entities/user.entity';
-import { ZodValidationPipe } from '../../../shared/infrastructure/http/zod-validation.pipe';
-import { ContactsUseCase } from '../../application/contacts.use-case';
+import { ZodValidationPipe } from '../../../shared/infrastructure/http/pipes/zod-validation.pipe';
+import { ContactsUseCase } from '../../application/use-cases/contacts.use-case';
 
 @Controller('api/contacts')
 @UseGuards(JwtAuthGuard)

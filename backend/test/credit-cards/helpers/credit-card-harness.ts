@@ -1,6 +1,7 @@
-import { Account } from '@/accounts/domain/account.model';
+import { Account } from '@/accounts/domain/models/account.model';
 import { AccountRepository } from '@/accounts/domain/repositories/account.repository';
 import { CreditCardBudgetQueryPort } from '@/credit-cards/application/ports/credit-card-budget-query.port';
+import { CreditCardReadService } from '@/credit-cards/application/services/credit-card-read.service';
 import {
   CardLedgerTransactionInput,
   CreditCard,
@@ -10,7 +11,7 @@ import {
   CreditCardStatement,
   CreditCardStatus,
   CreditCardTransactionCycleOverride,
-} from '@/credit-cards/domain/credit-card.model';
+} from '@/credit-cards/domain/models/credit-card.model';
 import {
   CreditCardRepository,
   NewCreditCardInput,
@@ -20,12 +21,12 @@ import {
   SaveCreditCardPaymentPlanItemInput,
   SaveCreditCardStatementInput,
 } from '@/credit-cards/domain/repositories/credit-card.repository';
-import { UserCurrencyService } from '@/currencies/application/user-currency.service';
-import { Currency } from '@/currencies/domain/currency.model';
+import { UserCurrencyService } from '@/currencies/application/services/user-currency.service';
+import { Currency } from '@/currencies/domain/models/currency.model';
 import { CurrencyRepository } from '@/currencies/domain/repositories/currency.repository';
 import { CreditCardReviewPort } from '@/ledger/application/ports/credit-card-review.port';
-import { SystemAccountService } from '@/ledger/application/system-account.service';
-import { Transaction } from '@/ledger/domain/ledger.model';
+import { SystemAccountService } from '@/ledger/application/services/system-account.service';
+import { Transaction } from '@/ledger/domain/models/ledger.model';
 import { TransactionManager } from '@/shared/application/ports/transaction-manager.port';
 import { PersistedStatementSnapshot } from '@sistema-contable/shared';
 
@@ -627,6 +628,11 @@ export function createInMemoryCardHarness() {
     }),
   };
 
+  const creditCardReadService = new CreditCardReadService(
+    creditCardRepository,
+    userCurrencyService,
+  );
+
   return {
     userId,
     pygId,
@@ -648,6 +654,7 @@ export function createInMemoryCardHarness() {
     },
     txManager,
     creditCardRepository,
+    creditCardReadService,
     accountRepository,
     currencyRepository,
     systemAccountService,

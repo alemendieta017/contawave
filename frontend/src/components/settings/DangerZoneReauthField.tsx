@@ -29,12 +29,12 @@ export function resolveDangerZoneErrorMessage(err: unknown, fallbackMessage: str
     typeof err === 'object' && err !== null
       ? (err as { code?: unknown; status?: unknown; message?: unknown })
       : {};
-  const msg =
-    err instanceof Error
-      ? err.message
-      : typeof apiErr.message === 'string'
-        ? apiErr.message
-        : undefined;
+  let msg: string | undefined;
+  if (err instanceof Error) {
+    msg = err.message;
+  } else if (typeof apiErr.message === 'string') {
+    msg = apiErr.message;
+  }
   if (
     apiErr.code === AuthErrorCode.INVALID_CURRENT_PASSWORD ||
     (msg &&

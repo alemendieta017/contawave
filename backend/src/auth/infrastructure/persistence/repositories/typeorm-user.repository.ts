@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { AccountStatus, DEFAULT_STARTER_ACCOUNTS } from '@sistema-contable/shared';
 import { TypeOrmTransactionManager } from '../../../../shared/infrastructure/database/typeorm-transaction-manager';
 import { CreateUserData, UserRepository } from '../../../domain/repositories/user.repository';
-import { User } from '../../../domain/user.model';
+import { User } from '../../../domain/models/user.model';
 import { UserEntity } from '../entities/user.entity';
 import { toDomainUser } from '../mappers/user.mapper';
 

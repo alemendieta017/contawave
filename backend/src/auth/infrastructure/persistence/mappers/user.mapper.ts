@@ -1,5 +1,5 @@
 import { toDomainCurrency } from '../../../../currencies/infrastructure/persistence/mappers/currency.mapper';
-import { PasswordResetToken, RefreshToken, User } from '../../../domain/user.model';
+import { PasswordResetToken, RefreshToken, User } from '../../../domain/models/user.model';
 import { PasswordResetTokenEntity } from '../entities/password-reset-token.entity';
 import { RefreshTokenEntity } from '../entities/refresh-token.entity';
 import { UserEntity } from '../entities/user.entity';

@@ -2,7 +2,7 @@ import { DataSource } from 'typeorm';
 import { config } from 'dotenv';
 import { join } from 'path';
 
-config();
+config({ quiet: true });
 
 export default new DataSource({
   type: 'postgres',

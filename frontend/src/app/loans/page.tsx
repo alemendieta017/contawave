@@ -86,6 +86,121 @@ function findNextPayableInstallment(loan: LoanDto): LoanInstallmentDto | null {
   return getNextPayableLoanInstallment(loan.installments);
 }
 
+function resolveBaseCurrency(currencies: CurrencyItem[]) {
+  const found = currencies.find((c) => c.isBase) || currencies[0];
+  return found
+    ? { code: found.code, symbol: found.symbol, decimalPlaces: found.decimalPlaces }
+    : { code: 'PYG', symbol: '₲', decimalPlaces: 0 };
+}
+
+function computeLoanStatusCounts(loans: LoanDto[]): Record<LoanStatus | 'ALL', number> {
+  const counts: Record<LoanStatus | 'ALL', number> = {
+    ALL: loans.length,
+    ACTIVE: 0,
+    SETTLED: 0,
+  };
+  for (const loan of loans) {
+    counts[loan.status] = (counts[loan.status] || 0) + 1;
+  }
+  return counts;
+}
+
+function filterLoansList(
+  loans: LoanDto[],
+  statusFilter: StatusFilter,
+  searchQuery: string,
+): LoanDto[] {
+  const query = searchQuery.trim().toLowerCase();
+  return loans.filter((loan) => {
+    if (statusFilter !== 'ALL' && loan.status !== statusFilter) {
+      return false;
+    }
+    if (!query) return true;
+    return (
+      loan.name.toLowerCase().includes(query) ||
+      loan.liabilityAccountName.toLowerCase().includes(query) ||
+      (loan.defaultPaymentAccountName || '').toLowerCase().includes(query) ||
+      loan.currencyCode.toLowerCase().includes(query)
+    );
+  });
+}
+
+function buildLoansAgendaRows(filteredLoans: LoanDto[]): AgendaRow[] {
+  const rows: AgendaRow[] = [];
+  for (const loan of filteredLoans) {
+    const nextInst = findNextPayableInstallment(loan);
+    for (const installment of loan.installments) {
+      if (installment.status === 'PAID') continue;
+      const pendingChargesTotal = Object.values(installment.pendingCharges || {}).reduce(
+        (sum, val) => sum + Number(val || 0),
+        0,
+      );
+      rows.push({
+        loan,
+        installment,
+        pendingChargesTotal,
+        isNextPayable: loan.status === 'ACTIVE' && nextInst?.id === installment.id,
+      });
+    }
+  }
+  rows.sort((a, b) => {
+    const cmp = a.installment.dueDate.localeCompare(b.installment.dueDate);
+    if (cmp !== 0) return cmp;
+    return a.installment.installmentNumber - b.installment.installmentNumber;
+  });
+  return rows;
+}
+
+function NextInstallmentKpi({
+  nextInstallment,
+}: {
+  nextInstallment: LoansKpiSummary['nextInstallment'];
+}) {
+  const value = nextInstallment
+    ? formatCurrency(nextInstallment.pendingTotal, {
+        code: nextInstallment.currencyCode,
+        symbol: nextInstallment.currencySymbol,
+        decimalPlaces: nextInstallment.decimalPlaces,
+      })
+    : 'Sin vencimientos';
+
+  const badge = nextInstallment ? (
+    <span
+      className={cn(
+        'inline-flex items-center px-2 py-0.5 rounded-full text-3xs font-semibold border shrink-0',
+        nextInstallment.isOverdue
+          ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60'
+          : 'bg-muted text-foreground border-border',
+      )}
+    >
+      {nextInstallment.isOverdue
+        ? `Vencida · ${formatLoanBadgeDate(nextInstallment.dueDate)}`
+        : formatLoanBadgeDate(nextInstallment.dueDate)}
+    </span>
+  ) : undefined;
+
+  const footer = nextInstallment ? (
+    <Link
+      href={`/loans/${nextInstallment.loanId}`}
+      className="text-xs text-muted-foreground hover:text-foreground truncate block transition-colors"
+    >
+      {nextInstallment.loanName} · Cuota #{nextInstallment.installmentNumber}
+    </Link>
+  ) : (
+    <span className="text-xs text-muted-foreground">Todo al día</span>
+  );
+
+  return (
+    <KpiCard
+      variant={nextInstallment?.isOverdue ? 'rose' : 'default'}
+      label="Próxima Cuota"
+      value={value}
+      badge={badge}
+      footer={footer}
+    />
+  );
+}
+
 export default function LoansPage() {
   const [loans, setLoans] = useState<LoanDto[]>([]);
   const [kpis, setKpis] = useState<LoansKpiSummary>(DEFAULT_KPIS);
@@ -136,66 +251,16 @@ export default function LoansPage() {
     void loadData();
   }, [loadData]);
 
-  const baseCurrency = useMemo(() => {
-    const found = currencies.find((c) => c.isBase) || currencies[0];
-    return found
-      ? { code: found.code, symbol: found.symbol, decimalPlaces: found.decimalPlaces }
-      : { code: 'PYG', symbol: '₲', decimalPlaces: 0 };
-  }, [currencies]);
-
-  const statusCounts = useMemo(() => {
-    const counts: Record<LoanStatus | 'ALL', number> = {
-      ALL: loans.length,
-      ACTIVE: 0,
-      SETTLED: 0,
-    };
-    for (const loan of loans) {
-      counts[loan.status] = (counts[loan.status] || 0) + 1;
-    }
-    return counts;
-  }, [loans]);
-
-  const filteredLoans = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    return loans.filter((loan) => {
-      if (statusFilter !== 'ALL' && loan.status !== statusFilter) {
-        return false;
-      }
-      if (!query) return true;
-      return (
-        loan.name.toLowerCase().includes(query) ||
-        loan.liabilityAccountName.toLowerCase().includes(query) ||
-        (loan.defaultPaymentAccountName || '').toLowerCase().includes(query) ||
-        loan.currencyCode.toLowerCase().includes(query)
-      );
-    });
-  }, [loans, statusFilter, searchQuery]);
-
-  const agendaRows = useMemo<AgendaRow[]>(() => {
-    const rows: AgendaRow[] = [];
-    for (const loan of filteredLoans) {
-      const nextInst = findNextPayableInstallment(loan);
-      for (const installment of loan.installments) {
-        if (installment.status === 'PAID') continue;
-        const pendingChargesTotal = Object.values(installment.pendingCharges || {}).reduce(
-          (sum, val) => sum + Number(val || 0),
-          0,
-        );
-        rows.push({
-          loan,
-          installment,
-          pendingChargesTotal,
-          isNextPayable: loan.status === 'ACTIVE' && nextInst?.id === installment.id,
-        });
-      }
-    }
-    rows.sort((a, b) => {
-      const cmp = a.installment.dueDate.localeCompare(b.installment.dueDate);
-      if (cmp !== 0) return cmp;
-      return a.installment.installmentNumber - b.installment.installmentNumber;
-    });
-    return rows;
-  }, [filteredLoans]);
+  const baseCurrency = useMemo(() => resolveBaseCurrency(currencies), [currencies]);
+  const statusCounts = useMemo(() => computeLoanStatusCounts(loans), [loans]);
+  const filteredLoans = useMemo(
+    () => filterLoansList(loans, statusFilter, searchQuery),
+    [loans, statusFilter, searchQuery],
+  );
+  const agendaRows = useMemo<AgendaRow[]>(
+    () => buildLoansAgendaRows(filteredLoans),
+    [filteredLoans],
+  );
 
   const toggleExpand = (loanId: string) => {
     setExpandedLoanIds((prev) => ({ ...prev, [loanId]: !prev[loanId] }));
@@ -275,47 +340,7 @@ export default function LoansPage() {
           }
         />
 
-        <KpiCard
-          variant={kpis.nextInstallment?.isOverdue ? 'rose' : 'default'}
-          label="Próxima Cuota"
-          value={
-            kpis.nextInstallment
-              ? formatCurrency(kpis.nextInstallment.pendingTotal, {
-                  code: kpis.nextInstallment.currencyCode,
-                  symbol: kpis.nextInstallment.currencySymbol,
-                  decimalPlaces: kpis.nextInstallment.decimalPlaces,
-                })
-              : 'Sin vencimientos'
-          }
-          badge={
-            kpis.nextInstallment ? (
-              <span
-                className={cn(
-                  'inline-flex items-center px-2 py-0.5 rounded-full text-3xs font-semibold border shrink-0',
-                  kpis.nextInstallment.isOverdue
-                    ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60'
-                    : 'bg-muted text-foreground border-border',
-                )}
-              >
-                {kpis.nextInstallment.isOverdue
-                  ? `Vencida · ${formatLoanBadgeDate(kpis.nextInstallment.dueDate)}`
-                  : formatLoanBadgeDate(kpis.nextInstallment.dueDate)}
-              </span>
-            ) : undefined
-          }
-          footer={
-            kpis.nextInstallment ? (
-              <Link
-                href={`/loans/${kpis.nextInstallment.loanId}`}
-                className="text-xs text-muted-foreground hover:text-foreground truncate block transition-colors"
-              >
-                {kpis.nextInstallment.loanName} · Cuota #{kpis.nextInstallment.installmentNumber}
-              </Link>
-            ) : (
-              <span className="text-xs text-muted-foreground">Todo al día</span>
-            )
-          }
-        />
+        <NextInstallmentKpi nextInstallment={kpis.nextInstallment} />
 
         <KpiCard
           variant="default"
@@ -451,361 +476,378 @@ export default function LoansPage() {
             </div>
           </div>
 
-          {filteredLoans.length === 0 ? (
-            <div className="bg-card border border-border rounded-xl p-8 text-center space-y-3">
-              <p className="text-sm font-semibold text-foreground">
-                No hay préstamos que coincidan con el filtro aplicado.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setStatusFilter('ALL');
-                  setSearchQuery('');
-                }}
-                className="inline-flex items-center justify-center min-h-11 px-4 py-2 rounded-lg border border-border text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
-              >
-                Limpiar filtros
-              </button>
-            </div>
-          ) : viewMode === 'BY_LOAN' ? (
-            <div className="space-y-4">
-              {filteredLoans.map((loan) => {
-                const loanCurrency = {
-                  code: loan.currencyCode,
-                  symbol: loan.currencySymbol,
-                  decimalPlaces: loan.decimalPlaces,
-                };
-                const statusMeta = getLoanStatusMeta(loan.status);
-                const nextInst = findNextPayableInstallment(loan);
-                const activeCols = loan.chargeColumns.filter((c) => c.isActive);
-                const upcomingInstallments = loan.installments
-                  .filter((inst) => inst.status !== 'PAID')
-                  .slice(0, 3);
-                const isExpanded = Boolean(expandedLoanIds[loan.id]);
-                const clampedPct = Math.min(100, Math.max(0, Number(loan.progressPercent || 0)));
-
-                return (
-                  <article
-                    key={loan.id}
-                    className="bg-card border border-border rounded-xl overflow-hidden shadow-xs"
+          {(() => {
+            if (filteredLoans.length === 0) {
+              return (
+                <div className="bg-card border border-border rounded-xl p-8 text-center space-y-3">
+                  <p className="text-sm font-semibold text-foreground">
+                    No hay préstamos que coincidan con el filtro aplicado.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter('ALL');
+                      setSearchQuery('');
+                    }}
+                    className="inline-flex items-center justify-center min-h-11 px-4 py-2 rounded-lg border border-border text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
                   >
-                    <div className="p-4 sm:p-5 space-y-4">
-                      {/* Card Header */}
-                      <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-                        <div className="space-y-1.5 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Link
-                              href={`/loans/${loan.id}`}
-                              className="text-base sm:text-lg font-bold tracking-tight text-foreground hover:underline truncate"
-                            >
-                              {loan.name}
-                            </Link>
-                            <span
-                              className={cn(
-                                'inline-flex items-center px-2.5 py-0.5 rounded-full text-3xs font-semibold border',
-                                statusMeta.badgeClass,
-                              )}
-                            >
-                              {statusMeta.label}
-                            </span>
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-3xs font-semibold bg-muted text-muted-foreground border border-border">
-                              {loan.currencyCode}
-                            </span>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                            <span className="tabular-nums">
-                              {loan.annualRate > 0 ? `Tasa ${loan.annualRate}% · ` : ''}
-                              {loan.paidInstallmentsCount}/{loan.totalInstallmentsCount} cuotas
-                              pagadas
-                            </span>
-                            <span className="inline-flex items-center gap-1">
-                              <Landmark className="w-3.5 h-3.5" />
-                              Cuenta vinculada: {loan.liabilityAccountName}
-                            </span>
-                            {loan.defaultPaymentAccountName && (
-                              <span className="inline-flex items-center gap-1">
-                                <Wallet className="w-3.5 h-3.5" />
-                                Cuenta débito: {loan.defaultPaymentAccountName}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="md:text-right shrink-0">
-                          <div className="text-3xs font-bold uppercase tracking-wider text-muted-foreground">
-                            Capital Pendiente
-                          </div>
-                          <div className="text-xl sm:text-2xl font-bold tracking-tight tabular-nums text-foreground">
-                            {formatCurrency(loan.pendingPrincipal, loanCurrency)}
-                          </div>
-                          <div className="text-xs text-muted-foreground tabular-nums">
-                            de {formatCurrency(loan.initialPrincipal, loanCurrency)} inicial ·{' '}
-                            {clampedPct.toFixed(0)}% amortizado
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Progress Bar */}
-                      <div className="w-full h-2 rounded-full bg-muted overflow-hidden">
-                        <div
-                          className="h-full bg-emerald-500 rounded-full transition-all"
-                          style={{ width: `${clampedPct}%` }}
-                        />
-                      </div>
-
-                      {/* Card Action Strip */}
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => toggleExpand(loan.id)}
-                            aria-expanded={isExpanded}
-                            className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3 py-2 sm:py-1.5 rounded-lg border border-border bg-background text-xs font-semibold text-foreground hover:bg-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            {isExpanded ? (
-                              <>
-                                <ChevronUp className="w-3.5 h-3.5" />
-                                Ocultar cuotas
-                              </>
-                            ) : (
-                              <>
-                                <ChevronDown className="w-3.5 h-3.5" />
-                                Próximas cuotas ({loan.pendingInstallmentsCount})
-                              </>
-                            )}
-                          </button>
-
-                          {nextInst && (
-                            <span className="text-xs text-muted-foreground tabular-nums">
-                              Próxima: #{nextInst.installmentNumber} el{' '}
-                              <span
-                                className={cn(
-                                  'font-semibold',
-                                  nextInst.isOverdue
-                                    ? 'text-rose-600 dark:text-rose-400'
-                                    : 'text-foreground',
-                                )}
-                              >
-                                {formatLoanShortDate(nextInst.dueDate)}
-                              </span>{' '}
-                              ({formatCurrency(nextInst.pendingTotal, loanCurrency)})
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          {loan.status === 'ACTIVE' && nextInst && (
-                            <button
-                              type="button"
-                              onClick={() => setPayTarget({ loan, installment: nextInst })}
-                              className="inline-flex items-center justify-center min-h-11 sm:min-h-9 px-3.5 py-2 sm:py-1.5 rounded-lg bg-brand-gradient text-white text-xs font-semibold shadow-brand-glow-sm hover:opacity-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            >
-                              {nextInst.status === 'PARTIAL'
-                                ? `Pagar resto #${nextInst.installmentNumber}`
-                                : `Pagar cuota #${nextInst.installmentNumber}`}
-                            </button>
-                          )}
-
-                          <Link
-                            href={`/loans/${loan.id}`}
-                            className="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 px-3.5 py-2 sm:py-1.5 rounded-lg border border-border text-xs font-semibold text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            Ver detalle
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </Link>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Expandable Upcoming 3 Installments */}
-                    {isExpanded && (
-                      <div className="border-t border-border bg-muted/20">
-                        {upcomingInstallments.length === 0 ? (
-                          <div className="px-4 py-4 text-xs text-muted-foreground">
-                            Todas las cuotas de este préstamo están saldadas.
-                          </div>
-                        ) : (
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-xs">
-                              <thead>
-                                <tr className="border-b border-border text-muted-foreground">
-                                  <th className="py-2.5 px-4 text-left font-semibold">Cuota</th>
-                                  <th className="py-2.5 px-3 text-left font-semibold">
-                                    Vencimiento
-                                  </th>
-                                  <th className="py-2.5 px-3 text-right font-semibold">
-                                    Capital Pend.
-                                  </th>
-                                  {activeCols.map((col) => (
-                                    <th
-                                      key={col.id}
-                                      className="py-2.5 px-3 text-right font-semibold whitespace-nowrap"
-                                    >
-                                      {col.name}
-                                    </th>
-                                  ))}
-                                  <th className="py-2.5 px-3 text-right font-semibold">
-                                    Total Pendiente
-                                  </th>
-                                  <th className="py-2.5 px-4 text-left font-semibold">Estado</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-border/70">
-                                {upcomingInstallments.map((inst) => {
-                                  const instMeta = getLoanInstallmentStatusMeta(
-                                    inst.status,
-                                    inst.isOverdue,
-                                  );
-                                  return (
-                                    <tr key={inst.id} className="hover:bg-muted/30">
-                                      <td className="py-2.5 px-4 font-semibold tabular-nums text-foreground">
-                                        #{inst.installmentNumber}
-                                      </td>
-                                      <td className="py-2.5 px-3 tabular-nums text-muted-foreground whitespace-nowrap">
-                                        {formatLoanShortDate(inst.dueDate)}
-                                      </td>
-                                      <td className="py-2.5 px-3 text-right font-bold tracking-tight tabular-nums text-foreground whitespace-nowrap">
-                                        {formatCurrency(inst.pendingPrincipal, loanCurrency)}
-                                      </td>
-                                      {activeCols.map((col) => {
-                                        const colVal = Number(inst.pendingCharges?.[col.id] ?? 0);
-                                        return (
-                                          <td
-                                            key={col.id}
-                                            className="py-2.5 px-3 text-right tabular-nums text-muted-foreground whitespace-nowrap"
-                                          >
-                                            {formatCurrency(colVal, loanCurrency)}
-                                          </td>
-                                        );
-                                      })}
-                                      <td className="py-2.5 px-3 text-right font-bold tracking-tight tabular-nums text-foreground whitespace-nowrap">
-                                        {formatCurrency(inst.pendingTotal, loanCurrency)}
-                                      </td>
-                                      <td className="py-2.5 px-4 whitespace-nowrap">
-                                        <span
-                                          className={cn(
-                                            'inline-flex items-center px-2 py-0.5 rounded-full text-3xs font-semibold border',
-                                            instMeta.badgeClass,
-                                          )}
-                                        >
-                                          {instMeta.label}
-                                        </span>
-                                      </td>
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-                            </table>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          ) : (
-            /* Agenda de Cuotas (Chronological) */
-            <div className="bg-card border border-border rounded-xl overflow-hidden shadow-xs">
-              {agendaRows.length === 0 ? (
-                <div className="p-8 text-center text-sm text-muted-foreground">
-                  No hay cuotas pendientes en los préstamos filtrados.
+                    Limpiar filtros
+                  </button>
                 </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs">
-                    <thead>
-                      <tr className="border-b border-border bg-muted/40 text-muted-foreground">
-                        <th className="py-3 px-4 text-left font-semibold">Vencimiento</th>
-                        <th className="py-3 px-3 text-left font-semibold">Préstamo</th>
-                        <th className="py-3 px-3 text-left font-semibold">Cuota</th>
-                        <th className="py-3 px-3 text-right font-semibold">Capital Pend.</th>
-                        <th className="py-3 px-3 text-right font-semibold">Cargos Pend.</th>
-                        <th className="py-3 px-3 text-right font-semibold">Total Pendiente</th>
-                        <th className="py-3 px-3 text-left font-semibold">Estado</th>
-                        <th className="py-3 px-4 text-right font-semibold">Acción</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border/70">
-                      {agendaRows.map(
-                        ({ loan, installment, pendingChargesTotal, isNextPayable }) => {
-                          const loanCurrency = {
-                            code: loan.currencyCode,
-                            symbol: loan.currencySymbol,
-                            decimalPlaces: loan.decimalPlaces,
-                          };
-                          const meta = getLoanInstallmentStatusMeta(
-                            installment.status,
-                            installment.isOverdue,
-                          );
-                          return (
-                            <tr key={installment.id} className="hover:bg-muted/30">
-                              <td className="py-3 px-4 tabular-nums font-semibold text-foreground whitespace-nowrap">
-                                {formatLoanShortDate(installment.dueDate)}
-                              </td>
-                              <td className="py-3 px-3">
+              );
+            }
+
+            if (viewMode === 'BY_LOAN') {
+              return (
+                <div className="space-y-4">
+                  {filteredLoans.map((loan) => {
+                    const loanCurrency = {
+                      code: loan.currencyCode,
+                      symbol: loan.currencySymbol,
+                      decimalPlaces: loan.decimalPlaces,
+                    };
+                    const statusMeta = getLoanStatusMeta(loan.status);
+                    const nextInst = findNextPayableInstallment(loan);
+                    const activeCols = loan.chargeColumns.filter((c) => c.isActive);
+                    const upcomingInstallments = loan.installments
+                      .filter((inst) => inst.status !== 'PAID')
+                      .slice(0, 3);
+                    const isExpanded = Boolean(expandedLoanIds[loan.id]);
+                    const clampedPct = Math.min(
+                      100,
+                      Math.max(0, Number(loan.progressPercent || 0)),
+                    );
+
+                    return (
+                      <article
+                        key={loan.id}
+                        className="bg-card border border-border rounded-xl overflow-hidden shadow-xs"
+                      >
+                        <div className="p-4 sm:p-5 space-y-4">
+                          {/* Card Header */}
+                          <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                            <div className="space-y-1.5 min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
                                 <Link
                                   href={`/loans/${loan.id}`}
-                                  className="font-semibold text-foreground hover:underline"
+                                  className="text-base sm:text-lg font-bold tracking-tight text-foreground hover:underline truncate"
                                 >
                                   {loan.name}
                                 </Link>
-                                <div className="text-3xs text-muted-foreground">
-                                  {loan.currencyCode}
-                                </div>
-                              </td>
-                              <td className="py-3 px-3 tabular-nums text-muted-foreground whitespace-nowrap">
-                                Cuota #{installment.installmentNumber} /{' '}
-                                {loan.totalInstallmentsCount}
-                              </td>
-                              <td className="py-3 px-3 text-right font-bold tracking-tight tabular-nums text-foreground whitespace-nowrap">
-                                {formatCurrency(installment.pendingPrincipal, loanCurrency)}
-                              </td>
-                              <td className="py-3 px-3 text-right tabular-nums text-muted-foreground whitespace-nowrap">
-                                {formatCurrency(pendingChargesTotal, loanCurrency)}
-                              </td>
-                              <td className="py-3 px-3 text-right font-bold tracking-tight tabular-nums text-foreground whitespace-nowrap">
-                                {formatCurrency(installment.pendingTotal, loanCurrency)}
-                              </td>
-                              <td className="py-3 px-3 whitespace-nowrap">
                                 <span
                                   className={cn(
-                                    'inline-flex items-center px-2 py-0.5 rounded-full text-3xs font-semibold border',
-                                    meta.badgeClass,
+                                    'inline-flex items-center px-2.5 py-0.5 rounded-full text-3xs font-semibold border',
+                                    statusMeta.badgeClass,
                                   )}
                                 >
-                                  {meta.label}
+                                  {statusMeta.label}
                                 </span>
-                              </td>
-                              <td className="py-3 px-4 text-right whitespace-nowrap">
-                                {isNextPayable ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => setPayTarget({ loan, installment })}
-                                    className="inline-flex items-center justify-center min-h-9 px-3 py-1.5 rounded-lg bg-brand-gradient text-white text-xs font-semibold shadow-brand-glow-sm hover:opacity-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                  >
-                                    {installment.status === 'PARTIAL' ? 'Pagar resto' : 'Pagar'}
-                                  </button>
-                                ) : (
-                                  <span
-                                    title="Disponible al pagar la cuota anterior de este préstamo"
-                                    className="text-xs font-medium text-muted-foreground"
-                                  >
-                                    En espera
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-3xs font-semibold bg-muted text-muted-foreground border border-border">
+                                  {loan.currencyCode}
+                                </span>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                                <span className="tabular-nums">
+                                  {loan.annualRate > 0 ? `Tasa ${loan.annualRate}% · ` : ''}
+                                  {loan.paidInstallmentsCount}/{loan.totalInstallmentsCount} cuotas
+                                  pagadas
+                                </span>
+                                <span className="inline-flex items-center gap-1">
+                                  <Landmark className="w-3.5 h-3.5" />
+                                  Cuenta vinculada: {loan.liabilityAccountName}
+                                </span>
+                                {loan.defaultPaymentAccountName && (
+                                  <span className="inline-flex items-center gap-1">
+                                    <Wallet className="w-3.5 h-3.5" />
+                                    Cuenta débito: {loan.defaultPaymentAccountName}
                                   </span>
                                 )}
-                              </td>
-                            </tr>
-                          );
-                        },
-                      )}
-                    </tbody>
-                  </table>
+                              </div>
+                            </div>
+
+                            <div className="md:text-right shrink-0">
+                              <div className="text-3xs font-bold uppercase tracking-wider text-muted-foreground">
+                                Capital Pendiente
+                              </div>
+                              <div className="text-xl sm:text-2xl font-bold tracking-tight tabular-nums text-foreground">
+                                {formatCurrency(loan.pendingPrincipal, loanCurrency)}
+                              </div>
+                              <div className="text-xs text-muted-foreground tabular-nums">
+                                de {formatCurrency(loan.initialPrincipal, loanCurrency)} inicial ·{' '}
+                                {clampedPct.toFixed(0)}% amortizado
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Progress Bar */}
+                          <div className="w-full h-2 rounded-full bg-muted overflow-hidden">
+                            <div
+                              className="h-full bg-emerald-500 rounded-full transition-all"
+                              style={{ width: `${clampedPct}%` }}
+                            />
+                          </div>
+
+                          {/* Card Action Strip */}
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => toggleExpand(loan.id)}
+                                aria-expanded={isExpanded}
+                                className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3 py-2 sm:py-1.5 rounded-lg border border-border bg-background text-xs font-semibold text-foreground hover:bg-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                {isExpanded ? (
+                                  <>
+                                    <ChevronUp className="w-3.5 h-3.5" />
+                                    Ocultar cuotas
+                                  </>
+                                ) : (
+                                  <>
+                                    <ChevronDown className="w-3.5 h-3.5" />
+                                    Próximas cuotas ({loan.pendingInstallmentsCount})
+                                  </>
+                                )}
+                              </button>
+
+                              {nextInst && (
+                                <span className="text-xs text-muted-foreground tabular-nums">
+                                  Próxima: #{nextInst.installmentNumber} el{' '}
+                                  <span
+                                    className={cn(
+                                      'font-semibold',
+                                      nextInst.isOverdue
+                                        ? 'text-rose-600 dark:text-rose-400'
+                                        : 'text-foreground',
+                                    )}
+                                  >
+                                    {formatLoanShortDate(nextInst.dueDate)}
+                                  </span>{' '}
+                                  ({formatCurrency(nextInst.pendingTotal, loanCurrency)})
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              {loan.status === 'ACTIVE' && nextInst && (
+                                <button
+                                  type="button"
+                                  onClick={() => setPayTarget({ loan, installment: nextInst })}
+                                  className="inline-flex items-center justify-center min-h-11 sm:min-h-9 px-3.5 py-2 sm:py-1.5 rounded-lg bg-brand-gradient text-white text-xs font-semibold shadow-brand-glow-sm hover:opacity-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                  {nextInst.status === 'PARTIAL'
+                                    ? `Pagar resto #${nextInst.installmentNumber}`
+                                    : `Pagar cuota #${nextInst.installmentNumber}`}
+                                </button>
+                              )}
+
+                              <Link
+                                href={`/loans/${loan.id}`}
+                                className="inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-9 px-3.5 py-2 sm:py-1.5 rounded-lg border border-border text-xs font-semibold text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                Ver detalle
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              </Link>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Expandable Upcoming 3 Installments */}
+                        {isExpanded && (
+                          <div className="border-t border-border bg-muted/20">
+                            {upcomingInstallments.length === 0 ? (
+                              <div className="px-4 py-4 text-xs text-muted-foreground">
+                                Todas las cuotas de este préstamo están saldadas.
+                              </div>
+                            ) : (
+                              <div className="overflow-x-auto">
+                                <table className="w-full text-xs">
+                                  <thead>
+                                    <tr className="border-b border-border text-muted-foreground">
+                                      <th className="py-2.5 px-4 text-left font-semibold">Cuota</th>
+                                      <th className="py-2.5 px-3 text-left font-semibold">
+                                        Vencimiento
+                                      </th>
+                                      <th className="py-2.5 px-3 text-right font-semibold">
+                                        Capital Pend.
+                                      </th>
+                                      {activeCols.map((col) => (
+                                        <th
+                                          key={col.id}
+                                          className="py-2.5 px-3 text-right font-semibold whitespace-nowrap"
+                                        >
+                                          {col.name}
+                                        </th>
+                                      ))}
+                                      <th className="py-2.5 px-3 text-right font-semibold">
+                                        Total Pendiente
+                                      </th>
+                                      <th className="py-2.5 px-4 text-left font-semibold">
+                                        Estado
+                                      </th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-border/70">
+                                    {upcomingInstallments.map((inst) => {
+                                      const instMeta = getLoanInstallmentStatusMeta(
+                                        inst.status,
+                                        inst.isOverdue,
+                                      );
+                                      return (
+                                        <tr key={inst.id} className="hover:bg-muted/30">
+                                          <td className="py-2.5 px-4 font-semibold tabular-nums text-foreground">
+                                            #{inst.installmentNumber}
+                                          </td>
+                                          <td className="py-2.5 px-3 tabular-nums text-muted-foreground whitespace-nowrap">
+                                            {formatLoanShortDate(inst.dueDate)}
+                                          </td>
+                                          <td className="py-2.5 px-3 text-right font-bold tracking-tight tabular-nums text-foreground whitespace-nowrap">
+                                            {formatCurrency(inst.pendingPrincipal, loanCurrency)}
+                                          </td>
+                                          {activeCols.map((col) => {
+                                            const colVal = Number(
+                                              inst.pendingCharges?.[col.id] ?? 0,
+                                            );
+                                            return (
+                                              <td
+                                                key={col.id}
+                                                className="py-2.5 px-3 text-right tabular-nums text-muted-foreground whitespace-nowrap"
+                                              >
+                                                {formatCurrency(colVal, loanCurrency)}
+                                              </td>
+                                            );
+                                          })}
+                                          <td className="py-2.5 px-3 text-right font-bold tracking-tight tabular-nums text-foreground whitespace-nowrap">
+                                            {formatCurrency(inst.pendingTotal, loanCurrency)}
+                                          </td>
+                                          <td className="py-2.5 px-4 whitespace-nowrap">
+                                            <span
+                                              className={cn(
+                                                'inline-flex items-center px-2 py-0.5 rounded-full text-3xs font-semibold border',
+                                                instMeta.badgeClass,
+                                              )}
+                                            >
+                                              {instMeta.label}
+                                            </span>
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
                 </div>
-              )}
-            </div>
-          )}
+              );
+            }
+
+            return (
+              /* Agenda de Cuotas (Chronological) */
+              <div className="bg-card border border-border rounded-xl overflow-hidden shadow-xs">
+                {agendaRows.length === 0 ? (
+                  <div className="p-8 text-center text-sm text-muted-foreground">
+                    No hay cuotas pendientes en los préstamos filtrados.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="border-b border-border bg-muted/40 text-muted-foreground">
+                          <th className="py-3 px-4 text-left font-semibold">Vencimiento</th>
+                          <th className="py-3 px-3 text-left font-semibold">Préstamo</th>
+                          <th className="py-3 px-3 text-left font-semibold">Cuota</th>
+                          <th className="py-3 px-3 text-right font-semibold">Capital Pend.</th>
+                          <th className="py-3 px-3 text-right font-semibold">Cargos Pend.</th>
+                          <th className="py-3 px-3 text-right font-semibold">Total Pendiente</th>
+                          <th className="py-3 px-3 text-left font-semibold">Estado</th>
+                          <th className="py-3 px-4 text-right font-semibold">Acción</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/70">
+                        {agendaRows.map(
+                          ({ loan, installment, pendingChargesTotal, isNextPayable }) => {
+                            const loanCurrency = {
+                              code: loan.currencyCode,
+                              symbol: loan.currencySymbol,
+                              decimalPlaces: loan.decimalPlaces,
+                            };
+                            const meta = getLoanInstallmentStatusMeta(
+                              installment.status,
+                              installment.isOverdue,
+                            );
+                            return (
+                              <tr key={installment.id} className="hover:bg-muted/30">
+                                <td className="py-3 px-4 tabular-nums font-semibold text-foreground whitespace-nowrap">
+                                  {formatLoanShortDate(installment.dueDate)}
+                                </td>
+                                <td className="py-3 px-3">
+                                  <Link
+                                    href={`/loans/${loan.id}`}
+                                    className="font-semibold text-foreground hover:underline"
+                                  >
+                                    {loan.name}
+                                  </Link>
+                                  <div className="text-3xs text-muted-foreground">
+                                    {loan.currencyCode}
+                                  </div>
+                                </td>
+                                <td className="py-3 px-3 tabular-nums text-muted-foreground whitespace-nowrap">
+                                  Cuota #{installment.installmentNumber} /{' '}
+                                  {loan.totalInstallmentsCount}
+                                </td>
+                                <td className="py-3 px-3 text-right font-bold tracking-tight tabular-nums text-foreground whitespace-nowrap">
+                                  {formatCurrency(installment.pendingPrincipal, loanCurrency)}
+                                </td>
+                                <td className="py-3 px-3 text-right tabular-nums text-muted-foreground whitespace-nowrap">
+                                  {formatCurrency(pendingChargesTotal, loanCurrency)}
+                                </td>
+                                <td className="py-3 px-3 text-right font-bold tracking-tight tabular-nums text-foreground whitespace-nowrap">
+                                  {formatCurrency(installment.pendingTotal, loanCurrency)}
+                                </td>
+                                <td className="py-3 px-3 whitespace-nowrap">
+                                  <span
+                                    className={cn(
+                                      'inline-flex items-center px-2 py-0.5 rounded-full text-3xs font-semibold border',
+                                      meta.badgeClass,
+                                    )}
+                                  >
+                                    {meta.label}
+                                  </span>
+                                </td>
+                                <td className="py-3 px-4 text-right whitespace-nowrap">
+                                  {isNextPayable ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setPayTarget({ loan, installment })}
+                                      className="inline-flex items-center justify-center min-h-9 px-3 py-1.5 rounded-lg bg-brand-gradient text-white text-xs font-semibold shadow-brand-glow-sm hover:opacity-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    >
+                                      {installment.status === 'PARTIAL' ? 'Pagar resto' : 'Pagar'}
+                                    </button>
+                                  ) : (
+                                    <span
+                                      title="Disponible al pagar la cuota anterior de este préstamo"
+                                      className="text-xs font-medium text-muted-foreground"
+                                    >
+                                      En espera
+                                    </span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          },
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </>
       )}
 

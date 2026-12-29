@@ -1,4 +1,4 @@
-import { Account, AccountStatusValue, AccountType, SystemRole } from '../account.model';
+import { Account, AccountStatusValue, AccountType, SystemRole } from '../models/account.model';
 
 export abstract class AccountRepository {
   abstract findById(id: string, userId: string): Promise<Account | null>;

@@ -1,10 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { CreateLoanUseCase } from '@/loans/application/create-loan.use-case';
-import { DeleteLoanPaymentUseCase } from '@/loans/application/delete-loan-payment.use-case';
-import { DeleteLoanUseCase } from '@/loans/application/delete-loan.use-case';
-import { GetLoansUseCase } from '@/loans/application/get-loans.use-case';
-import { PayLoanInstallmentUseCase } from '@/loans/application/pay-loan-installment.use-case';
-import { UpdateLoanPlanUseCase } from '@/loans/application/update-loan-plan.use-case';
+import { CreateLoanUseCase } from '@/loans/application/use-cases/create-loan.use-case';
+import { DeleteLoanPaymentUseCase } from '@/loans/application/use-cases/delete-loan-payment.use-case';
+import { DeleteLoanUseCase } from '@/loans/application/use-cases/delete-loan.use-case';
+import { GetLoansUseCase } from '@/loans/application/use-cases/get-loans.use-case';
+import { PayLoanInstallmentUseCase } from '@/loans/application/use-cases/pay-loan-installment.use-case';
+import { UpdateLoanPlanUseCase } from '@/loans/application/use-cases/update-loan-plan.use-case';
 import { LoanController } from '@/loans/infrastructure/http/loan.controller';
 
 describe('LoanController', () => {

@@ -1,11 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AccountStatus, AccountType, getAccountCapabilities } from '@sistema-contable/shared';
-import { AdjustAccountBalanceUseCase } from '@/accounts/application/adjust-account-balance.use-case';
-import { CreateAccountUseCase } from '@/accounts/application/create-account.use-case';
-import { DeleteAccountUseCase } from '@/accounts/application/delete-account.use-case';
-import { GetAccountsSummaryUseCase } from '@/accounts/application/get-accounts-summary.use-case';
+import { AdjustAccountBalanceUseCase } from '@/accounts/application/use-cases/adjust-account-balance.use-case';
+import { CreateAccountUseCase } from '@/accounts/application/use-cases/create-account.use-case';
+import { DeleteAccountUseCase } from '@/accounts/application/use-cases/delete-account.use-case';
+import { GetAccountsSummaryUseCase } from '@/accounts/application/use-cases/get-accounts-summary.use-case';
 import { AccountsSummaryQueryPort } from '@/accounts/application/ports/accounts-summary-query.port';
-import { UpdateAccountUseCase } from '@/accounts/application/update-account.use-case';
+import { UpdateAccountUseCase } from '@/accounts/application/use-cases/update-account.use-case';
 import { AccountController } from '@/accounts/infrastructure/http/account.controller';
 
 describe('AccountController (US3)', () => {

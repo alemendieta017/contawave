@@ -51,6 +51,612 @@ const getLocalDateString = (): string => {
   return `${y}-${m}-${day}`;
 };
 
+function getPrimaryFieldConfig(operationType: QuickOperationType) {
+  const configs: Record<QuickOperationType, { label: string; placeholder: string; error: string }> =
+    {
+      [QuickOperationType.EXPENSE]: {
+        label: 'Cuenta de Pago',
+        placeholder: 'Seleccionar cuenta de pago (Caja, Banco)...',
+        error: 'Seleccione una cuenta de pago',
+      },
+      [QuickOperationType.INCOME]: {
+        label: 'Cuenta de Depósito',
+        placeholder: 'Seleccionar cuenta de depósito...',
+        error: 'Seleccione una cuenta de depósito',
+      },
+      [QuickOperationType.TRANSFER]: {
+        label: 'Cuenta Origen',
+        placeholder: 'Seleccionar cuenta origen (donde sale el dinero)...',
+        error: 'Seleccione una cuenta de origen',
+      },
+    };
+  return configs[operationType];
+}
+
+function getSecondaryFieldConfig(operationType: QuickOperationType) {
+  const configs: Record<QuickOperationType, { label: string; placeholder: string; error: string }> =
+    {
+      [QuickOperationType.EXPENSE]: {
+        label: 'Categoría de Gasto',
+        placeholder: 'Seleccionar categoría de gasto...',
+        error: 'Seleccione una categoría de gasto',
+      },
+      [QuickOperationType.INCOME]: {
+        label: 'Categoría de Ingreso',
+        placeholder: 'Seleccionar categoría de ingreso...',
+        error: 'Seleccione una categoría de ingreso',
+      },
+      [QuickOperationType.TRANSFER]: {
+        label: 'Cuenta Destino',
+        placeholder: 'Seleccionar cuenta destino (donde entra el dinero)...',
+        error: 'Seleccione una cuenta de destino',
+      },
+    };
+  return configs[operationType];
+}
+
+function getStatementPeriodSuffix(offset: number): string {
+  if (offset === 0) return 'Extracto actual (sin gracia)';
+  if (offset === 1) return 'Próximo extracto (+30 días)';
+  return `+${offset * 30} días`;
+}
+
+function findDefaultInterestExpenseAccount(accounts: AccountOption[]): AccountOption | undefined {
+  const eligible = accounts.filter(
+    (a) =>
+      a.status !== 'INACTIVE' &&
+      a.type === AccountType.EXPENSE &&
+      !a.isCashOrBank &&
+      !a.isControlAccount,
+  );
+  return (
+    eligible.find((a) => a.name.toLowerCase().includes('intereses y cargos')) ||
+    eligible.find((a) => a.name.toLowerCase().includes('interes'))
+  );
+}
+
+function isSecondaryIncompatibleWithOperation(
+  newType: QuickOperationType,
+  acc: AccountOption,
+): boolean {
+  if (newType === QuickOperationType.EXPENSE) return acc.type !== AccountType.EXPENSE;
+  if (newType === QuickOperationType.INCOME) return acc.type !== AccountType.INCOME;
+  return acc.type !== AccountType.ASSET && acc.type !== AccountType.LIABILITY && !acc.isCashOrBank;
+}
+
+function validateInstallmentInterestFields(params: {
+  numericAmount: number;
+  installmentsCount: number;
+  withInterest: boolean;
+  interestInputMode: 'PMT' | 'RATE';
+  totalInstallmentAmount: number | string;
+  annualRateInput: string;
+}): string | null {
+  if (!params.withInterest) return null;
+  if (params.interestInputMode === 'PMT') {
+    const totInst = Number(params.totalInstallmentAmount);
+    const avgCap = params.numericAmount / params.installmentsCount;
+    if (!params.totalInstallmentAmount || isNaN(totInst) || totInst <= 0) {
+      return 'Ingresa el valor de cuota aprox.';
+    }
+    if (params.numericAmount > 0 && totInst + CREDIT_CARD_BALANCE_TOLERANCE < avgCap) {
+      return 'La cuota con interés no puede ser menor al capital por cuota';
+    }
+    return null;
+  }
+  const rateNum = Number(params.annualRateInput || 0);
+  if (isNaN(rateNum) || rateNum < 0) {
+    return 'La tasa anual no puede ser negativa';
+  }
+  return null;
+}
+
+function computeCounterpartAmount(
+  numericAmount: number,
+  primaryAccount: AccountOption | undefined,
+  secondaryAccount: AccountOption | undefined,
+): number {
+  const primaryRate =
+    primaryAccount?.rateToBase && primaryAccount.rateToBase > 0 ? primaryAccount.rateToBase : 1;
+  const secondaryRate =
+    secondaryAccount?.rateToBase && secondaryAccount.rateToBase > 0
+      ? secondaryAccount.rateToBase
+      : 1;
+  if (primaryRate === secondaryRate) return numericAmount;
+  const decimals = secondaryRate === 1 ? (secondaryAccount?.decimalPlaces ?? 0) : 4;
+  return Number(((numericAmount * primaryRate) / secondaryRate).toFixed(decimals));
+}
+
+function buildInstallmentPlanRequest(params: {
+  description: string;
+  accountingDate: string;
+  secondaryAccountId: string;
+  interestExpenseAccountId: string;
+  numericAmount: number;
+  decimals: number;
+  installmentsCount: number;
+  effectiveFirstPeriod: string;
+  defaultClosingDay: number;
+  defaultDueDay: number;
+  withInterest: boolean;
+  interestInputMode: 'PMT' | 'RATE';
+  annualRateInput: string;
+  totalInstallmentAmount: number | string;
+}): CreateCreditCardInstallmentPlanRequest {
+  const computedPlan = buildCreditCardInstallmentSchedule({
+    installmentsCount: params.installmentsCount,
+    startInstallmentNumber: 1,
+    firstStatementPeriod: params.effectiveFirstPeriod,
+    defaultClosingDay: params.defaultClosingDay,
+    defaultDueDay: params.defaultDueDay,
+    decimalPlaces: params.decimals,
+    baseInput: 'CAPITAL',
+    capitalAmount: roundCreditCardMoney(params.numericAmount, params.decimals),
+    hasInterest: params.withInterest,
+    extraKnowledge: params.withInterest ? params.interestInputMode : undefined,
+    annualRate: Number(params.annualRateInput || 0),
+    installmentAmount: Number(params.totalInstallmentAmount || 0),
+  });
+  return {
+    description: params.description.trim(),
+    purchaseDate: params.accountingDate,
+    categoryAccountId: params.secondaryAccountId,
+    interestExpenseAccountId: params.withInterest ? params.interestExpenseAccountId || null : null,
+    totalCapital: roundCreditCardMoney(params.numericAmount, params.decimals),
+    startInstallmentNumber: 1,
+    installmentsCount: params.installmentsCount,
+    firstStatementPeriod: params.effectiveFirstPeriod,
+    withInterest: params.withInterest,
+    interestInputMode: 'PER_INSTALLMENT',
+    interestAmountPerInstallment: 0,
+    isPreexisting: false,
+    reclassifyFromOpeningBalance: false,
+    installments: computedPlan.rows.map((r) => ({
+      installmentNumber: r.installmentNumber,
+      targetStatementPeriod: r.targetStatementPeriod,
+      principalAmount: r.principalAmount,
+      interestAmount: r.interestAmount,
+    })),
+  };
+}
+
+interface CreditCardInstallmentsPanelProps {
+  selectedCreditCard: CreditCardListItemDto | null;
+  activeCurrency: CurrencyInfo;
+  activeDecimalPlaces: number;
+  isZeroDecimal: boolean;
+  accounts: AccountOption[];
+  baseCurrency: CurrencyInfo;
+  installmentsCount: number;
+  setInstallmentsCount: (n: number) => void;
+  firstStatementPeriod: string;
+  setFirstStatementPeriod: (p: string) => void;
+  upcomingCardPeriods: { period: string; label: string }[];
+  withInterest: boolean;
+  setWithInterest: (v: boolean) => void;
+  interestInputMode: 'PMT' | 'RATE';
+  setInterestInputMode: (m: 'PMT' | 'RATE') => void;
+  totalInstallmentAmount: number | string;
+  setTotalInstallmentAmount: (v: number | string) => void;
+  annualRateInput: string;
+  setAnnualRateInput: (v: string) => void;
+  interestExpenseAccountId: string;
+  setInterestExpenseAccountId: (id: string) => void;
+  previewInstallmentTotal: number;
+  computedSchedule: ReturnType<typeof buildCreditCardInstallmentSchedule> | null;
+  showInstallmentPreview: boolean;
+  setShowInstallmentPreview: React.Dispatch<React.SetStateAction<boolean>>;
+  errors: Record<string, string>;
+  clearFieldError: (field: string) => void;
+}
+
+function CreditCardInstallmentsPanel({
+  selectedCreditCard,
+  activeCurrency,
+  activeDecimalPlaces,
+  isZeroDecimal,
+  accounts,
+  baseCurrency,
+  installmentsCount,
+  setInstallmentsCount,
+  firstStatementPeriod,
+  setFirstStatementPeriod,
+  upcomingCardPeriods,
+  withInterest,
+  setWithInterest,
+  interestInputMode,
+  setInterestInputMode,
+  totalInstallmentAmount,
+  setTotalInstallmentAmount,
+  annualRateInput,
+  setAnnualRateInput,
+  interestExpenseAccountId,
+  setInterestExpenseAccountId,
+  previewInstallmentTotal,
+  computedSchedule,
+  showInstallmentPreview,
+  setShowInstallmentPreview,
+  errors,
+  clearFieldError,
+}: CreditCardInstallmentsPanelProps) {
+  return (
+    <div
+      data-testid="credit-card-installments-panel"
+      className="rounded-xl border border-border bg-card-tint/50 dark:bg-slate-900/50 p-4 space-y-4"
+    >
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold text-foreground">Forma de pago con tarjeta</h3>
+          <p className="text-xs text-muted-foreground">
+            Elige si la compra entra en 1 pago o financiada en cuotas con tu tarjeta.
+          </p>
+        </div>
+        {selectedCreditCard && selectedCreditCard.availableCredit !== null && (
+          <span className="text-xs font-semibold text-muted-foreground tabular-nums">
+            Línea disponible:{' '}
+            <strong className="text-foreground">
+              {formatCurrency(selectedCreditCard.availableCredit, activeCurrency)}
+            </strong>
+          </span>
+        )}
+      </div>
+
+      <div className="space-y-2">
+        <label className="block text-xs font-semibold text-foreground">Cantidad de pagos</label>
+        <div className="flex flex-wrap items-center gap-2">
+          {[1, 2, 3, 6, 12, 18, 24].map((n) => (
+            <button
+              key={n}
+              type="button"
+              onClick={() => {
+                setInstallmentsCount(n);
+                clearFieldError('installmentsCount');
+              }}
+              className={cn(
+                'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                installmentsCount === n
+                  ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                  : 'bg-card text-foreground border-border hover:bg-muted',
+              )}
+            >
+              {n === 1 ? 'En 1 pago' : `${n} cuotas`}
+            </button>
+          ))}
+          <div className="flex items-center gap-1.5">
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={60}
+              aria-label="Cantidad personalizada de cuotas"
+              value={installmentsCount}
+              onChange={(e) => {
+                const val = Math.min(60, Math.max(1, Math.floor(Number(e.target.value) || 1)));
+                setInstallmentsCount(val);
+                clearFieldError('installmentsCount');
+              }}
+              className="w-20 min-h-11 rounded-lg border border-border bg-card px-2.5 py-2 text-xs font-semibold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            <span className="text-xs text-muted-foreground">cuotas</span>
+          </div>
+        </div>
+        {errors.installmentsCount && (
+          <p className="text-xs font-medium text-destructive">{errors.installmentsCount}</p>
+        )}
+      </div>
+
+      {installmentsCount > 1 && (
+        <div className="space-y-4 pt-2 border-t border-border/70">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="cc-first-period"
+                className="block text-xs font-semibold text-foreground"
+              >
+                Primera cuota en
+              </label>
+              <select
+                id="cc-first-period"
+                value={firstStatementPeriod}
+                onChange={(e) => setFirstStatementPeriod(e.target.value)}
+                className="w-full min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {upcomingCardPeriods.map((opt) => (
+                  <option key={opt.period} value={opt.period}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="block text-xs font-semibold text-foreground">
+                Modalidad de interés
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWithInterest(false);
+                    clearFieldError('installmentInterest');
+                  }}
+                  className={cn(
+                    'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    !withInterest
+                      ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                      : 'bg-card text-foreground border-border hover:bg-muted',
+                  )}
+                >
+                  Sin interés
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWithInterest(true)}
+                  className={cn(
+                    'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    withInterest
+                      ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                      : 'bg-card text-foreground border-border hover:bg-muted',
+                  )}
+                >
+                  Con interés
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {withInterest && (
+            <div className="space-y-3 rounded-lg border border-border/70 bg-card p-3">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInterestInputMode('PMT');
+                    clearFieldError('installmentInterest');
+                  }}
+                  className={cn(
+                    'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    interestInputMode === 'PMT'
+                      ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                      : 'bg-card text-muted-foreground border-border hover:bg-muted',
+                  )}
+                >
+                  Valor de cuota aprox.
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInterestInputMode('RATE');
+                    clearFieldError('installmentInterest');
+                  }}
+                  className={cn(
+                    'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    interestInputMode === 'RATE'
+                      ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                      : 'bg-card text-muted-foreground border-border hover:bg-muted',
+                  )}
+                >
+                  Tasa anual aprox. (%)
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {interestInputMode === 'PMT' ? (
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="cc-total-installment-amount"
+                      className="block text-xs font-semibold text-foreground"
+                    >
+                      Valor de cuota aprox. ({activeCurrency?.symbol})
+                    </label>
+                    <MoneyInput
+                      id="cc-total-installment-amount"
+                      decimalPlaces={activeDecimalPlaces}
+                      value={totalInstallmentAmount}
+                      onValueChange={(raw) => {
+                        setTotalInstallmentAmount(raw === '' ? '' : raw);
+                        clearFieldError('installmentInterest');
+                      }}
+                      placeholder={isZeroDecimal ? '0' : '0,00'}
+                      className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="cc-annual-rate"
+                      className="block text-xs font-semibold text-foreground"
+                    >
+                      Tasa anual aprox. (%)
+                    </label>
+                    <input
+                      id="cc-annual-rate"
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="0.01"
+                      value={annualRateInput}
+                      onChange={(e) => {
+                        setAnnualRateInput(e.target.value);
+                        clearFieldError('installmentInterest');
+                      }}
+                      placeholder="Ej. 24"
+                      className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                  </div>
+                )}
+
+                <AccountPickerSheet
+                  accounts={accounts}
+                  selectedAccountId={interestExpenseAccountId}
+                  onSelect={(acc) => setInterestExpenseAccountId(acc.id)}
+                  filterMode="EXPENSES"
+                  prioritizeFinancialExpenses={true}
+                  label="Categoría de interés (opcional)"
+                  placeholder="Intereses y Cargos Financieros"
+                  baseCurrency={baseCurrency}
+                />
+              </div>
+
+              {errors.installmentInterest && (
+                <p className="text-xs font-medium text-destructive">{errors.installmentInterest}</p>
+              )}
+            </div>
+          )}
+
+          <div className="rounded-lg bg-card border border-border p-3 text-xs text-muted-foreground space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span>
+                {installmentsCount} cuotas de ~
+                <strong className="text-foreground font-bold tracking-tight tabular-nums">
+                  {formatCurrency(previewInstallmentTotal, activeCurrency)}
+                </strong>
+              </span>
+              {computedSchedule && computedSchedule.rows.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowInstallmentPreview((prev) => !prev)}
+                  className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer shrink-0"
+                >
+                  {showInstallmentPreview ? 'Ocultar cuotas ▴' : 'Ver cuotas ▾'}
+                </button>
+              )}
+            </div>
+            {showInstallmentPreview && computedSchedule && (
+              <div className="border-t border-border/60 pt-2 space-y-1 max-h-40 overflow-y-auto">
+                {computedSchedule.rows.map((r) => (
+                  <div
+                    key={r.installmentNumber}
+                    className="flex items-center justify-between tabular-nums"
+                  >
+                    <span>
+                      #{r.installmentNumber} · {formatStatementPeriodLabel(r.targetStatementPeriod)}
+                    </span>
+                    <span className="font-semibold text-foreground">
+                      {formatCurrency(r.totalAmount, activeCurrency)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const OPERATION_TYPE_OPTIONS = [
+  {
+    type: QuickOperationType.EXPENSE,
+    label: 'Egreso',
+    ariaLabel: 'Egreso (Gasto)',
+    Icon: ArrowDownLeft,
+    activeBtn:
+      'bg-rose-50/80 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-300 dark:border-rose-800/60 shadow-2xs font-semibold',
+    activeIcon: 'bg-rose-100 text-rose-600 dark:bg-rose-900/40 dark:text-rose-300',
+    inactiveIcon:
+      'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 group-hover:bg-rose-50 group-hover:text-rose-600 dark:group-hover:bg-rose-950/40 dark:group-hover:text-rose-400',
+  },
+  {
+    type: QuickOperationType.INCOME,
+    label: 'Ingreso',
+    ariaLabel: undefined,
+    Icon: ArrowUpRight,
+    activeBtn:
+      'bg-emerald-50/80 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-800/60 shadow-2xs font-semibold',
+    activeIcon: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-300',
+    inactiveIcon:
+      'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 group-hover:bg-emerald-50 group-hover:text-emerald-600 dark:group-hover:bg-emerald-950/40 dark:group-hover:text-emerald-400',
+  },
+  {
+    type: QuickOperationType.TRANSFER,
+    label: 'Transferencia',
+    ariaLabel: undefined,
+    Icon: ArrowLeftRight,
+    activeBtn:
+      'bg-indigo-50/80 text-indigo-700 border-indigo-200 dark:bg-indigo-950/30 dark:text-indigo-300 dark:border-indigo-800/60 shadow-2xs font-semibold',
+    activeIcon: 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-300',
+    inactiveIcon:
+      'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 group-hover:bg-indigo-50 group-hover:text-indigo-600 dark:group-hover:bg-indigo-950/40 dark:group-hover:text-indigo-400',
+  },
+];
+
+function computeCrossCurrencyPreview(
+  numericAmountValue: number,
+  primaryAccount: AccountOption | undefined,
+  secondaryAccount: AccountOption | undefined,
+): { showCrossCurrencyHint: boolean; convertedPreviewAmount: number } {
+  const showCrossCurrencyHint = Boolean(
+    numericAmountValue > 0 &&
+    primaryAccount?.currencyCode &&
+    secondaryAccount?.currencyCode &&
+    primaryAccount.currencyCode !== secondaryAccount.currencyCode,
+  );
+  if (!showCrossCurrencyHint) {
+    return { showCrossCurrencyHint: false, convertedPreviewAmount: 0 };
+  }
+  const primaryRate =
+    primaryAccount?.rateToBase && primaryAccount.rateToBase > 0 ? primaryAccount.rateToBase : 1;
+  const secondaryRate =
+    secondaryAccount?.rateToBase && secondaryAccount.rateToBase > 0
+      ? secondaryAccount.rateToBase
+      : 1;
+  return {
+    showCrossCurrencyHint: true,
+    convertedPreviewAmount:
+      secondaryRate > 0 ? (numericAmountValue * primaryRate) / secondaryRate : 0,
+  };
+}
+
+function resolveQuickCreateFallbackType(
+  operationType: QuickOperationType,
+  suggestedType?: AccountType,
+): AccountType {
+  if (suggestedType) return suggestedType;
+  if (operationType === QuickOperationType.EXPENSE) return AccountType.EXPENSE;
+  if (operationType === QuickOperationType.INCOME) return AccountType.INCOME;
+  return AccountType.ASSET;
+}
+
+function getSecondaryFilterMode(operationType: QuickOperationType) {
+  if (operationType === QuickOperationType.EXPENSE) return 'EXPENSES' as const;
+  if (operationType === QuickOperationType.INCOME) return 'INCOMES' as const;
+  return 'PAYMENT_ACCOUNTS' as const;
+}
+
+function applyInitialValues(
+  initialValues: QuickTransactionFormProps['initialValues'],
+  setters: {
+    setOperationType: (v: QuickOperationType) => void;
+    setAccountingDate: (v: string) => void;
+    setPrimaryAccountId: (v: string) => void;
+    setSecondaryAccountId: (v: string) => void;
+    setAmount: (v: number | string) => void;
+    setDescription: (v: string) => void;
+  },
+) {
+  if (!initialValues) return;
+  if (initialValues.operationType !== undefined) {
+    setters.setOperationType(initialValues.operationType);
+  }
+  if (initialValues.accountingDate !== undefined) {
+    setters.setAccountingDate(initialValues.accountingDate);
+  }
+  if (initialValues.primaryAccountId !== undefined) {
+    setters.setPrimaryAccountId(initialValues.primaryAccountId);
+  }
+  if (initialValues.secondaryAccountId !== undefined) {
+    setters.setSecondaryAccountId(initialValues.secondaryAccountId);
+  }
+  if (initialValues.amount !== undefined) {
+    setters.setAmount(initialValues.amount);
+  }
+  if (initialValues.description !== undefined) {
+    setters.setDescription(initialValues.description);
+  }
+}
+
 export function QuickTransactionForm({
   accounts,
   baseCurrency = { code: 'PYG', symbol: '₲', decimalPlaces: 0 },
@@ -101,68 +707,19 @@ export function QuickTransactionForm({
 
   // Sync initial values if they change
   useEffect(() => {
-    if (initialValues) {
-      if (initialValues.operationType !== undefined) {
-        setOperationType(initialValues.operationType);
-      }
-      if (initialValues.accountingDate !== undefined) {
-        setAccountingDate(initialValues.accountingDate);
-      }
-      if (initialValues.primaryAccountId !== undefined) {
-        setPrimaryAccountId(initialValues.primaryAccountId);
-      }
-      if (initialValues.secondaryAccountId !== undefined) {
-        setSecondaryAccountId(initialValues.secondaryAccountId);
-      }
-      if (initialValues.amount !== undefined) {
-        setAmount(initialValues.amount);
-      }
-      if (initialValues.description !== undefined) {
-        setDescription(initialValues.description);
-      }
-    }
+    applyInitialValues(initialValues, {
+      setOperationType,
+      setAccountingDate,
+      setPrimaryAccountId,
+      setSecondaryAccountId,
+      setAmount,
+      setDescription,
+    });
   }, [initialValues]);
 
   // Dynamic field labels and placeholders based on operation type
-  const getPrimaryConfig = () => {
-    switch (operationType) {
-      case QuickOperationType.EXPENSE:
-        return {
-          label: 'Cuenta de Pago',
-          placeholder: 'Seleccionar cuenta de pago (Caja, Banco)...',
-        };
-      case QuickOperationType.INCOME:
-        return {
-          label: 'Cuenta de Depósito',
-          placeholder: 'Seleccionar cuenta de depósito...',
-        };
-      case QuickOperationType.TRANSFER:
-        return {
-          label: 'Cuenta Origen',
-          placeholder: 'Seleccionar cuenta origen (donde sale el dinero)...',
-        };
-    }
-  };
-
-  const getSecondaryConfig = () => {
-    switch (operationType) {
-      case QuickOperationType.EXPENSE:
-        return {
-          label: 'Categoría de Gasto',
-          placeholder: 'Seleccionar categoría de gasto...',
-        };
-      case QuickOperationType.INCOME:
-        return {
-          label: 'Categoría de Ingreso',
-          placeholder: 'Seleccionar categoría de ingreso...',
-        };
-      case QuickOperationType.TRANSFER:
-        return {
-          label: 'Cuenta Destino',
-          placeholder: 'Seleccionar cuenta destino (donde entra el dinero)...',
-        };
-    }
-  };
+  const getPrimaryConfig = () => getPrimaryFieldConfig(operationType);
+  const getSecondaryConfig = () => getSecondaryFieldConfig(operationType);
 
   const clearFieldError = (fieldName: string) => {
     if (errors[fieldName]) {
@@ -181,19 +738,8 @@ export function QuickTransactionForm({
 
     // Clean up incompatible accounts when switching operation mode
     const selectedSecondary = accounts.find((a) => a.id === secondaryAccountId);
-    if (selectedSecondary) {
-      const isIncompatibleExpense =
-        newType === QuickOperationType.EXPENSE && selectedSecondary.type !== AccountType.EXPENSE;
-      const isIncompatibleIncome =
-        newType === QuickOperationType.INCOME && selectedSecondary.type !== AccountType.INCOME;
-      const isIncompatibleTransfer =
-        newType === QuickOperationType.TRANSFER &&
-        selectedSecondary.type !== AccountType.ASSET &&
-        selectedSecondary.type !== AccountType.LIABILITY &&
-        !selectedSecondary.isCashOrBank;
-      if (isIncompatibleExpense || isIncompatibleIncome || isIncompatibleTransfer) {
-        setSecondaryAccountId('');
-      }
+    if (selectedSecondary && isSecondaryIncompatibleWithOperation(newType, selectedSecondary)) {
+      setSecondaryAccountId('');
     }
 
     const selectedPrimary = accounts.find((a) => a.id === primaryAccountId);
@@ -267,13 +813,7 @@ export function QuickTransactionForm({
     return [0, 1, 2, 3].map((offset) => {
       const p = addMonthsToPeriod(currentCyclePeriod, offset);
       const label = formatStatementPeriodLabel(p);
-      const suffix =
-        offset === 0
-          ? 'Extracto actual (sin gracia)'
-          : offset === 1
-            ? 'Próximo extracto (+30 días)'
-            : `+${offset * 30} días`;
-      return { period: p, label: `${label} · ${suffix}` };
+      return { period: p, label: `${label} · ${getStatementPeriodSuffix(offset)}` };
     });
   }, [accountingDate, selectedCreditCard]);
 
@@ -289,23 +829,7 @@ export function QuickTransactionForm({
 
   useEffect(() => {
     if (!interestExpenseAccountId && accounts.length > 0) {
-      const defaultExp =
-        accounts.find(
-          (a) =>
-            a.status !== 'INACTIVE' &&
-            a.type === AccountType.EXPENSE &&
-            !a.isCashOrBank &&
-            !a.isControlAccount &&
-            a.name.toLowerCase().includes('intereses y cargos'),
-        ) ||
-        accounts.find(
-          (a) =>
-            a.status !== 'INACTIVE' &&
-            a.type === AccountType.EXPENSE &&
-            !a.isCashOrBank &&
-            !a.isControlAccount &&
-            a.name.toLowerCase().includes('interes'),
-        );
+      const defaultExp = findDefaultInterestExpenseAccount(accounts);
       if (defaultExp) {
         setInterestExpenseAccountId(defaultExp.id);
       }
@@ -318,35 +842,12 @@ export function QuickTransactionForm({
     if (!accountingDate.trim()) {
       newErrors.accountingDate = 'La fecha es obligatoria';
     }
-
     if (!primaryAccountId) {
-      switch (operationType) {
-        case QuickOperationType.EXPENSE:
-          newErrors.primaryAccountId = 'Seleccione una cuenta de pago';
-          break;
-        case QuickOperationType.INCOME:
-          newErrors.primaryAccountId = 'Seleccione una cuenta de depósito';
-          break;
-        case QuickOperationType.TRANSFER:
-          newErrors.primaryAccountId = 'Seleccione una cuenta de origen';
-          break;
-      }
+      newErrors.primaryAccountId = getPrimaryFieldConfig(operationType).error;
     }
-
     if (!secondaryAccountId) {
-      switch (operationType) {
-        case QuickOperationType.EXPENSE:
-          newErrors.secondaryAccountId = 'Seleccione una categoría de gasto';
-          break;
-        case QuickOperationType.INCOME:
-          newErrors.secondaryAccountId = 'Seleccione una categoría de ingreso';
-          break;
-        case QuickOperationType.TRANSFER:
-          newErrors.secondaryAccountId = 'Seleccione una cuenta de destino';
-          break;
-      }
+      newErrors.secondaryAccountId = getSecondaryFieldConfig(operationType).error;
     }
-
     if (
       operationType === QuickOperationType.TRANSFER &&
       primaryAccountId &&
@@ -360,7 +861,6 @@ export function QuickTransactionForm({
     if (amount === '' || isNaN(numericAmount) || numericAmount <= 0) {
       newErrors.amount = 'El monto debe ser mayor a 0';
     }
-
     if (!description.trim()) {
       newErrors.description = 'El concepto es obligatorio';
     }
@@ -369,22 +869,16 @@ export function QuickTransactionForm({
       if (!Number.isInteger(installmentsCount) || installmentsCount < 2) {
         newErrors.installmentsCount = 'La cantidad de cuotas debe ser mayor o igual a 2';
       }
-      if (withInterest) {
-        if (interestInputMode === 'PMT') {
-          const totInst = Number(totalInstallmentAmount);
-          const avgCap = numericAmount / installmentsCount;
-          if (!totalInstallmentAmount || isNaN(totInst) || totInst <= 0) {
-            newErrors.installmentInterest = 'Ingresa el valor de cuota aprox.';
-          } else if (numericAmount > 0 && totInst + CREDIT_CARD_BALANCE_TOLERANCE < avgCap) {
-            newErrors.installmentInterest =
-              'La cuota con interés no puede ser menor al capital por cuota';
-          }
-        } else {
-          const rateNum = Number(annualRateInput || 0);
-          if (isNaN(rateNum) || rateNum < 0) {
-            newErrors.installmentInterest = 'La tasa anual no puede ser negativa';
-          }
-        }
+      const interestErr = validateInstallmentInterestFields({
+        numericAmount,
+        installmentsCount,
+        withInterest,
+        interestInputMode,
+        totalInstallmentAmount,
+        annualRateInput,
+      });
+      if (interestErr) {
+        newErrors.installmentInterest = interestErr;
       }
     }
 
@@ -425,44 +919,24 @@ export function QuickTransactionForm({
         resolvedCardId &&
         onSubmitInstallmentPlan
       ) {
-        const decimals = activeCurrency?.decimalPlaces ?? 0;
         const effectiveFirstPeriod =
           firstStatementPeriod || upcomingCardPeriods[0]?.period || accountingDate.substring(0, 7);
-        const computedPlan = buildCreditCardInstallmentSchedule({
+        const planPayload = buildInstallmentPlanRequest({
+          description,
+          accountingDate,
+          secondaryAccountId,
+          interestExpenseAccountId,
+          numericAmount,
+          decimals: activeCurrency?.decimalPlaces ?? 0,
           installmentsCount,
-          startInstallmentNumber: 1,
-          firstStatementPeriod: effectiveFirstPeriod,
+          effectiveFirstPeriod,
           defaultClosingDay: selectedCreditCard?.defaultClosingDay ?? 20,
           defaultDueDay: selectedCreditCard?.defaultDueDay ?? 5,
-          decimalPlaces: decimals,
-          baseInput: 'CAPITAL',
-          capitalAmount: roundCreditCardMoney(numericAmount, decimals),
-          hasInterest: withInterest,
-          extraKnowledge: withInterest ? interestInputMode : undefined,
-          annualRate: Number(annualRateInput || 0),
-          installmentAmount: Number(totalInstallmentAmount || 0),
-        });
-        const planPayload: CreateCreditCardInstallmentPlanRequest = {
-          description: description.trim(),
-          purchaseDate: accountingDate,
-          categoryAccountId: secondaryAccountId,
-          interestExpenseAccountId: withInterest ? interestExpenseAccountId || null : null,
-          totalCapital: roundCreditCardMoney(numericAmount, decimals),
-          startInstallmentNumber: 1,
-          installmentsCount,
-          firstStatementPeriod: effectiveFirstPeriod,
           withInterest,
-          interestInputMode: 'PER_INSTALLMENT',
-          interestAmountPerInstallment: 0,
-          isPreexisting: false,
-          reclassifyFromOpeningBalance: false,
-          installments: computedPlan.rows.map((r) => ({
-            installmentNumber: r.installmentNumber,
-            targetStatementPeriod: r.targetStatementPeriod,
-            principalAmount: r.principalAmount,
-            interestAmount: r.interestAmount,
-          })),
-        };
+          interestInputMode,
+          annualRateInput,
+          totalInstallmentAmount,
+        });
 
         setIsSubmitting(true);
         try {
@@ -475,20 +949,11 @@ export function QuickTransactionForm({
         return;
       }
 
-      const primaryRate =
-        primaryAccount?.rateToBase && primaryAccount.rateToBase > 0 ? primaryAccount.rateToBase : 1;
-      const secondaryRate =
-        secondaryAccount?.rateToBase && secondaryAccount.rateToBase > 0
-          ? secondaryAccount.rateToBase
-          : 1;
-      const counterpartAmount =
-        primaryRate !== secondaryRate
-          ? Number(
-              ((numericAmount * primaryRate) / secondaryRate).toFixed(
-                secondaryRate === 1 ? (secondaryAccount?.decimalPlaces ?? 0) : 4,
-              ),
-            )
-          : numericAmount;
+      const counterpartAmount = computeCounterpartAmount(
+        numericAmount,
+        primaryAccount,
+        secondaryAccount,
+      );
 
       let entries: CreateTransactionRequest['entries'];
 
@@ -583,23 +1048,11 @@ export function QuickTransactionForm({
   const primaryConfig = getPrimaryConfig();
   const secondaryConfig = getSecondaryConfig();
   const numericAmountValue = Number(amount) || 0;
-  const primaryRateForPreview =
-    primaryAccount?.rateToBase && primaryAccount.rateToBase > 0 ? primaryAccount.rateToBase : 1;
-  const secondaryRateForPreview =
-    secondaryAccount?.rateToBase && secondaryAccount.rateToBase > 0
-      ? secondaryAccount.rateToBase
-      : 1;
-  const showCrossCurrencyHint =
-    numericAmountValue > 0 &&
-    primaryAccount &&
-    secondaryAccount &&
-    primaryAccount.currencyCode &&
-    secondaryAccount.currencyCode &&
-    primaryAccount.currencyCode !== secondaryAccount.currencyCode;
-  const convertedPreviewAmount =
-    showCrossCurrencyHint && secondaryRateForPreview > 0
-      ? (numericAmountValue * primaryRateForPreview) / secondaryRateForPreview
-      : 0;
+  const { showCrossCurrencyHint, convertedPreviewAmount } = computeCrossCurrencyPreview(
+    numericAmountValue,
+    primaryAccount,
+    secondaryAccount,
+  );
 
   const computedSchedule = useMemo(() => {
     if (installmentsCount <= 1 || numericAmountValue <= 0) {
@@ -653,93 +1106,39 @@ export function QuickTransactionForm({
           aria-label="Tipo de Operación Rápida"
           className="grid grid-cols-3 gap-2 sm:gap-3"
         >
-          {/* Egreso (Expense) */}
-          <button
-            type="button"
-            aria-label="Egreso (Gasto)"
-            aria-pressed={operationType === QuickOperationType.EXPENSE}
-            disabled={loading}
-            onClick={() => handleOperationTypeChange(QuickOperationType.EXPENSE)}
-            className={cn(
-              'group relative flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-2 sm:gap-2.5 py-2.5 px-3 rounded-xl border text-xs transition-all duration-200 select-none min-h-11 text-left cursor-pointer active:scale-[0.98]',
-              operationType === QuickOperationType.EXPENSE
-                ? 'bg-rose-50/80 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-300 dark:border-rose-800/60 shadow-2xs font-semibold'
-                : 'bg-white dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/70 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 font-medium',
-              loading && 'opacity-60 cursor-not-allowed pointer-events-none',
-            )}
-          >
-            <span
-              className={cn(
-                'w-7 h-7 rounded-lg flex items-center justify-center transition-colors shrink-0',
-                operationType === QuickOperationType.EXPENSE
-                  ? 'bg-rose-100 text-rose-600 dark:bg-rose-900/40 dark:text-rose-300'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 group-hover:bg-rose-50 group-hover:text-rose-600 dark:group-hover:bg-rose-950/40 dark:group-hover:text-rose-400',
-              )}
-            >
-              <ArrowDownLeft className="w-4 h-4" />
-            </span>
-            <div className="flex flex-col min-w-0">
-              <span className="text-xs sm:text-sm font-medium truncate">Egreso</span>
-            </div>
-          </button>
-
-          {/* Ingreso (Income) */}
-          <button
-            type="button"
-            aria-pressed={operationType === QuickOperationType.INCOME}
-            disabled={loading}
-            onClick={() => handleOperationTypeChange(QuickOperationType.INCOME)}
-            className={cn(
-              'group relative flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-2 sm:gap-2.5 py-2.5 px-3 rounded-xl border text-xs transition-all duration-200 select-none min-h-11 text-left cursor-pointer active:scale-[0.98]',
-              operationType === QuickOperationType.INCOME
-                ? 'bg-emerald-50/80 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-800/60 shadow-2xs font-semibold'
-                : 'bg-white dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/70 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 font-medium',
-              loading && 'opacity-60 cursor-not-allowed pointer-events-none',
-            )}
-          >
-            <span
-              className={cn(
-                'w-7 h-7 rounded-lg flex items-center justify-center transition-colors shrink-0',
-                operationType === QuickOperationType.INCOME
-                  ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-300'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 group-hover:bg-emerald-50 group-hover:text-emerald-600 dark:group-hover:bg-emerald-950/40 dark:group-hover:text-emerald-400',
-              )}
-            >
-              <ArrowUpRight className="w-4 h-4" />
-            </span>
-            <div className="flex flex-col min-w-0">
-              <span className="text-xs sm:text-sm font-medium truncate">Ingreso</span>
-            </div>
-          </button>
-
-          {/* Transferencia (Transfer) */}
-          <button
-            type="button"
-            aria-pressed={operationType === QuickOperationType.TRANSFER}
-            disabled={loading}
-            onClick={() => handleOperationTypeChange(QuickOperationType.TRANSFER)}
-            className={cn(
-              'group relative flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-2 sm:gap-2.5 py-2.5 px-3 rounded-xl border text-xs transition-all duration-200 select-none min-h-11 text-left cursor-pointer active:scale-[0.98]',
-              operationType === QuickOperationType.TRANSFER
-                ? 'bg-indigo-50/80 text-indigo-700 border-indigo-200 dark:bg-indigo-950/30 dark:text-indigo-300 dark:border-indigo-800/60 shadow-2xs font-semibold'
-                : 'bg-white dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/70 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 font-medium',
-              loading && 'opacity-60 cursor-not-allowed pointer-events-none',
-            )}
-          >
-            <span
-              className={cn(
-                'w-7 h-7 rounded-lg flex items-center justify-center transition-colors shrink-0',
-                operationType === QuickOperationType.TRANSFER
-                  ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-300'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 group-hover:bg-indigo-50 group-hover:text-indigo-600 dark:group-hover:bg-indigo-950/40 dark:group-hover:text-indigo-400',
-              )}
-            >
-              <ArrowLeftRight className="w-4 h-4" />
-            </span>
-            <div className="flex flex-col min-w-0">
-              <span className="text-xs sm:text-sm font-medium truncate">Transferencia</span>
-            </div>
-          </button>
+          {OPERATION_TYPE_OPTIONS.map((opt) => {
+            const isSelected = operationType === opt.type;
+            const OpIcon = opt.Icon;
+            return (
+              <button
+                key={opt.type}
+                type="button"
+                aria-label={opt.ariaLabel}
+                aria-pressed={isSelected}
+                disabled={loading}
+                onClick={() => handleOperationTypeChange(opt.type)}
+                className={cn(
+                  'group relative flex flex-col sm:flex-row items-center justify-center sm:justify-start gap-2 sm:gap-2.5 py-2.5 px-3 rounded-xl border text-xs transition-all duration-200 select-none min-h-11 text-left cursor-pointer active:scale-[0.98]',
+                  isSelected
+                    ? opt.activeBtn
+                    : 'bg-white dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/70 hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 font-medium',
+                  loading && 'opacity-60 cursor-not-allowed pointer-events-none',
+                )}
+              >
+                <span
+                  className={cn(
+                    'w-7 h-7 rounded-lg flex items-center justify-center transition-colors shrink-0',
+                    isSelected ? opt.activeIcon : opt.inactiveIcon,
+                  )}
+                >
+                  <OpIcon className="w-4 h-4" />
+                </span>
+                <div className="flex flex-col min-w-0">
+                  <span className="text-xs sm:text-sm font-medium truncate">{opt.label}</span>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -813,13 +1212,7 @@ export function QuickTransactionForm({
               setSecondaryAccountId(acc.id);
               clearFieldError('secondaryAccountId');
             }}
-            filterMode={
-              operationType === QuickOperationType.EXPENSE
-                ? 'EXPENSES'
-                : operationType === QuickOperationType.INCOME
-                  ? 'INCOMES'
-                  : 'PAYMENT_ACCOUNTS'
-            }
+            filterMode={getSecondaryFilterMode(operationType)}
             label={secondaryConfig.label}
             placeholder={secondaryConfig.placeholder}
             baseCurrency={baseCurrency}
@@ -829,12 +1222,7 @@ export function QuickTransactionForm({
                     onQuickCreateAccount(
                       name,
                       'secondary',
-                      suggestedType ||
-                        (operationType === QuickOperationType.EXPENSE
-                          ? AccountType.EXPENSE
-                          : operationType === QuickOperationType.INCOME
-                            ? AccountType.INCOME
-                            : AccountType.ASSET),
+                      resolveQuickCreateFallbackType(operationType, suggestedType),
                     )
                 : undefined
             }
@@ -930,277 +1318,35 @@ export function QuickTransactionForm({
 
         {/* Dynamic Credit Card Installments Panel */}
         {isCreditCardExpense && (
-          <div
-            data-testid="credit-card-installments-panel"
-            className="rounded-xl border border-border bg-card-tint/50 dark:bg-slate-900/50 p-4 space-y-4"
-          >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-foreground">Forma de pago con tarjeta</h3>
-                <p className="text-xs text-muted-foreground">
-                  Elige si la compra entra en 1 pago o financiada en cuotas con tu tarjeta.
-                </p>
-              </div>
-              {selectedCreditCard && selectedCreditCard.availableCredit !== null && (
-                <span className="text-xs font-semibold text-muted-foreground tabular-nums">
-                  Línea disponible:{' '}
-                  <strong className="text-foreground">
-                    {formatCurrency(selectedCreditCard.availableCredit, activeCurrency)}
-                  </strong>
-                </span>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-foreground">
-                Cantidad de pagos
-              </label>
-              <div className="flex flex-wrap items-center gap-2">
-                {[1, 2, 3, 6, 12, 18, 24].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => {
-                      setInstallmentsCount(n);
-                      clearFieldError('installmentsCount');
-                    }}
-                    className={cn(
-                      'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                      installmentsCount === n
-                        ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
-                        : 'bg-card text-foreground border-border hover:bg-muted',
-                    )}
-                  >
-                    {n === 1 ? 'En 1 pago' : `${n} cuotas`}
-                  </button>
-                ))}
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={60}
-                    aria-label="Cantidad personalizada de cuotas"
-                    value={installmentsCount}
-                    onChange={(e) => {
-                      const val = Math.min(
-                        60,
-                        Math.max(1, Math.floor(Number(e.target.value) || 1)),
-                      );
-                      setInstallmentsCount(val);
-                      clearFieldError('installmentsCount');
-                    }}
-                    className="w-20 min-h-11 rounded-lg border border-border bg-card px-2.5 py-2 text-xs font-semibold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  />
-                  <span className="text-xs text-muted-foreground">cuotas</span>
-                </div>
-              </div>
-              {errors.installmentsCount && (
-                <p className="text-xs font-medium text-destructive">{errors.installmentsCount}</p>
-              )}
-            </div>
-
-            {installmentsCount > 1 && (
-              <div className="space-y-4 pt-2 border-t border-border/70">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="cc-first-period"
-                      className="block text-xs font-semibold text-foreground"
-                    >
-                      Primera cuota en
-                    </label>
-                    <select
-                      id="cc-first-period"
-                      value={firstStatementPeriod}
-                      onChange={(e) => setFirstStatementPeriod(e.target.value)}
-                      className="w-full min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {upcomingCardPeriods.map((opt) => (
-                        <option key={opt.period} value={opt.period}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <span className="block text-xs font-semibold text-foreground">
-                      Modalidad de interés
-                    </span>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setWithInterest(false);
-                          clearFieldError('installmentInterest');
-                        }}
-                        className={cn(
-                          'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                          !withInterest
-                            ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
-                            : 'bg-card text-foreground border-border hover:bg-muted',
-                        )}
-                      >
-                        Sin interés
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setWithInterest(true)}
-                        className={cn(
-                          'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                          withInterest
-                            ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
-                            : 'bg-card text-foreground border-border hover:bg-muted',
-                        )}
-                      >
-                        Con interés
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {withInterest && (
-                  <div className="space-y-3 rounded-lg border border-border/70 bg-card p-3">
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setInterestInputMode('PMT');
-                          clearFieldError('installmentInterest');
-                        }}
-                        className={cn(
-                          'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                          interestInputMode === 'PMT'
-                            ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
-                            : 'bg-card text-muted-foreground border-border hover:bg-muted',
-                        )}
-                      >
-                        Valor de cuota aprox.
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setInterestInputMode('RATE');
-                          clearFieldError('installmentInterest');
-                        }}
-                        className={cn(
-                          'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                          interestInputMode === 'RATE'
-                            ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
-                            : 'bg-card text-muted-foreground border-border hover:bg-muted',
-                        )}
-                      >
-                        Tasa anual aprox. (%)
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {interestInputMode === 'PMT' ? (
-                        <div className="space-y-1">
-                          <label
-                            htmlFor="cc-total-installment-amount"
-                            className="block text-xs font-semibold text-foreground"
-                          >
-                            Valor de cuota aprox. ({activeCurrency?.symbol})
-                          </label>
-                          <MoneyInput
-                            id="cc-total-installment-amount"
-                            decimalPlaces={activeDecimalPlaces}
-                            value={totalInstallmentAmount}
-                            onValueChange={(raw) => {
-                              setTotalInstallmentAmount(raw === '' ? '' : raw);
-                              clearFieldError('installmentInterest');
-                            }}
-                            placeholder={isZeroDecimal ? '0' : '0,00'}
-                            className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          />
-                        </div>
-                      ) : (
-                        <div className="space-y-1">
-                          <label
-                            htmlFor="cc-annual-rate"
-                            className="block text-xs font-semibold text-foreground"
-                          >
-                            Tasa anual aprox. (%)
-                          </label>
-                          <input
-                            id="cc-annual-rate"
-                            type="number"
-                            inputMode="decimal"
-                            min={0}
-                            step="0.01"
-                            value={annualRateInput}
-                            onChange={(e) => {
-                              setAnnualRateInput(e.target.value);
-                              clearFieldError('installmentInterest');
-                            }}
-                            placeholder="Ej. 24"
-                            className="w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          />
-                        </div>
-                      )}
-
-                      <AccountPickerSheet
-                        accounts={accounts}
-                        selectedAccountId={interestExpenseAccountId}
-                        onSelect={(acc) => setInterestExpenseAccountId(acc.id)}
-                        filterMode="EXPENSES"
-                        prioritizeFinancialExpenses={true}
-                        label="Categoría de interés (opcional)"
-                        placeholder="Intereses y Cargos Financieros"
-                        baseCurrency={baseCurrency}
-                      />
-                    </div>
-
-                    {errors.installmentInterest && (
-                      <p className="text-xs font-medium text-destructive">
-                        {errors.installmentInterest}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                <div className="rounded-lg bg-card border border-border p-3 text-xs text-muted-foreground space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span>
-                      {installmentsCount} cuotas de ~
-                      <strong className="text-foreground font-bold tracking-tight tabular-nums">
-                        {formatCurrency(previewInstallmentTotal, activeCurrency)}
-                      </strong>
-                    </span>
-                    {computedSchedule && computedSchedule.rows.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setShowInstallmentPreview((prev) => !prev)}
-                        className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer shrink-0"
-                      >
-                        {showInstallmentPreview ? 'Ocultar cuotas ▴' : 'Ver cuotas ▾'}
-                      </button>
-                    )}
-                  </div>
-                  {showInstallmentPreview && computedSchedule && (
-                    <div className="border-t border-border/60 pt-2 space-y-1 max-h-40 overflow-y-auto">
-                      {computedSchedule.rows.map((r) => (
-                        <div
-                          key={r.installmentNumber}
-                          className="flex items-center justify-between tabular-nums"
-                        >
-                          <span>
-                            #{r.installmentNumber} ·{' '}
-                            {formatStatementPeriodLabel(r.targetStatementPeriod)}
-                          </span>
-                          <span className="font-semibold text-foreground">
-                            {formatCurrency(r.totalAmount, activeCurrency)}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
+          <CreditCardInstallmentsPanel
+            selectedCreditCard={selectedCreditCard}
+            activeCurrency={activeCurrency}
+            activeDecimalPlaces={activeDecimalPlaces}
+            isZeroDecimal={isZeroDecimal}
+            accounts={accounts}
+            baseCurrency={baseCurrency}
+            installmentsCount={installmentsCount}
+            setInstallmentsCount={setInstallmentsCount}
+            firstStatementPeriod={firstStatementPeriod}
+            setFirstStatementPeriod={setFirstStatementPeriod}
+            upcomingCardPeriods={upcomingCardPeriods}
+            withInterest={withInterest}
+            setWithInterest={setWithInterest}
+            interestInputMode={interestInputMode}
+            setInterestInputMode={setInterestInputMode}
+            totalInstallmentAmount={totalInstallmentAmount}
+            setTotalInstallmentAmount={setTotalInstallmentAmount}
+            annualRateInput={annualRateInput}
+            setAnnualRateInput={setAnnualRateInput}
+            interestExpenseAccountId={interestExpenseAccountId}
+            setInterestExpenseAccountId={setInterestExpenseAccountId}
+            previewInstallmentTotal={previewInstallmentTotal}
+            computedSchedule={computedSchedule}
+            showInstallmentPreview={showInstallmentPreview}
+            setShowInstallmentPreview={setShowInstallmentPreview}
+            errors={errors}
+            clearFieldError={clearFieldError}
+          />
         )}
       </div>
 

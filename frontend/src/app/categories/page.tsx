@@ -251,61 +251,71 @@ export default function CategoriesPage() {
       </div>
 
       {/* Category groups or empty state */}
-      {filteredCategories.length > 0 ? (
-        <AccountsList
-          accounts={filteredCategories}
-          activeTab="CATEGORIES"
-          onDelete={handleDelete}
-          deletingId={deletingId}
-          onReactivate={handleReactivate}
-          onDeactivate={handleDeactivate}
-          reactivatingId={reactivatingId}
-          deactivatingId={deactivatingId}
-          onAccountClick={(cat) => {
-            router.push(`/transactions?accountId=${cat.id}`);
-          }}
-          onEdit={(cat) => {
-            setCategoryToEdit(cat);
-            setShowAddModal(true);
-          }}
-          onAddSubaccount={(parent) => {
-            setParentCategory(parent);
-            setShowAddModal(true);
-          }}
-        />
-      ) : searchQuery.trim().length > 0 ? (
-        <div className="text-center py-12 bg-card text-card-foreground rounded-xl border border-border shadow-xs">
-          <p className="text-sm font-semibold text-foreground">
-            No encontramos categorías que coincidan con &quot;{searchQuery}&quot;
-          </p>
-          <p className="text-xs text-muted-foreground mt-1">
-            Prueba con otro término o cambia el filtro.
-          </p>
-        </div>
-      ) : (
-        <div className="bg-card text-card-foreground p-6 rounded-xl border border-border shadow-xs text-center space-y-4 max-w-lg mx-auto">
-          <div className="w-12 h-12 rounded-full bg-secondary text-secondary-foreground flex items-center justify-center mx-auto">
-            <Tags className="w-6 h-6" />
+      {(() => {
+        if (filteredCategories.length > 0) {
+          return (
+            <AccountsList
+              accounts={filteredCategories}
+              activeTab="CATEGORIES"
+              onDelete={handleDelete}
+              deletingId={deletingId}
+              onReactivate={handleReactivate}
+              onDeactivate={handleDeactivate}
+              reactivatingId={reactivatingId}
+              deactivatingId={deactivatingId}
+              onAccountClick={(cat) => {
+                router.push(`/transactions?accountId=${cat.id}`);
+              }}
+              onEdit={(cat) => {
+                setCategoryToEdit(cat);
+                setShowAddModal(true);
+              }}
+              onAddSubaccount={(parent) => {
+                setParentCategory(parent);
+                setShowAddModal(true);
+              }}
+            />
+          );
+        }
+
+        if (searchQuery.trim().length > 0) {
+          return (
+            <div className="text-center py-12 bg-card text-card-foreground rounded-xl border border-border shadow-xs">
+              <p className="text-sm font-semibold text-foreground">
+                No encontramos categorías que coincidan con &quot;{searchQuery}&quot;
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Prueba con otro término o cambia el filtro.
+              </p>
+            </div>
+          );
+        }
+
+        return (
+          <div className="bg-card text-card-foreground p-6 rounded-xl border border-border shadow-xs text-center space-y-4 max-w-lg mx-auto">
+            <div className="w-12 h-12 rounded-full bg-secondary text-secondary-foreground flex items-center justify-center mx-auto">
+              <Tags className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="font-semibold text-foreground text-base">
+                Aún no tienes categorías aquí
+              </h3>
+              <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto leading-relaxed">
+                Crea categorías de ingreso o gasto para clasificar tus movimientos y ver dónde se va
+                tu dinero.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={openNewCategoryModal}
+              className="inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 bg-brand-gradient hover:opacity-95 text-white font-semibold text-sm rounded-lg shadow-brand-glow-sm transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Nueva categoría</span>
+            </button>
           </div>
-          <div>
-            <h3 className="font-semibold text-foreground text-base">
-              Aún no tienes categorías aquí
-            </h3>
-            <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto leading-relaxed">
-              Crea categorías de ingreso o gasto para clasificar tus movimientos y ver dónde se va
-              tu dinero.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={openNewCategoryModal}
-            className="inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 bg-brand-gradient hover:opacity-95 text-white font-semibold text-sm rounded-lg shadow-brand-glow-sm transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Nueva categoría</span>
-          </button>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Category Add / Edit Modal */}
       {showAddModal && (
@@ -329,9 +339,10 @@ export default function CategoriesPage() {
                 }
               : undefined
           }
-          initialType={
-            parentCategory ? parentCategory.type : filter === 'INCOME' ? 'INCOME' : 'EXPENSE'
-          }
+          initialType={(() => {
+            if (parentCategory) return parentCategory.type;
+            return filter === 'INCOME' ? 'INCOME' : 'EXPENSE';
+          })()}
           initialParentId={parentCategory?.id}
         />
       )}

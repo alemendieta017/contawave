@@ -6,7 +6,7 @@ import {
   SystemRole,
   Transaction,
   TransactionOriginModule,
-} from '../ledger.model';
+} from '../models/ledger.model';
 
 export interface CreateLedgerAccountInput {
   userId: string;

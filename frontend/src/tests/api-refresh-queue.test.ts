@@ -39,7 +39,7 @@ describe('API client single-flight 401 refresh queue and memory token storage', 
     expect(setItemSpy).not.toHaveBeenCalled();
     expect(localStorage.getItem('auth_token')).toBeNull();
     expect(localStorage.getItem('auth_user')).toBeNull();
-    expect(sessionStorage.length).toBe(0);
+    expect(sessionStorage).toHaveLength(0);
   });
 
   it('triggers exactly 1 POST /v1/auth/refresh for 3 concurrent 401 responses and retries all 3 transparently', async () => {

@@ -176,6 +176,52 @@ export interface CreditCardOnboardingFormProps {
   todayIso?: string;
 }
 
+function getPlanSamplePmt(item: PreexistingInstallmentInput): number {
+  if (item.installments && item.installments.length > 0) {
+    return item.installments[0].principalAmount + item.installments[0].interestAmount;
+  }
+  return item.principalPerInstallment ?? 0;
+}
+
+function getPlanRemainingCount(item: PreexistingInstallmentInput): number {
+  return (
+    item.installments?.length ??
+    Math.max(1, item.installmentsCount - item.startInstallmentNumber + 1)
+  );
+}
+
+function buildPreexistingWizardInitialValue(
+  editingItem: PreexistingInstallmentInput | undefined,
+  editingIndex: number | null,
+  planMetaByIndex: Record<number, CreditCardInstallmentWizardResult['wizardMeta']>,
+  decimals: number,
+) {
+  if (!editingItem) return undefined;
+  const savedMeta = editingIndex !== null ? planMetaByIndex[editingIndex] : undefined;
+  return {
+    description: editingItem.description,
+    remainingCount: getPlanRemainingCount(editingItem),
+    startInstallmentNumber: editingItem.startInstallmentNumber,
+    firstStatementPeriod: editingItem.firstStatementPeriod,
+    withInterest: editingItem.withInterest,
+    baseInput: savedMeta?.baseInput,
+    extraKnowledge: savedMeta?.extraKnowledge,
+    annualRate: savedMeta?.annualRate,
+    installmentAmount: savedMeta?.installmentAmount || getPlanSamplePmt(editingItem),
+    capitalAmount: savedMeta?.capitalAmount || getPreexistingPlanCapital(editingItem, decimals),
+    editedRows: savedMeta?.manuallyEdited ? editingItem.installments : undefined,
+  };
+}
+
+function buildClosedOpeningStatement(schedule: CreditCardOnboardingScheduleResolution | null) {
+  if (!schedule?.shouldPersistClosedOpeningStatement) return null;
+  return {
+    period: schedule.openingStatementPeriod,
+    closingDate: schedule.openingStatementClosingDate,
+    dueDate: schedule.openingStatementDueDate,
+  };
+}
+
 export function CreditCardOnboardingForm({
   draft,
   onChange,
@@ -295,15 +341,6 @@ export function CreditCardOnboardingForm({
 
   if (wizardOpen) {
     const editingItem = editingIndex !== null ? preexistingPlans[editingIndex] : undefined;
-    const editingCap = editingItem ? getPreexistingPlanCapital(editingItem, decimals) : 0;
-    const editingRemaining = editingItem
-      ? (editingItem.installments?.length ??
-        Math.max(1, editingItem.installmentsCount - editingItem.startInstallmentNumber + 1))
-      : 6;
-    const editingPmt =
-      editingItem && editingItem.installments && editingItem.installments.length > 0
-        ? editingItem.installments[0].principalAmount + editingItem.installments[0].interestAmount
-        : (editingItem?.principalPerInstallment ?? 0);
 
     return (
       <div className="rounded-xl border border-border bg-card p-4">
@@ -313,36 +350,13 @@ export function CreditCardOnboardingForm({
           defaultClosingDay={schedule?.defaultClosingDay ?? 20}
           defaultDueDay={schedule?.defaultDueDay ?? 5}
           openCyclePeriod={schedule?.openCyclePeriod ?? effectiveToday.slice(0, 7)}
-          closedOpeningStatement={
-            schedule?.shouldPersistClosedOpeningStatement
-              ? {
-                  period: schedule.openingStatementPeriod,
-                  closingDate: schedule.openingStatementClosingDate,
-                  dueDate: schedule.openingStatementDueDate,
-                }
-              : null
-          }
-          initialValue={
-            editingItem
-              ? (() => {
-                  const savedMeta =
-                    editingIndex !== null ? planMetaByIndex[editingIndex] : undefined;
-                  return {
-                    description: editingItem.description,
-                    remainingCount: editingRemaining,
-                    startInstallmentNumber: editingItem.startInstallmentNumber,
-                    firstStatementPeriod: editingItem.firstStatementPeriod,
-                    withInterest: editingItem.withInterest,
-                    baseInput: savedMeta?.baseInput,
-                    extraKnowledge: savedMeta?.extraKnowledge,
-                    annualRate: savedMeta?.annualRate,
-                    installmentAmount: savedMeta?.installmentAmount || editingPmt,
-                    capitalAmount: savedMeta?.capitalAmount || editingCap,
-                    editedRows: savedMeta?.manuallyEdited ? editingItem.installments : undefined,
-                  };
-                })()
-              : undefined
-          }
+          closedOpeningStatement={buildClosedOpeningStatement(schedule)}
+          initialValue={buildPreexistingWizardInitialValue(
+            editingItem,
+            editingIndex,
+            planMetaByIndex,
+            decimals,
+          )}
           onCancel={() => {
             setWizardOpen(false);
             setEditingIndex(null);

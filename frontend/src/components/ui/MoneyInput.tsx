@@ -53,6 +53,33 @@ function toCanonicalPropString(
   return val;
 }
 
+type MoneyInputValue = string | number | null | undefined;
+
+function resolveEffectiveRaw(
+  value: MoneyInputValue,
+  draftRaw: string | null,
+  decimalPlaces: number,
+  allowNegative: boolean,
+  isFocused: boolean,
+): string {
+  const propCanonical = toCanonicalPropString(value, decimalPlaces);
+  if (draftRaw === null) return propCanonical;
+
+  if (typeof value === 'string') {
+    return value === '' && allowNegative && draftRaw === '-' && isFocused ? '-' : value;
+  }
+  if (typeof value === 'number') {
+    const draftNum = parseMoneyNumber(draftRaw, decimalPlaces, allowNegative);
+    const matchesNumber = Number.isFinite(draftNum) && draftNum === value;
+    const isLeadingMinus = allowNegative && draftRaw === '-' && value === 0 && isFocused;
+    return matchesNumber || isLeadingMinus ? draftRaw : propCanonical;
+  }
+  if (allowNegative && draftRaw === '-' && isFocused) {
+    return '-';
+  }
+  return propCanonical;
+}
+
 /**
  * Multi-currency monetary input component for ContaWave.
  *
@@ -109,25 +136,13 @@ export const MoneyInput = React.forwardRef<HTMLInputElement, MoneyInputProps>(fu
     [forwardedRef],
   );
 
-  // Determine effective canonical raw string
-  const propCanonical = toCanonicalPropString(value, decimalPlaces);
-
-  let effectiveRaw = propCanonical;
-  if (draftRaw !== null) {
-    if (typeof value === 'string') {
-      effectiveRaw = value === '' && allowNegative && draftRaw === '-' && isFocused ? '-' : value;
-    } else if (typeof value === 'number') {
-      const draftNum = parseMoneyNumber(draftRaw, decimalPlaces, allowNegative);
-      if (
-        (Number.isFinite(draftNum) && draftNum === value) ||
-        (allowNegative && draftRaw === '-' && value === 0 && isFocused)
-      ) {
-        effectiveRaw = draftRaw;
-      }
-    } else if (allowNegative && draftRaw === '-' && isFocused) {
-      effectiveRaw = '-';
-    }
-  }
+  const effectiveRaw = resolveEffectiveRaw(
+    value,
+    draftRaw,
+    decimalPlaces,
+    allowNegative,
+    isFocused,
+  );
 
   const displayValue = formatMoneyInput(effectiveRaw, decimalPlaces);
 

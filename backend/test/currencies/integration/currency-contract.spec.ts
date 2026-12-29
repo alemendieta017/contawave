@@ -5,9 +5,9 @@ import {
   NotFoundException,
   ValidationPipe,
 } from '@nestjs/common';
-import * as request from 'supertest';
-import { JwtAuthGuard } from '@/auth/infrastructure/http/jwt-auth.guard';
-import { UserCurrencyService } from '@/currencies/application/user-currency.service';
+import request from 'supertest';
+import { JwtAuthGuard } from '@/auth/infrastructure/http/guards/jwt-auth.guard';
+import { UserCurrencyService } from '@/currencies/application/services/user-currency.service';
 import { CurrencyController } from '@/currencies/infrastructure/http/currency.controller';
 
 describe('Currency Endpoints Contract Tests', () => {

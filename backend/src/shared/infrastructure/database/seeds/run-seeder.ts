@@ -1,7 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../../../app.module';
-import { BalanceUpdateService } from '../../../../periods/application/balance-update.service';
+import { BalanceUpdateService } from '../../../../periods/application/services/balance-update.service';
 import { TypeOrmTransactionManager } from '../typeorm-transaction-manager';
 import { baseScenario } from './scenarios/base.scenario';
 import { defaultScenario } from './scenarios/default.scenario';

@@ -1,8 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { CreateTransactionUseCase } from '@/ledger/application/create-transaction.use-case';
-import { DeleteTransactionUseCase } from '@/ledger/application/delete-transaction.use-case';
+import { CreateTransactionUseCase } from '@/ledger/application/use-cases/create-transaction.use-case';
+import { DeleteTransactionUseCase } from '@/ledger/application/use-cases/delete-transaction.use-case';
 import { LedgerQueryPort } from '@/ledger/application/ports/ledger-query.port';
-import { UpdateTransactionUseCase } from '@/ledger/application/update-transaction.use-case';
+import { UpdateTransactionUseCase } from '@/ledger/application/use-cases/update-transaction.use-case';
 import { LedgerController } from '@/ledger/infrastructure/http/ledger.controller';
 import { EntityNotFoundException } from '@/shared/domain/exceptions/domain.exception';
 

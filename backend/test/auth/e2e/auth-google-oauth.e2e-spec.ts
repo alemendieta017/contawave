@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, UnauthorizedException, ValidationPipe } from '@nestjs/common';
-import * as request from 'supertest';
-import * as cookieParser from 'cookie-parser';
+import request from 'supertest';
+import cookieParser from 'cookie-parser';
 import { Repository } from 'typeorm';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import {
@@ -14,7 +14,7 @@ import {
   GoogleTokenPayload,
   GoogleTokenVerifierPort,
 } from '@/auth/application/ports/google-token-verifier.port';
-import { GoogleTokenVerifierService } from '@/auth/infrastructure/google-token-verifier.service';
+import { GoogleTokenVerifierAdapter } from '@/auth/infrastructure/adapters/google-token-verifier.adapter';
 import { UserEntity } from '@/auth/infrastructure/persistence/entities/user.entity';
 import { AccountEntity } from '@/accounts/infrastructure/persistence/entities/account.entity';
 
@@ -66,7 +66,7 @@ describe('Auth Google OAuth & Passwordless Security (E2E)', () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     })
-      .overrideProvider(GoogleTokenVerifierService)
+      .overrideProvider(GoogleTokenVerifierAdapter)
       .useValue(mockVerifier)
       .compile();
 

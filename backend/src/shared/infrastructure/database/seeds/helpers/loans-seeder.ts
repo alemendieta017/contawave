@@ -1,13 +1,13 @@
 import { EntityManager } from 'typeorm';
 import { AccountEntity } from '../../../../../accounts/infrastructure/persistence/entities/account.entity';
-import { getTodayIsoDate } from '../../../../../commitments/domain/commitment-calculator';
-import { Currency } from '../../../../../currencies/domain/currency.model';
+import { getTodayIsoDate } from '../../../../../commitments/domain/calculators/commitment-calculator';
+import { Currency } from '../../../../../currencies/domain/models/currency.model';
 import { TransactionEntity } from '../../../../../ledger/infrastructure/persistence/entities/transaction.entity';
 import { LoanChargeColumnEntity } from '../../../../../loans/infrastructure/persistence/entities/loan-charge-column.entity';
 import { LoanInstallmentEntity } from '../../../../../loans/infrastructure/persistence/entities/loan-installment.entity';
 import { LoanPaymentAllocationEntity } from '../../../../../loans/infrastructure/persistence/entities/loan-payment-allocation.entity';
 import { LoanEntity } from '../../../../../loans/infrastructure/persistence/entities/loan.entity';
-import { BalanceUpdateService } from '../../../../../periods/application/balance-update.service';
+import { BalanceUpdateService } from '../../../../../periods/application/services/balance-update.service';
 import { PeriodEntity } from '../../../../../periods/infrastructure/persistence/entities/period.entity';
 import { LedgerBuilder } from './ledger-builder';
 

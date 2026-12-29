@@ -66,5 +66,5 @@ _\* En producción se requiere `DATABASE_URL` o el conjunto completo `DATABASE_H
    - **Solución:** Exporta `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_NAME` (o créalos en `backend/.env`), o ejecuta dentro del contenedor: `docker compose exec backend npm run migration:run`.
 
 5. **Dependencias faltantes en imagen Docker de producción (`multer`, `uuid`, etc.):**
-   - **Causa:** `Dockerfile` usa `npm install --legacy-peer-deps --only=production` con los `package.json` del monorepo (`root`, `shared`, `backend`/`frontend`).
+   - **Causa:** `Dockerfile` usa `npm ci --omit=dev` con los `package.json` del monorepo (`root`, `shared`, `backend`/`frontend`).
    - **Solución:** Verificar que toda dependencia usada en runtime esté en `dependencies` (no `devDependencies`) del workspace correspondiente y en `overrides` del root `package.json` si hay conflictos transitivos, y regenerar `package-lock.json`.

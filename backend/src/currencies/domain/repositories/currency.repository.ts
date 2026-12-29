@@ -1,4 +1,4 @@
-import { Currency, UserCurrencyRate } from '../currency.model';
+import { Currency, UserCurrencyRate } from '../models/currency.model';
 
 export abstract class CurrencyRepository {
   abstract findById(id: string): Promise<Currency | null>;

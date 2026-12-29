@@ -5,7 +5,7 @@ import {
   CreateRefreshTokenData,
   RefreshTokenRepository,
 } from '../../../domain/repositories/refresh-token.repository';
-import { RefreshToken } from '../../../domain/user.model';
+import { RefreshToken } from '../../../domain/models/user.model';
 import { RefreshTokenEntity } from '../entities/refresh-token.entity';
 import { toDomainRefreshToken } from '../mappers/user.mapper';
 

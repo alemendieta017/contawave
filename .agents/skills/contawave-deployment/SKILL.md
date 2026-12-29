@@ -21,7 +21,7 @@ Guía operativa del monorepo **ContaWave** (`shared/`, `backend/`, `frontend/`).
 ## 1. Arquitectura de Despliegue del Monorepo
 
 - **Workspaces npm:** `shared` (`@sistema-contable/shared`), `backend` (`@sistema-contable/backend`), `frontend` (`@sistema-contable/frontend`).
-- **Node.js:** Los Dockerfiles usan `node:24-alpine` (mínimo v18+ en local).
+- **Node.js:** Los Dockerfiles usan `node:26-alpine` (mínimo v18+ en local).
 - **Dependencia crítica de build:** `@sistema-contable/shared` debe compilarse **antes** de construir o iniciar `backend` y `frontend` (`npm run shared:build`).
 
 ---
@@ -69,7 +69,7 @@ En desarrollo, `Dockerfile.dev` solo instala dependencias; el código vive monta
 
 ```bash
 docker compose up -d db
-npm install --legacy-peer-deps
+npm install
 npm run shared:build
 npm run backend:dev    # En terminal 1 (puerto 3001)
 npm run frontend:dev   # En terminal 2 (puerto 3000)
@@ -101,7 +101,7 @@ npm run frontend:dev   # En terminal 2 (puerto 3000)
 ### Opción B: Build y Ejecución Directa (Node.js)
 
 ```bash
-npm install --legacy-peer-deps
+npm install
 npm run build   # Ejecuta shared:build -> backend build -> frontend build
 NODE_ENV=production JWT_SECRET="<secreto-seguro>" npm run start:prod --workspace=backend
 NODE_ENV=production npm run start --workspace=frontend

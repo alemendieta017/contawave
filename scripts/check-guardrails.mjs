@@ -31,8 +31,32 @@ function walkFiles(dir, extensions, ignoreDirs = new Set()) {
   return results;
 }
 
-const ARBITRARY_TAILWIND_RE =
-  /(?:^|[\s"'`(:])(?:[a-z0-9-]+:)*(?:w|h|p|m|px|py|pt|pb|pl|pr|mt|mb|ml|mr|text|bg|border|rounded|gap|min-w|max-w|min-h|max-h)-\[(?!var\(--)[^\]]+\]/g;
+const ARBITRARY_TAILWIND_PREFIXES = new Set([
+  'w',
+  'h',
+  'p',
+  'm',
+  'px',
+  'py',
+  'pt',
+  'pb',
+  'pl',
+  'pr',
+  'mt',
+  'mb',
+  'ml',
+  'mr',
+  'text',
+  'bg',
+  'border',
+  'rounded',
+  'gap',
+  'min-w',
+  'max-w',
+  'min-h',
+  'max-h',
+]);
+const ARBITRARY_TAILWIND_RE = /(?:^|[\s"'`(:])(?:[a-z0-9-]+:)*([a-z-]+)-\[(?!var\(--)[^\]]+\]/g;
 const FONT_EXTRABOLD_RE = /(?:^|[\s"'`(:])(?:[a-z0-9-]+:)*font-extrabold\b/g;
 const INLINE_HEX_CLASS_RE =
   /(?:^|[\s"'`(:])(?:[a-z0-9-]+:)*(?:bg|text|border|fill|stroke|from|to|via)-\[#[0-9a-fA-F]{3,8}\]/g;
@@ -60,6 +84,7 @@ function checkFrontendDesignGuardrails() {
       }
 
       for (const match of line.matchAll(ARBITRARY_TAILWIND_RE)) {
+        if (!ARBITRARY_TAILWIND_PREFIXES.has(match[1])) continue;
         const token = match[0].trim().replace(/^["'`(]/, '');
         if (/\[#[0-9a-fA-F]{3,8}\]/.test(token)) continue;
         violations.push(

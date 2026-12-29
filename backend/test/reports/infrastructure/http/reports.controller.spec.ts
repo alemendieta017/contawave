@@ -1,13 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import type { Response } from 'express';
-import { BalanceSheetUseCase } from '@/reports/application/balance-sheet.use-case';
-import { CashFlowStatementForecastUseCase } from '@/reports/application/cash-flow-statement.use-case';
-import { ExportExcelService } from '@/reports/application/export-excel.service';
-import { IncomeStatementForecastUseCase } from '@/reports/application/income-statement-forecast.use-case';
-import { IncomeStatementUseCase } from '@/reports/application/income-statement.use-case';
-import { NetWorthEvolutionUseCase } from '@/reports/application/net-worth-evolution.use-case';
-import { ReconstructBalancesUseCase } from '@/reports/application/reconstruct-balances.use-case';
+import { BalanceSheetUseCase } from '@/reports/application/use-cases/balance-sheet.use-case';
+import { CashFlowStatementForecastUseCase } from '@/reports/application/use-cases/cash-flow-statement.use-case';
+import { ExportExcelService } from '@/reports/application/services/export-excel.service';
+import { IncomeStatementForecastUseCase } from '@/reports/application/use-cases/income-statement-forecast.use-case';
+import { IncomeStatementUseCase } from '@/reports/application/use-cases/income-statement.use-case';
+import { NetWorthEvolutionUseCase } from '@/reports/application/use-cases/net-worth-evolution.use-case';
+import { ReconstructBalancesUseCase } from '@/reports/application/use-cases/reconstruct-balances.use-case';
 import { ReportsController } from '@/reports/infrastructure/http/reports.controller';
 
 describe('ReportsController', () => {

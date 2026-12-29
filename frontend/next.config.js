@@ -1,3 +1,8 @@
+const envAllowedDevOrigins = (process.env.NEXT_ALLOWED_DEV_ORIGINS || '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 module.exports = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
   typescript: {
@@ -9,7 +14,6 @@ module.exports = {
     '127.0.0.1:3000',
     '127.0.0.1:3001',
     'wsl.localhost',
-    '192.168.100.24',
-    '192.168.100.25',
+    ...envAllowedDevOrigins,
   ],
 };

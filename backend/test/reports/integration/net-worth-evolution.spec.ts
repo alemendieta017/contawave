@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NetWorthEvolutionUseCase } from '@/reports/application/net-worth-evolution.use-case';
+import { NetWorthEvolutionUseCase } from '@/reports/application/use-cases/net-worth-evolution.use-case';
 import { ReportsQueryPort } from '@/reports/application/ports/reports-query.port';
 import { DomainValidationException } from '@/shared/domain/exceptions/domain.exception';
 

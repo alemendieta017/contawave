@@ -782,18 +782,25 @@ export const BudgetMatrixGrid: React.FC<BudgetMatrixGridProps> = ({
                           const subRowSuffix = row.subRowId ? `_${row.subRowId}` : '';
                           const cellKey = `${p.id}_${row.accountId}${subRowSuffix}`;
                           const isDirty = dirtyCells.has(cellKey);
+                          let cellStateClass = 'hover:bg-slate-100/60 dark:hover:bg-slate-800/60';
+                          if (isEditing) {
+                            cellStateClass = 'bg-indigo-50/50 dark:bg-indigo-950/50';
+                          } else if (isDirty) {
+                            cellStateClass = 'bg-amber-500/10';
+                          }
+                          let valueTextClass = 'text-slate-800 dark:text-slate-200 font-semibold';
+                          if (isDirty) {
+                            valueTextClass =
+                              'text-indigo-600 dark:text-indigo-400 font-bold bg-indigo-500/10';
+                          } else if (amt === 0) {
+                            valueTextClass = 'text-slate-400';
+                          }
 
                           return (
                             <td
                               key={p.id}
                               onClick={() => !isParent && startEditing(row, p.id)}
-                              className={`p-1 text-right border-r border-slate-200/60 dark:border-slate-800/60 cursor-pointer h-9 overflow-hidden ${
-                                isEditing
-                                  ? 'bg-indigo-50/50 dark:bg-indigo-950/50'
-                                  : isDirty
-                                    ? 'bg-amber-500/10'
-                                    : 'hover:bg-slate-100/60 dark:hover:bg-slate-800/60'
-                              }`}
+                              className={`p-1 text-right border-r border-slate-200/60 dark:border-slate-800/60 cursor-pointer h-9 overflow-hidden ${cellStateClass}`}
                             >
                               {isEditing ? (
                                 <MoneyInput
@@ -807,13 +814,7 @@ export const BudgetMatrixGrid: React.FC<BudgetMatrixGridProps> = ({
                                 />
                               ) : (
                                 <span
-                                  className={`block w-full h-7 leading-7 px-2 rounded tabular-nums text-xs text-right truncate ${
-                                    isDirty
-                                      ? 'text-indigo-600 dark:text-indigo-400 font-bold bg-indigo-500/10'
-                                      : amt === 0
-                                        ? 'text-slate-400'
-                                        : 'text-slate-800 dark:text-slate-200 font-semibold'
-                                  }`}
+                                  className={`block w-full h-7 leading-7 px-2 rounded tabular-nums text-xs text-right truncate ${valueTextClass}`}
                                 >
                                   {formatCurrency(amt, baseCurrency)}
                                 </span>

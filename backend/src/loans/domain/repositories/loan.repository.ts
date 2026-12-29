@@ -9,7 +9,7 @@ import {
   LoanPrincipalAdjustment,
   LoanStatus,
   LoanTransactionRef,
-} from '../loan.model';
+} from '../models/loan.model';
 
 export interface CreateLoanRecordInput {
   userId: string;

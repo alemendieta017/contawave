@@ -164,7 +164,7 @@ describe('QuickTransactionForm Component (T007)', () => {
       const { container } = render(<QuickTransactionForm {...defaultProps} />);
 
       const formControls = container.querySelectorAll('[data-step]');
-      expect(formControls.length).toBe(5);
+      expect(formControls).toHaveLength(5);
 
       expect(formControls[0]).toHaveAttribute('data-step', '1-date');
       expect(formControls[1]).toHaveAttribute('data-step', '2-primary-account');

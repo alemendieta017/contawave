@@ -7,7 +7,7 @@ import {
   CreditCardPaymentPlanItem,
   CreditCardStatement,
   CreditCardTransactionCycleOverride,
-} from '../../../domain/credit-card.model';
+} from '../../../domain/models/credit-card.model';
 import { CreditCardInstallmentPlanEntity } from '../entities/credit-card-installment-plan.entity';
 import { CreditCardInstallmentEntity } from '../entities/credit-card-installment.entity';
 import { CreditCardPaymentPlanEntity } from '../entities/credit-card-payment-plan.entity';

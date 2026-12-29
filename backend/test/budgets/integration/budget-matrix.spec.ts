@@ -1,16 +1,16 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BudgetMatrixSectionKey, CashFlowDirection, FlowIntention } from '@sistema-contable/shared';
-import { DeleteBudgetMatrixRowUseCase } from '@/budgets/application/delete-budget-matrix-row.use-case';
-import { GetBudgetMatrixUseCase } from '@/budgets/application/get-budget-matrix.use-case';
+import { DeleteBudgetMatrixRowUseCase } from '@/budgets/application/use-cases/delete-budget-matrix-row.use-case';
+import { GetBudgetMatrixUseCase } from '@/budgets/application/use-cases/get-budget-matrix.use-case';
 import {
   BudgetAccountSummary,
   BudgetAnalyticsQueryPort,
   BudgetPeriodSummary,
 } from '@/budgets/application/ports/budget-analytics-query.port';
-import { UpdateBudgetMatrixUseCase } from '@/budgets/application/update-budget-matrix.use-case';
-import { BudgetEnvelope, BudgetItem } from '@/budgets/domain/budget.model';
+import { UpdateBudgetMatrixUseCase } from '@/budgets/application/use-cases/update-budget-matrix.use-case';
+import { BudgetEnvelope, BudgetItem } from '@/budgets/domain/models/budget.model';
 import { BudgetRepository } from '@/budgets/domain/repositories/budget.repository';
-import { EnsurePeriodService } from '@/periods/application/ensure-period.service';
+import { EnsurePeriodService } from '@/periods/application/services/ensure-period.service';
 import { TransactionManager } from '@/shared/application/ports/transaction-manager.port';
 
 describe('Budget Matrix Integration Tests', () => {

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { TypeOrmTransactionManager } from '../../../../shared/infrastructure/database/typeorm-transaction-manager';
-import { Currency, UserCurrencyRate } from '../../../domain/currency.model';
+import { Currency, UserCurrencyRate } from '../../../domain/models/currency.model';
 import { CurrencyRepository } from '../../../domain/repositories/currency.repository';
 import { CurrencyEntity } from '../entities/currency.entity';
 import { UserCurrencyRateEntity } from '../entities/user-currency-rate.entity';

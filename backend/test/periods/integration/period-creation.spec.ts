@@ -1,10 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { EnsurePeriodService } from '@/periods/application/ensure-period.service';
+import { EnsurePeriodService } from '@/periods/application/services/ensure-period.service';
 import {
   PeriodAccountSummary,
   PeriodBalanceQueryPort,
 } from '@/periods/application/ports/period-balance-query.port';
-import { AccountPeriodBalance, Period } from '@/periods/domain/period.model';
+import { AccountPeriodBalance, Period } from '@/periods/domain/models/period.model';
 import { AccountPeriodBalanceRepository } from '@/periods/domain/repositories/account-period-balance.repository';
 import { PeriodRepository } from '@/periods/domain/repositories/period.repository';
 import { DomainValidationException } from '@/shared/domain/exceptions/domain.exception';

@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { User } from '@/auth/domain/user.model';
-import { GetDashboardSummaryUseCase } from '@/dashboard/application/get-dashboard-summary.use-case';
+import { User } from '@/auth/domain/models/user.model';
+import { GetDashboardSummaryUseCase } from '@/dashboard/application/use-cases/get-dashboard-summary.use-case';
 import { DashboardController } from '@/dashboard/infrastructure/http/dashboard.controller';
 
 describe('DashboardController', () => {

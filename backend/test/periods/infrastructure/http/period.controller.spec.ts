@@ -1,8 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { EnsurePeriodService } from '@/periods/application/ensure-period.service';
-import { UpdatePeriodUseCase } from '@/periods/application/update-period.use-case';
-import { Period } from '@/periods/domain/period.model';
+import { EnsurePeriodService } from '@/periods/application/services/ensure-period.service';
+import { UpdatePeriodUseCase } from '@/periods/application/use-cases/update-period.use-case';
+import { Period } from '@/periods/domain/models/period.model';
 import { PeriodRepository } from '@/periods/domain/repositories/period.repository';
 import { PeriodController } from '@/periods/infrastructure/http/period.controller';
 

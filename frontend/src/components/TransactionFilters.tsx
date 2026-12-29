@@ -63,14 +63,16 @@ export function MonthNavigator({
     'Noviembre',
     'Diciembre',
   ];
-  const activeLabel =
-    view === 'monthly'
-      ? isNaN(currentDate.getTime())
-        ? new Date().getFullYear().toString()
-        : currentDate.getFullYear().toString()
-      : isNaN(currentDate.getTime())
-        ? 'Mes'
-        : `${monthNames[currentDate.getMonth()]} ${currentDate.getFullYear()}`;
+  let activeLabel: string;
+  if (view === 'monthly') {
+    activeLabel = isNaN(currentDate.getTime())
+      ? new Date().getFullYear().toString()
+      : currentDate.getFullYear().toString();
+  } else {
+    activeLabel = isNaN(currentDate.getTime())
+      ? 'Mes'
+      : `${monthNames[currentDate.getMonth()]} ${currentDate.getFullYear()}`;
+  }
 
   const resetToFullMonth = () => {
     const d = isNaN(currentDate.getTime()) ? new Date() : currentDate;
@@ -250,15 +252,15 @@ export function FilterDrawer({
                     return (
                       <div key={type} className="space-y-0.5">
                         <div className="text-4xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest px-2 pt-2 pb-0.5">
-                          {type === 'ASSET'
-                            ? 'ACTIVOS'
-                            : type === 'LIABILITY'
-                              ? 'PASIVOS'
-                              : type === 'INCOME'
-                                ? 'INGRESOS'
-                                : type === 'EXPENSE'
-                                  ? 'EGRESOS'
-                                  : 'PATRIMONIO'}
+                          {(
+                            {
+                              ASSET: 'ACTIVOS',
+                              LIABILITY: 'PASIVOS',
+                              INCOME: 'INGRESOS',
+                              EXPENSE: 'EGRESOS',
+                              EQUITY: 'PATRIMONIO',
+                            } as Record<string, string>
+                          )[type] ?? 'PATRIMONIO'}
                         </div>
                         {groupAccs.map((a) => {
                           const isSelected = selectedAccountId === a.id;
@@ -359,13 +361,15 @@ export default function TransactionFilters(props: TransactionFiltersProps) {
         <button
           onClick={() => setShowAdvanced(!showAdvanced)}
           type="button"
-          className={`flex items-center gap-1 px-2.5 py-1.5 font-bold rounded-xl border transition cursor-pointer text-xs ${
-            showAdvanced
-              ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400'
-              : props.selectedAccountId || isCustomRangeActive
-                ? 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 text-amber-600 dark:text-amber-400'
-                : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
-          }`}
+          className={`flex items-center gap-1 px-2.5 py-1.5 font-bold rounded-xl border transition cursor-pointer text-xs ${(() => {
+            if (showAdvanced) {
+              return 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400';
+            }
+            if (props.selectedAccountId || isCustomRangeActive) {
+              return 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 text-amber-600 dark:text-amber-400';
+            }
+            return 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700';
+          })()}`}
         >
           <SlidersHorizontal className="w-3.5 h-3.5" />
           <span>Filtros</span>

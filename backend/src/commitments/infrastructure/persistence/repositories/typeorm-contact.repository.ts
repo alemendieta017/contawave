@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { TypeOrmTransactionManager } from '../../../../shared/infrastructure/database/typeorm-transaction-manager';
-import { Contact } from '../../../domain/commitment.model';
+import { Contact } from '../../../domain/models/commitment.model';
 import {
   ContactRepository,
   CreateContactInput,

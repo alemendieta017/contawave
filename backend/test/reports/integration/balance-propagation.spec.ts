@@ -1,14 +1,14 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BalanceUpdateService } from '@/periods/application/balance-update.service';
+import { BalanceUpdateService } from '@/periods/application/services/balance-update.service';
 import { PeriodBalanceQueryPort } from '@/periods/application/ports/period-balance-query.port';
-import { AccountPeriodBalance, Period } from '@/periods/domain/period.model';
+import { AccountPeriodBalance, Period } from '@/periods/domain/models/period.model';
 import { AccountPeriodBalanceRepository } from '@/periods/domain/repositories/account-period-balance.repository';
 import { PeriodRepository } from '@/periods/domain/repositories/period.repository';
 import {
   ReconstructedBalanceRecord,
   ReportsQueryPort,
 } from '@/reports/application/ports/reports-query.port';
-import { ReconstructBalancesUseCase } from '@/reports/application/reconstruct-balances.use-case';
+import { ReconstructBalancesUseCase } from '@/reports/application/use-cases/reconstruct-balances.use-case';
 import { TransactionManager } from '@/shared/application/ports/transaction-manager.port';
 
 describe('Balance Propagation and Period Locking Integration Tests', () => {

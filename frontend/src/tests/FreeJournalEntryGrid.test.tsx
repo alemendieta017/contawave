@@ -231,7 +231,7 @@ describe('User Story 2: Free Journal Entry Grid (T011)', () => {
 
       // Initial 2 lines
       const rows = screen.getAllByRole('combobox');
-      expect(rows.length).toBe(2);
+      expect(rows).toHaveLength(2);
 
       // Summary panel with Debe, Haber, and Diferencia
       expect(screen.getByText(/total debe/i)).toBeInTheDocument();
@@ -252,7 +252,7 @@ describe('User Story 2: Free Journal Entry Grid (T011)', () => {
       fireEvent.click(addLineBtn);
 
       const allCreditInputs = screen.getAllByLabelText(/haber/i);
-      expect(allCreditInputs.length).toBe(3);
+      expect(allCreditInputs).toHaveLength(3);
       // Newly added line (3rd line) should have Credit pre-filled with 100
       expect(allCreditInputs[2]).toHaveValue('100');
     });
@@ -275,7 +275,7 @@ describe('User Story 2: Free Journal Entry Grid (T011)', () => {
       fireEvent.click(addLineBtn);
 
       const updatedCreditInputs = screen.getAllByLabelText(/haber/i);
-      expect(updatedCreditInputs.length).toBe(3);
+      expect(updatedCreditInputs).toHaveLength(3);
       // Line 3 should auto-fill the remaining difference: 60 in Credit
       expect(updatedCreditInputs[2]).toHaveValue('60');
     });
@@ -298,7 +298,7 @@ describe('User Story 2: Free Journal Entry Grid (T011)', () => {
       fireEvent.click(addLineBtn);
 
       const updatedDebitInputs = screen.getAllByLabelText(/debe/i);
-      expect(updatedDebitInputs.length).toBe(3);
+      expect(updatedDebitInputs).toHaveLength(3);
       // Line 3 should auto-fill the remaining difference: 150 in Debit
       expect(updatedDebitInputs[2]).toHaveValue('150');
     });
@@ -339,13 +339,13 @@ describe('User Story 2: Free Journal Entry Grid (T011)', () => {
       const deleteButtons = screen.getAllByRole('button', {
         name: /eliminar fila|eliminar apunte/i,
       });
-      expect(deleteButtons.length).toBe(3);
+      expect(deleteButtons).toHaveLength(3);
 
       // Remove the 3rd line
       fireEvent.click(deleteButtons[2]);
 
       const remainingCombos = screen.getAllByRole('combobox');
-      expect(remainingCombos.length).toBe(2);
+      expect(remainingCombos).toHaveLength(2);
     });
 
     test('blocks submission and shows validation errors when fields are empty or unbalanced', async () => {

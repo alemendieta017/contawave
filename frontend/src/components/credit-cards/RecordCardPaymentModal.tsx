@@ -26,6 +26,22 @@ export interface RecordCardPaymentModalProps {
   onSuccess: (detail: CreditCardDetailResponse) => void;
 }
 
+function getDefaultPaymentAmount(card: CreditCardListItemDto): string {
+  const nextDueAmt =
+    card.nextPaymentDue !== undefined
+      ? (card.nextPaymentDue?.amount ?? 0)
+      : card.activeStatement.forecastPayable;
+  if (nextDueAmt > 0) return String(nextDueAmt);
+  if (card.totalDebt > 0) return String(card.totalDebt);
+  return '';
+}
+
+function getStatementChipLabel(dueInfo: CreditCardListItemDto['nextPaymentDue']): string {
+  if (!dueInfo) return 'Total extracto';
+  if (dueInfo.paidAmount > 0) return `Restante ${dueInfo.label}`;
+  return `Extracto ${dueInfo.label}`;
+}
+
 export function RecordCardPaymentModal({
   isOpen,
   onClose,
@@ -58,13 +74,7 @@ export function RecordCardPaymentModal({
     if (isOpen) {
       const sameCurrencyBank = liquidAccounts.find((a) => a.currencyCode === card.currencyCode);
       setCashAccountId((sameCurrencyBank || liquidAccounts[0])?.id || '');
-      const nextDueAmt =
-        card.nextPaymentDue !== undefined
-          ? (card.nextPaymentDue?.amount ?? 0)
-          : card.activeStatement.forecastPayable;
-      const defaultAmt =
-        nextDueAmt > 0 ? String(nextDueAmt) : card.totalDebt > 0 ? String(card.totalDebt) : '';
-      setAmount(defaultAmt);
+      setAmount(getDefaultPaymentAmount(card));
       setPaidAt(getTodayLocalIso());
       setDescription(`Pago ${card.name}`);
       setError('');
@@ -122,12 +132,7 @@ export function RecordCardPaymentModal({
   const minPayment = dueInfo?.minimumPayment ?? card.activeStatement.minimumPayment;
   const stmtTotal =
     dueInfo !== undefined ? (dueInfo?.amount ?? 0) : card.activeStatement.forecastPayable;
-  const stmtChipLabel =
-    dueInfo && dueInfo.paidAmount > 0
-      ? `Restante ${dueInfo.label}`
-      : dueInfo
-        ? `Extracto ${dueInfo.label}`
-        : 'Total extracto';
+  const stmtChipLabel = getStatementChipLabel(dueInfo);
 
   return (
     <div

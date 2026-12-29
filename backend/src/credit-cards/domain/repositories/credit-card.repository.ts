@@ -7,7 +7,7 @@ import {
   CreditCardStatement,
   CreditCardStatus,
   CreditCardTransactionCycleOverride,
-} from '../credit-card.model';
+} from '../models/credit-card.model';
 
 export type NewCreditCardInput = Omit<
   CreditCard,

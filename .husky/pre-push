@@ -1,1 +1,1 @@
-npm run check:duplication && npm run check:dead-code && npm run test:unit --workspace=backend -- --coverage && npm test --workspace=frontend
+npm run shared:build && npm run check:duplication && npm run check:dead-code && npm test --workspace=shared -- --coverage && npm run test:unit --workspace=backend -- --coverage && npm test --workspace=frontend -- --coverage

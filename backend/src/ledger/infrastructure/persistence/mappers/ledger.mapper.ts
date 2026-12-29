@@ -1,5 +1,5 @@
 import { AccountEntity } from '../../../../accounts/infrastructure/persistence/entities/account.entity';
-import { Account, JournalEntry, Transaction } from '../../../domain/ledger.model';
+import { Account, JournalEntry, Transaction } from '../../../domain/models/ledger.model';
 import { JournalEntryEntity } from '../entities/journal-entry.entity';
 import { TransactionEntity } from '../entities/transaction.entity';
 

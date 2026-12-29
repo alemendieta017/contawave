@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { CurrencySummary } from '@sistema-contable/shared';
-import { User } from '@/auth/domain/user.model';
-import { UserCurrencyService } from '@/currencies/application/user-currency.service';
+import { User } from '@/auth/domain/models/user.model';
+import { UserCurrencyService } from '@/currencies/application/services/user-currency.service';
 import { CurrencyController } from '@/currencies/infrastructure/http/currency.controller';
 import { DomainValidationException } from '@/shared/domain/exceptions/domain.exception';
 

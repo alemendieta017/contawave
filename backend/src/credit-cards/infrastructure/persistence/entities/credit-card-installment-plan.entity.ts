@@ -13,7 +13,7 @@ import {
 import { CreditCardInstallmentPlanStatus } from '@sistema-contable/shared';
 import { AccountEntity } from '../../../../accounts/infrastructure/persistence/entities/account.entity';
 import { TransactionEntity } from '../../../../ledger/infrastructure/persistence/entities/transaction.entity';
-import { InstallmentTerminationSnapshot } from '../../../domain/credit-card.model';
+import { InstallmentTerminationSnapshot } from '../../../domain/models/credit-card.model';
 import { CreditCardInstallmentEntity } from './credit-card-installment.entity';
 import { CreditCardEntity } from './credit-card.entity';
 

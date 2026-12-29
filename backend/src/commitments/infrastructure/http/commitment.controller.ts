@@ -24,19 +24,19 @@ import {
   UpdateCommitmentRequest,
   UpdateCommitmentRequestSchema,
 } from '@sistema-contable/shared';
-import { CurrentUser } from '../../../auth/infrastructure/http/current-user.decorator';
-import { JwtAuthGuard } from '../../../auth/infrastructure/http/jwt-auth.guard';
+import { CurrentUser } from '../../../auth/infrastructure/http/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../../../auth/infrastructure/http/guards/jwt-auth.guard';
 import { UserEntity } from '../../../auth/infrastructure/persistence/entities/user.entity';
-import { ZodValidationPipe } from '../../../shared/infrastructure/http/zod-validation.pipe';
-import { CreateCommitmentUseCase } from '../../application/create-commitment.use-case';
-import { DeleteCommitmentSettlementUseCase } from '../../application/delete-commitment-settlement.use-case';
-import { DeleteCommitmentUseCase } from '../../application/delete-commitment.use-case';
-import { ForgiveCommitmentInstallmentUseCase } from '../../application/forgive-commitment-installment.use-case';
-import { GetCommitmentsUseCase } from '../../application/get-commitments.use-case';
-import { ManageCommitmentInstallmentsUseCase } from '../../application/manage-commitment-installments.use-case';
-import { RescheduleCommitmentInstallmentUseCase } from '../../application/reschedule-commitment-installment.use-case';
-import { SettleCommitmentInstallmentUseCase } from '../../application/settle-commitment-installment.use-case';
-import { UpdateCommitmentUseCase } from '../../application/update-commitment.use-case';
+import { ZodValidationPipe } from '../../../shared/infrastructure/http/pipes/zod-validation.pipe';
+import { CreateCommitmentUseCase } from '../../application/use-cases/create-commitment.use-case';
+import { DeleteCommitmentSettlementUseCase } from '../../application/use-cases/delete-commitment-settlement.use-case';
+import { DeleteCommitmentUseCase } from '../../application/use-cases/delete-commitment.use-case';
+import { ForgiveCommitmentInstallmentUseCase } from '../../application/use-cases/forgive-commitment-installment.use-case';
+import { GetCommitmentsUseCase } from '../../application/use-cases/get-commitments.use-case';
+import { ManageCommitmentInstallmentsUseCase } from '../../application/use-cases/manage-commitment-installments.use-case';
+import { RescheduleCommitmentInstallmentUseCase } from '../../application/use-cases/reschedule-commitment-installment.use-case';
+import { SettleCommitmentInstallmentUseCase } from '../../application/use-cases/settle-commitment-installment.use-case';
+import { UpdateCommitmentUseCase } from '../../application/use-cases/update-commitment.use-case';
 
 @Controller('api/commitments')
 @UseGuards(JwtAuthGuard)

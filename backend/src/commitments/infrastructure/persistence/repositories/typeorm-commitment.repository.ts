@@ -6,7 +6,7 @@ import {
   CommitmentInstallment,
   CommitmentSettlement,
   ScheduledCommitmentInstallment,
-} from '../../../domain/commitment.model';
+} from '../../../domain/models/commitment.model';
 import {
   CommitmentRepository,
   CreateCommitmentInput,

@@ -1,4 +1,4 @@
-import { Contact } from '../commitment.model';
+import { Contact } from '../models/commitment.model';
 
 export interface CreateContactInput {
   userId: string;

@@ -12,10 +12,10 @@ import {
   CompleteOnboardingRequestSchema,
   CompleteOnboardingResponse,
 } from '@sistema-contable/shared';
-import { User } from '../../../auth/domain/user.model';
-import { CurrentUser } from '../../../auth/infrastructure/http/current-user.decorator';
-import { JwtAuthGuard } from '../../../auth/infrastructure/http/jwt-auth.guard';
-import { CompleteOnboardingUseCase } from '../../application/complete-onboarding.use-case';
+import { User } from '../../../auth/domain/models/user.model';
+import { CurrentUser } from '../../../auth/infrastructure/http/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../../../auth/infrastructure/http/guards/jwt-auth.guard';
+import { CompleteOnboardingUseCase } from '../../application/use-cases/complete-onboarding.use-case';
 
 @Controller('api/v1/onboarding')
 @UseGuards(JwtAuthGuard)

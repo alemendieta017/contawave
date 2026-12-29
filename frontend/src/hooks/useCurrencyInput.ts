@@ -103,12 +103,17 @@ export function useCurrencyInput(options: UseCurrencyInputOptions = {}): UseCurr
     }
   });
 
-  const displayValue =
-    isEditingEmpty && allowEmpty && currentNumeric === 0
-      ? ''
-      : draftRaw !== null && parseMoneyNumber(draftRaw, decimalPlaces, false) === currentNumeric
-        ? formatMoneyInput(draftRaw, decimalPlaces)
-        : formatMoneyInput(currentNumeric, decimalPlaces);
+  let displayValue: string;
+  if (isEditingEmpty && allowEmpty && currentNumeric === 0) {
+    displayValue = '';
+  } else if (
+    draftRaw !== null &&
+    parseMoneyNumber(draftRaw, decimalPlaces, false) === currentNumeric
+  ) {
+    displayValue = formatMoneyInput(draftRaw, decimalPlaces);
+  } else {
+    displayValue = formatMoneyInput(currentNumeric, decimalPlaces);
+  }
 
   const updateValue = useCallback(
     (

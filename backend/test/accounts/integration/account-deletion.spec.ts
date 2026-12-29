@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { DeleteAccountUseCase } from '@/accounts/application/delete-account.use-case';
-import { Account } from '@/accounts/domain/account.model';
+import { DeleteAccountUseCase } from '@/accounts/application/use-cases/delete-account.use-case';
+import { Account } from '@/accounts/domain/models/account.model';
 import { AccountRepository } from '@/accounts/domain/repositories/account.repository';
 import { TransactionManager } from '@/shared/application/ports/transaction-manager.port';
 import {

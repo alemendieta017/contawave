@@ -1,10 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { GetAccountsSummaryUseCase } from '@/accounts/application/get-accounts-summary.use-case';
+import { GetAccountsSummaryUseCase } from '@/accounts/application/use-cases/get-accounts-summary.use-case';
 import {
   AccountsSummaryQueryPort,
   SummaryAccountRow,
 } from '@/accounts/application/ports/accounts-summary-query.port';
-import { UserCurrencyService } from '@/currencies/application/user-currency.service';
+import { UserCurrencyService } from '@/currencies/application/services/user-currency.service';
 import { TransactionManager } from '@/shared/application/ports/transaction-manager.port';
 
 describe('Balance Calculation and Net Worth Integration Tests', () => {

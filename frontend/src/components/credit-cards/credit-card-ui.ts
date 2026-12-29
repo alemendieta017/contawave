@@ -198,12 +198,7 @@ export function getInstallmentPlanStatusBadgeMeta(status: CreditCardInstallmentP
 }
 
 export type MovementFilterTab =
-  | 'ALL'
-  | 'PURCHASES'
-  | 'INSTALLMENTS'
-  | 'PAYMENTS'
-  | 'REFUNDS'
-  | 'CHARGES';
+  'ALL' | 'PURCHASES' | 'INSTALLMENTS' | 'PAYMENTS' | 'REFUNDS' | 'CHARGES';
 
 export function matchesMovementFilter(
   kind: CreditCardMovementKind,

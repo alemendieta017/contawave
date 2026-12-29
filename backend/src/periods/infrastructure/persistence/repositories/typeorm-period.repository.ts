@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { LessThan } from 'typeorm';
 import { TypeOrmTransactionManager } from '../../../../shared/infrastructure/database/typeorm-transaction-manager';
-import { Period } from '../../../domain/period.model';
+import { Period } from '../../../domain/models/period.model';
 import { PeriodRepository } from '../../../domain/repositories/period.repository';
 import { PeriodEntity } from '../entities/period.entity';
 import { PeriodMapper } from '../mappers/period.mapper';

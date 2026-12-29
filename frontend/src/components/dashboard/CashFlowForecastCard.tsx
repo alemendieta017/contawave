@@ -126,12 +126,18 @@ export function CashFlowForecastCard({ data, currency }: CashFlowForecastCardPro
                 content={({ active, payload }) => {
                   if (!active || !payload?.length) return null;
                   const point = payload[0].payload as DashboardCashFlowPoint;
+                  let pointBadgeLabel = 'Proyectado';
+                  if (point.isCurrent) {
+                    pointBadgeLabel = 'Mes actual';
+                  } else if (point.isActual) {
+                    pointBadgeLabel = 'Real';
+                  }
                   return (
                     <div className="rounded-xl bg-popover border border-border text-popover-foreground shadow-lg p-3 space-y-1.5 text-xs">
                       <div className="flex items-center justify-between gap-4">
                         <span className="font-bold">{point.label}</span>
                         <span className="text-3xs font-semibold px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-                          {point.isCurrent ? 'Mes actual' : point.isActual ? 'Real' : 'Proyectado'}
+                          {pointBadgeLabel}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-4">

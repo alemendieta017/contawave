@@ -48,6 +48,23 @@ interface AdjustBalanceModalProps {
   allAccounts: AccountOption[];
 }
 
+function resolveRequiredCategoryType(isAsset: boolean, delta: number): 'INCOME' | 'EXPENSE' {
+  if (isAsset) return delta > 0 ? 'INCOME' : 'EXPENSE';
+  return delta > 0 ? 'EXPENSE' : 'INCOME';
+}
+
+function getDeltaColorClass(delta: number): string {
+  if (delta > 0) return 'text-emerald-600 dark:text-emerald-400';
+  if (delta < 0) return 'text-rose-600 dark:text-rose-400';
+  return 'text-slate-400';
+}
+
+function renderDeltaArrow(delta: number) {
+  if (delta > 0) return <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />;
+  if (delta < 0) return <ArrowDownRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />;
+  return null;
+}
+
 export default function AdjustBalanceModal({
   isOpen,
   onClose,
@@ -109,13 +126,7 @@ export default function AdjustBalanceModal({
   };
 
   const isAsset = account.type === 'ASSET';
-  const requiredCategoryType: 'INCOME' | 'EXPENSE' = isAsset
-    ? delta > 0
-      ? 'INCOME'
-      : 'EXPENSE'
-    : delta > 0
-      ? 'EXPENSE'
-      : 'INCOME';
+  const requiredCategoryType = resolveRequiredCategoryType(isAsset, delta);
 
   const categoryCardTitle =
     requiredCategoryType === 'INCOME' ? 'Contabilizar como Ingreso' : 'Contabilizar como Egreso';
@@ -139,13 +150,7 @@ export default function AdjustBalanceModal({
     // Reset selected category if it no longer matches the new delta direction
     const newTarget = numeric ?? 0;
     const newDelta = Number((newTarget - currentBalance).toFixed(4));
-    const newRequiredType: 'INCOME' | 'EXPENSE' = isAsset
-      ? newDelta > 0
-        ? 'INCOME'
-        : 'EXPENSE'
-      : newDelta > 0
-        ? 'EXPENSE'
-        : 'INCOME';
+    const newRequiredType = resolveRequiredCategoryType(isAsset, newDelta);
 
     if (selectedCategoryId) {
       const selectedAcc = allAccounts.find((a) => a.id === selectedCategoryId);
@@ -268,19 +273,9 @@ export default function AdjustBalanceModal({
                 Diferencia
               </span>
               <span
-                className={`text-xs sm:text-sm font-semibold tabular-nums flex items-center gap-0.5 ${
-                  delta > 0
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : delta < 0
-                      ? 'text-rose-600 dark:text-rose-400'
-                      : 'text-slate-400'
-                }`}
+                className={`text-xs sm:text-sm font-semibold tabular-nums flex items-center gap-0.5 ${getDeltaColorClass(delta)}`}
               >
-                {delta > 0 ? (
-                  <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                ) : delta < 0 ? (
-                  <ArrowDownRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                ) : null}
+                {renderDeltaArrow(delta)}
                 {delta > 0 ? '+' : ''}
                 {formatCurrency(delta, currencyInfo)}
               </span>

@@ -5,13 +5,13 @@ import {
   FACTORY_RESET_PHRASE,
 } from '@sistema-contable/shared';
 import type { Response } from 'express';
-import { User } from '@/auth/domain/user.model';
+import { User } from '@/auth/domain/models/user.model';
 import {
   REFRESH_COOKIE_NAME,
   REFRESH_COOKIE_PATH,
-} from '@/auth/infrastructure/http/auth-cookie.helper';
-import { DeleteUserAccountUseCase } from '@/settings/application/delete-account.use-case';
-import { FactoryResetUseCase } from '@/settings/application/factory-reset.use-case';
+} from '@/auth/infrastructure/http/helpers/auth-cookie.helper';
+import { DeleteUserAccountUseCase } from '@/settings/application/use-cases/delete-account.use-case';
+import { FactoryResetUseCase } from '@/settings/application/use-cases/factory-reset.use-case';
 import { DangerZoneController } from '@/settings/infrastructure/http/danger-zone.controller';
 
 describe('DangerZoneController', () => {

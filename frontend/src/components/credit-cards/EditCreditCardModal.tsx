@@ -42,6 +42,280 @@ export interface EditCreditCardModalProps {
   onAccountsChanged?: (accounts: AccountOption[]) => void;
 }
 
+function getDebtHintText(
+  card: CreditCardListItemDto,
+  cardCurrency: CurrencyInfo,
+  unpostedInterest: number,
+): string {
+  if (card.status !== 'ACTIVE') {
+    return 'Reactivá la tarjeta para editar su saldo.';
+  }
+  const base = `Saldo actual en ContaWave: ${formatCurrency(card.totalDebt, cardCurrency)}`;
+  if (unpostedInterest > 0) {
+    return `${base} · Sin incluir ${formatCurrency(unpostedInterest, cardCurrency)} de intereses estimados del próximo cierre`;
+  }
+  return base;
+}
+
+function validateEditCreditCardForm(params: {
+  name: string;
+  isOpenEditableCycle: boolean;
+  openClosingDate: string;
+  openDueDate: string;
+  defaultClosingDay: string;
+  defaultDueDay: string;
+  hasDebtDelta: boolean;
+  counterpartType: CreditCardCounterpartType;
+  counterpartAccountId: string;
+}): string | null {
+  if (!params.name.trim()) {
+    return 'El nombre de la tarjeta es obligatorio.';
+  }
+  if (params.isOpenEditableCycle) {
+    if (!params.openClosingDate || !params.openDueDate) {
+      return 'Indicá las fechas de próximo cierre y próximo vencimiento.';
+    }
+    if (params.openDueDate < params.openClosingDate) {
+      return 'La fecha de vencimiento no puede ser anterior al cierre.';
+    }
+  } else {
+    const closingDay = Math.floor(Number(params.defaultClosingDay));
+    const dueDay = Math.floor(Number(params.defaultDueDay));
+    if (closingDay < 1 || closingDay > 31 || dueDay < 1 || dueDay > 31) {
+      return 'Los días de cierre y vencimiento deben estar entre 1 y 31.';
+    }
+  }
+  if (
+    params.hasDebtDelta &&
+    params.counterpartType !== 'CAPITAL_ADJUSTMENT' &&
+    !params.counterpartAccountId
+  ) {
+    return 'Seleccioná una cuenta o categoría para reflejar el cambio de saldo.';
+  }
+  return null;
+}
+
+function buildUpdateCreditCardPayload(params: {
+  name: string;
+  creditLimit: string;
+  decimals: number;
+  isOpenEditableCycle: boolean;
+  openCycle: CreditCardStatementSummaryDto | null;
+  openClosingDate: string;
+  openDueDate: string;
+  defaultClosingDay: string;
+  defaultDueDay: string;
+  hasDebtDelta: boolean;
+  parsedDebt: number;
+  counterpartType: CreditCardCounterpartType;
+  counterpartAccountId: string;
+  note: string;
+}): UpdateCreditCardRequest {
+  const payload: UpdateCreditCardRequest = {
+    name: params.name.trim(),
+    creditLimit: params.creditLimit
+      ? roundCreditCardMoney(Number(params.creditLimit), params.decimals)
+      : null,
+  };
+
+  if (params.isOpenEditableCycle && params.openCycle) {
+    if (
+      params.openClosingDate !== params.openCycle.closingDate ||
+      params.openDueDate !== params.openCycle.dueDate
+    ) {
+      payload.openCycleDates = {
+        closingDate: params.openClosingDate,
+        dueDate: params.openDueDate,
+      };
+    }
+  } else {
+    payload.defaultClosingDay = Math.floor(Number(params.defaultClosingDay));
+    payload.defaultDueDay = Math.floor(Number(params.defaultDueDay));
+  }
+
+  if (params.hasDebtDelta) {
+    payload.balanceAdjustment = {
+      targetTotalDebt: params.parsedDebt,
+      counterpartType: params.counterpartType,
+      counterpartAccountId:
+        params.counterpartType === 'CAPITAL_ADJUSTMENT'
+          ? null
+          : params.counterpartAccountId || null,
+      note: params.note.trim() || null,
+    };
+  }
+
+  return payload;
+}
+
+interface EditBalanceDeltaPanelProps {
+  debtDelta: number;
+  isIncrease: boolean;
+  cardCurrency: CurrencyInfo;
+  counterpartType: CreditCardCounterpartType;
+  onSelectType: (next: CreditCardCounterpartType) => void;
+  counterpartAccountId: string;
+  onSelectAccount: (accountId: string) => void;
+  accounts: AccountOption[];
+  note: string;
+  onNoteChange: (val: string) => void;
+  onQuickCreate: (state: {
+    initialName: string;
+    initialType: AccountType;
+    isCashOrBank?: boolean;
+  }) => void;
+}
+
+function EditBalanceDeltaPanel({
+  debtDelta,
+  isIncrease,
+  cardCurrency,
+  counterpartType,
+  onSelectType,
+  counterpartAccountId,
+  onSelectAccount,
+  accounts,
+  note,
+  onNoteChange,
+  onQuickCreate,
+}: EditBalanceDeltaPanelProps) {
+  const sign = debtDelta < 0 ? '−' : '+';
+  return (
+    <div
+      data-testid="balance-delta-panel"
+      className="rounded-xl border border-border bg-muted/20 p-4 space-y-3"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-xs font-semibold text-foreground tabular-nums">
+            La deuda cambió en {sign} {formatCurrency(Math.abs(debtDelta), cardCurrency)}
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            Elegí cómo reflejar esta diferencia al guardar para mantener tu Balance al día.
+          </p>
+        </div>
+        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold tracking-tight tabular-nums bg-card border border-border text-foreground">
+          {sign}
+          {formatCurrency(Math.abs(debtDelta), cardCurrency)}
+        </span>
+      </div>
+
+      <div
+        role="radiogroup"
+        aria-label="Cómo reflejar el cambio de saldo"
+        className="grid grid-cols-1 sm:grid-cols-3 gap-2"
+      >
+        <button
+          type="button"
+          role="radio"
+          aria-checked={counterpartType === 'CAPITAL_ADJUSTMENT'}
+          onClick={() => onSelectType('CAPITAL_ADJUSTMENT')}
+          className={cn(
+            'min-h-11 p-3 rounded-xl border text-left transition cursor-pointer',
+            counterpartType === 'CAPITAL_ADJUSTMENT' ? CC_TILE_ACTIVE : CC_TILE_INACTIVE,
+          )}
+        >
+          <div className="text-xs font-semibold text-foreground">Ajuste contra Capital</div>
+          <div className="text-xs text-muted-foreground mt-0.5">
+            Corrección de saldo sin mover caja ni gastos.
+          </div>
+        </button>
+
+        <button
+          type="button"
+          role="radio"
+          aria-checked={counterpartType === 'CATEGORY'}
+          onClick={() => onSelectType('CATEGORY')}
+          className={cn(
+            'min-h-11 p-3 rounded-xl border text-left transition cursor-pointer',
+            counterpartType === 'CATEGORY' ? CC_TILE_ACTIVE : CC_TILE_INACTIVE,
+          )}
+        >
+          <div className="text-xs font-semibold text-foreground">
+            {isIncrease ? 'Gasto o cargo no registrado' : 'Descuento o devolución'}
+          </div>
+          <div className="text-xs text-muted-foreground mt-0.5">
+            {isIncrease
+              ? 'Imputa la diferencia a una categoría de Gasto.'
+              : 'Imputa la diferencia a una categoría de Ingreso.'}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          role="radio"
+          aria-checked={counterpartType === 'CASH_TRANSFER'}
+          onClick={() => onSelectType('CASH_TRANSFER')}
+          className={cn(
+            'min-h-11 p-3 rounded-xl border text-left transition cursor-pointer',
+            counterpartType === 'CASH_TRANSFER' ? CC_TILE_ACTIVE : CC_TILE_INACTIVE,
+          )}
+        >
+          <div className="text-xs font-semibold text-foreground">
+            {isIncrease ? 'Adelanto a mi cuenta' : 'Pagué desde mi cuenta'}
+          </div>
+          <div className="text-xs text-muted-foreground mt-0.5">
+            {isIncrease
+              ? 'Ingresó efectivo o transferencia desde la tarjeta.'
+              : 'Salió dinero de tu banco o efectivo hacia la tarjeta.'}
+          </div>
+        </button>
+      </div>
+
+      {counterpartType === 'CATEGORY' && (
+        <AccountPickerSheet
+          accounts={accounts}
+          selectedAccountId={counterpartAccountId}
+          onSelect={(acc) => onSelectAccount(acc.id)}
+          filterMode={isIncrease ? 'EXPENSES' : 'INCOMES'}
+          label={isIncrease ? 'Categoría de Gasto' : 'Categoría de Ingreso'}
+          placeholder="Seleccionar categoría..."
+          baseCurrency={cardCurrency}
+          onQuickCreateAccount={(initialName, suggestedType) =>
+            onQuickCreate({
+              initialName,
+              initialType: suggestedType ?? (isIncrease ? AccountType.EXPENSE : AccountType.INCOME),
+            })
+          }
+        />
+      )}
+
+      {counterpartType === 'CASH_TRANSFER' && (
+        <AccountPickerSheet
+          accounts={accounts}
+          selectedAccountId={counterpartAccountId}
+          onSelect={(acc) => onSelectAccount(acc.id)}
+          filterMode="CASH_BANK"
+          label={isIncrease ? 'Cuenta donde ingresó' : 'Cuenta desde la que pagaste'}
+          placeholder="Seleccionar cuenta..."
+          baseCurrency={cardCurrency}
+          onQuickCreateAccount={(initialName) =>
+            onQuickCreate({
+              initialName,
+              initialType: AccountType.ASSET,
+              isCashOrBank: true,
+            })
+          }
+        />
+      )}
+
+      <div className="space-y-1">
+        <label htmlFor="edit-cc-note" className="block text-xs font-medium text-foreground">
+          Nota (opcional)
+        </label>
+        <input
+          id="edit-cc-note"
+          type="text"
+          value={note}
+          onChange={(e) => onNoteChange(e.target.value)}
+          placeholder="Ej. Comisiones y diferencias de cambio"
+          className={cn(CC_INPUT_CLASS, 'bg-card')}
+        />
+      </div>
+    </div>
+  );
+}
+
 export function EditCreditCardModal({
   isOpen,
   onClose,
@@ -172,60 +446,38 @@ export function EditCreditCardModal({
     e.preventDefault();
     setError('');
 
-    if (!name.trim()) {
-      setError('El nombre de la tarjeta es obligatorio.');
+    const validationError = validateEditCreditCardForm({
+      name,
+      isOpenEditableCycle,
+      openClosingDate,
+      openDueDate,
+      defaultClosingDay,
+      defaultDueDay,
+      hasDebtDelta,
+      counterpartType,
+      counterpartAccountId,
+    });
+    if (validationError) {
+      setError(validationError);
       return;
     }
 
-    if (isOpenEditableCycle) {
-      if (!openClosingDate || !openDueDate) {
-        setError('Indicá las fechas de próximo cierre y próximo vencimiento.');
-        return;
-      }
-      if (openDueDate < openClosingDate) {
-        setError('La fecha de vencimiento no puede ser anterior al cierre.');
-        return;
-      }
-    } else {
-      const closingDay = Math.floor(Number(defaultClosingDay));
-      const dueDay = Math.floor(Number(defaultDueDay));
-      if (closingDay < 1 || closingDay > 31 || dueDay < 1 || dueDay > 31) {
-        setError('Los días de cierre y vencimiento deben estar entre 1 y 31.');
-        return;
-      }
-    }
-
-    if (hasDebtDelta && counterpartType !== 'CAPITAL_ADJUSTMENT' && !counterpartAccountId) {
-      setError('Seleccioná una cuenta o categoría para reflejar el cambio de saldo.');
-      return;
-    }
-
-    const payload: UpdateCreditCardRequest = {
-      name: name.trim(),
-      creditLimit: creditLimit ? roundCreditCardMoney(Number(creditLimit), decimals) : null,
-    };
-
-    if (isOpenEditableCycle && openCycle) {
-      if (openClosingDate !== openCycle.closingDate || openDueDate !== openCycle.dueDate) {
-        payload.openCycleDates = {
-          closingDate: openClosingDate,
-          dueDate: openDueDate,
-        };
-      }
-    } else {
-      payload.defaultClosingDay = Math.floor(Number(defaultClosingDay));
-      payload.defaultDueDay = Math.floor(Number(defaultDueDay));
-    }
-
-    if (hasDebtDelta) {
-      payload.balanceAdjustment = {
-        targetTotalDebt: parsedDebt,
-        counterpartType,
-        counterpartAccountId:
-          counterpartType === 'CAPITAL_ADJUSTMENT' ? null : counterpartAccountId || null,
-        note: note.trim() || null,
-      };
-    }
+    const payload = buildUpdateCreditCardPayload({
+      name,
+      creditLimit,
+      decimals,
+      isOpenEditableCycle,
+      openCycle,
+      openClosingDate,
+      openDueDate,
+      defaultClosingDay,
+      defaultDueDay,
+      hasDebtDelta,
+      parsedDebt,
+      counterpartType,
+      counterpartAccountId,
+      note,
+    });
 
     setSubmitting(true);
     try {
@@ -361,13 +613,7 @@ export function EditCreditCardModal({
                 className={cn(CC_INPUT_CLASS, 'font-semibold')}
               />
               <p className="text-xs text-muted-foreground tabular-nums">
-                {card.status !== 'ACTIVE'
-                  ? 'Reactivá la tarjeta para editar su saldo.'
-                  : `Saldo actual en ContaWave: ${formatCurrency(card.totalDebt, cardCurrency)}${
-                      unpostedInterest > 0
-                        ? ` · Sin incluir ${formatCurrency(unpostedInterest, cardCurrency)} de intereses estimados del próximo cierre`
-                        : ''
-                    }`}
+                {getDebtHintText(card, cardCurrency, unpostedInterest)}
               </p>
             </div>
           </div>
@@ -469,149 +715,22 @@ export function EditCreditCardModal({
 
           {/* Progressive disclosure when balance changed */}
           {hasDebtDelta && (
-            <div
-              data-testid="balance-delta-panel"
-              className="rounded-xl border border-border bg-muted/20 p-4 space-y-3"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-xs font-semibold text-foreground tabular-nums">
-                    La deuda cambió en {debtDelta < 0 ? '−' : '+'}{' '}
-                    {formatCurrency(Math.abs(debtDelta), cardCurrency)}
-                  </h3>
-                  <p className="text-xs text-muted-foreground">
-                    Elegí cómo reflejar esta diferencia al guardar para mantener tu Balance al día.
-                  </p>
-                </div>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold tracking-tight tabular-nums bg-card border border-border text-foreground">
-                  {debtDelta < 0 ? '−' : '+'}
-                  {formatCurrency(Math.abs(debtDelta), cardCurrency)}
-                </span>
-              </div>
-
-              <div
-                role="radiogroup"
-                aria-label="Cómo reflejar el cambio de saldo"
-                className="grid grid-cols-1 sm:grid-cols-3 gap-2"
-              >
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={counterpartType === 'CAPITAL_ADJUSTMENT'}
-                  onClick={() => {
-                    setCounterpartType('CAPITAL_ADJUSTMENT');
-                    setCounterpartAccountId('');
-                  }}
-                  className={cn(
-                    'min-h-11 p-3 rounded-xl border text-left transition cursor-pointer',
-                    counterpartType === 'CAPITAL_ADJUSTMENT' ? CC_TILE_ACTIVE : CC_TILE_INACTIVE,
-                  )}
-                >
-                  <div className="text-xs font-semibold text-foreground">Ajuste contra Capital</div>
-                  <div className="text-xs text-muted-foreground mt-0.5">
-                    Corrección de saldo sin mover caja ni gastos.
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={counterpartType === 'CATEGORY'}
-                  onClick={() => {
-                    setCounterpartType('CATEGORY');
-                    setCounterpartAccountId('');
-                  }}
-                  className={cn(
-                    'min-h-11 p-3 rounded-xl border text-left transition cursor-pointer',
-                    counterpartType === 'CATEGORY' ? CC_TILE_ACTIVE : CC_TILE_INACTIVE,
-                  )}
-                >
-                  <div className="text-xs font-semibold text-foreground">
-                    {isIncrease ? 'Gasto o cargo no registrado' : 'Descuento o devolución'}
-                  </div>
-                  <div className="text-xs text-muted-foreground mt-0.5">
-                    {isIncrease
-                      ? 'Imputa la diferencia a una categoría de Gasto.'
-                      : 'Imputa la diferencia a una categoría de Ingreso.'}
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={counterpartType === 'CASH_TRANSFER'}
-                  onClick={() => {
-                    setCounterpartType('CASH_TRANSFER');
-                    setCounterpartAccountId('');
-                  }}
-                  className={cn(
-                    'min-h-11 p-3 rounded-xl border text-left transition cursor-pointer',
-                    counterpartType === 'CASH_TRANSFER' ? CC_TILE_ACTIVE : CC_TILE_INACTIVE,
-                  )}
-                >
-                  <div className="text-xs font-semibold text-foreground">
-                    {isIncrease ? 'Adelanto a mi cuenta' : 'Pagué desde mi cuenta'}
-                  </div>
-                  <div className="text-xs text-muted-foreground mt-0.5">
-                    {isIncrease
-                      ? 'Ingresó efectivo o transferencia desde la tarjeta.'
-                      : 'Salió dinero de tu banco o efectivo hacia la tarjeta.'}
-                  </div>
-                </button>
-              </div>
-
-              {counterpartType === 'CATEGORY' && (
-                <AccountPickerSheet
-                  accounts={localAccounts}
-                  selectedAccountId={counterpartAccountId}
-                  onSelect={(acc) => setCounterpartAccountId(acc.id)}
-                  filterMode={isIncrease ? 'EXPENSES' : 'INCOMES'}
-                  label={isIncrease ? 'Categoría de Gasto' : 'Categoría de Ingreso'}
-                  placeholder="Seleccionar categoría..."
-                  baseCurrency={cardCurrency}
-                  onQuickCreateAccount={(initialName, suggestedType) =>
-                    setQuickCreateState({
-                      initialName,
-                      initialType:
-                        suggestedType ?? (isIncrease ? AccountType.EXPENSE : AccountType.INCOME),
-                    })
-                  }
-                />
-              )}
-
-              {counterpartType === 'CASH_TRANSFER' && (
-                <AccountPickerSheet
-                  accounts={localAccounts}
-                  selectedAccountId={counterpartAccountId}
-                  onSelect={(acc) => setCounterpartAccountId(acc.id)}
-                  filterMode="CASH_BANK"
-                  label={isIncrease ? 'Cuenta donde ingresó' : 'Cuenta desde la que pagaste'}
-                  placeholder="Seleccionar cuenta..."
-                  baseCurrency={cardCurrency}
-                  onQuickCreateAccount={(initialName) =>
-                    setQuickCreateState({
-                      initialName,
-                      initialType: AccountType.ASSET,
-                      isCashOrBank: true,
-                    })
-                  }
-                />
-              )}
-
-              <div className="space-y-1">
-                <label htmlFor="edit-cc-note" className="block text-xs font-medium text-foreground">
-                  Nota (opcional)
-                </label>
-                <input
-                  id="edit-cc-note"
-                  type="text"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="Ej. Comisiones y diferencias de cambio"
-                  className={cn(CC_INPUT_CLASS, 'bg-card')}
-                />
-              </div>
-            </div>
+            <EditBalanceDeltaPanel
+              debtDelta={debtDelta}
+              isIncrease={isIncrease}
+              cardCurrency={cardCurrency}
+              counterpartType={counterpartType}
+              onSelectType={(next) => {
+                setCounterpartType(next);
+                setCounterpartAccountId('');
+              }}
+              counterpartAccountId={counterpartAccountId}
+              onSelectAccount={setCounterpartAccountId}
+              accounts={localAccounts}
+              note={note}
+              onNoteChange={setNote}
+              onQuickCreate={setQuickCreateState}
+            />
           )}
 
           {/* Archive / Delete Footer */}

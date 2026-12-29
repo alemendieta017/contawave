@@ -1,11 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { UserCurrencyService } from '@/currencies/application/user-currency.service';
-import { CreateTransactionUseCase } from '@/ledger/application/create-transaction.use-case';
+import { UserCurrencyService } from '@/currencies/application/services/user-currency.service';
+import { CreateTransactionUseCase } from '@/ledger/application/use-cases/create-transaction.use-case';
 import { CreditCardReviewPort } from '@/ledger/application/ports/credit-card-review.port';
-import { Account, Transaction } from '@/ledger/domain/ledger.model';
+import { Account, Transaction } from '@/ledger/domain/models/ledger.model';
 import { LedgerRepository } from '@/ledger/domain/repositories/ledger.repository';
-import { BalanceUpdateService } from '@/periods/application/balance-update.service';
-import { EnsurePeriodService } from '@/periods/application/ensure-period.service';
+import { BalanceUpdateService } from '@/periods/application/services/balance-update.service';
+import { EnsurePeriodService } from '@/periods/application/services/ensure-period.service';
 import { TransactionManager } from '@/shared/application/ports/transaction-manager.port';
 import { DomainValidationException } from '@/shared/domain/exceptions/domain.exception';
 

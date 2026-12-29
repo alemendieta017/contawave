@@ -1,9 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { DeleteTransactionUseCase } from '@/ledger/application/delete-transaction.use-case';
+import { DeleteTransactionUseCase } from '@/ledger/application/use-cases/delete-transaction.use-case';
 import { CreditCardReviewPort } from '@/ledger/application/ports/credit-card-review.port';
-import { Transaction } from '@/ledger/domain/ledger.model';
+import { Transaction } from '@/ledger/domain/models/ledger.model';
 import { LedgerRepository } from '@/ledger/domain/repositories/ledger.repository';
-import { BalanceUpdateService } from '@/periods/application/balance-update.service';
+import { BalanceUpdateService } from '@/periods/application/services/balance-update.service';
 import { TransactionManager } from '@/shared/application/ports/transaction-manager.port';
 import { EntityNotFoundException } from '@/shared/domain/exceptions/domain.exception';
 

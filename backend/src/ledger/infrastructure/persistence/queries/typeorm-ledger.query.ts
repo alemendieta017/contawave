@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { UserCurrencyService } from '../../../../currencies/application/user-currency.service';
+import { UserCurrencyService } from '../../../../currencies/application/services/user-currency.service';
 import { TypeOrmTransactionManager } from '../../../../shared/infrastructure/database/typeorm-transaction-manager';
 import {
   LedgerQueryPort,

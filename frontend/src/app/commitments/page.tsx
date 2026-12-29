@@ -62,6 +62,82 @@ const DEFAULT_KPIS: CommitmentKpiSummary = {
   nextPayableDueDate: null,
 };
 
+function matchesCommitmentQuery(c: CommitmentDto, search: string): boolean {
+  const q = search.trim().toLowerCase();
+  if (!q) return true;
+  return (
+    c.contactName.toLowerCase().includes(q) ||
+    c.description.toLowerCase().includes(q) ||
+    (c.notes || '').toLowerCase().includes(q)
+  );
+}
+
+function matchesCommitmentStatus(c: CommitmentDto, statusFilter: StatusFilter): boolean {
+  switch (statusFilter) {
+    case 'ACTIVE_PENDING':
+      return c.status !== 'PAID';
+    case 'OVERDUE':
+      return c.status === 'OVERDUE' || c.installments.some((i) => i.status === 'OVERDUE');
+    case 'PARTIAL':
+      return c.status === 'PARTIAL' || c.installments.some((i) => i.status === 'PARTIAL');
+    case 'NO_DATE':
+      return c.installments.some((i) => i.dueDate === null && i.pendingAmount > 0);
+    case 'PAID':
+      return c.status === 'PAID';
+    case 'ALL':
+    default:
+      return true;
+  }
+}
+
+function matchesInstallmentStatus(
+  inst: CommitmentInstallmentDto,
+  statusFilter: StatusFilter,
+): boolean {
+  switch (statusFilter) {
+    case 'ACTIVE_PENDING':
+      return inst.status !== 'PAID';
+    case 'OVERDUE':
+      return inst.status === 'OVERDUE';
+    case 'PARTIAL':
+      return inst.status === 'PARTIAL';
+    case 'NO_DATE':
+      return inst.dueDate === null && inst.pendingAmount > 0;
+    case 'PAID':
+      return inst.status === 'PAID';
+    case 'ALL':
+    default:
+      return true;
+  }
+}
+
+function buildAgendaInstallments(
+  commitments: CommitmentDto[],
+  directionFilter: DirectionFilter,
+  statusFilter: StatusFilter,
+  search: string,
+) {
+  const rows: Array<{
+    commitment: CommitmentDto;
+    installment: CommitmentInstallmentDto;
+  }> = [];
+
+  for (const c of commitments) {
+    if (directionFilter !== 'ALL' && c.direction !== directionFilter) continue;
+    if (!matchesCommitmentQuery(c, search)) continue;
+    for (const inst of c.installments) {
+      if (!matchesInstallmentStatus(inst, statusFilter)) continue;
+      rows.push({ commitment: c, installment: inst });
+    }
+  }
+
+  const scheduled = rows
+    .filter((r) => r.installment.dueDate !== null)
+    .sort((a, b) => (a.installment.dueDate || '').localeCompare(b.installment.dueDate || ''));
+  const unscheduled = rows.filter((r) => r.installment.dueDate === null);
+  return { scheduled, unscheduled };
+}
+
 export default function CommitmentsPage() {
   const [commitments, setCommitments] = useState<CommitmentDto[]>([]);
   const [kpis, setKpis] = useState<CommitmentKpiSummary>(DEFAULT_KPIS);
@@ -147,65 +223,18 @@ export default function CommitmentsPage() {
     [currencies],
   );
 
-  const matchesSearch = useCallback(
-    (c: CommitmentDto) => {
-      const q = search.trim().toLowerCase();
-      if (!q) return true;
-      return (
-        c.contactName.toLowerCase().includes(q) ||
-        c.description.toLowerCase().includes(q) ||
-        (c.notes || '').toLowerCase().includes(q)
-      );
-    },
-    [search],
-  );
-
   const filteredCommitments = useMemo(() => {
     return commitments.filter((c) => {
       if (directionFilter !== 'ALL' && c.direction !== directionFilter) return false;
-      if (!matchesSearch(c)) return false;
-      switch (statusFilter) {
-        case 'ACTIVE_PENDING':
-          return c.status !== 'PAID';
-        case 'OVERDUE':
-          return c.status === 'OVERDUE' || c.installments.some((i) => i.status === 'OVERDUE');
-        case 'PARTIAL':
-          return c.status === 'PARTIAL' || c.installments.some((i) => i.status === 'PARTIAL');
-        case 'NO_DATE':
-          return c.installments.some((i) => i.dueDate === null && i.pendingAmount > 0);
-        case 'PAID':
-          return c.status === 'PAID';
-        case 'ALL':
-        default:
-          return true;
-      }
+      if (!matchesCommitmentQuery(c, search)) return false;
+      return matchesCommitmentStatus(c, statusFilter);
     });
-  }, [commitments, directionFilter, statusFilter, matchesSearch]);
+  }, [commitments, directionFilter, statusFilter, search]);
 
-  const agendaInstallments = useMemo(() => {
-    const rows: Array<{
-      commitment: CommitmentDto;
-      installment: CommitmentInstallmentDto;
-    }> = [];
-    for (const c of commitments) {
-      if (directionFilter !== 'ALL' && c.direction !== directionFilter) continue;
-      if (!matchesSearch(c)) continue;
-      for (const inst of c.installments) {
-        if (statusFilter === 'ACTIVE_PENDING' && inst.status === 'PAID') continue;
-        if (statusFilter === 'OVERDUE' && inst.status !== 'OVERDUE') continue;
-        if (statusFilter === 'PARTIAL' && inst.status !== 'PARTIAL') continue;
-        if (statusFilter === 'NO_DATE' && (inst.dueDate !== null || inst.pendingAmount <= 0))
-          continue;
-        if (statusFilter === 'PAID' && inst.status !== 'PAID') continue;
-        rows.push({ commitment: c, installment: inst });
-      }
-    }
-    const scheduled = rows
-      .filter((r) => r.installment.dueDate !== null)
-      .sort((a, b) => (a.installment.dueDate || '').localeCompare(b.installment.dueDate || ''));
-    const unscheduled = rows.filter((r) => r.installment.dueDate === null);
-    return { scheduled, unscheduled };
-  }, [commitments, directionFilter, statusFilter, matchesSearch]);
+  const agendaInstallments = useMemo(
+    () => buildAgendaInstallments(commitments, directionFilter, statusFilter, search),
+    [commitments, directionFilter, statusFilter, search],
+  );
 
   useEffect(() => {
     setCurrentPage(1);
@@ -447,687 +476,710 @@ export default function CommitmentsPage() {
       </div>
 
       {/* Main Content */}
-      {loading ? (
-        <div className="space-y-3">
-          {[1, 2, 3].map((idx) => (
-            <div
-              key={idx}
-              className="h-28 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 animate-pulse"
-            />
-          ))}
-        </div>
-      ) : viewMode === 'COMMITMENTS' ? (
-        filteredCommitments.length === 0 ? (
-          <div className="p-10 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-center space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto">
-              <Handshake className="w-6 h-6" />
-            </div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              No hay compromisos con este filtro
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-              Registra acuerdos por cobrar o pagar en cuotas y ContaWave proyectará automáticamente
-              cada vencimiento.
-            </p>
-            <div className="pt-2">
-              <Link
-                href="/commitments/new"
-                className="inline-flex items-center gap-2 px-5 py-2.5 min-h-11 rounded-xl bg-brand-gradient text-white text-xs font-bold shadow-brand-glow-sm"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Nuevo Compromiso</span>
-              </Link>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {paginatedCommitments.map((c) => {
-              const statusMeta = getStatusMeta(c.status);
-              const nextInst = getNextPendingInstallment(c);
-              const isExpanded = Boolean(expandedCards[c.id]);
-              const pct =
-                c.totalAmount > 0
-                  ? Math.min(100, Math.round((c.settledAmount / c.totalAmount) * 100))
-                  : 0;
-              const isInflow = c.direction === 'INFLOW';
-
-              return (
+      {(() => {
+        if (loading) {
+          return (
+            <div className="space-y-3">
+              {[1, 2, 3].map((idx) => (
                 <div
-                  key={c.id}
-                  className={`rounded-xl sm:rounded-2xl bg-card border border-border border-l-4 ${
-                    isInflow ? 'border-l-emerald-500' : 'border-l-rose-500'
-                  } shadow-xs overflow-visible`}
-                >
-                  <div className="p-3.5 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
-                    <div className="flex-1 min-w-0 space-y-1.5 sm:space-y-2">
-                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-xs font-bold ${
-                            isInflow
-                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                              : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-                          }`}
-                        >
-                          {isInflow ? 'Por cobrar' : 'Por pagar'}
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-foreground">
-                          <User
-                            aria-hidden="true"
-                            className="w-3.5 h-3.5 text-muted-foreground shrink-0"
-                          />
-                          <span className="truncate max-w-36 sm:max-w-none">{c.contactName}</span>
-                        </span>
-                        <span className="hidden sm:inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground">
-                          {getOriginSummaryLabel(c)}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-xs font-bold border ${statusMeta.badgeClass}`}
-                        >
-                          {statusMeta.label}
-                        </span>
-                      </div>
+                  key={idx}
+                  className="h-28 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 animate-pulse"
+                />
+              ))}
+            </div>
+          );
+        }
 
-                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                        <Link
-                          href={`/commitments/${c.id}`}
-                          className="text-sm sm:text-base font-bold tracking-tight text-foreground hover:text-indigo-600 dark:hover:text-indigo-400 transition truncate"
-                        >
-                          {c.description}
-                        </Link>
-                        {c.hasNoDateInstallments && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-medium bg-muted text-muted-foreground">
-                            <CalendarOff className="w-3 h-3" />
-                            <span>Sin fecha definida</span>
-                          </span>
-                        )}
-                        {!c.hasNoDateInstallments && c.nextDueDate && (
-                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                            <Clock className="w-3.5 h-3.5" />
-                            <span>Próx.: {formatCommitmentDate(c.nextDueDate)}</span>
-                          </span>
-                        )}
-                      </div>
+        if (viewMode === 'COMMITMENTS') {
+          if (filteredCommitments.length === 0) {
+            return (
+              <div className="p-10 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-center space-y-3">
+                <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto">
+                  <Handshake className="w-6 h-6" />
+                </div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  No hay compromisos con este filtro
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                  Registra acuerdos por cobrar o pagar en cuotas y ContaWave proyectará
+                  automáticamente cada vencimiento.
+                </p>
+                <div className="pt-2">
+                  <Link
+                    href="/commitments/new"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 min-h-11 rounded-xl bg-brand-gradient text-white text-xs font-bold shadow-brand-glow-sm"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Nuevo Compromiso</span>
+                  </Link>
+                </div>
+              </div>
+            );
+          }
 
-                      {/* Progress bar */}
-                      <div className="flex items-center gap-2.5 sm:gap-3 max-w-md">
-                        <div className="flex-1 h-1.5 sm:h-2 rounded-full bg-muted overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all ${
-                              isInflow ? 'bg-emerald-500' : 'bg-indigo-500'
+          return (
+            <div className="space-y-3">
+              {paginatedCommitments.map((c) => {
+                const statusMeta = getStatusMeta(c.status);
+                const nextInst = getNextPendingInstallment(c);
+                const isExpanded = Boolean(expandedCards[c.id]);
+                const pct =
+                  c.totalAmount > 0
+                    ? Math.min(100, Math.round((c.settledAmount / c.totalAmount) * 100))
+                    : 0;
+                const isInflow = c.direction === 'INFLOW';
+
+                return (
+                  <div
+                    key={c.id}
+                    className={`rounded-xl sm:rounded-2xl bg-card border border-border border-l-4 ${
+                      isInflow ? 'border-l-emerald-500' : 'border-l-rose-500'
+                    } shadow-xs overflow-visible`}
+                  >
+                    <div className="p-3.5 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
+                      <div className="flex-1 min-w-0 space-y-1.5 sm:space-y-2">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                              isInflow
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
                             }`}
-                            style={{ width: `${pct}%` }}
-                          />
+                          >
+                            {isInflow ? 'Por cobrar' : 'Por pagar'}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-xs font-bold text-foreground">
+                            <User
+                              aria-hidden="true"
+                              className="w-3.5 h-3.5 text-muted-foreground shrink-0"
+                            />
+                            <span className="truncate max-w-36 sm:max-w-none">{c.contactName}</span>
+                          </span>
+                          <span className="hidden sm:inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground">
+                            {getOriginSummaryLabel(c)}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-xs font-bold border ${statusMeta.badgeClass}`}
+                          >
+                            {statusMeta.label}
+                          </span>
                         </div>
-                        <span className="text-xs font-semibold text-muted-foreground tabular-nums shrink-0">
-                          {pct}% ({c.installments.filter((i) => i.status === 'PAID').length}/
-                          {c.installments.length})
-                        </span>
+
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                          <Link
+                            href={`/commitments/${c.id}`}
+                            className="text-sm sm:text-base font-bold tracking-tight text-foreground hover:text-indigo-600 dark:hover:text-indigo-400 transition truncate"
+                          >
+                            {c.description}
+                          </Link>
+                          {c.hasNoDateInstallments && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-medium bg-muted text-muted-foreground">
+                              <CalendarOff className="w-3 h-3" />
+                              <span>Sin fecha definida</span>
+                            </span>
+                          )}
+                          {!c.hasNoDateInstallments && c.nextDueDate && (
+                            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                              <Clock className="w-3.5 h-3.5" />
+                              <span>Próx.: {formatCommitmentDate(c.nextDueDate)}</span>
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Progress bar */}
+                        <div className="flex items-center gap-2.5 sm:gap-3 max-w-md">
+                          <div className="flex-1 h-1.5 sm:h-2 rounded-full bg-muted overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                isInflow ? 'bg-emerald-500' : 'bg-indigo-500'
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <span className="text-xs font-semibold text-muted-foreground tabular-nums shrink-0">
+                            {pct}% ({c.installments.filter((i) => i.status === 'PAID').length}/
+                            {c.installments.length})
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Right balance & quick actions */}
+                      <div className="flex flex-row items-center justify-between lg:justify-end gap-3 sm:gap-4 shrink-0 pt-2 sm:pt-0 border-t border-border/60 lg:border-t-0">
+                        <div className="text-left sm:text-right min-w-0">
+                          <div className="text-xs text-muted-foreground">Saldo pendiente</div>
+                          <div className="text-base sm:text-lg font-bold tracking-tight text-foreground tabular-nums truncate">
+                            {formatCurrency(c.pendingAmount, baseCurrency)}
+                          </div>
+                          <div className="text-xs text-muted-foreground tabular-nums truncate">
+                            de {formatCurrency(c.totalAmount, baseCurrency)}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 relative shrink-0">
+                          {nextInst && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSettleTarget({ commitment: c, installment: nextInst })
+                              }
+                              className={`px-3.5 sm:px-4 py-2.5 min-h-11 rounded-lg sm:rounded-xl text-xs font-bold text-white shadow-xs flex items-center gap-1.5 cursor-pointer transition ${
+                                isInflow
+                                  ? 'bg-emerald-600 hover:bg-emerald-700'
+                                  : 'bg-brand-gradient hover:opacity-95'
+                              }`}
+                            >
+                              <Banknote className="w-4 h-4" />
+                              <span>{isInflow ? 'Cobrar' : 'Pagar'}</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => toggleExpandCard(c.id)}
+                            aria-expanded={isExpanded}
+                            aria-label="Ver cuotas"
+                            className="p-2.5 min-h-11 min-w-11 rounded-lg sm:rounded-xl border border-border text-muted-foreground hover:bg-muted flex items-center justify-center cursor-pointer"
+                          >
+                            {isExpanded ? (
+                              <ChevronDown className="w-4 h-4" />
+                            ) : (
+                              <ChevronRight className="w-4 h-4" />
+                            )}
+                          </button>
+
+                          <div data-commitment-menu={c.id} className="relative">
+                            <button
+                              type="button"
+                              onClick={() => setOpenMenuId(openMenuId === c.id ? null : c.id)}
+                              aria-label="Más acciones"
+                              aria-expanded={openMenuId === c.id}
+                              className="p-2.5 min-h-11 min-w-11 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
+
+                            {openMenuId === c.id && (
+                              <div className="absolute right-0 top-12 z-30 w-60 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl py-1.5 text-xs">
+                                <Link
+                                  href={`/commitments/${c.id}`}
+                                  onClick={() => setOpenMenuId(null)}
+                                  className="w-full px-4 py-2.5 min-h-11 flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold"
+                                >
+                                  <Eye className="w-4 h-4 text-indigo-500" />
+                                  <span>Ver plan de pagos y datos</span>
+                                </Link>
+                                {nextInst && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenMenuId(null);
+                                        setRescheduleTarget({
+                                          commitment: c,
+                                          installment: nextInst,
+                                        });
+                                      }}
+                                      className="w-full px-4 py-2.5 min-h-11 flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold cursor-pointer text-left"
+                                    >
+                                      <Calendar className="w-4 h-4 text-slate-500" />
+                                      <span>
+                                        {nextInst.dueDate
+                                          ? 'Reprogramar o quitar fecha'
+                                          : 'Asignar fecha esperada'}
+                                      </span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenMenuId(null);
+                                        setForgiveTarget({ commitment: c, installment: nextInst });
+                                      }}
+                                      className="w-full px-4 py-2.5 min-h-11 flex items-center gap-2 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 font-semibold cursor-pointer text-left"
+                                    >
+                                      <ShieldAlert className="w-4 h-4" />
+                                      <span>Condonar saldo</span>
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     </div>
 
-                    {/* Right balance & quick actions */}
-                    <div className="flex flex-row items-center justify-between lg:justify-end gap-3 sm:gap-4 shrink-0 pt-2 sm:pt-0 border-t border-border/60 lg:border-t-0">
-                      <div className="text-left sm:text-right min-w-0">
-                        <div className="text-xs text-muted-foreground">Saldo pendiente</div>
-                        <div className="text-base sm:text-lg font-bold tracking-tight text-foreground tabular-nums truncate">
-                          {formatCurrency(c.pendingAmount, baseCurrency)}
+                    {/* Expanded installments accordion */}
+                    {isExpanded && (
+                      <div className="px-4 sm:px-5 pb-4 pt-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 rounded-b-3xl">
+                        {/* Mobile card rows (320px+) */}
+                        <div className="space-y-2.5 sm:hidden">
+                          {c.installments.map((inst) => {
+                            const instMeta = getStatusMeta(inst.status);
+                            return (
+                              <div
+                                key={inst.id}
+                                className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2 text-xs"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-bold text-slate-800 dark:text-slate-200">
+                                    Cuota #{inst.installmentNumber} ·{' '}
+                                    {formatCommitmentDate(inst.dueDate)}
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-xs font-bold border ${instMeta.badgeClass}`}
+                                  >
+                                    {instMeta.label}
+                                  </span>
+                                </div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                                    Total: {formatCurrency(inst.amount, baseCurrency)}
+                                  </span>
+                                  <span className="font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                                    Pendiente: {formatCurrency(inst.pendingAmount, baseCurrency)}
+                                  </span>
+                                </div>
+                                {inst.pendingAmount > 0 ? (
+                                  <div className="flex items-center gap-2 pt-1">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSettleTarget({ commitment: c, installment: inst })
+                                      }
+                                      className="flex-1 px-3 py-2 min-h-11 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold cursor-pointer"
+                                    >
+                                      {isInflow ? 'Cobrar' : 'Pagar'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setRescheduleTarget({
+                                          commitment: c,
+                                          installment: inst,
+                                        })
+                                      }
+                                      className="px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-semibold cursor-pointer"
+                                    >
+                                      Fecha
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    Saldada
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
-                        <div className="text-xs text-muted-foreground tabular-nums truncate">
-                          de {formatCurrency(c.totalAmount, baseCurrency)}
+
+                        {/* Desktop table */}
+                        <div className="hidden sm:block overflow-x-auto">
+                          <table className="w-full text-xs text-left">
+                            <thead>
+                              <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200/70 dark:border-slate-800">
+                                <th className="py-2 pr-3 font-semibold">Cuota</th>
+                                <th className="py-2 pr-3 font-semibold">Vencimiento</th>
+                                <th className="py-2 pr-3 font-semibold">Estado</th>
+                                <th className="py-2 px-3 text-right font-semibold">Monto</th>
+                                <th className="py-2 px-3 text-right font-semibold">Pendiente</th>
+                                <th className="py-2 pl-3 text-right font-semibold">Acciones</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200/50 dark:divide-slate-800">
+                              {c.installments.map((inst) => {
+                                const instMeta = getStatusMeta(inst.status);
+                                return (
+                                  <tr key={inst.id}>
+                                    <td className="py-2.5 pr-3 font-bold text-slate-800 dark:text-slate-200">
+                                      #{inst.installmentNumber}
+                                    </td>
+                                    <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300">
+                                      {formatCommitmentDate(inst.dueDate)}
+                                    </td>
+                                    <td className="py-2.5 pr-3">
+                                      <span
+                                        className={`px-2 py-0.5 rounded-full text-xs font-bold border ${instMeta.badgeClass}`}
+                                      >
+                                        {instMeta.label}
+                                      </span>
+                                    </td>
+                                    <td className="py-2.5 px-3 text-right tabular-nums text-slate-600 dark:text-slate-400">
+                                      {formatCurrency(inst.amount, baseCurrency)}
+                                    </td>
+                                    <td className="py-2.5 px-3 text-right tabular-nums font-bold text-slate-900 dark:text-slate-100">
+                                      {formatCurrency(inst.pendingAmount, baseCurrency)}
+                                    </td>
+                                    <td className="py-2.5 pl-3 text-right">
+                                      <div className="inline-flex items-center gap-1.5">
+                                        {inst.pendingAmount > 0 && (
+                                          <>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setSettleTarget({
+                                                  commitment: c,
+                                                  installment: inst,
+                                                })
+                                              }
+                                              className="px-2.5 py-1.5 min-h-9 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold hover:bg-indigo-100 cursor-pointer"
+                                            >
+                                              {isInflow ? 'Cobrar' : 'Pagar'}
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setRescheduleTarget({
+                                                  commitment: c,
+                                                  installment: inst,
+                                                })
+                                              }
+                                              className="px-2.5 py-1.5 min-h-9 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-semibold hover:bg-white cursor-pointer"
+                                            >
+                                              Fecha
+                                            </button>
+                                          </>
+                                        )}
+                                        {inst.pendingAmount === 0 && (
+                                          <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
+                                            <CheckCircle2 className="w-3.5 h-3.5" />
+                                            Saldada
+                                          </span>
+                                        )}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
                         </div>
                       </div>
+                    )}
+                  </div>
+                );
+              })}
 
-                      <div className="flex items-center gap-2 relative shrink-0">
-                        {nextInst && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setSettleTarget({ commitment: c, installment: nextInst })
-                            }
-                            className={`px-3.5 sm:px-4 py-2.5 min-h-11 rounded-lg sm:rounded-xl text-xs font-bold text-white shadow-xs flex items-center gap-1.5 cursor-pointer transition ${
-                              isInflow
-                                ? 'bg-emerald-600 hover:bg-emerald-700'
-                                : 'bg-brand-gradient hover:opacity-95'
-                            }`}
+              {filteredCommitments.length > PAGE_SIZE && (
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-xs">
+                  <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                    Mostrando {(safeCommitmentPage - 1) * PAGE_SIZE + 1}–
+                    {Math.min(safeCommitmentPage * PAGE_SIZE, filteredCommitments.length)} de{' '}
+                    {filteredCommitments.length} compromisos
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={safeCommitmentPage <= 1}
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      className="px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                      <span>Anterior</span>
+                    </button>
+                    <span className="px-2 font-bold text-slate-700 dark:text-slate-200 tabular-nums">
+                      Página {safeCommitmentPage} de {totalCommitmentPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeCommitmentPage >= totalCommitmentPages}
+                      onClick={() => setCurrentPage((p) => Math.min(totalCommitmentPages, p + 1))}
+                      className="px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>Siguiente</span>
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        }
+
+        return (
+          /* AGENDA DE CUOTAS */
+          <div className="space-y-6">
+            <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-indigo-600" />
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                    Vencimientos programados ({agendaInstallments.scheduled.length})
+                  </h2>
+                </div>
+              </div>
+
+              {agendaInstallments.scheduled.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-500">
+                  No hay cuotas con fecha definida bajo el filtro actual.
+                </div>
+              ) : (
+                <>
+                  {/* Mobile scheduled cards (320px+) */}
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800 md:hidden">
+                    {paginatedScheduled.map(({ commitment: c, installment: inst }) => {
+                      const instMeta = getStatusMeta(inst.status);
+                      const isInflow = c.direction === 'INFLOW';
+                      return (
+                        <div key={inst.id} className="p-4 space-y-2.5 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-slate-800 dark:text-slate-200">
+                              {formatCommitmentDate(inst.dueDate)} · Cuota {inst.installmentNumber}/
+                              {c.installments.length}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-xs font-bold border ${instMeta.badgeClass}`}
+                            >
+                              {instMeta.label}
+                            </span>
+                          </div>
+                          <Link
+                            href={`/commitments/${c.id}`}
+                            className="font-bold text-sm text-slate-900 dark:text-slate-100 hover:text-indigo-600 flex items-center gap-1.5"
                           >
-                            <Banknote className="w-4 h-4" />
-                            <span>{isInflow ? 'Cobrar' : 'Pagar'}</span>
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => toggleExpandCard(c.id)}
-                          aria-expanded={isExpanded}
-                          aria-label="Ver cuotas"
-                          className="p-2.5 min-h-11 min-w-11 rounded-lg sm:rounded-xl border border-border text-muted-foreground hover:bg-muted flex items-center justify-center cursor-pointer"
-                        >
-                          {isExpanded ? (
-                            <ChevronDown className="w-4 h-4" />
-                          ) : (
-                            <ChevronRight className="w-4 h-4" />
-                          )}
-                        </button>
-
-                        <div data-commitment-menu={c.id} className="relative">
-                          <button
-                            type="button"
-                            onClick={() => setOpenMenuId(openMenuId === c.id ? null : c.id)}
-                            aria-label="Más acciones"
-                            aria-expanded={openMenuId === c.id}
-                            className="p-2.5 min-h-11 min-w-11 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
-                          >
-                            <MoreVertical className="w-4 h-4" />
-                          </button>
-
-                          {openMenuId === c.id && (
-                            <div className="absolute right-0 top-12 z-30 w-60 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl py-1.5 text-xs">
-                              <Link
-                                href={`/commitments/${c.id}`}
-                                onClick={() => setOpenMenuId(null)}
-                                className="w-full px-4 py-2.5 min-h-11 flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold"
+                            <User
+                              aria-hidden="true"
+                              className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0"
+                            />
+                            <span className="truncate">
+                              {c.contactName} — {c.description}
+                            </span>
+                          </Link>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-500 dark:text-slate-400">
+                              {isInflow ? 'Por cobrar' : 'Por pagar'}
+                            </span>
+                            <span className="text-sm font-bold tracking-tight tabular-nums text-slate-900 dark:text-slate-100">
+                              {formatCurrency(inst.pendingAmount, baseCurrency)}
+                            </span>
+                          </div>
+                          {inst.pendingAmount > 0 && (
+                            <div className="flex items-center gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSettleTarget({ commitment: c, installment: inst })
+                                }
+                                className="flex-1 px-3 py-2 min-h-11 rounded-xl bg-indigo-600 text-white font-bold hover:bg-indigo-700 cursor-pointer"
                               >
-                                <Eye className="w-4 h-4 text-indigo-500" />
-                                <span>Ver plan de pagos y datos</span>
-                              </Link>
-                              {nextInst && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenMenuId(null);
-                                      setRescheduleTarget({ commitment: c, installment: nextInst });
-                                    }}
-                                    className="w-full px-4 py-2.5 min-h-11 flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold cursor-pointer text-left"
-                                  >
-                                    <Calendar className="w-4 h-4 text-slate-500" />
-                                    <span>
-                                      {nextInst.dueDate
-                                        ? 'Reprogramar o quitar fecha'
-                                        : 'Asignar fecha esperada'}
-                                    </span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenMenuId(null);
-                                      setForgiveTarget({ commitment: c, installment: nextInst });
-                                    }}
-                                    className="w-full px-4 py-2.5 min-h-11 flex items-center gap-2 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 font-semibold cursor-pointer text-left"
-                                  >
-                                    <ShieldAlert className="w-4 h-4" />
-                                    <span>Condonar saldo</span>
-                                  </button>
-                                </>
-                              )}
+                                {isInflow ? 'Cobrar' : 'Pagar'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setRescheduleTarget({ commitment: c, installment: inst })
+                                }
+                                className="px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer"
+                              >
+                                Fecha
+                              </button>
                             </div>
                           )}
                         </div>
-                      </div>
-                    </div>
+                      );
+                    })}
                   </div>
 
-                  {/* Expanded installments accordion */}
-                  {isExpanded && (
-                    <div className="px-4 sm:px-5 pb-4 pt-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 rounded-b-3xl">
-                      {/* Mobile card rows (320px+) */}
-                      <div className="space-y-2.5 sm:hidden">
-                        {c.installments.map((inst) => {
+                  {/* Desktop scheduled table */}
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200/70 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                        <tr>
+                          <th className="px-4 py-3 font-bold">Fecha</th>
+                          <th className="px-4 py-3 font-bold">Contacto / Compromiso</th>
+                          <th className="px-4 py-3 font-bold">Cuota</th>
+                          <th className="px-4 py-3 font-bold">Estado</th>
+                          <th className="px-4 py-3 text-right font-bold">Pendiente</th>
+                          <th className="px-4 py-3 text-right font-bold">Acciones</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {paginatedScheduled.map(({ commitment: c, installment: inst }) => {
                           const instMeta = getStatusMeta(inst.status);
+                          const isInflow = c.direction === 'INFLOW';
                           return (
-                            <div
+                            <tr
                               key={inst.id}
-                              className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2 text-xs"
+                              className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                             >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-bold text-slate-800 dark:text-slate-200">
-                                  Cuota #{inst.installmentNumber} ·{' '}
-                                  {formatCommitmentDate(inst.dueDate)}
-                                </span>
+                              <td className="px-4 py-3 font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                                {formatCommitmentDate(inst.dueDate)}
+                              </td>
+                              <td className="px-4 py-3">
+                                <Link
+                                  href={`/commitments/${c.id}`}
+                                  className="font-bold text-slate-900 dark:text-slate-100 hover:text-indigo-600 inline-flex items-center gap-1.5"
+                                >
+                                  <User
+                                    aria-hidden="true"
+                                    className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0"
+                                  />
+                                  <span>
+                                    {c.contactName} — {c.description}
+                                  </span>
+                                </Link>
+                                <div className="text-slate-500 dark:text-slate-400">
+                                  {isInflow ? 'Por cobrar' : 'Por pagar'} ·{' '}
+                                  {getOriginSummaryLabel(c)}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 font-semibold text-slate-600 dark:text-slate-300">
+                                Cuota {inst.installmentNumber}/{c.installments.length}
+                              </td>
+                              <td className="px-4 py-3">
                                 <span
                                   className={`px-2 py-0.5 rounded-full text-xs font-bold border ${instMeta.badgeClass}`}
                                 >
                                   {instMeta.label}
                                 </span>
-                              </div>
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-slate-500 dark:text-slate-400 tabular-nums">
-                                  Total: {formatCurrency(inst.amount, baseCurrency)}
-                                </span>
-                                <span className="font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                                  Pendiente: {formatCurrency(inst.pendingAmount, baseCurrency)}
-                                </span>
-                              </div>
-                              {inst.pendingAmount > 0 ? (
-                                <div className="flex items-center gap-2 pt-1">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setSettleTarget({ commitment: c, installment: inst })
-                                    }
-                                    className="flex-1 px-3 py-2 min-h-11 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold cursor-pointer"
-                                  >
-                                    {isInflow ? 'Cobrar' : 'Pagar'}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setRescheduleTarget({
-                                        commitment: c,
-                                        installment: inst,
-                                      })
-                                    }
-                                    className="px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-semibold cursor-pointer"
-                                  >
-                                    Fecha
-                                  </button>
-                                </div>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  Saldada
-                                </span>
-                              )}
-                            </div>
+                              </td>
+                              <td className="px-4 py-3 text-right font-bold tracking-tight tabular-nums text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                                {formatCurrency(inst.pendingAmount, baseCurrency)}
+                              </td>
+                              <td className="px-4 py-3 text-right whitespace-nowrap">
+                                {inst.pendingAmount > 0 && (
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSettleTarget({ commitment: c, installment: inst })
+                                      }
+                                      className="px-3 py-2 min-h-11 rounded-xl bg-indigo-600 text-white font-bold hover:bg-indigo-700 cursor-pointer"
+                                    >
+                                      {isInflow ? 'Cobrar' : 'Pagar'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setRescheduleTarget({ commitment: c, installment: inst })
+                                      }
+                                      className="px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer"
+                                    >
+                                      Fecha
+                                    </button>
+                                  </div>
+                                )}
+                              </td>
+                            </tr>
                           );
                         })}
-                      </div>
+                      </tbody>
+                    </table>
+                  </div>
 
-                      {/* Desktop table */}
-                      <div className="hidden sm:block overflow-x-auto">
-                        <table className="w-full text-xs text-left">
-                          <thead>
-                            <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200/70 dark:border-slate-800">
-                              <th className="py-2 pr-3 font-semibold">Cuota</th>
-                              <th className="py-2 pr-3 font-semibold">Vencimiento</th>
-                              <th className="py-2 pr-3 font-semibold">Estado</th>
-                              <th className="py-2 px-3 text-right font-semibold">Monto</th>
-                              <th className="py-2 px-3 text-right font-semibold">Pendiente</th>
-                              <th className="py-2 pl-3 text-right font-semibold">Acciones</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-200/50 dark:divide-slate-800">
-                            {c.installments.map((inst) => {
-                              const instMeta = getStatusMeta(inst.status);
-                              return (
-                                <tr key={inst.id}>
-                                  <td className="py-2.5 pr-3 font-bold text-slate-800 dark:text-slate-200">
-                                    #{inst.installmentNumber}
-                                  </td>
-                                  <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300">
-                                    {formatCommitmentDate(inst.dueDate)}
-                                  </td>
-                                  <td className="py-2.5 pr-3">
-                                    <span
-                                      className={`px-2 py-0.5 rounded-full text-xs font-bold border ${instMeta.badgeClass}`}
-                                    >
-                                      {instMeta.label}
-                                    </span>
-                                  </td>
-                                  <td className="py-2.5 px-3 text-right tabular-nums text-slate-600 dark:text-slate-400">
-                                    {formatCurrency(inst.amount, baseCurrency)}
-                                  </td>
-                                  <td className="py-2.5 px-3 text-right tabular-nums font-bold text-slate-900 dark:text-slate-100">
-                                    {formatCurrency(inst.pendingAmount, baseCurrency)}
-                                  </td>
-                                  <td className="py-2.5 pl-3 text-right">
-                                    <div className="inline-flex items-center gap-1.5">
-                                      {inst.pendingAmount > 0 && (
-                                        <>
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setSettleTarget({ commitment: c, installment: inst })
-                                            }
-                                            className="px-2.5 py-1.5 min-h-9 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold hover:bg-indigo-100 cursor-pointer"
-                                          >
-                                            {isInflow ? 'Cobrar' : 'Pagar'}
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setRescheduleTarget({
-                                                commitment: c,
-                                                installment: inst,
-                                              })
-                                            }
-                                            className="px-2.5 py-1.5 min-h-9 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-semibold hover:bg-white cursor-pointer"
-                                          >
-                                            Fecha
-                                          </button>
-                                        </>
-                                      )}
-                                      {inst.pendingAmount === 0 && (
-                                        <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
-                                          <CheckCircle2 className="w-3.5 h-3.5" />
-                                          Saldada
-                                        </span>
-                                      )}
-                                    </div>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
+                  {agendaInstallments.scheduled.length > PAGE_SIZE && (
+                    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 dark:border-slate-800 text-xs">
+                      <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                        Mostrando {(safeAgendaPage - 1) * PAGE_SIZE + 1}–
+                        {Math.min(safeAgendaPage * PAGE_SIZE, agendaInstallments.scheduled.length)}{' '}
+                        de {agendaInstallments.scheduled.length} vencimientos
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={safeAgendaPage <= 1}
+                          onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                          className="px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                          <span>Anterior</span>
+                        </button>
+                        <span className="px-2 font-bold text-slate-700 dark:text-slate-200 tabular-nums">
+                          Página {safeAgendaPage} de {totalAgendaPages}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={safeAgendaPage >= totalAgendaPages}
+                          onClick={() => setCurrentPage((p) => Math.min(totalAgendaPages, p + 1))}
+                          className="px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+                        >
+                          <span>Siguiente</span>
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
                       </div>
                     </div>
                   )}
-                </div>
-              );
-            })}
-
-            {filteredCommitments.length > PAGE_SIZE && (
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-xs">
-                <span className="text-slate-500 dark:text-slate-400 tabular-nums">
-                  Mostrando {(safeCommitmentPage - 1) * PAGE_SIZE + 1}–
-                  {Math.min(safeCommitmentPage * PAGE_SIZE, filteredCommitments.length)} de{' '}
-                  {filteredCommitments.length} compromisos
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={safeCommitmentPage <= 1}
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    className="px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-1 cursor-pointer"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                    <span>Anterior</span>
-                  </button>
-                  <span className="px-2 font-bold text-slate-700 dark:text-slate-200 tabular-nums">
-                    Página {safeCommitmentPage} de {totalCommitmentPages}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={safeCommitmentPage >= totalCommitmentPages}
-                    onClick={() => setCurrentPage((p) => Math.min(totalCommitmentPages, p + 1))}
-                    className="px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>Siguiente</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )
-      ) : (
-        /* AGENDA DE CUOTAS */
-        <div className="space-y-6">
-          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-indigo-600" />
-                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  Vencimientos programados ({agendaInstallments.scheduled.length})
-                </h2>
-              </div>
+                </>
+              )}
             </div>
 
-            {agendaInstallments.scheduled.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500">
-                No hay cuotas con fecha definida bajo el filtro actual.
+            {/* Sin fecha / Abiertos */}
+            <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <CalendarOff className="w-4 h-4 text-slate-500" />
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                    Sin fecha / Abiertos ({agendaInstallments.unscheduled.length})
+                  </h2>
+                </div>
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  Visibles en Balance General; no proyectan caja mensual hasta asignar fecha
+                </span>
               </div>
-            ) : (
-              <>
-                {/* Mobile scheduled cards (320px+) */}
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 md:hidden">
-                  {paginatedScheduled.map(({ commitment: c, installment: inst }) => {
-                    const instMeta = getStatusMeta(inst.status);
+              {agendaInstallments.unscheduled.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500">
+                  No hay cuotas abiertas sin fecha.
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {agendaInstallments.unscheduled.map(({ commitment: c, installment: inst }) => {
                     const isInflow = c.direction === 'INFLOW';
                     return (
-                      <div key={inst.id} className="p-4 space-y-2.5 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-slate-800 dark:text-slate-200">
-                            {formatCommitmentDate(inst.dueDate)} · Cuota {inst.installmentNumber}/
-                            {c.installments.length}
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-xs font-bold border ${instMeta.badgeClass}`}
+                      <div
+                        key={inst.id}
+                        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="space-y-1">
+                          <Link
+                            href={`/commitments/${c.id}`}
+                            className="text-sm font-bold text-slate-900 dark:text-slate-100 hover:text-indigo-600 inline-flex items-center gap-1.5"
                           >
-                            {instMeta.label}
-                          </span>
+                            <User
+                              aria-hidden="true"
+                              className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0"
+                            />
+                            <span>
+                              {c.contactName} — {c.description}
+                            </span>
+                          </Link>
+                          <div className="text-xs text-slate-500 dark:text-slate-400">
+                            Cuota {inst.installmentNumber} · {isInflow ? 'Por cobrar' : 'Por pagar'}{' '}
+                            · Sin vencimiento
+                          </div>
                         </div>
-                        <Link
-                          href={`/commitments/${c.id}`}
-                          className="font-bold text-sm text-slate-900 dark:text-slate-100 hover:text-indigo-600 flex items-center gap-1.5"
-                        >
-                          <User
-                            aria-hidden="true"
-                            className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0"
-                          />
-                          <span className="truncate">
-                            {c.contactName} — {c.description}
-                          </span>
-                        </Link>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-slate-500 dark:text-slate-400">
-                            {isInflow ? 'Por cobrar' : 'Por pagar'}
-                          </span>
+                        <div className="flex items-center gap-3 self-end sm:self-center">
                           <span className="text-sm font-bold tracking-tight tabular-nums text-slate-900 dark:text-slate-100">
                             {formatCurrency(inst.pendingAmount, baseCurrency)}
                           </span>
-                        </div>
-                        {inst.pendingAmount > 0 && (
-                          <div className="flex items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRescheduleTarget({ commitment: c, installment: inst })
+                            }
+                            className="px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 cursor-pointer"
+                          >
+                            Asignar fecha
+                          </button>
+                          {inst.pendingAmount > 0 && (
                             <button
                               type="button"
                               onClick={() => setSettleTarget({ commitment: c, installment: inst })}
-                              className="flex-1 px-3 py-2 min-h-11 rounded-xl bg-indigo-600 text-white font-bold hover:bg-indigo-700 cursor-pointer"
+                              className="px-3 py-2 min-h-11 rounded-xl bg-brand-gradient text-white text-xs font-bold cursor-pointer"
                             >
                               {isInflow ? 'Cobrar' : 'Pagar'}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setRescheduleTarget({ commitment: c, installment: inst })
-                              }
-                              className="px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer"
-                            >
-                              Fecha
-                            </button>
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </div>
                     );
                   })}
                 </div>
-
-                {/* Desktop scheduled table */}
-                <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200/70 dark:border-slate-800 text-slate-500 dark:text-slate-400">
-                      <tr>
-                        <th className="px-4 py-3 font-bold">Fecha</th>
-                        <th className="px-4 py-3 font-bold">Contacto / Compromiso</th>
-                        <th className="px-4 py-3 font-bold">Cuota</th>
-                        <th className="px-4 py-3 font-bold">Estado</th>
-                        <th className="px-4 py-3 text-right font-bold">Pendiente</th>
-                        <th className="px-4 py-3 text-right font-bold">Acciones</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {paginatedScheduled.map(({ commitment: c, installment: inst }) => {
-                        const instMeta = getStatusMeta(inst.status);
-                        const isInflow = c.direction === 'INFLOW';
-                        return (
-                          <tr
-                            key={inst.id}
-                            className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
-                          >
-                            <td className="px-4 py-3 font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                              {formatCommitmentDate(inst.dueDate)}
-                            </td>
-                            <td className="px-4 py-3">
-                              <Link
-                                href={`/commitments/${c.id}`}
-                                className="font-bold text-slate-900 dark:text-slate-100 hover:text-indigo-600 inline-flex items-center gap-1.5"
-                              >
-                                <User
-                                  aria-hidden="true"
-                                  className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0"
-                                />
-                                <span>
-                                  {c.contactName} — {c.description}
-                                </span>
-                              </Link>
-                              <div className="text-slate-500 dark:text-slate-400">
-                                {isInflow ? 'Por cobrar' : 'Por pagar'} · {getOriginSummaryLabel(c)}
-                              </div>
-                            </td>
-                            <td className="px-4 py-3 font-semibold text-slate-600 dark:text-slate-300">
-                              Cuota {inst.installmentNumber}/{c.installments.length}
-                            </td>
-                            <td className="px-4 py-3">
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-xs font-bold border ${instMeta.badgeClass}`}
-                              >
-                                {instMeta.label}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 text-right font-bold tracking-tight tabular-nums text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                              {formatCurrency(inst.pendingAmount, baseCurrency)}
-                            </td>
-                            <td className="px-4 py-3 text-right whitespace-nowrap">
-                              {inst.pendingAmount > 0 && (
-                                <div className="inline-flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setSettleTarget({ commitment: c, installment: inst })
-                                    }
-                                    className="px-3 py-2 min-h-11 rounded-xl bg-indigo-600 text-white font-bold hover:bg-indigo-700 cursor-pointer"
-                                  >
-                                    {isInflow ? 'Cobrar' : 'Pagar'}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setRescheduleTarget({ commitment: c, installment: inst })
-                                    }
-                                    className="px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer"
-                                  >
-                                    Fecha
-                                  </button>
-                                </div>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                {agendaInstallments.scheduled.length > PAGE_SIZE && (
-                  <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 dark:border-slate-800 text-xs">
-                    <span className="text-slate-500 dark:text-slate-400 tabular-nums">
-                      Mostrando {(safeAgendaPage - 1) * PAGE_SIZE + 1}–
-                      {Math.min(safeAgendaPage * PAGE_SIZE, agendaInstallments.scheduled.length)} de{' '}
-                      {agendaInstallments.scheduled.length} vencimientos
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={safeAgendaPage <= 1}
-                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                        className="px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-1 cursor-pointer"
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                        <span>Anterior</span>
-                      </button>
-                      <span className="px-2 font-bold text-slate-700 dark:text-slate-200 tabular-nums">
-                        Página {safeAgendaPage} de {totalAgendaPages}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={safeAgendaPage >= totalAgendaPages}
-                        onClick={() => setCurrentPage((p) => Math.min(totalAgendaPages, p + 1))}
-                        className="px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-1 cursor-pointer"
-                      >
-                        <span>Siguiente</span>
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-
-          {/* Sin fecha / Abiertos */}
-          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <CalendarOff className="w-4 h-4 text-slate-500" />
-                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  Sin fecha / Abiertos ({agendaInstallments.unscheduled.length})
-                </h2>
-              </div>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                Visibles en Balance General; no proyectan caja mensual hasta asignar fecha
-              </span>
+              )}
             </div>
-            {agendaInstallments.unscheduled.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-500">
-                No hay cuotas abiertas sin fecha.
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {agendaInstallments.unscheduled.map(({ commitment: c, installment: inst }) => {
-                  const isInflow = c.direction === 'INFLOW';
-                  return (
-                    <div
-                      key={inst.id}
-                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                    >
-                      <div className="space-y-1">
-                        <Link
-                          href={`/commitments/${c.id}`}
-                          className="text-sm font-bold text-slate-900 dark:text-slate-100 hover:text-indigo-600 inline-flex items-center gap-1.5"
-                        >
-                          <User
-                            aria-hidden="true"
-                            className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0"
-                          />
-                          <span>
-                            {c.contactName} — {c.description}
-                          </span>
-                        </Link>
-                        <div className="text-xs text-slate-500 dark:text-slate-400">
-                          Cuota {inst.installmentNumber} · {isInflow ? 'Por cobrar' : 'Por pagar'} ·
-                          Sin vencimiento
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3 self-end sm:self-center">
-                        <span className="text-sm font-bold tracking-tight tabular-nums text-slate-900 dark:text-slate-100">
-                          {formatCurrency(inst.pendingAmount, baseCurrency)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setRescheduleTarget({ commitment: c, installment: inst })}
-                          className="px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 cursor-pointer"
-                        >
-                          Asignar fecha
-                        </button>
-                        {inst.pendingAmount > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => setSettleTarget({ commitment: c, installment: inst })}
-                            className="px-3 py-2 min-h-11 rounded-xl bg-brand-gradient text-white text-xs font-bold cursor-pointer"
-                          >
-                            {isInflow ? 'Cobrar' : 'Pagar'}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Modals */}
       <ContactsModal

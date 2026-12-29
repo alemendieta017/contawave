@@ -4,7 +4,7 @@ module.exports = {
   roots: ['<rootDir>/test'],
   testRegex: '.*\\.(spec|e2e-spec)\\.ts$',
   transform: {
-    '^.+\\.(t|j)s$': 'ts-jest',
+    '^.+\\.ts$': 'ts-jest',
   },
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
@@ -24,10 +24,10 @@ module.exports = {
   coverageDirectory: './coverage',
   coverageThreshold: {
     global: {
-      statements: 88,
-      branches: 68,
+      statements: 90,
+      branches: 80,
       functions: 92,
-      lines: 88,
+      lines: 90,
     },
     './src/**/domain/**/*.ts': {
       statements: 95,
@@ -35,25 +35,31 @@ module.exports = {
       functions: 95,
       lines: 95,
     },
-    './src/commitments/domain/commitment-calculator.ts': {
+    './src/commitments/domain/calculators/commitment-calculator.ts': {
       statements: 98,
       branches: 90,
       functions: 100,
       lines: 98,
     },
-    './src/credit-cards/domain/credit-card-calculator.ts': {
+    './src/credit-cards/domain/calculators/credit-card-calculator.ts': {
       statements: 98,
       branches: 80,
       functions: 100,
       lines: 98,
     },
-    './src/loans/domain/loan-calculator.ts': {
+    './src/credit-cards/domain/calculators/credit-card-statement-calculator.ts': {
       statements: 98,
       branches: 80,
       functions: 100,
       lines: 98,
     },
-    './src/periods/application/balance-update.service.ts': {
+    './src/loans/domain/calculators/loan-calculator.ts': {
+      statements: 98,
+      branches: 80,
+      functions: 100,
+      lines: 98,
+    },
+    './src/periods/application/services/balance-update.service.ts': {
       statements: 95,
       branches: 88,
       functions: 100,

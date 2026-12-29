@@ -54,17 +54,19 @@ export default function OnboardingWizard() {
             {([1, 2, 3, 4] as OnboardingWizardStep[]).map((num) => {
               const isActive = step === num;
               const isCompleted = step > num;
+              let stepPillClasses = 'bg-muted text-muted-foreground';
+              if (isActive) {
+                stepPillClasses = 'bg-ring text-white shadow-brand-glow-sm';
+              } else if (isCompleted) {
+                stepPillClasses = 'bg-accent text-accent-foreground';
+              }
               return (
                 <div
                   key={num}
                   aria-current={isActive ? 'step' : undefined}
                   className={cn(
                     'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition',
-                    isActive
-                      ? 'bg-ring text-white shadow-brand-glow-sm'
-                      : isCompleted
-                        ? 'bg-accent text-accent-foreground'
-                        : 'bg-muted text-muted-foreground',
+                    stepPillClasses,
                   )}
                 >
                   <span className="tabular-nums">{num}</span>

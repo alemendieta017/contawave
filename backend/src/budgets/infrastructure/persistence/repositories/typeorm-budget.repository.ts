@@ -6,7 +6,7 @@ import {
   BudgetItem,
   BudgetReassignment,
   LegacyBudgetRecord,
-} from '../../../domain/budget.model';
+} from '../../../domain/models/budget.model';
 import { BudgetRepository } from '../../../domain/repositories/budget.repository';
 import { BudgetItemEntity } from '../entities/budget-item.entity';
 import { BudgetReassignmentEntity } from '../entities/budget-reassignment.entity';

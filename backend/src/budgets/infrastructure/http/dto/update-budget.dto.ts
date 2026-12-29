@@ -1,6 +1,6 @@
 import { IsUUID, IsNumber, IsArray, ValidateNested, IsNotEmpty } from 'class-validator';
 import { Type } from 'class-transformer';
-import { IBudgetUpdateDto, IBudgetUpdateItemDto } from '../../../domain/budget.model';
+import { IBudgetUpdateDto, IBudgetUpdateItemDto } from '../../../domain/models/budget.model';
 
 export class UpdateBudgetItemDto implements IBudgetUpdateItemDto {
   @IsUUID()

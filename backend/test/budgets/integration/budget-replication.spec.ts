@@ -1,10 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ExtendBudgetMatrixUseCase } from '@/budgets/application/extend-budget-matrix.use-case';
+import { ExtendBudgetMatrixUseCase } from '@/budgets/application/use-cases/extend-budget-matrix.use-case';
 import { BudgetAnalyticsQueryPort } from '@/budgets/application/ports/budget-analytics-query.port';
-import { ReplicateBudgetItemUseCase } from '@/budgets/application/replicate-budget-item.use-case';
-import { BudgetEnvelope, BudgetItem } from '@/budgets/domain/budget.model';
+import { ReplicateBudgetItemUseCase } from '@/budgets/application/use-cases/replicate-budget-item.use-case';
+import { BudgetEnvelope, BudgetItem } from '@/budgets/domain/models/budget.model';
 import { BudgetRepository } from '@/budgets/domain/repositories/budget.repository';
-import { EnsurePeriodService } from '@/periods/application/ensure-period.service';
+import { EnsurePeriodService } from '@/periods/application/services/ensure-period.service';
 import { TransactionManager } from '@/shared/application/ports/transaction-manager.port';
 import {
   DomainValidationException,

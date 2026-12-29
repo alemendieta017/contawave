@@ -73,11 +73,11 @@ export function BudgetExecutionCard({ budget, currency }: BudgetExecutionCardPro
               <div
                 className={cn(
                   'h-full rounded-full transition-all duration-300',
-                  budget.executionPercentage > 100
-                    ? 'bg-rose-500'
-                    : budget.executionPercentage >= 85
-                      ? 'bg-amber-500'
-                      : 'bg-indigo-600 dark:bg-indigo-500',
+                  (() => {
+                    if (budget.executionPercentage > 100) return 'bg-rose-500';
+                    if (budget.executionPercentage >= 85) return 'bg-amber-500';
+                    return 'bg-indigo-600 dark:bg-indigo-500';
+                  })(),
                 )}
                 style={{ width: `${Math.min(100, Math.max(0, budget.executionPercentage))}%` }}
               />

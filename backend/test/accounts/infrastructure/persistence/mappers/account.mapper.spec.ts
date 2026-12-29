@@ -1,4 +1,4 @@
-import { Account } from '@/accounts/domain/account.model';
+import { Account } from '@/accounts/domain/models/account.model';
 import { AccountEntity } from '@/accounts/infrastructure/persistence/entities/account.entity';
 import { AccountMapper } from '@/accounts/infrastructure/persistence/mappers/account.mapper';
 

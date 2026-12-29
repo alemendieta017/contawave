@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { User } from '@/auth/domain/user.model';
-import { BackupData, BackupService } from '@/backup/application/backup.service';
+import { User } from '@/auth/domain/models/user.model';
+import { BackupData, BackupService } from '@/backup/application/services/backup.service';
 import { BackupController } from '@/backup/infrastructure/http/backup.controller';
 
 describe('BackupController', () => {

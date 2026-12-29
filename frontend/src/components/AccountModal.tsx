@@ -55,6 +55,84 @@ interface AccountModalProps {
   };
 }
 
+function resolveAccountModalCopy(
+  scope: AccountModalScope,
+  isEditing: boolean,
+): {
+  modalTitle: string;
+  nameLabel: string;
+  namePlaceholder: string;
+  parentLabel: string;
+  parentEmptyOption: string;
+  submitLabel: string;
+} {
+  if (scope === 'CATEGORIES') {
+    return {
+      modalTitle: isEditing ? 'Editar categoría' : 'Nueva categoría',
+      nameLabel: 'Nombre de la categoría',
+      namePlaceholder: 'Ej. Comida, Sueldo, Transporte',
+      parentLabel: 'Categoría padre (opcional)',
+      parentEmptyOption: 'Ninguna (es categoría principal)',
+      submitLabel: isEditing ? 'Guardar cambios' : 'Crear categoría',
+    };
+  }
+  if (scope === 'ACCOUNTS') {
+    return {
+      modalTitle: isEditing ? 'Editar cuenta' : 'Nueva cuenta',
+      nameLabel: 'Nombre de la cuenta',
+      namePlaceholder: 'Ej. Efectivo, Banco Itaú, Billetera',
+      parentLabel: 'Cuenta padre (opcional)',
+      parentEmptyOption: 'Ninguna (es cuenta principal)',
+      submitLabel: isEditing ? 'Guardar cambios' : 'Crear cuenta',
+    };
+  }
+  return {
+    modalTitle: isEditing ? 'Editar Cuenta o Categoría' : 'Crear Cuenta o Categoría',
+    nameLabel: 'Nombre de la cuenta',
+    namePlaceholder: 'Ej. Efectivo, Comida, Sueldo',
+    parentLabel: 'Cuenta / Categoría Padre (Opcional)',
+    parentEmptyOption: 'Ninguna (es cuenta principal)',
+    submitLabel: isEditing ? 'Guardar cambios' : 'Crear cuenta',
+  };
+}
+
+const ALL_ACCOUNT_TYPE_OPTIONS = [
+  {
+    value: AccountType.ASSET,
+    label: 'Activo',
+    description: 'Efectivo, cuentas bancarias, inversiones y bienes',
+  },
+  {
+    value: AccountType.LIABILITY,
+    label: 'Pasivo',
+    description: 'Deudas, préstamos y tarjetas de crédito',
+  },
+  {
+    value: AccountType.INCOME,
+    label: 'Ingreso',
+    description: 'Sueldos, ventas, honorarios y entradas de dinero',
+  },
+  {
+    value: AccountType.EXPENSE,
+    label: 'Gasto',
+    description: 'Gastos, compras, servicios, comida y transporte',
+  },
+];
+
+function getAccountTypeOptionsForScope(scope: AccountModalScope) {
+  if (scope === 'ACCOUNTS') {
+    return ALL_ACCOUNT_TYPE_OPTIONS.filter(
+      (opt) => opt.value === AccountType.ASSET || opt.value === AccountType.LIABILITY,
+    );
+  }
+  if (scope === 'CATEGORIES') {
+    return ALL_ACCOUNT_TYPE_OPTIONS.filter(
+      (opt) => opt.value === AccountType.INCOME || opt.value === AccountType.EXPENSE,
+    );
+  }
+  return ALL_ACCOUNT_TYPE_OPTIONS;
+}
+
 export default function AccountModal({
   onClose,
   onSuccess,
@@ -69,7 +147,6 @@ export default function AccountModal({
   const titleId = useId();
   const isEditing = !!accountToEdit;
   const isCategoriesScope = scope === 'CATEGORIES';
-  const isAccountsScope = scope === 'ACCOUNTS';
   const defaultType = isCategoriesScope ? AccountType.EXPENSE : AccountType.ASSET;
 
   const [name, setName] = useState(accountToEdit?.name || initialName || '');
@@ -169,38 +246,7 @@ export default function AccountModal({
   const [isTypeMenuOpen, setIsTypeMenuOpen] = useState(false);
   const typeMenuRef = React.useRef<HTMLDivElement>(null);
 
-  const allAccountTypeOptions = [
-    {
-      value: AccountType.ASSET,
-      label: 'Activo',
-      description: 'Efectivo, cuentas bancarias, inversiones y bienes',
-    },
-    {
-      value: AccountType.LIABILITY,
-      label: 'Pasivo',
-      description: 'Deudas, préstamos y tarjetas de crédito',
-    },
-    {
-      value: AccountType.INCOME,
-      label: 'Ingreso',
-      description: 'Sueldos, ventas, honorarios y entradas de dinero',
-    },
-    {
-      value: AccountType.EXPENSE,
-      label: 'Gasto',
-      description: 'Gastos, compras, servicios, comida y transporte',
-    },
-  ];
-
-  const accountTypeOptions = isAccountsScope
-    ? allAccountTypeOptions.filter(
-        (opt) => opt.value === AccountType.ASSET || opt.value === AccountType.LIABILITY,
-      )
-    : isCategoriesScope
-      ? allAccountTypeOptions.filter(
-          (opt) => opt.value === AccountType.INCOME || opt.value === AccountType.EXPENSE,
-        )
-      : allAccountTypeOptions;
+  const accountTypeOptions = getAccountTypeOptionsForScope(scope);
 
   const currentTypeOption =
     accountTypeOptions.find((opt) => opt.value === type) || accountTypeOptions[0];
@@ -233,37 +279,8 @@ export default function AccountModal({
   const selectedCurrency = currencies.find((c) => c.id === selectedCurrencyId);
   const selectedCurrencyInfo = resolveCurrencyInfo(selectedCurrency);
 
-  const modalTitle = isCategoriesScope
-    ? isEditing
-      ? 'Editar categoría'
-      : 'Nueva categoría'
-    : isAccountsScope
-      ? isEditing
-        ? 'Editar cuenta'
-        : 'Nueva cuenta'
-      : isEditing
-        ? 'Editar Cuenta o Categoría'
-        : 'Crear Cuenta o Categoría';
-
-  const nameLabel = isCategoriesScope ? 'Nombre de la categoría' : 'Nombre de la cuenta';
-  const namePlaceholder = isCategoriesScope
-    ? 'Ej. Comida, Sueldo, Transporte'
-    : isAccountsScope
-      ? 'Ej. Efectivo, Banco Itaú, Billetera'
-      : 'Ej. Efectivo, Comida, Sueldo';
-  const parentLabel = isCategoriesScope
-    ? 'Categoría padre (opcional)'
-    : isAccountsScope
-      ? 'Cuenta padre (opcional)'
-      : 'Cuenta / Categoría Padre (Opcional)';
-  const parentEmptyOption = isCategoriesScope
-    ? 'Ninguna (es categoría principal)'
-    : 'Ninguna (es cuenta principal)';
-  const submitLabel = isEditing
-    ? 'Guardar cambios'
-    : isCategoriesScope
-      ? 'Crear categoría'
-      : 'Crear cuenta';
+  const { modalTitle, nameLabel, namePlaceholder, parentLabel, parentEmptyOption, submitLabel } =
+    resolveAccountModalCopy(scope, isEditing);
 
   return (
     <div

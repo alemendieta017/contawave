@@ -4,7 +4,7 @@ import {
   CreatePasswordResetTokenData,
   PasswordResetTokenRepository,
 } from '../../../domain/repositories/password-reset-token.repository';
-import { PasswordResetToken } from '../../../domain/user.model';
+import { PasswordResetToken } from '../../../domain/models/user.model';
 import { PasswordResetTokenEntity } from '../entities/password-reset-token.entity';
 import { toDomainPasswordResetToken } from '../mappers/user.mapper';
 

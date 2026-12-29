@@ -9,7 +9,7 @@ import { LedgerModule } from '../../ledger/infrastructure/ledger.module';
 import { LoansModule } from '../../loans/infrastructure/loans.module';
 import { PeriodsModule } from '../../periods/infrastructure/periods.module';
 import { ReportsModule } from '../../reports/infrastructure/reports.module';
-import { GetDashboardSummaryUseCase } from '../application/get-dashboard-summary.use-case';
+import { GetDashboardSummaryUseCase } from '../application/use-cases/get-dashboard-summary.use-case';
 import { DashboardQueryPort } from '../application/ports/dashboard-query.port';
 import { DashboardController } from './http/dashboard.controller';
 import { TypeOrmDashboardQuery } from './persistence/queries/typeorm-dashboard.query';

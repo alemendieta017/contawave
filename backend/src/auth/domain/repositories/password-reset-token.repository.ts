@@ -1,4 +1,4 @@
-import { PasswordResetToken } from '../user.model';
+import { PasswordResetToken } from '../models/user.model';
 
 export interface CreatePasswordResetTokenData {
   userId: string;

@@ -42,6 +42,112 @@ interface LoanColumnDrawerProps {
   ) => void;
 }
 
+function getLoanColumnValueLabel(mode: LoanColumnFillMode, symbol: string): string {
+  switch (mode) {
+    case 'ZERO':
+      return 'Valor inicial';
+    case 'FIXED':
+      return `Monto fijo por cuota (${symbol})`;
+    case 'PCT_CAPITAL':
+      return 'Porcentaje (%) sobre capital';
+    default:
+      return 'Columna base y porcentaje (%)';
+  }
+}
+
+function parseColumnRuleValue(
+  mode: LoanColumnFillMode,
+  fixedInput: string,
+  pctInput: string,
+  decimals: number,
+): number {
+  if (mode === 'ZERO') return 0;
+  if (mode === 'FIXED') return parseNumericInput(fixedInput, decimals);
+  return parseFloat(String(pctInput).replace(',', '.')) || 0;
+}
+
+interface LoanColumnValueControlProps {
+  mode: LoanColumnFillMode;
+  symbol: string;
+  decimals: number;
+  fixedInput: string;
+  onFixedChange: (val: string) => void;
+  pctInput: string;
+  onPctChange: (val: string) => void;
+  refColKey: string;
+  onRefColKeyChange: (val: string) => void;
+  activeColumns: DraftLoanColumn[];
+}
+
+function LoanColumnValueControl({
+  mode,
+  symbol,
+  decimals,
+  fixedInput,
+  onFixedChange,
+  pctInput,
+  onPctChange,
+  refColKey,
+  onRefColKeyChange,
+  activeColumns,
+}: LoanColumnValueControlProps) {
+  if (mode === 'ZERO') {
+    return (
+      <div className="min-h-11 px-3 rounded-xl border border-dashed border-border bg-muted/40 text-xs text-muted-foreground flex items-center">
+        Se agregará en {symbol} 0 para editar a mano
+      </div>
+    );
+  }
+  if (mode === 'FIXED') {
+    return (
+      <MoneyInput
+        id="loan-col-value"
+        decimalPlaces={decimals}
+        value={fixedInput}
+        onValueChange={onFixedChange}
+        className="w-full min-h-11 px-3 py-2 rounded-xl border border-input bg-card text-sm text-right font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      />
+    );
+  }
+  if (mode === 'PCT_CAPITAL') {
+    return (
+      <input
+        id="loan-col-value"
+        type="text"
+        inputMode="decimal"
+        value={pctInput}
+        onChange={(e) => onPctChange(e.target.value)}
+        placeholder="Ej. 0.12"
+        className="w-full min-h-11 px-3 py-2 rounded-xl border border-input bg-card text-sm text-right font-bold tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      />
+    );
+  }
+  return (
+    <div className="flex items-center gap-2">
+      <select
+        aria-label="Columna base"
+        value={refColKey}
+        onChange={(e) => onRefColKeyChange(e.target.value)}
+        className="flex-1 min-w-0 min-h-11 px-3 py-2 rounded-xl border border-input bg-card text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {activeColumns.map((col) => (
+          <option key={col.clientKey} value={col.clientKey}>
+            s/ {col.name}
+          </option>
+        ))}
+      </select>
+      <input
+        id="loan-col-value"
+        type="text"
+        inputMode="decimal"
+        value={pctInput}
+        onChange={(e) => onPctChange(e.target.value)}
+        className="w-24 shrink-0 min-h-11 px-3 py-2 rounded-xl border border-input bg-card text-sm text-right font-bold tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      />
+    </div>
+  );
+}
+
 export default function LoanColumnDrawer({
   isOpen,
   isEditMode,
@@ -116,12 +222,7 @@ export default function LoanColumnDrawer({
     const fallbackExp = expenseAccountId || pickSuggestedExpenseAccount(accounts, trimmedName)?.id;
     if (!fallbackExp) return;
 
-    const numericVal =
-      mode === 'ZERO'
-        ? 0
-        : mode === 'FIXED'
-          ? parseNumericInput(fixedInput, decimals)
-          : parseFloat(String(pctInput).replace(',', '.')) || 0;
+    const numericVal = parseColumnRuleValue(mode, fixedInput, pctInput, decimals);
 
     onApply({
       name: trimmedName,
@@ -207,61 +308,21 @@ export default function LoanColumnDrawer({
             className="block text-xs font-bold text-foreground mb-1.5"
             htmlFor="loan-col-value"
           >
-            {mode === 'ZERO'
-              ? 'Valor inicial'
-              : mode === 'FIXED'
-                ? `Monto fijo por cuota (${symbol})`
-                : mode === 'PCT_CAPITAL'
-                  ? 'Porcentaje (%) sobre capital'
-                  : 'Columna base y porcentaje (%)'}
+            {getLoanColumnValueLabel(mode, symbol)}
           </label>
 
-          {mode === 'ZERO' ? (
-            <div className="min-h-11 px-3 rounded-xl border border-dashed border-border bg-muted/40 text-xs text-muted-foreground flex items-center">
-              Se agregará en {symbol} 0 para editar a mano
-            </div>
-          ) : mode === 'FIXED' ? (
-            <MoneyInput
-              id="loan-col-value"
-              decimalPlaces={decimals}
-              value={fixedInput}
-              onValueChange={(raw) => setFixedInput(raw)}
-              className="w-full min-h-11 px-3 py-2 rounded-xl border border-input bg-card text-sm text-right font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-          ) : mode === 'PCT_CAPITAL' ? (
-            <input
-              id="loan-col-value"
-              type="text"
-              inputMode="decimal"
-              value={pctInput}
-              onChange={(e) => setPctInput(e.target.value)}
-              placeholder="Ej. 0.12"
-              className="w-full min-h-11 px-3 py-2 rounded-xl border border-input bg-card text-sm text-right font-bold tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-          ) : (
-            <div className="flex items-center gap-2">
-              <select
-                aria-label="Columna base"
-                value={refColKey}
-                onChange={(e) => setRefColKey(e.target.value)}
-                className="flex-1 min-w-0 min-h-11 px-3 py-2 rounded-xl border border-input bg-card text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {activeColumns.map((col) => (
-                  <option key={col.clientKey} value={col.clientKey}>
-                    s/ {col.name}
-                  </option>
-                ))}
-              </select>
-              <input
-                id="loan-col-value"
-                type="text"
-                inputMode="decimal"
-                value={pctInput}
-                onChange={(e) => setPctInput(e.target.value)}
-                className="w-24 shrink-0 min-h-11 px-3 py-2 rounded-xl border border-input bg-card text-sm text-right font-bold tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </div>
-          )}
+          <LoanColumnValueControl
+            mode={mode}
+            symbol={symbol}
+            decimals={decimals}
+            fixedInput={fixedInput}
+            onFixedChange={setFixedInput}
+            pctInput={pctInput}
+            onPctChange={setPctInput}
+            refColKey={refColKey}
+            onRefColKeyChange={setRefColKey}
+            activeColumns={activeColumns}
+          />
         </div>
       </div>
 

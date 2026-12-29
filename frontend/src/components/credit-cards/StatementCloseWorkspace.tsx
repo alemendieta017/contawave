@@ -70,6 +70,410 @@ function makeTempId(): string {
   return `tmp-${Date.now()}-${tempIdCounter}`;
 }
 
+function getStatementPageTitle(
+  derivedStatus: CreditCardDetailResponse['selectedCycle']['derivedStatus'],
+  isEditingClosed: boolean,
+): string {
+  if (derivedStatus === 'NEEDS_REVIEW') return 'Revisar extracto';
+  if (isEditingClosed) return 'Ajustar extracto';
+  return 'Cerrar extracto';
+}
+
+function getPrimaryStatementCtaLabel(params: {
+  submitting: boolean;
+  sequentialMode: boolean;
+  nextSeqPeriod: string | null;
+  derivedStatus: CreditCardDetailResponse['selectedCycle']['derivedStatus'];
+  isEditingClosed: boolean;
+  catchUpOlderPending: boolean;
+  olderPendingCount: number;
+}): string {
+  if (params.submitting) return 'Guardando...';
+  if (params.sequentialMode && params.nextSeqPeriod) {
+    return `Cerrar y seguir con ${formatStatementPeriodLabel(params.nextSeqPeriod)} →`;
+  }
+  if (params.derivedStatus === 'NEEDS_REVIEW') return 'Confirmar revisión';
+  if (params.isEditingClosed) return 'Guardar cambios';
+  if (!params.sequentialMode && params.catchUpOlderPending && params.olderPendingCount > 0) {
+    return `Cerrar y poner al día (${params.olderPendingCount + 1})`;
+  }
+  return 'Cerrar extracto';
+}
+
+type MissingMovementKind = 'PURCHASE' | 'PAYMENT' | 'REFUND';
+
+function getMissingMovementAllowedTypes(
+  missingKind: MissingMovementKind,
+): AccountType[] | undefined {
+  if (missingKind === 'PAYMENT') return undefined;
+  if (missingKind === 'REFUND') return [AccountType.EXPENSE, AccountType.INCOME];
+  return [AccountType.EXPENSE];
+}
+
+function buildInitialClosingChargeDrafts(
+  selectedCycle: CreditCardDetailResponse['selectedCycle'],
+  defaultInterestExpenseId: string,
+): DraftClosingChargeRow[] {
+  if (selectedCycle.closingCharges.length > 0) {
+    return selectedCycle.closingCharges.map((ch) => ({
+      id: ch.id,
+      concept: ch.concept,
+      expenseAccountId: ch.expenseAccountId,
+      amountStr: String(ch.amount),
+    }));
+  }
+  if (!selectedCycle.closedAt && defaultInterestExpenseId) {
+    return [
+      {
+        id: makeTempId(),
+        concept: 'Intereses financieros',
+        expenseAccountId: defaultInterestExpenseId,
+        amountStr: '',
+      },
+    ];
+  }
+  return [];
+}
+
+function computeStatementLivePreview(params: {
+  selectedCycle: CreditCardDetailResponse['selectedCycle'];
+  closingCharges: DraftClosingChargeRow[];
+  interestOverrides: Record<string, string>;
+  bankTotalStr: string;
+  decimalPlaces: number;
+  parseSignedNumber: (raw: string) => number;
+}) {
+  const { selectedCycle, closingCharges, interestOverrides, bankTotalStr, decimalPlaces } = params;
+  const persistedChargesSum = selectedCycle.closingCharges.reduce(
+    (s, c) => s + Number(c.amount || 0),
+    0,
+  );
+  const draftChargesSum = closingCharges.reduce(
+    (s, row) => s + params.parseSignedNumber(row.amountStr),
+    0,
+  );
+
+  let persistedA1Sum = 0;
+  let draftA1Sum = 0;
+  for (const mv of selectedCycle.movements) {
+    if (mv.kind === 'INSTALLMENT_INTEREST' && mv.installmentId && !mv.absorbedByCatchup) {
+      persistedA1Sum += Number(mv.amount || 0);
+      const overrideRaw = interestOverrides[mv.installmentId];
+      const draftVal =
+        overrideRaw !== undefined
+          ? Math.max(0, params.parseSignedNumber(overrideRaw))
+          : Number(mv.amount || 0);
+      draftA1Sum += draftVal;
+    }
+  }
+
+  const baseWithoutAdjustment = roundCreditCardMoney(
+    selectedCycle.totalStatement - selectedCycle.balanceAdjustment,
+    decimalPlaces,
+  );
+  const calculatedTotal = roundCreditCardMoney(
+    baseWithoutAdjustment - persistedChargesSum - persistedA1Sum + draftChargesSum + draftA1Sum,
+    decimalPlaces,
+  );
+
+  const parsedBankTotal =
+    bankTotalStr.trim().length > 0 && bankTotalStr.trim() !== '-'
+      ? parseMoneyNumber(bankTotalStr, decimalPlaces, true)
+      : Number.NaN;
+  const bankTotal = Number.isFinite(parsedBankTotal)
+    ? roundCreditCardMoney(parsedBankTotal, decimalPlaces)
+    : null;
+  const adjustmentDelta =
+    bankTotal !== null ? roundCreditCardMoney(bankTotal - calculatedTotal, decimalPlaces) : 0;
+  const finalTotal = bankTotal !== null ? bankTotal : calculatedTotal;
+
+  const financialCharges = roundCreditCardMoney(
+    selectedCycle.financialCharges -
+      persistedChargesSum -
+      persistedA1Sum +
+      draftChargesSum +
+      draftA1Sum,
+    decimalPlaces,
+  );
+
+  return { calculatedTotal, bankTotal, adjustmentDelta, finalTotal, financialCharges };
+}
+
+function validateAndBuildClosePayload(params: {
+  closingDate: string;
+  dueDate: string;
+  closingCharges: DraftClosingChargeRow[];
+  interestOverrides: Record<string, string>;
+  bankTotalStr: string;
+  adjustCounterpartType: CreditCardCounterpartType;
+  adjustCounterpartAccountId: string;
+  minimumPaymentStr: string;
+  showNextDates: boolean;
+  nextClosingDate: string;
+  nextDueDate: string;
+  selectedCycle: CreditCardDetailResponse['selectedCycle'];
+  suggestedNextDates: { closingDate: string; dueDate: string };
+  sequentialMode: boolean;
+  catchUpOlderPending: boolean;
+  parseSignedNumber: (raw: string) => number;
+}) {
+  if (!params.closingDate || !params.dueDate) {
+    return { error: 'Las fechas de cierre y vencimiento son obligatorias.', payload: null };
+  }
+  if (params.dueDate < params.closingDate) {
+    return { error: 'La fecha de vencimiento no puede ser anterior al cierre.', payload: null };
+  }
+
+  const validCharges = params.closingCharges
+    .map((ch) => ({
+      id: ch.id,
+      concept: ch.concept.trim(),
+      expenseAccountId: ch.expenseAccountId,
+      amount: params.parseSignedNumber(ch.amountStr),
+    }))
+    .filter((ch) => Math.abs(ch.amount) >= CREDIT_CARD_BALANCE_TOLERANCE);
+
+  if (validCharges.some((ch) => !ch.concept || !ch.expenseAccountId)) {
+    return {
+      error: 'Cada cargo con monto debe tener concepto y cuenta de gasto.',
+      payload: null,
+    };
+  }
+
+  const overridesList = Object.entries(params.interestOverrides)
+    .filter(([, valStr]) => valStr.trim().length > 0)
+    .map(([installmentId, valStr]) => ({
+      installmentId,
+      interestAmount: Math.max(0, params.parseSignedNumber(valStr)),
+    }));
+
+  const hasBankTotal = params.bankTotalStr.trim().length > 0;
+  const balanceAdjustment = hasBankTotal
+    ? {
+        bankTotal: params.parseSignedNumber(params.bankTotalStr),
+        counterpartType: params.adjustCounterpartType,
+        counterpartAccountId:
+          params.adjustCounterpartType === 'CAPITAL_ADJUSTMENT'
+            ? null
+            : params.adjustCounterpartAccountId || null,
+      }
+    : null;
+
+  if (
+    balanceAdjustment &&
+    balanceAdjustment.counterpartType !== 'CAPITAL_ADJUSTMENT' &&
+    !balanceAdjustment.counterpartAccountId
+  ) {
+    return {
+      error: 'Selecciona una cuenta o categoría para registrar la diferencia.',
+      payload: null,
+    };
+  }
+
+  const minPayment =
+    params.minimumPaymentStr.trim().length > 0
+      ? Math.max(0, params.parseSignedNumber(params.minimumPaymentStr))
+      : null;
+
+  const hasPersistedNextDates = Boolean(
+    params.selectedCycle.nextClosingDate || params.selectedCycle.nextDueDate,
+  );
+  const modifiedNextDates =
+    params.nextClosingDate !== params.suggestedNextDates.closingDate ||
+    params.nextDueDate !== params.suggestedNextDates.dueDate;
+  const shouldSendNextDates = params.showNextDates && (hasPersistedNextDates || modifiedNextDates);
+
+  return {
+    error: null,
+    payload: {
+      closingDate: params.closingDate,
+      dueDate: params.dueDate,
+      nextClosingDate:
+        shouldSendNextDates && params.nextClosingDate ? params.nextClosingDate : null,
+      nextDueDate: shouldSendNextDates && params.nextDueDate ? params.nextDueDate : null,
+      minimumPayment: minPayment,
+      closingCharges: validCharges,
+      installmentInterestOverrides: overridesList,
+      balanceAdjustment,
+      catchUpOlderPending: params.sequentialMode ? false : params.catchUpOlderPending,
+    },
+  };
+}
+
+interface MissingMovementFormProps {
+  missingKind: MissingMovementKind;
+  onKindChange: (kind: MissingMovementKind) => void;
+  missingDate: string;
+  onDateChange: (val: string) => void;
+  missingAmountStr: string;
+  onAmountChange: (val: string) => void;
+  missingDesc: string;
+  onDescChange: (val: string) => void;
+  missingCounterpartId: string;
+  onCounterpartChange: (id: string) => void;
+  decimalPlaces: number;
+  accounts: AccountOption[];
+  savingMissing: boolean;
+  onCancel: () => void;
+  onSubmit: (e: React.FormEvent) => void;
+}
+
+function StatementMissingMovementForm({
+  missingKind,
+  onKindChange,
+  missingDate,
+  onDateChange,
+  missingAmountStr,
+  onAmountChange,
+  missingDesc,
+  onDescChange,
+  missingCounterpartId,
+  onCounterpartChange,
+  decimalPlaces,
+  accounts,
+  savingMissing,
+  onCancel,
+  onSubmit,
+}: MissingMovementFormProps) {
+  return (
+    <form
+      onSubmit={onSubmit}
+      className="rounded-xl border border-border/70 bg-muted/25 p-4 space-y-3"
+    >
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <select
+          aria-label="Tipo de movimiento faltante"
+          value={missingKind}
+          onChange={(e) => {
+            onKindChange(e.target.value as MissingMovementKind);
+            onCounterpartChange('');
+          }}
+          className="min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <option value="PURCHASE">Compra (1 pago)</option>
+          <option value="PAYMENT">Pago realizado</option>
+          <option value="REFUND">Reintegro / devolución</option>
+        </select>
+        <input
+          type="date"
+          aria-label="Fecha del movimiento"
+          value={missingDate}
+          onChange={(e) => onDateChange(e.target.value)}
+          className="min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+        <MoneyInput
+          decimalPlaces={decimalPlaces}
+          placeholder="Monto"
+          value={missingAmountStr}
+          onValueChange={onAmountChange}
+          className="min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs text-right font-bold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <input
+          type="text"
+          placeholder="Descripción o comercio"
+          value={missingDesc}
+          onChange={(e) => onDescChange(e.target.value)}
+          className="min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+        <AccountPickerSheet
+          accounts={missingKind === 'PAYMENT' ? accounts : accounts.filter((a) => !a.isCashOrBank)}
+          selectedAccountId={missingCounterpartId}
+          onSelect={(acc) => onCounterpartChange(acc.id)}
+          filterMode={missingKind === 'PAYMENT' ? 'CASH_BANK' : undefined}
+          allowedTypes={getMissingMovementAllowedTypes(missingKind)}
+          placeholder={missingKind === 'PAYMENT' ? 'Cuenta bancaria...' : 'Categoría...'}
+        />
+      </div>
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={onCancel} className={CC_BTN_SECONDARY}>
+          Cancelar
+        </button>
+        <button type="submit" disabled={savingMissing} className={CC_BTN_PRIMARY}>
+          {savingMissing ? 'Guardando...' : 'Agregar movimiento'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function computeConvertedCounterAmount(
+  nativeAmount: number,
+  cardRateRaw: number,
+  accounts: AccountOption[],
+  counterpartAccountId: string,
+): number {
+  const cardRate = cardRateRaw > 0 ? cardRateRaw : 1;
+  const counterAcc = accounts.find((a) => a.id === counterpartAccountId);
+  const counterRate =
+    counterAcc?.rateToBase && Number(counterAcc.rateToBase) > 0 ? Number(counterAcc.rateToBase) : 1;
+  const counterDecimals = counterAcc?.decimalPlaces ?? 0;
+  return roundCreditCardMoney((nativeAmount * cardRate) / counterRate, counterDecimals);
+}
+
+function getMovementItemState(
+  mv: CreditCardMovementDto,
+  editingTxId: string | null,
+  editingInterestId: string | null,
+) {
+  const isEditingThisTx = Boolean(mv.transactionId && editingTxId === mv.transactionId);
+  const isInterestRow = mv.kind === 'INSTALLMENT_INTEREST' && Boolean(mv.installmentId);
+  const isEditingThisInterest = Boolean(isInterestRow && editingInterestId === mv.installmentId);
+  return { isEditingThisTx, isInterestRow, isEditingThisInterest };
+}
+
+function getSelectedCycleEditMeta(selectedCycle: CreditCardDetailResponse['selectedCycle']) {
+  const isEditingClosed =
+    selectedCycle.derivedStatus === 'CLOSED' || selectedCycle.derivedStatus === 'CLOSED_BY_CATCHUP';
+  const pageTitle = getStatementPageTitle(selectedCycle.derivedStatus, isEditingClosed);
+  return { isEditingClosed, pageTitle };
+}
+
+function findDefaultInterestExpenseId(accounts: AccountOption[]): string {
+  const exp = accounts.filter(
+    (a) => a.type === AccountType.EXPENSE && a.status === 'ACTIVE' && !a.isCashOrBank,
+  );
+  const preferred =
+    exp.find(
+      (a) => a.name.toLowerCase().includes('inter') && a.name.toLowerCase().includes('fin'),
+    ) ||
+    exp.find(
+      (a) => a.name.toLowerCase().includes('interés') || a.name.toLowerCase().includes('interes'),
+    ) ||
+    exp[0];
+  return preferred?.id || '';
+}
+
+function getInitialBankTotalStr(selectedCycle: CreditCardDetailResponse['selectedCycle']): string {
+  const meta = selectedCycle.balanceAdjustmentMeta;
+  return meta ? String(meta.bankTotal) : '';
+}
+
+function getInitialCycleDates(
+  selectedCycle: CreditCardDetailResponse['selectedCycle'],
+  suggestedNextDates: { closingDate: string; dueDate: string },
+) {
+  return {
+    nextClosing: selectedCycle.nextClosingDate || suggestedNextDates.closingDate,
+    nextDue: selectedCycle.nextDueDate || suggestedNextDates.dueDate,
+    minimumPayment:
+      selectedCycle.minimumPayment !== null ? String(selectedCycle.minimumPayment) : '',
+  };
+}
+
+function getInitialAdjustMeta(
+  selectedCycle: CreditCardDetailResponse['selectedCycle'],
+  initialOpenAdjust: boolean,
+) {
+  const meta = selectedCycle.balanceAdjustmentMeta;
+  return {
+    showAdjust: Boolean(initialOpenAdjust || meta),
+    counterpartType: meta?.counterpartType || ('CAPITAL_ADJUSTMENT' as CreditCardCounterpartType),
+    counterpartAccountId: meta?.counterpartAccountId || '',
+  };
+}
+
 export function StatementCloseWorkspace({
   detail,
   accounts,
@@ -90,20 +494,10 @@ export function StatementCloseWorkspace({
     [card],
   );
 
-  const defaultInterestExpenseId = useMemo(() => {
-    const exp = accounts.filter(
-      (a) => a.type === AccountType.EXPENSE && a.status === 'ACTIVE' && !a.isCashOrBank,
-    );
-    const preferred =
-      exp.find(
-        (a) => a.name.toLowerCase().includes('inter') && a.name.toLowerCase().includes('fin'),
-      ) ||
-      exp.find(
-        (a) => a.name.toLowerCase().includes('interés') || a.name.toLowerCase().includes('interes'),
-      ) ||
-      exp[0];
-    return preferred?.id || '';
-  }, [accounts]);
+  const defaultInterestExpenseId = useMemo(
+    () => findDefaultInterestExpenseId(accounts),
+    [accounts],
+  );
 
   const suggestedNextDates = useMemo(
     () =>
@@ -114,18 +508,15 @@ export function StatementCloseWorkspace({
       ),
     [period, card.defaultClosingDay, card.defaultDueDay],
   );
+  const initDates = getInitialCycleDates(selectedCycle, suggestedNextDates);
+  const initAdjust = getInitialAdjustMeta(selectedCycle, initialOpenAdjust);
+
   const [closingDate, setClosingDate] = useState(selectedCycle.closingDate);
   const [dueDate, setDueDate] = useState(selectedCycle.dueDate);
   const [showNextDates, setShowNextDates] = useState(true);
-  const [nextClosingDate, setNextClosingDate] = useState(
-    selectedCycle.nextClosingDate || suggestedNextDates.closingDate,
-  );
-  const [nextDueDate, setNextDueDate] = useState(
-    selectedCycle.nextDueDate || suggestedNextDates.dueDate,
-  );
-  const [minimumPaymentStr, setMinimumPaymentStr] = useState(
-    selectedCycle.minimumPayment !== null ? String(selectedCycle.minimumPayment) : '',
-  );
+  const [nextClosingDate, setNextClosingDate] = useState(initDates.nextClosing);
+  const [nextDueDate, setNextDueDate] = useState(initDates.nextDue);
+  const [minimumPaymentStr, setMinimumPaymentStr] = useState(initDates.minimumPayment);
 
   const [closingCharges, setClosingCharges] = useState<DraftClosingChargeRow[]>([]);
   const [interestOverrides, setInterestOverrides] = useState<Record<string, string>>({});
@@ -138,7 +529,7 @@ export function StatementCloseWorkspace({
   const [savingTxEdit, setSavingTxEdit] = useState(false);
 
   const [showMissingForm, setShowMissingForm] = useState(false);
-  const [missingKind, setMissingKind] = useState<'PURCHASE' | 'PAYMENT' | 'REFUND'>('PURCHASE');
+  const [missingKind, setMissingKind] = useState<MissingMovementKind>('PURCHASE');
   const [missingDate, setMissingDate] = useState(selectedCycle.closingDate);
   const [missingDesc, setMissingDesc] = useState('');
   const [missingCounterpartId, setMissingCounterpartId] = useState('');
@@ -157,19 +548,13 @@ export function StatementCloseWorkspace({
   );
 
   const [catchUpOlderPending, setCatchUpOlderPending] = useState(true);
-  const [showAdjustSection, setShowAdjustSection] = useState(
-    Boolean(initialOpenAdjust || selectedCycle.balanceAdjustmentMeta),
-  );
-  const [bankTotalStr, setBankTotalStr] = useState(
-    selectedCycle.balanceAdjustmentMeta
-      ? String(selectedCycle.balanceAdjustmentMeta.bankTotal)
-      : '',
-  );
+  const [showAdjustSection, setShowAdjustSection] = useState(initAdjust.showAdjust);
+  const [bankTotalStr, setBankTotalStr] = useState(() => getInitialBankTotalStr(selectedCycle));
   const [adjustCounterpartType, setAdjustCounterpartType] = useState<CreditCardCounterpartType>(
-    selectedCycle.balanceAdjustmentMeta?.counterpartType || 'CAPITAL_ADJUSTMENT',
+    initAdjust.counterpartType,
   );
   const [adjustCounterpartAccountId, setAdjustCounterpartAccountId] = useState<string>(
-    selectedCycle.balanceAdjustmentMeta?.counterpartAccountId || '',
+    initAdjust.counterpartAccountId,
   );
 
   const [submitting, setSubmitting] = useState(false);
@@ -186,27 +571,7 @@ export function StatementCloseWorkspace({
     );
     setMissingDate(selectedCycle.closingDate);
 
-    if (selectedCycle.closingCharges.length > 0) {
-      setClosingCharges(
-        selectedCycle.closingCharges.map((ch) => ({
-          id: ch.id,
-          concept: ch.concept,
-          expenseAccountId: ch.expenseAccountId,
-          amountStr: String(ch.amount),
-        })),
-      );
-    } else if (!selectedCycle.closedAt && defaultInterestExpenseId) {
-      setClosingCharges([
-        {
-          id: makeTempId(),
-          concept: 'Intereses financieros',
-          expenseAccountId: defaultInterestExpenseId,
-          amountStr: '',
-        },
-      ]);
-    } else {
-      setClosingCharges([]);
-    }
+    setClosingCharges(buildInitialClosingChargeDrafts(selectedCycle, defaultInterestExpenseId));
 
     const nextOverrides: Record<string, string> = {};
     for (const mv of selectedCycle.movements) {
@@ -239,75 +604,25 @@ export function StatementCloseWorkspace({
   );
 
   // Live financial preview reflecting inline charge & A1 interest edits
-  const livePreview = useMemo(() => {
-    const persistedChargesSum = selectedCycle.closingCharges.reduce(
-      (s, c) => s + Number(c.amount || 0),
-      0,
-    );
-    const draftChargesSum = closingCharges.reduce(
-      (s, row) => s + parseSignedNumber(row.amountStr),
-      0,
-    );
-
-    let persistedA1Sum = 0;
-    let draftA1Sum = 0;
-    for (const mv of selectedCycle.movements) {
-      if (mv.kind === 'INSTALLMENT_INTEREST' && mv.installmentId && !mv.absorbedByCatchup) {
-        persistedA1Sum += Number(mv.amount || 0);
-        const draftVal =
-          interestOverrides[mv.installmentId] !== undefined
-            ? Math.max(0, parseSignedNumber(interestOverrides[mv.installmentId]))
-            : Number(mv.amount || 0);
-        draftA1Sum += draftVal;
-      }
-    }
-
-    const baseWithoutAdjustment = roundCreditCardMoney(
-      selectedCycle.totalStatement - selectedCycle.balanceAdjustment,
+  const livePreview = useMemo(
+    () =>
+      computeStatementLivePreview({
+        selectedCycle,
+        closingCharges,
+        interestOverrides,
+        bankTotalStr,
+        decimalPlaces: card.decimalPlaces,
+        parseSignedNumber,
+      }),
+    [
+      selectedCycle,
+      closingCharges,
+      interestOverrides,
+      bankTotalStr,
       card.decimalPlaces,
-    );
-    const calculatedTotal = roundCreditCardMoney(
-      baseWithoutAdjustment - persistedChargesSum - persistedA1Sum + draftChargesSum + draftA1Sum,
-      card.decimalPlaces,
-    );
-
-    const parsedBankTotal =
-      bankTotalStr.trim().length > 0 && bankTotalStr.trim() !== '-'
-        ? parseMoneyNumber(bankTotalStr, card.decimalPlaces, true)
-        : Number.NaN;
-    const bankTotal = Number.isFinite(parsedBankTotal)
-      ? roundCreditCardMoney(parsedBankTotal, card.decimalPlaces)
-      : null;
-    const adjustmentDelta =
-      bankTotal !== null
-        ? roundCreditCardMoney(bankTotal - calculatedTotal, card.decimalPlaces)
-        : 0;
-    const finalTotal = bankTotal !== null ? bankTotal : calculatedTotal;
-
-    const financialCharges = roundCreditCardMoney(
-      selectedCycle.financialCharges -
-        persistedChargesSum -
-        persistedA1Sum +
-        draftChargesSum +
-        draftA1Sum,
-      card.decimalPlaces,
-    );
-
-    return {
-      calculatedTotal,
-      bankTotal,
-      adjustmentDelta,
-      finalTotal,
-      financialCharges,
-    };
-  }, [
-    selectedCycle,
-    closingCharges,
-    interestOverrides,
-    bankTotalStr,
-    card.decimalPlaces,
-    parseSignedNumber,
-  ]);
+      parseSignedNumber,
+    ],
+  );
 
   const filteredMovements = useMemo(() => {
     const q = movementSearch.trim().toLowerCase();
@@ -332,14 +647,7 @@ export function StatementCloseWorkspace({
   const latestPendingPeriod =
     pendingPeriods.length > 0 ? pendingPeriods[pendingPeriods.length - 1] : null;
 
-  const isEditingClosed =
-    selectedCycle.derivedStatus === 'CLOSED' || selectedCycle.derivedStatus === 'CLOSED_BY_CATCHUP';
-  const pageTitle =
-    selectedCycle.derivedStatus === 'NEEDS_REVIEW'
-      ? 'Revisar extracto'
-      : isEditingClosed
-        ? 'Ajustar extracto'
-        : 'Cerrar extracto';
+  const { isEditingClosed, pageTitle } = getSelectedCycleEditMeta(selectedCycle);
 
   const handleToggleCycleOverride = async (mv: CreditCardMovementDto) => {
     if (!mv.transactionId) return;
@@ -380,16 +688,11 @@ export function StatementCloseWorkspace({
     setSavingTxEdit(true);
     setError('');
     try {
-      const cardRate = card.rateToBase > 0 ? card.rateToBase : 1;
-      const counterAcc = accounts.find((a) => a.id === mv.counterpartAccountId);
-      const counterRate =
-        counterAcc?.rateToBase && Number(counterAcc.rateToBase) > 0
-          ? Number(counterAcc.rateToBase)
-          : 1;
-      const counterDecimals = counterAcc?.decimalPlaces ?? 0;
-      const convertedCounterAmount = roundCreditCardMoney(
-        (newNativeAmount * cardRate) / counterRate,
-        counterDecimals,
+      const convertedCounterAmount = computeConvertedCounterAmount(
+        newNativeAmount,
+        card.rateToBase,
+        accounts,
+        mv.counterpartAccountId,
       );
 
       const isCardCredit = mv.amount > 0;
@@ -443,16 +746,11 @@ export function StatementCloseWorkspace({
           description: missingDesc.trim(),
         });
       } else {
-        const cardRate = card.rateToBase > 0 ? card.rateToBase : 1;
-        const counterAcc = accounts.find((a) => a.id === missingCounterpartId);
-        const counterRate =
-          counterAcc?.rateToBase && Number(counterAcc.rateToBase) > 0
-            ? Number(counterAcc.rateToBase)
-            : 1;
-        const counterDecimals = counterAcc?.decimalPlaces ?? 0;
-        const convertedCounterAmount = roundCreditCardMoney(
-          (nativeAmount * cardRate) / counterRate,
-          counterDecimals,
+        const convertedCounterAmount = computeConvertedCounterAmount(
+          nativeAmount,
+          card.rateToBase,
+          accounts,
+          missingCounterpartId,
         );
 
         await api.transactions.create({
@@ -478,85 +776,32 @@ export function StatementCloseWorkspace({
   const handleCloseSubmit = useCallback(
     async (staySequential: boolean) => {
       setError('');
-      if (!closingDate || !dueDate) {
-        setError('Las fechas de cierre y vencimiento son obligatorias.');
+      const { error: validationError, payload } = validateAndBuildClosePayload({
+        closingDate,
+        dueDate,
+        closingCharges,
+        interestOverrides,
+        bankTotalStr,
+        adjustCounterpartType,
+        adjustCounterpartAccountId,
+        minimumPaymentStr,
+        showNextDates,
+        nextClosingDate,
+        nextDueDate,
+        selectedCycle,
+        suggestedNextDates,
+        sequentialMode,
+        catchUpOlderPending,
+        parseSignedNumber,
+      });
+      if (validationError || !payload) {
+        setError(validationError || 'No se pudo validar el cierre del extracto.');
         return;
       }
-      if (dueDate < closingDate) {
-        setError('La fecha de vencimiento no puede ser anterior al cierre.');
-        return;
-      }
-
-      const validCharges = closingCharges
-        .map((ch) => ({
-          id: ch.id,
-          concept: ch.concept.trim(),
-          expenseAccountId: ch.expenseAccountId,
-          amount: parseSignedNumber(ch.amountStr),
-        }))
-        .filter((ch) => Math.abs(ch.amount) >= CREDIT_CARD_BALANCE_TOLERANCE);
-
-      for (const ch of validCharges) {
-        if (!ch.concept || !ch.expenseAccountId) {
-          setError('Cada cargo con monto debe tener concepto y cuenta de gasto.');
-          return;
-        }
-      }
-
-      const overridesList = Object.entries(interestOverrides)
-        .filter(([, valStr]) => valStr.trim().length > 0)
-        .map(([installmentId, valStr]) => ({
-          installmentId,
-          interestAmount: Math.max(0, parseSignedNumber(valStr)),
-        }));
-
-      const hasBankTotal = bankTotalStr.trim().length > 0;
-      const balanceAdjustment = hasBankTotal
-        ? {
-            bankTotal: parseSignedNumber(bankTotalStr),
-            counterpartType: adjustCounterpartType,
-            counterpartAccountId:
-              adjustCounterpartType === 'CAPITAL_ADJUSTMENT'
-                ? null
-                : adjustCounterpartAccountId || null,
-          }
-        : null;
-
-      if (
-        balanceAdjustment &&
-        balanceAdjustment.counterpartType !== 'CAPITAL_ADJUSTMENT' &&
-        !balanceAdjustment.counterpartAccountId
-      ) {
-        setError('Selecciona una cuenta o categoría para registrar la diferencia.');
-        return;
-      }
-
-      const minPayment =
-        minimumPaymentStr.trim().length > 0
-          ? Math.max(0, parseSignedNumber(minimumPaymentStr))
-          : null;
 
       setSubmitting(true);
       try {
-        const hasPersistedNextDates = Boolean(
-          selectedCycle.nextClosingDate || selectedCycle.nextDueDate,
-        );
-        const modifiedNextDates =
-          nextClosingDate !== suggestedNextDates.closingDate ||
-          nextDueDate !== suggestedNextDates.dueDate;
-        const shouldSendNextDates = showNextDates && (hasPersistedNextDates || modifiedNextDates);
-
-        await api.creditCards.closeOrAdjustStatement(card.id, period, {
-          closingDate,
-          dueDate,
-          nextClosingDate: shouldSendNextDates && nextClosingDate ? nextClosingDate : null,
-          nextDueDate: shouldSendNextDates && nextDueDate ? nextDueDate : null,
-          minimumPayment: minPayment,
-          closingCharges: validCharges,
-          installmentInterestOverrides: overridesList,
-          balanceAdjustment,
-          catchUpOlderPending: sequentialMode ? false : catchUpOlderPending,
-        });
+        await api.creditCards.closeOrAdjustStatement(card.id, period, payload);
 
         if (staySequential && nextSeqPeriod) {
           onNavigatePeriod(nextSeqPeriod, true);
@@ -583,8 +828,7 @@ export function StatementCloseWorkspace({
       showNextDates,
       nextClosingDate,
       nextDueDate,
-      selectedCycle.nextClosingDate,
-      selectedCycle.nextDueDate,
+      selectedCycle,
       suggestedNextDates,
       sequentialMode,
       catchUpOlderPending,
@@ -607,17 +851,15 @@ export function StatementCloseWorkspace({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleCloseSubmit, submitting, sequentialMode, nextSeqPeriod]);
 
-  const primaryCtaLabel = submitting
-    ? 'Guardando...'
-    : sequentialMode && nextSeqPeriod
-      ? `Cerrar y seguir con ${formatStatementPeriodLabel(nextSeqPeriod)} →`
-      : selectedCycle.derivedStatus === 'NEEDS_REVIEW'
-        ? 'Confirmar revisión'
-        : isEditingClosed
-          ? 'Guardar cambios'
-          : !sequentialMode && catchUpOlderPending && olderPendingCycles.length > 0
-            ? `Cerrar y poner al día (${olderPendingCycles.length + 1})`
-            : 'Cerrar extracto';
+  const primaryCtaLabel = getPrimaryStatementCtaLabel({
+    submitting,
+    sequentialMode,
+    nextSeqPeriod,
+    derivedStatus: selectedCycle.derivedStatus,
+    isEditingClosed,
+    catchUpOlderPending,
+    olderPendingCount: olderPendingCycles.length,
+  });
 
   return (
     <div className="max-w-7xl mx-auto p-4 md:p-8 pb-40 lg:pb-28 space-y-6">
@@ -855,81 +1097,23 @@ export function StatementCloseWorkspace({
               </div>
 
               {showMissingForm && (
-                <form
+                <StatementMissingMovementForm
+                  missingKind={missingKind}
+                  onKindChange={setMissingKind}
+                  missingDate={missingDate}
+                  onDateChange={setMissingDate}
+                  missingAmountStr={missingAmountStr}
+                  onAmountChange={setMissingAmountStr}
+                  missingDesc={missingDesc}
+                  onDescChange={setMissingDesc}
+                  missingCounterpartId={missingCounterpartId}
+                  onCounterpartChange={setMissingCounterpartId}
+                  decimalPlaces={card.decimalPlaces}
+                  accounts={accounts}
+                  savingMissing={savingMissing}
+                  onCancel={() => setShowMissingForm(false)}
                   onSubmit={handleSaveMissingMovement}
-                  className="rounded-xl border border-border/70 bg-muted/25 p-4 space-y-3"
-                >
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <select
-                      aria-label="Tipo de movimiento faltante"
-                      value={missingKind}
-                      onChange={(e) => {
-                        setMissingKind(e.target.value as 'PURCHASE' | 'PAYMENT' | 'REFUND');
-                        setMissingCounterpartId('');
-                      }}
-                      className="min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <option value="PURCHASE">Compra (1 pago)</option>
-                      <option value="PAYMENT">Pago realizado</option>
-                      <option value="REFUND">Reintegro / devolución</option>
-                    </select>
-                    <input
-                      type="date"
-                      aria-label="Fecha del movimiento"
-                      value={missingDate}
-                      onChange={(e) => setMissingDate(e.target.value)}
-                      className="min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    />
-                    <MoneyInput
-                      decimalPlaces={card.decimalPlaces}
-                      placeholder="Monto"
-                      value={missingAmountStr}
-                      onValueChange={(raw) => setMissingAmountStr(raw)}
-                      className="min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs text-right font-bold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    />
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <input
-                      type="text"
-                      placeholder="Descripción o comercio"
-                      value={missingDesc}
-                      onChange={(e) => setMissingDesc(e.target.value)}
-                      className="min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    />
-                    <AccountPickerSheet
-                      accounts={
-                        missingKind === 'PAYMENT'
-                          ? accounts
-                          : accounts.filter((a) => !a.isCashOrBank)
-                      }
-                      selectedAccountId={missingCounterpartId}
-                      onSelect={(acc) => setMissingCounterpartId(acc.id)}
-                      filterMode={missingKind === 'PAYMENT' ? 'CASH_BANK' : undefined}
-                      allowedTypes={
-                        missingKind === 'PAYMENT'
-                          ? undefined
-                          : missingKind === 'REFUND'
-                            ? [AccountType.EXPENSE, AccountType.INCOME]
-                            : [AccountType.EXPENSE]
-                      }
-                      placeholder={
-                        missingKind === 'PAYMENT' ? 'Cuenta bancaria...' : 'Categoría...'
-                      }
-                    />
-                  </div>
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowMissingForm(false)}
-                      className={CC_BTN_SECONDARY}
-                    >
-                      Cancelar
-                    </button>
-                    <button type="submit" disabled={savingMissing} className={CC_BTN_PRIMARY}>
-                      {savingMissing ? 'Guardando...' : 'Agregar movimiento'}
-                    </button>
-                  </div>
-                </form>
+                />
               )}
 
               <div className="relative">
@@ -952,14 +1136,8 @@ export function StatementCloseWorkspace({
               <div className="divide-y divide-border/70">
                 {filteredMovements.map((mv) => {
                   const badge = getMovementKindBadgeMeta(mv.kind);
-                  const isEditingThisTx = Boolean(
-                    mv.transactionId && editingTxId === mv.transactionId,
-                  );
-                  const isInterestRow =
-                    mv.kind === 'INSTALLMENT_INTEREST' && Boolean(mv.installmentId);
-                  const isEditingThisInterest = Boolean(
-                    isInterestRow && editingInterestId === mv.installmentId,
-                  );
+                  const { isEditingThisTx, isInterestRow, isEditingThisInterest } =
+                    getMovementItemState(mv, editingTxId, editingInterestId);
 
                   return (
                     <div key={mv.id} className="p-4 space-y-2">

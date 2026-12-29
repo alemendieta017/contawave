@@ -1,13 +1,13 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { UserCurrencyService } from '@/currencies/application/user-currency.service';
-import { CreateTransactionUseCase } from '@/ledger/application/create-transaction.use-case';
-import { DeleteTransactionUseCase } from '@/ledger/application/delete-transaction.use-case';
+import { UserCurrencyService } from '@/currencies/application/services/user-currency.service';
+import { CreateTransactionUseCase } from '@/ledger/application/use-cases/create-transaction.use-case';
+import { DeleteTransactionUseCase } from '@/ledger/application/use-cases/delete-transaction.use-case';
 import { CreditCardReviewPort } from '@/ledger/application/ports/credit-card-review.port';
-import { UpdateTransactionUseCase } from '@/ledger/application/update-transaction.use-case';
-import { Account, JournalEntry, Transaction } from '@/ledger/domain/ledger.model';
+import { UpdateTransactionUseCase } from '@/ledger/application/use-cases/update-transaction.use-case';
+import { Account, JournalEntry, Transaction } from '@/ledger/domain/models/ledger.model';
 import { LedgerRepository } from '@/ledger/domain/repositories/ledger.repository';
-import { BalanceUpdateService } from '@/periods/application/balance-update.service';
-import { EnsurePeriodService } from '@/periods/application/ensure-period.service';
+import { BalanceUpdateService } from '@/periods/application/services/balance-update.service';
+import { EnsurePeriodService } from '@/periods/application/services/ensure-period.service';
 import { TransactionManager } from '@/shared/application/ports/transaction-manager.port';
 
 describe('Continuous Periods Non-Blocking Integration Tests (SCO-42)', () => {

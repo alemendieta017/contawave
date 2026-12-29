@@ -14,7 +14,7 @@ const BRAZIL_TIMEZONES = new Set([
 const EUROPEAN_LANG_PREFIXES = ['es-es', 'fr', 'de', 'it', 'pt-pt', 'nl'] as const;
 
 export function detectRecommendedCurrencyCode(): SupportedCurrencyCode {
-  let timeZone = '';
+  let timeZone: string;
   let language = '';
 
   try {

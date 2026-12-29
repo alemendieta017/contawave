@@ -104,15 +104,17 @@ export default function SettleInstallmentModal({
     try {
       setSubmitting(true);
       setError('');
+      let newDueDateForRemainder: string | null | undefined;
+      if (isPartial) {
+        newDueDateForRemainder = leaveNoDateRemainder
+          ? null
+          : remainderDueDate || installment.dueDate || null;
+      }
       const updated = await api.commitments.settleInstallment(installment.id, {
         cashAccountId,
         amount: numericAmount,
         settledAt,
-        newDueDateForRemainder: isPartial
-          ? leaveNoDateRemainder
-            ? null
-            : remainderDueDate || installment.dueDate || null
-          : undefined,
+        newDueDateForRemainder,
       });
       await onSuccess(updated);
       onClose();

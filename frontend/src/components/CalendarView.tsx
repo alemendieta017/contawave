@@ -25,6 +25,47 @@ interface CalendarViewProps {
   currentDate: Date;
 }
 
+function accumulateTransactionFlows(entries: Entry[]): { income: number; expense: number } {
+  let income = 0;
+  let expense = 0;
+  for (const entry of entries) {
+    const val = Number(entry.amountBase || entry.amount);
+    if (entry.entryType === 'CREDIT' && entry.account?.type === 'INCOME') {
+      income += val;
+    } else if (entry.entryType === 'DEBIT' && entry.account?.type === 'EXPENSE') {
+      expense += val;
+    }
+  }
+  return { income, expense };
+}
+
+function buildDayStats(
+  transactions: Transaction[],
+  year: number,
+  month: number,
+  daysInMonth: number,
+): Record<number, { income: number; expense: number; net: number }> {
+  const dayStats: Record<number, { income: number; expense: number; net: number }> = {};
+  for (let i = 1; i <= daysInMonth; i++) {
+    dayStats[i] = { income: 0, expense: 0, net: 0 };
+  }
+
+  for (const tx of transactions) {
+    const txDateObj = new Date(tx.accountingDate + 'T00:00:00');
+    if (txDateObj.getFullYear() !== year || txDateObj.getMonth() !== month) continue;
+
+    const bucket = dayStats[txDateObj.getDate()];
+    if (!bucket) continue;
+
+    const { income, expense } = accumulateTransactionFlows(tx.entries);
+    bucket.income += income;
+    bucket.expense += expense;
+    bucket.net += income - expense;
+  }
+
+  return dayStats;
+}
+
 export default function CalendarView({
   transactions,
   baseCurrency,
@@ -40,34 +81,7 @@ export default function CalendarView({
   const startDayOfWeek = new Date(year, month, 1).getDay(); // 0 (Sun) to 6 (Sat)
 
   // Aggregate day-by-day statistics
-  const dayStats: Record<number, { income: number; expense: number; net: number }> = {};
-  for (let i = 1; i <= daysInMonth; i++) {
-    dayStats[i] = { income: 0, expense: 0, net: 0 };
-  }
-
-  for (const tx of transactions) {
-    const txDateObj = new Date(tx.accountingDate + 'T00:00:00');
-    if (txDateObj.getFullYear() !== year || txDateObj.getMonth() !== month) continue;
-
-    const day = txDateObj.getDate();
-    let txIncome = 0;
-    let txExpense = 0;
-
-    for (const entry of tx.entries) {
-      if (entry.entryType === 'CREDIT' && entry.account?.type === 'INCOME') {
-        txIncome += Number(entry.amountBase || entry.amount);
-      }
-      if (entry.entryType === 'DEBIT' && entry.account?.type === 'EXPENSE') {
-        txExpense += Number(entry.amountBase || entry.amount);
-      }
-    }
-
-    if (dayStats[day]) {
-      dayStats[day].income += txIncome;
-      dayStats[day].expense += txExpense;
-      dayStats[day].net += txIncome - txExpense;
-    }
-  }
+  const dayStats = buildDayStats(transactions, year, month, daysInMonth);
 
   // Preceding empty slots
   const blankSlots = Array.from({ length: startDayOfWeek }, () => null);

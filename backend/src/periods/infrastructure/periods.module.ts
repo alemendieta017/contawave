@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../../auth/infrastructure/auth.module';
-import { BalanceUpdateService } from '../application/balance-update.service';
-import { EnsurePeriodService } from '../application/ensure-period.service';
+import { BalanceUpdateService } from '../application/services/balance-update.service';
+import { EnsurePeriodService } from '../application/services/ensure-period.service';
 import { PeriodBalanceQueryPort } from '../application/ports/period-balance-query.port';
-import { UpdatePeriodUseCase } from '../application/update-period.use-case';
+import { UpdatePeriodUseCase } from '../application/use-cases/update-period.use-case';
 import { AccountPeriodBalanceRepository } from '../domain/repositories/account-period-balance.repository';
 import { PeriodRepository } from '../domain/repositories/period.repository';
 import { PeriodController } from './http/period.controller';

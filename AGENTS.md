@@ -19,26 +19,30 @@ Directrices técnicas innegociables para **Antigravity** y desarrolladores en es
 La lógica backend se estructura directamente bajo `backend/src/` en **14 Bounded Contexts** autónomos y acíclicos (`accounts`, `auth`, `backup`, `budgets`, `commitments`, `credit-cards`, `currencies`, `dashboard`, `ledger`, `loans`, `onboarding`, `periods`, `reports`, `settings`) más el núcleo transversal `shared/`. Cada módulo contiene estrictamente **3 capas concéntricas**:
 
 1. **`domain/` (Núcleo Puro — 100% TypeScript):**
-   - Modelos/entidades puras con reglas de negocio e invariantes protegidos, calculadoras puras y excepciones semánticas (`DomainException` y subclases en `shared/domain/exceptions/domain.exception.ts`).
+   - Taxonomía canónica (sin archivos sueltos en la raíz; crear solo subcarpetas con archivos): `models/`, `calculators/`, `exceptions/`, `repositories/`, `utils/`.
+   - Modelos/entidades puras con reglas de negocio e invariantes protegidos, calculadoras puras (`*-calculator.ts`) y excepciones semánticas (`DomainException` y subclases en `shared/domain/exceptions/domain.exception.ts`).
    - Interfaces/Puertos abstractos de persistencia (`domain/repositories/*.repository.ts`, p. ej. `AccountRepository`, `LedgerRepository`).
    - **Prohibiciones estrictas:** cero `typeorm`, cero `@nestjs/*`, cero `application/`, `infrastructure/` o `*.entity`.
 2. **`application/` (Casos de Uso, Servicios y Puertos):**
+   - Taxonomía canónica (sin archivos sueltos en la raíz; crear solo subcarpetas con archivos): `use-cases/`, `services/`, `mappers/`, `helpers/`, `adapters/`, `ports/`.
    - Casos de uso atómicos (`CreateTransactionUseCase`, método `execute`) y servicios de aplicación (`@Injectable()`, `@Inject()`, `@Optional()`, `Logger` permitidos para DI).
+   - **Mappers 100% puros (`application/mappers/` y `infrastructure/persistence/mappers/`):** funciones/clases síncronas y deterministas de proyección de datos. Cero `async`, cero `throw`, cero `new Date()`/`Date.now()`/`getTodayIsoDate()`, cero repositorios, puertos, casos de uso, servicios, TypeORM o NestJS.
    - **Transacciones desacopladas:** coordinación transaccional vía puerto `TransactionManager` (`shared/application/ports/transaction-manager.port.ts`), implementado con `AsyncLocalStorage<EntityManager>` en `TypeOrmTransactionManager` (cero `DataSource` o `EntityManager` en `application/`).
    - **Excepciones puras:** lanzar subclases de `DomainException`, nunca excepciones HTTP de NestJS (`BadRequestException`, `NotFoundException`, `UnauthorizedException`, `ConflictException`, `ForbiddenException`, `InternalServerErrorException`, `HttpException`).
    - **CQRS-lite Query Ports:** consultas analíticas o agregaciones SQL complejas declaradas como puertos abstractos en `application/ports/*-query.port.ts`.
    - **Prohibiciones estrictas:** cero `typeorm`, `@nestjs/typeorm`, `*.entity`, `infrastructure/` ni excepciones HTTP de NestJS.
 3. **`infrastructure/` (Adaptadores, HTTP y Persistencia):**
    - `<context>.module.ts` con wiring DI acíclico (cero `forwardRef`) vinculando puertos abstractos con adaptadores concretos.
-   - `http/`: controladores NestJS (`@Controller`), DTOs de red, guards, decorators y `DomainExceptionFilter` global (`shared/infrastructure/http/domain-exception.filter.ts`).
-   - `persistence/`: `entities/*.entity.ts` (`@Entity`), `mappers/*.mapper.ts` (`Entity <-> Domain`), `repositories/typeorm-*.repository.ts` y `queries/typeorm-*.query.ts`.
+   - `http/`: controladores NestJS (`*.controller.ts`), `dto/`, `guards/`, `decorators/`, `strategies/`, `helpers/`, `filters/`, `pipes/` (y `DomainExceptionFilter` global en `shared/infrastructure/http/filters/domain-exception.filter.ts`).
+   - `adapters/`: adaptadores de infraestructura externos (`*.adapter.ts`).
+   - `persistence/`: `entities/*.entity.ts` (`@Entity`), `mappers/*.mapper.ts` (`Entity <-> Domain`, 100% puros), `repositories/typeorm-*.repository.ts`, `queries/typeorm-*.query.ts` y `adapters/typeorm-*.adapter.ts` (más `database/` y `mail/` en `shared/infrastructure/`).
 
 **Regla de Dependencias, Imports y Guardrails ESLint:**
 
 - `Infrastructure -> Application -> Domain` (unidireccional; el dominio no conoce capas externas).
 - Inversión de dependencias en NestJS mediante clases abstractas o tokens (`Symbol`) para desacoplar casos de uso de implementaciones.
 - **Imports:** rutas relativas **únicamente** dentro de `backend/src/`; el alias `@/*` está reservado exclusivamente para `backend/test/` (para garantizar que `backend/dist/` funcione sin alias en producción).
-- **Guardrails automáticos (`.eslintrc.json`):** ESLint bloquea en build/lint cualquier importación prohibida en `domain/` y `application/`, el uso de `@/*` en `backend/src/` y la presencia de `*.spec.ts` / `*.e2e-spec.ts` dentro de `backend/src/`.
+- **Guardrails automáticos (`eslint.config.mjs`):** ESLint 10 Flat Config + SonarJS v4 bloquean en build/lint cualquier archivo suelto en raíz de `domain/` o `application/`, cualquier importación prohibida en `domain/`, `application/`, `mappers/` y `dto/`, cualquier constructo impuro en `mappers/` (`async`, `throw`, `new Date()`, `Date.now()`, `getTodayIsoDate()`), el uso de `@/*` en `backend/src/` y la presencia de `*.spec.ts` / `*.e2e-spec.ts` dentro de `backend/src/`.
 
 ---
 
@@ -125,20 +129,21 @@ Cualquier cambio estructural en la base de datos (entidades TypeORM `@Entity` ub
 
 Ninguna tarea se considera completa ni entregable si no supera el 100% de estas verificaciones:
 
-1. **ESLint + SonarJS:** `0 errors` y `0 warnings` con `npm run lint` (`eslint --max-warnings=0 .`). Incluye `eslint-plugin-sonarjs` (reglas activas en código nuevo y ratchet explícito de archivos heredados en `.eslintrc.json`). Prohibido `eslint-disable` sin justificación crítica documentada.
+1. **ESLint 10 + SonarJS v4 (Flat Config):** `0 errors` y `0 warnings` con `npm run lint` (`eslint --max-warnings=0 .` sobre `eslint.config.mjs`). **Cero listas de exclusión heredadas** para archivos productivos. Prohibido `eslint-disable` sin justificación crítica documentada.
 2. **Prettier:** Código 100% formateado con `npm run format:check` (corregir con `npm run format`).
-3. **Type-Check:** Cero errores de tipos en todos los workspaces con `npm run type-check`. Cero uso de `any` injustificado.
+3. **Type-Check & Dependencias:** Cero errores de tipos en todos los workspaces con `npm run type-check` (TypeScript 6). Cero bloque `overrides`, cero parches dummy y cero `--legacy-peer-deps` (Dockerfiles en `node:26-alpine`); `npm audit --audit-level=high` con `0` vulnerabilidades críticas/altas.
 4. **Guardrails de Diseño, Duplicación y Código Muerto:**
    - `npm run check:guardrails` (`scripts/check-guardrails.mjs`): sistema de diseño UI y `next-env.d.ts`.
-   - `npm run check:duplication` (`jscpd`, `.jscpd.json`): duplicación de código controlada bajo umbral.
-   - `npm run check:dead-code` (`knip`, `knip.json`): cero archivos, exports, tipos o dependencias muertas.
-5. **Tests en Verde, `coverageThreshold` y Espejo 1:1 en `backend/test/`:**
-   - Suite completa en verde con `npm test` (y granulares en backend: `npm run test:unit --workspace=backend`, `npm run test:integration --workspace=backend`, `npm run test:e2e --workspace=backend`).
-   - `backend/jest.config.js` aplica `coverageThreshold` automático al correr con `--coverage` (piso global, `domain/` y umbrales estrictos en calculadoras financieras y `balance-update.service.ts`).
+   - `npm run check:duplication` (`jscpd`, `.jscpd.json`): duplicación de código controlada bajo umbral (`< 2%`).
+   - `npm run check:dead-code` (`knip`, `knip.json`): `0` archivos, exports, tipos o dependencias muertas, `0` `ignoreDependencies` y `0` configuration hints.
+5. **Tests en Verde, `coverageThreshold` en los 3 Workspaces y Espejo 1:1 en `backend/test/`:**
+   - `shared`: `>= 80%` bloqueante en S/B/F/L (`shared/jest.config.js`).
+   - `backend`: `>= 90%` S/L, `>= 80%` B, `>= 92%` F global + `95–100%` en `domain/`, los 4 calculadores (`commitment-calculator`, `credit-card-calculator`, `credit-card-statement-calculator`, `loan-calculator`) y `balance-update.service.ts` (`backend/jest.config.js`).
+   - `frontend`: `>= 80%` bloqueante real en S/B/F/L sobre todo `src/**/*.{ts,tsx}` (excluyendo `tests/`, `types/`, `*.d.ts`) con `@happy-dom/jest-environment` (`frontend/jest.config.js`).
    - **Regla Espejo 1:1:** todos los tests del backend viven en `backend/test/` espejando exactamente la estructura `backend/src/<contexto>/` (unitarios 1:1 `.spec.ts` para cada archivo con lógica/comportamiento + carpetas `<contexto>/integration/` y `<contexto>/e2e/`). Está **prohibido** colocar archivos `*.spec.ts` o `*.e2e-spec.ts` dentro de `backend/src/`.
 6. **Git Hooks (`.husky/`):**
    - `pre-commit` (rápido): `npx lint-staged && npm run type-check && npm run check:guardrails`.
-   - `pre-push`: `npm run check:duplication && npm run check:dead-code && npm run test:unit --workspace=backend -- --coverage && npm test --workspace=frontend`.
+   - `pre-push`: `npm run shared:build && npm run check:duplication && npm run check:dead-code && npm test --workspace=shared -- --coverage && npm run test:unit --workspace=backend -- --coverage && npm test --workspace=frontend -- --coverage`.
 7. **Migraciones y Seeds:** Si hubo cambios en entidades o esquema, migración TypeORM creada y aplicada con `npm run migration:run --workspace=backend` (sin ejecutar `db:reset` salvo pedido explícito).
 
 ---
@@ -151,7 +156,7 @@ Antes de reportar una tarea como completada, ejecutar obligatoriamente:
 npm run validate
 ```
 
-_(Ejecuta: `npm run type-check && npm run lint && npm run check:guardrails && npm run check:duplication && npm run check:dead-code && npm run test:unit --workspace=backend -- --coverage && npm run test:integration --workspace=backend && npm run test:e2e --workspace=backend && npm test --workspace=frontend`)_.
+_(Ejecuta: `npm run shared:build && npm run type-check && npm run lint && npm run check:guardrails && npm run check:duplication && npm run check:dead-code && npm test --workspace=shared -- --coverage && npm run test:unit --workspace=backend -- --coverage && npm run test:integration --workspace=backend && npm run test:e2e --workspace=backend && npm test --workspace=frontend -- --coverage`)_.
 
 ---
 

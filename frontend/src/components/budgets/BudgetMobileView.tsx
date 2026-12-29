@@ -123,6 +123,111 @@ const SECTION_CONFIGS: SectionConfig[] = [
   },
 ];
 
+interface FlowAccumulator {
+  ingresos: number;
+  egresos: number;
+  ahorroOutflows: number;
+  ahorroInflows: number;
+  deudaOutflows: number;
+  deudaInflows: number;
+}
+
+function addRowToAccumulator(
+  acc: FlowAccumulator,
+  row: BudgetMatrixRow,
+  periodId: string,
+  sectionKey?: BudgetMatrixSectionKey | string,
+): void {
+  if (row.isParent) return;
+  const val = row.amounts[periodId] || 0;
+  const isInflow = row.cashFlowDirection === CashFlowDirection.INGRESO_EFECTIVO;
+
+  if (
+    sectionKey === BudgetMatrixSectionKey.INGRESOS ||
+    (!sectionKey && row.accountType === 'INCOME')
+  ) {
+    acc.ingresos += val;
+    return;
+  }
+  if (
+    sectionKey === BudgetMatrixSectionKey.EGRESOS ||
+    sectionKey === BudgetMatrixSectionKey.GASTOS_VIDA ||
+    (!sectionKey && row.accountType === 'EXPENSE')
+  ) {
+    acc.egresos += val;
+    return;
+  }
+  if (
+    sectionKey === BudgetMatrixSectionKey.AHORRO_INVERSIONES ||
+    (!sectionKey && row.accountType === 'ASSET')
+  ) {
+    if (isInflow) {
+      acc.ahorroInflows += val;
+    } else {
+      acc.ahorroOutflows += val;
+    }
+    return;
+  }
+  if (isInflow) {
+    acc.deudaInflows += val;
+  } else {
+    acc.deudaOutflows += val;
+  }
+}
+
+function computeMobileSummaryTotals(
+  activePeriodId: string | undefined,
+  sections: BudgetMatrixResponse['sections'],
+  rows: BudgetMatrixResponse['rows'],
+) {
+  if (!activePeriodId) {
+    return { ingresos: 0, egresos: 0, resultado: 0, ahorros: 0, deudas: 0, margenLibre: 0 };
+  }
+
+  const acc: FlowAccumulator = {
+    ingresos: 0,
+    egresos: 0,
+    ahorroOutflows: 0,
+    ahorroInflows: 0,
+    deudaOutflows: 0,
+    deudaInflows: 0,
+  };
+
+  if (sections && sections.length > 0) {
+    for (const sec of sections) {
+      for (const r of sec.rows) {
+        addRowToAccumulator(acc, r, activePeriodId, sec.sectionKey);
+      }
+    }
+  } else {
+    for (const r of rows || []) {
+      addRowToAccumulator(acc, r, activePeriodId);
+    }
+  }
+
+  const totalInflows = acc.ingresos + acc.ahorroInflows + acc.deudaInflows;
+  const totalOutflows = acc.egresos + acc.ahorroOutflows + acc.deudaOutflows;
+
+  return {
+    ingresos: acc.ingresos,
+    egresos: acc.egresos,
+    resultado: acc.ingresos - acc.egresos,
+    ahorros: acc.ahorroOutflows - acc.ahorroInflows,
+    deudas: acc.deudaOutflows - acc.deudaInflows,
+    margenLibre: totalInflows - totalOutflows,
+  };
+}
+
+function getAmountBadgeClass(isDirty: boolean, amount: number): string {
+  if (isDirty) {
+    return 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30 ring-1 ring-indigo-500/20';
+  }
+  if (amount === 0) {
+    return 'text-slate-400 bg-slate-100/60 dark:bg-slate-800/60';
+  }
+  return 'text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800';
+}
+
 export const BudgetMobileView: React.FC<BudgetMobileViewProps> = ({
   matrixData,
   summaryTotals,
@@ -184,93 +289,10 @@ export const BudgetMobileView: React.FC<BudgetMobileViewProps> = ({
   const isClosed = activePeriod?.status === 'CLOSED';
 
   // Compute 6 Quadrants & KPI Totals for active month if not provided by parent
-  const computedTotals = useMemo(() => {
-    if (!activePeriod) {
-      return {
-        ingresos: 0,
-        egresos: 0,
-        resultado: 0,
-        ahorros: 0,
-        deudas: 0,
-        margenLibre: 0,
-      };
-    }
-
-    const pId = activePeriod.id;
-    let ing = 0;
-    let egr = 0;
-    let ahorroOutflows = 0;
-    let ahorroInflows = 0;
-    let deudaOutflows = 0;
-    let deudaInflows = 0;
-
-    if (sections && sections.length > 0) {
-      for (const sec of sections) {
-        for (const r of sec.rows) {
-          if (r.isParent) continue;
-          const val = r.amounts[pId] || 0;
-          if (sec.sectionKey === BudgetMatrixSectionKey.INGRESOS) {
-            ing += val;
-          } else if (
-            sec.sectionKey === BudgetMatrixSectionKey.EGRESOS ||
-            sec.sectionKey === BudgetMatrixSectionKey.GASTOS_VIDA
-          ) {
-            egr += val;
-          } else if (sec.sectionKey === BudgetMatrixSectionKey.AHORRO_INVERSIONES) {
-            if (r.cashFlowDirection === CashFlowDirection.INGRESO_EFECTIVO) {
-              ahorroInflows += val;
-            } else {
-              ahorroOutflows += val;
-            }
-          } else if (sec.sectionKey === BudgetMatrixSectionKey.DEUDAS_FINANCIACION) {
-            if (r.cashFlowDirection === CashFlowDirection.INGRESO_EFECTIVO) {
-              deudaInflows += val;
-            } else {
-              deudaOutflows += val;
-            }
-          }
-        }
-      }
-    } else {
-      for (const r of rows || []) {
-        if (r.isParent) continue;
-        const val = r.amounts[pId] || 0;
-        if (r.accountType === 'INCOME') {
-          ing += val;
-        } else if (r.accountType === 'EXPENSE') {
-          egr += val;
-        } else if (r.accountType === 'ASSET') {
-          if (r.cashFlowDirection === CashFlowDirection.INGRESO_EFECTIVO) {
-            ahorroInflows += val;
-          } else {
-            ahorroOutflows += val;
-          }
-        } else {
-          if (r.cashFlowDirection === CashFlowDirection.INGRESO_EFECTIVO) {
-            deudaInflows += val;
-          } else {
-            deudaOutflows += val;
-          }
-        }
-      }
-    }
-
-    const resultado = ing - egr;
-    const netAhorros = ahorroOutflows - ahorroInflows;
-    const netDeudas = deudaOutflows - deudaInflows;
-    const totalInflows = ing + ahorroInflows + deudaInflows;
-    const totalOutflows = egr + ahorroOutflows + deudaOutflows;
-    const margenLibre = totalInflows - totalOutflows;
-
-    return {
-      ingresos: ing,
-      egresos: egr,
-      resultado,
-      ahorros: netAhorros,
-      deudas: netDeudas,
-      margenLibre,
-    };
-  }, [activePeriod, sections, rows]);
+  const computedTotals = useMemo(
+    () => computeMobileSummaryTotals(activePeriod?.id, sections, rows),
+    [activePeriod?.id, sections, rows],
+  );
 
   const activeTotals = summaryTotals || computedTotals;
 
@@ -504,13 +526,7 @@ export const BudgetMobileView: React.FC<BudgetMobileViewProps> = ({
 
                           <div className="flex items-center space-x-2 shrink-0 tabular-nums">
                             <span
-                              className={`text-xs px-2.5 py-1 rounded-lg font-bold ${
-                                isDirty
-                                  ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30 ring-1 ring-indigo-500/20'
-                                  : amount === 0
-                                    ? 'text-slate-400 bg-slate-100/60 dark:bg-slate-800/60'
-                                    : 'text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800'
-                              }`}
+                              className={`text-xs px-2.5 py-1 rounded-lg font-bold ${getAmountBadgeClass(isDirty, amount)}`}
                             >
                               {formatCurrency(amount, baseCurrency)}
                             </span>

@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { GetBudgetsSummaryUseCase } from '@/budgets/application/get-budgets-summary.use-case';
+import { GetBudgetsSummaryUseCase } from '@/budgets/application/use-cases/get-budgets-summary.use-case';
 import { BudgetAnalyticsQueryPort } from '@/budgets/application/ports/budget-analytics-query.port';
 import { BudgetRepository } from '@/budgets/domain/repositories/budget.repository';
 import { TransactionManager } from '@/shared/application/ports/transaction-manager.port';

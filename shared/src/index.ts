@@ -176,7 +176,7 @@ export enum AccountStatus {
   ACTIVE = 'ACTIVE',
   INACTIVE = 'INACTIVE',
 }
-export const AccountStatusSchema = z.nativeEnum(AccountStatus);
+export const AccountStatusSchema = z.enum(AccountStatus);
 
 export const SystemRoleSchema = z.enum([
   'NET_INCOME',
@@ -207,7 +207,7 @@ export const AccountType = {
   EXPENSE: 'EXPENSE',
 } as const;
 export type AccountType = (typeof AccountType)[keyof typeof AccountType];
-export const AccountTypeSchema = z.nativeEnum(AccountType);
+export const AccountTypeSchema = z.enum(AccountType);
 
 // Create Account Request Schema
 export const CreateAccountRequestSchema = z.object({
@@ -216,7 +216,7 @@ export const CreateAccountRequestSchema = z.object({
   currencyId: z.string().uuid(),
   parentId: z.string().uuid().optional().nullable(),
   isCashOrBank: z.boolean().optional(),
-  metadata: z.record(z.any()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
   systemRole: SystemRoleSchema.nullable().optional(),
   initialBalance: z.number().optional(),
 });
@@ -247,7 +247,7 @@ export enum TransactionMode {
   QUICK = 'QUICK',
   FREE_JOURNAL = 'FREE_JOURNAL',
 }
-export const TransactionModeSchema = z.nativeEnum(TransactionMode);
+export const TransactionModeSchema = z.enum(TransactionMode);
 
 // Operation template for Quick Transaction
 export enum QuickOperationType {
@@ -255,7 +255,7 @@ export enum QuickOperationType {
   INCOME = 'INCOME',
   TRANSFER = 'TRANSFER',
 }
-export const QuickOperationTypeSchema = z.nativeEnum(QuickOperationType);
+export const QuickOperationTypeSchema = z.enum(QuickOperationType);
 
 // Journal Entry Request Schema
 export const JournalEntryRequestSchema = z.object({
@@ -342,7 +342,7 @@ export enum CashFlowDirection {
   EGRESO_EFECTIVO = 'EGRESO_EFECTIVO',
 }
 
-export const CashFlowDirectionSchema = z.nativeEnum(CashFlowDirection);
+export const CashFlowDirectionSchema = z.enum(CashFlowDirection);
 
 // Budget Planning Matrix & Execution Control
 export enum BudgetDriverType {
@@ -353,7 +353,7 @@ export enum BudgetDriverType {
   PRIOR_YEAR_ACTUAL = 'PRIOR_YEAR_ACTUAL',
 }
 
-export const BudgetDriverTypeSchema = z.nativeEnum(BudgetDriverType);
+export const BudgetDriverTypeSchema = z.enum(BudgetDriverType);
 
 export enum FlowIntention {
   PAY = 'PAY',
@@ -363,7 +363,7 @@ export enum FlowIntention {
   DIVEST = 'DIVEST',
 }
 
-export const FlowIntentionSchema = z.nativeEnum(FlowIntention).nullable().optional();
+export const FlowIntentionSchema = z.enum(FlowIntention).nullable().optional();
 
 export enum BudgetGaugeStatus {
   NORMAL = 'NORMAL',
@@ -371,7 +371,7 @@ export enum BudgetGaugeStatus {
   OVERBUDGET = 'OVERBUDGET',
 }
 
-export const BudgetGaugeStatusSchema = z.nativeEnum(BudgetGaugeStatus);
+export const BudgetGaugeStatusSchema = z.enum(BudgetGaugeStatus);
 
 export { BudgetGaugeStatus as GaugeStatus };
 export { BudgetGaugeStatusSchema as GaugeStatusSchema };
@@ -386,7 +386,7 @@ export enum BudgetMatrixSectionKey {
   FINANCIAMIENTO_AHORRO = 'FINANCIAMIENTO_AHORRO',
 }
 
-export const BudgetMatrixSectionKeySchema = z.nativeEnum(BudgetMatrixSectionKey);
+export const BudgetMatrixSectionKeySchema = z.enum(BudgetMatrixSectionKey);
 
 export const MatrixCellUpdateSchema = z.object({
   periodId: z.string().uuid(),
@@ -672,7 +672,7 @@ const REAUTH_CREDENTIAL_REQUIRED_MESSAGE =
 
 export const FactoryResetRequestSchema = ReauthCredentialsBaseSchema.extend({
   confirmationPhrase: z.literal(FACTORY_RESET_PHRASE, {
-    errorMap: () => ({ message: `Debe escribir exactamente "${FACTORY_RESET_PHRASE}"` }),
+    error: `Debe escribir exactamente "${FACTORY_RESET_PHRASE}"`,
   }),
 }).refine(hasReauthCredential, {
   message: REAUTH_CREDENTIAL_REQUIRED_MESSAGE,
@@ -782,7 +782,7 @@ export const ONBOARDING_DEFAULT_CATEGORIES: Array<{
 export const DangerZoneResponseSchema = z.object({
   success: z.boolean(),
   message: z.string(),
-  action: z.nativeEnum(DangerZoneAction),
+  action: z.enum(DangerZoneAction),
   timestamp: z.string().datetime(),
 });
 
@@ -829,13 +829,13 @@ export enum RecurringFrequency {
   BIWEEKLY = 'BIWEEKLY',
   ANNUALLY = 'ANNUALLY',
 }
-export const RecurringFrequencySchema = z.nativeEnum(RecurringFrequency);
+export const RecurringFrequencySchema = z.enum(RecurringFrequency);
 
 export enum FlowType {
   INFLOW = 'INFLOW',
   OUTFLOW = 'OUTFLOW',
 }
-export const FlowTypeSchema = z.nativeEnum(FlowType);
+export const FlowTypeSchema = z.enum(FlowType);
 
 export const CreateRecurringScheduleRequestSchema = z.object({
   name: z.string().min(1).max(100),
@@ -845,7 +845,7 @@ export const CreateRecurringScheduleRequestSchema = z.object({
   dueDay: z.number().int().min(1).max(31),
   accountId: z.string().uuid(),
   categoryId: z.string().uuid(),
-  metadata: z.record(z.any()).optional().nullable(),
+  metadata: z.record(z.string(), z.unknown()).optional().nullable(),
 });
 
 export type CreateRecurringScheduleRequest = z.infer<typeof CreateRecurringScheduleRequestSchema>;
@@ -859,7 +859,7 @@ export const UpdateRecurringScheduleRequestSchema = z.object({
   accountId: z.string().uuid().optional(),
   categoryId: z.string().uuid().optional(),
   isActive: z.boolean().optional(),
-  metadata: z.record(z.any()).optional().nullable(),
+  metadata: z.record(z.string(), z.unknown()).optional().nullable(),
 });
 
 export type UpdateRecurringScheduleRequest = z.infer<typeof UpdateRecurringScheduleRequestSchema>;
@@ -1034,21 +1034,21 @@ export const CreateCommitmentRequestSchema = z
     const sum = data.installments.reduce((acc, item) => acc + item.amount, 0);
     if (Math.abs(sum - data.totalAmount) > 0.01) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'La suma de las cuotas debe coincidir con el monto total del compromiso',
         path: ['installments'],
       });
     }
     if (data.originType === 'CATEGORY' && !data.categoryAccountId) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Debe seleccionar una categoría para el origen CATEGORY',
         path: ['categoryAccountId'],
       });
     }
     if (data.originType === 'CASH_TRANSFER' && !data.cashAccountId) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Debe seleccionar una cuenta de efectivo/banco para el origen CASH_TRANSFER',
         path: ['cashAccountId'],
       });
@@ -1236,7 +1236,7 @@ const validateUniqueLoanColumnsAndInstallments = (
   for (const col of data.chargeColumns || []) {
     if (seenKeys.has(col.clientKey)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: `Columna duplicada: ${col.clientKey}`,
         path: ['chargeColumns'],
       });
@@ -1248,7 +1248,7 @@ const validateUniqueLoanColumnsAndInstallments = (
   for (const inst of data.installments) {
     if (seenNumbers.has(inst.installmentNumber)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: `Número de cuota duplicado: #${inst.installmentNumber}`,
         path: ['installments'],
       });
@@ -1284,7 +1284,7 @@ export const CreateLoanRequestSchema = z
   .superRefine((data, ctx) => {
     if (data.openingMode === 'NEW' && !data.disbursementAccountId) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Debe seleccionar la cuenta bancaria donde ingresó el desembolso',
         path: ['disbursementAccountId'],
       });
@@ -1326,7 +1326,7 @@ export const PayLoanInstallmentRequestSchema = z
     );
     if (data.allocatedPrincipal + chargesSum + extraSum <= 0) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'El total pagado debe ser mayor a 0',
         path: ['allocatedPrincipal'],
       });
@@ -1344,14 +1344,14 @@ export const LoanCapitalAdjustmentInputSchema = z
   .superRefine((data, ctx) => {
     if (data.type === 'CASH_TRANSFER' && !data.cashAccountId) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Debe seleccionar una cuenta bancaria o de efectivo para el ajuste',
         path: ['cashAccountId'],
       });
     }
     if (data.type === 'CATEGORY' && !data.categoryAccountId) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Debe seleccionar una categoría de Ingreso o Gasto para el ajuste',
         path: ['categoryAccountId'],
       });
@@ -1602,6 +1602,45 @@ export interface LoansListResponse {
 export interface DeleteLoanResponse {
   success: boolean;
   action: 'DELETED';
+}
+
+export type ForecastPeriodStatus = 'REAL' | 'ACTUAL' | 'PROYECTADO';
+
+export interface CashFlowAccountForecast {
+  accountId: string;
+  accountName: string;
+  accountType: 'INCOME' | 'EXPENSE' | 'ASSET' | 'LIABILITY' | 'EQUITY';
+  systemRole?: string | null;
+  parentId: string | null;
+  values: Record<string, number>;
+  inflowValues: Record<string, number>;
+  outflowValues: Record<string, number>;
+  contactBreakdown?: VirtualContactSubRow[];
+}
+
+export interface CashFlowMonthForecast {
+  periodId: string;
+  periodName: string;
+  status: string;
+  initialCash: number;
+  ingresosOperativos: number;
+  entradasActivoPasivo: number;
+  totalEntradas: number;
+  egresosOperativos: number;
+  salidasActivoPasivo: number;
+  totalSalidas: number;
+  netFlow: number;
+  finalCash: number;
+  isReal: boolean;
+  isCurrent: boolean;
+  periodStatus: ForecastPeriodStatus;
+}
+
+export interface CashFlowStatementForecastReport {
+  fiscalYearName: string;
+  periodRange: string;
+  months: CashFlowMonthForecast[];
+  accounts: CashFlowAccountForecast[];
 }
 
 export * from './account-policies';

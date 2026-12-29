@@ -11,7 +11,7 @@ import {
   LoanInstallmentWithParent,
   LoanPaymentAllocation,
   LoanTransactionRef,
-} from '../../../domain/loan.model';
+} from '../../../domain/models/loan.model';
 import {
   CreateLoanPaymentAllocationInput,
   CreateLoanRecordInput,

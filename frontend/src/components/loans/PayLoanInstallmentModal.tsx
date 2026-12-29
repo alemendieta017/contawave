@@ -272,6 +272,12 @@ export default function PayLoanInstallmentModal({
     setExtraCharges((prev) => prev.filter((item) => item.key !== key));
   };
 
+  const updateExtraChargeAccount = (key: string, accountId: string) => {
+    setExtraCharges((prev) =>
+      prev.map((item) => (item.key === key ? { ...item, expenseAccountId: accountId } : item)),
+    );
+  };
+
   const handleRestorePlanned = () => {
     const { included, rawMap } = computeInitialChargeState();
     setPrincipalRaw(installment.pendingPrincipal > 0 ? String(installment.pendingPrincipal) : '0');
@@ -668,21 +674,17 @@ export default function PayLoanInstallmentModal({
                           prioritizeFinancialExpenses={true}
                           label="Categoría del cargo"
                           baseCurrency={currencyInfo}
-                          onQuickCreateAccount={(initialName, suggestedType) =>
+                          onQuickCreateAccount={(initialName, suggestedType) => {
+                            const ecKey = ec.key;
+                            const onCreated = (newId: string) =>
+                              updateExtraChargeAccount(ecKey, newId);
                             setQuickCreateOpen({
                               initialName,
                               initialType: suggestedType || AccountType.EXPENSE,
                               isCashOrBank: false,
-                              onCreated: (newId) =>
-                                setExtraCharges((prev) =>
-                                  prev.map((item) =>
-                                    item.key === ec.key
-                                      ? { ...item, expenseAccountId: newId }
-                                      : item,
-                                  ),
-                                ),
-                            })
-                          }
+                              onCreated,
+                            });
+                          }}
                           renderTrigger={({ open }) => (
                             <button
                               type="button"

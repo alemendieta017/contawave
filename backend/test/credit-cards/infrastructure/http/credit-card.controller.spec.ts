@@ -1,21 +1,21 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { CloseOrAdjustStatementUseCase } from '@/credit-cards/application/close-or-adjust-statement.use-case';
-import { CreateCreditCardUseCase } from '@/credit-cards/application/create-credit-card.use-case';
-import { CreateInstallmentPlanUseCase } from '@/credit-cards/application/create-installment-plan.use-case';
-import { DecayInstallmentPlanUseCase } from '@/credit-cards/application/decay-installment-plan.use-case';
-import { DeleteCreditCardUseCase } from '@/credit-cards/application/delete-credit-card.use-case';
-import { DeleteInstallmentPlanUseCase } from '@/credit-cards/application/delete-installment-plan.use-case';
-import { GetCreditCardPaymentPlanUseCase } from '@/credit-cards/application/get-credit-card-payment-plan.use-case';
-import { GetCreditCardsUseCase } from '@/credit-cards/application/get-credit-cards.use-case';
-import { RecordCreditCardPaymentUseCase } from '@/credit-cards/application/record-credit-card-payment.use-case';
-import { RecordCreditCardRefundUseCase } from '@/credit-cards/application/record-credit-card-refund.use-case';
-import { RefundInstallmentPlanUseCase } from '@/credit-cards/application/refund-installment-plan.use-case';
-import { SetTransactionCycleOverrideUseCase } from '@/credit-cards/application/set-transaction-cycle-override.use-case';
-import { ToggleArchiveCreditCardUseCase } from '@/credit-cards/application/toggle-archive-credit-card.use-case';
-import { UndoInstallmentPlanTerminationUseCase } from '@/credit-cards/application/undo-installment-plan-termination.use-case';
-import { UpdateCreditCardUseCase } from '@/credit-cards/application/update-credit-card.use-case';
-import { UpdateInstallmentPlanUseCase } from '@/credit-cards/application/update-installment-plan.use-case';
-import { UpsertCreditCardPaymentPlanUseCase } from '@/credit-cards/application/upsert-credit-card-payment-plan.use-case';
+import { CloseOrAdjustStatementUseCase } from '@/credit-cards/application/use-cases/close-or-adjust-statement.use-case';
+import { CreateCreditCardUseCase } from '@/credit-cards/application/use-cases/create-credit-card.use-case';
+import { CreateInstallmentPlanUseCase } from '@/credit-cards/application/use-cases/create-installment-plan.use-case';
+import { DecayInstallmentPlanUseCase } from '@/credit-cards/application/use-cases/decay-installment-plan.use-case';
+import { DeleteCreditCardUseCase } from '@/credit-cards/application/use-cases/delete-credit-card.use-case';
+import { DeleteInstallmentPlanUseCase } from '@/credit-cards/application/use-cases/delete-installment-plan.use-case';
+import { GetCreditCardPaymentPlanUseCase } from '@/credit-cards/application/use-cases/get-credit-card-payment-plan.use-case';
+import { GetCreditCardsUseCase } from '@/credit-cards/application/use-cases/get-credit-cards.use-case';
+import { RecordCreditCardPaymentUseCase } from '@/credit-cards/application/use-cases/record-credit-card-payment.use-case';
+import { RecordCreditCardRefundUseCase } from '@/credit-cards/application/use-cases/record-credit-card-refund.use-case';
+import { RefundInstallmentPlanUseCase } from '@/credit-cards/application/use-cases/refund-installment-plan.use-case';
+import { SetTransactionCycleOverrideUseCase } from '@/credit-cards/application/use-cases/set-transaction-cycle-override.use-case';
+import { ToggleArchiveCreditCardUseCase } from '@/credit-cards/application/use-cases/toggle-archive-credit-card.use-case';
+import { UndoInstallmentPlanTerminationUseCase } from '@/credit-cards/application/use-cases/undo-installment-plan-termination.use-case';
+import { UpdateCreditCardUseCase } from '@/credit-cards/application/use-cases/update-credit-card.use-case';
+import { UpdateInstallmentPlanUseCase } from '@/credit-cards/application/use-cases/update-installment-plan.use-case';
+import { UpsertCreditCardPaymentPlanUseCase } from '@/credit-cards/application/use-cases/upsert-credit-card-payment-plan.use-case';
 import { CreditCardController } from '@/credit-cards/infrastructure/http/credit-card.controller';
 
 describe('CreditCardController', () => {

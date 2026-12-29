@@ -1,4 +1,4 @@
-FROM node:24-alpine AS builder
+FROM node:26-alpine AS builder
 
 WORKDIR /app
 
@@ -9,7 +9,7 @@ COPY backend/package.json ./backend/
 COPY frontend/package.json ./frontend/
 
 # Install all dependencies for build
-RUN --mount=type=cache,target=/root/.npm npm ci --legacy-peer-deps
+RUN --mount=type=cache,target=/root/.npm npm ci
 
 # Copy shared workspace and build it
 COPY shared/ ./shared/
@@ -20,7 +20,7 @@ COPY backend/ ./backend/
 RUN npm run build --workspace=backend
 
 # Production runner stage
-FROM node:24-alpine AS runner
+FROM node:26-alpine AS runner
 
 WORKDIR /app
 
@@ -33,7 +33,7 @@ COPY backend/package.json ./backend/
 COPY frontend/package.json ./frontend/
 
 # Install production dependencies only
-RUN --mount=type=cache,target=/root/.npm npm ci --legacy-peer-deps --omit=dev
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev
 
 # Copy built code from builder
 COPY --from=builder /app/shared ./shared

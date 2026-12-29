@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { GetCategoryStatisticsUseCase } from '@/reports/application/get-category-statistics.use-case';
+import { GetCategoryStatisticsUseCase } from '@/reports/application/use-cases/get-category-statistics.use-case';
 import { ReportsQueryPort } from '@/reports/application/ports/reports-query.port';
 import { TransactionManager } from '@/shared/application/ports/transaction-manager.port';
 

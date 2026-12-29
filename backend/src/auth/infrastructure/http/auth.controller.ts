@@ -15,11 +15,15 @@ import {
   DomainException,
   DomainUnauthorizedException,
 } from '../../../shared/domain/exceptions/domain.exception';
-import { AuthService } from '../../application/auth.service';
-import type { RefreshTokenMetadata } from '../../application/refresh-token.service';
-import { User } from '../../domain/user.model';
-import { REFRESH_COOKIE_NAME, setRefreshCookie, clearRefreshCookie } from './auth-cookie.helper';
-import { CurrentUser } from './current-user.decorator';
+import { AuthService } from '../../application/services/auth.service';
+import type { RefreshTokenMetadata } from '../../application/services/refresh-token.service';
+import { User } from '../../domain/models/user.model';
+import {
+  REFRESH_COOKIE_NAME,
+  setRefreshCookie,
+  clearRefreshCookie,
+} from './helpers/auth-cookie.helper';
+import { CurrentUser } from './decorators/current-user.decorator';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { GoogleAuthDto } from './dto/google-auth.dto';
@@ -27,7 +31,7 @@ import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { SetPasswordDto } from './dto/set-password.dto';
-import { JwtAuthGuard } from './jwt-auth.guard';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
 @Controller(['api/v1/auth', 'api/auth'])
 export class AuthController {

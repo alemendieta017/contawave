@@ -8,7 +8,7 @@ import {
   CommitmentInstallment,
   CommitmentSettlement,
   ScheduledCommitmentInstallment,
-} from '../commitment.model';
+} from '../models/commitment.model';
 
 export interface CreateCommitmentInput {
   userId: string;

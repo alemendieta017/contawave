@@ -1,19 +1,19 @@
-import type { VirtualContactSubRow } from '@sistema-contable/shared';
+import type {
+  CashFlowAccountForecast,
+  ForecastPeriodStatus,
+  VirtualContactSubRow,
+} from '@sistema-contable/shared';
 
 export type ForecastReportType = 'CASH_FLOW' | 'INCOME_STATEMENT';
 export type ForecastFlowFilter = 'CASH_IN' | 'CASH_OUT' | 'DEFAULT';
 
-export interface AccountForecastItem {
-  accountId: string;
-  accountName: string;
-  accountType: 'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'EXPENSE';
-  systemRole?: string | null;
-  parentId: string | null;
-  values: { [periodId: string]: number };
-  inflowValues?: { [periodId: string]: number };
-  outflowValues?: { [periodId: string]: number };
-  contactBreakdown?: VirtualContactSubRow[];
-}
+export type AccountForecastItem = Omit<
+  CashFlowAccountForecast,
+  'inflowValues' | 'outflowValues'
+> & {
+  inflowValues?: Record<string, number>;
+  outflowValues?: Record<string, number>;
+};
 
 export interface MonthForecastItem {
   periodId: string;
@@ -21,7 +21,7 @@ export interface MonthForecastItem {
   status?: string;
   isReal: boolean;
   isCurrent?: boolean;
-  periodStatus?: 'REAL' | 'ACTUAL' | 'PROYECTADO';
+  periodStatus?: ForecastPeriodStatus;
   // Cash flow fields
   initialCash?: number;
   ingresosOperativos?: number;
@@ -85,20 +85,34 @@ export function formatMonthHeader(periodName: string): { label: string; year: st
   return { label, year };
 }
 
+const PERIOD_BADGE_META: Record<ForecastPeriodStatus, { badgeClass: string; badgeLabel: string }> =
+  {
+    REAL: {
+      badgeClass: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
+      badgeLabel: 'Real',
+    },
+    ACTUAL: {
+      badgeClass: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30',
+      badgeLabel: 'Actual',
+    },
+    PROYECTADO: {
+      badgeClass: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30',
+      badgeLabel: 'Proyectado',
+    },
+  };
+
+function resolvePeriodStatus(month?: MonthForecastItem): ForecastPeriodStatus {
+  if (month?.periodStatus) return month.periodStatus;
+  if (month?.isReal) return 'REAL';
+  if (month?.isCurrent) return 'ACTUAL';
+  return 'PROYECTADO';
+}
+
 export function getPeriodBadgeMeta(month?: MonthForecastItem): {
   badgeClass: string;
   badgeLabel: string;
 } {
-  const status =
-    month?.periodStatus ?? (month?.isReal ? 'REAL' : month?.isCurrent ? 'ACTUAL' : 'PROYECTADO');
-  const badgeClass =
-    status === 'REAL'
-      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-      : status === 'ACTUAL'
-        ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
-        : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30';
-  const badgeLabel = status === 'REAL' ? 'Real' : status === 'ACTUAL' ? 'Actual' : 'Proyectado';
-  return { badgeClass, badgeLabel };
+  return PERIOD_BADGE_META[resolvePeriodStatus(month)];
 }
 
 export function hasAccountChildren(accounts: AccountForecastItem[], accId: string): boolean {
@@ -133,6 +147,37 @@ export function getContactSubRows(
   });
 }
 
+function resolveBalanceInflow(acc: AccountForecastItem, periodId: string, rawVal: number): number {
+  if (acc.inflowValues !== undefined) return acc.inflowValues[periodId] || 0;
+  return Math.max(0, rawVal);
+}
+
+function resolveBalanceOutflow(acc: AccountForecastItem, periodId: string, rawVal: number): number {
+  if (acc.outflowValues !== undefined) return Math.abs(acc.outflowValues[periodId] || 0);
+  return rawVal < 0 ? Math.abs(rawVal) : 0;
+}
+
+function resolveAccountFlowValue(
+  acc: AccountForecastItem,
+  periodId: string,
+  flowFilter: ForecastFlowFilter,
+): number | null {
+  const rawVal = acc.values[periodId] || 0;
+  const isBalanceAccount = acc.accountType === 'ASSET' || acc.accountType === 'LIABILITY';
+
+  if (flowFilter === 'CASH_IN') {
+    if (acc.systemRole === 'ACCOUNTS_PAYABLE') return null;
+    return isBalanceAccount ? resolveBalanceInflow(acc, periodId, rawVal) : rawVal;
+  }
+
+  if (flowFilter === 'CASH_OUT') {
+    if (acc.systemRole === 'ACCOUNTS_RECEIVABLE') return null;
+    return isBalanceAccount ? resolveBalanceOutflow(acc, periodId, rawVal) : rawVal;
+  }
+
+  return rawVal;
+}
+
 export function getSubtreeValue(
   accounts: AccountForecastItem[],
   accId: string,
@@ -142,30 +187,14 @@ export function getSubtreeValue(
   const acc = accounts.find((a) => a.accountId === accId);
   if (!acc) return 0;
 
-  let val = acc.values[periodId] || 0;
-
-  if (flowFilter === 'CASH_IN') {
-    if (acc.systemRole === 'ACCOUNTS_PAYABLE') return 0;
-    if (acc.accountType === 'ASSET' || acc.accountType === 'LIABILITY') {
-      val = acc.inflowValues !== undefined ? acc.inflowValues[periodId] || 0 : val > 0 ? val : 0;
-    }
-  } else if (flowFilter === 'CASH_OUT') {
-    if (acc.systemRole === 'ACCOUNTS_RECEIVABLE') return 0;
-    if (acc.accountType === 'ASSET' || acc.accountType === 'LIABILITY') {
-      val =
-        acc.outflowValues !== undefined
-          ? Math.abs(acc.outflowValues[periodId] || 0)
-          : val < 0
-            ? Math.abs(val)
-            : 0;
-    }
-  }
+  const val = resolveAccountFlowValue(acc, periodId, flowFilter);
+  if (val === null) return 0;
 
   const children = accounts.filter((a) => a.parentId === accId);
-  let childrenSum = 0;
-  children.forEach((child) => {
-    childrenSum += getSubtreeValue(accounts, child.accountId, periodId, flowFilter);
-  });
+  const childrenSum = children.reduce(
+    (sum, child) => sum + getSubtreeValue(accounts, child.accountId, periodId, flowFilter),
+    0,
+  );
 
   return val + childrenSum;
 }

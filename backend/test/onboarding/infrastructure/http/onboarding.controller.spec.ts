@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { User } from '@/auth/domain/user.model';
-import { CompleteOnboardingUseCase } from '@/onboarding/application/complete-onboarding.use-case';
+import { User } from '@/auth/domain/models/user.model';
+import { CompleteOnboardingUseCase } from '@/onboarding/application/use-cases/complete-onboarding.use-case';
 import { OnboardingController } from '@/onboarding/infrastructure/http/onboarding.controller';
 
 describe('OnboardingController', () => {

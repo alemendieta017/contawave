@@ -354,51 +354,59 @@ export default function AccountsPage() {
 
       {/* Grouped Account Tables */}
       {summary &&
-        (filteredAccounts.length > 0 ? (
-          <div className="space-y-4">
-            {hasNoUserFinancialAccounts && renderEmptyAccountsPrompt(true)}
-            <AccountsList
-              accounts={filteredAccounts}
-              activeTab="FINANCIAL"
-              onDelete={handleDeleteAccount}
-              deletingId={deletingId}
-              onToggleCashOrBank={handleToggleCashOrBank}
-              onReactivate={handleReactivateAccount}
-              onDeactivate={handleDeactivateAccount}
-              reactivatingId={reactivatingId}
-              deactivatingId={deactivatingId}
-              onAccountClick={(acc) => {
-                router.push(`/transactions?accountId=${acc.id}`);
-              }}
-              onEdit={(acc) => {
-                setAccountToEdit(acc);
-                setShowAddModal(true);
-              }}
-              onAdjustBalance={(acc) => {
-                setAccountToAdjust(acc);
-              }}
-              onEditCreditCardBalance={(acc) => {
-                void handleEditCreditCardBalance(acc);
-              }}
-              loadingCreditCardId={loadingCreditCardId}
-              onAddSubaccount={(parent) => {
-                setSubaccountParent(parent);
-                setShowAddModal(true);
-              }}
-            />
-          </div>
-        ) : searchQuery.trim().length > 0 ? (
-          <div className="text-center py-12 bg-card text-card-foreground rounded-xl border border-border shadow-xs">
-            <p className="text-sm font-semibold text-foreground">
-              No encontramos cuentas que coincidan con &quot;{searchQuery}&quot;
-            </p>
-            <p className="text-xs text-muted-foreground mt-1">
-              Prueba con otro término de búsqueda.
-            </p>
-          </div>
-        ) : (
-          renderEmptyAccountsPrompt(false)
-        ))}
+        (() => {
+          if (filteredAccounts.length > 0) {
+            return (
+              <div className="space-y-4">
+                {hasNoUserFinancialAccounts && renderEmptyAccountsPrompt(true)}
+                <AccountsList
+                  accounts={filteredAccounts}
+                  activeTab="FINANCIAL"
+                  onDelete={handleDeleteAccount}
+                  deletingId={deletingId}
+                  onToggleCashOrBank={handleToggleCashOrBank}
+                  onReactivate={handleReactivateAccount}
+                  onDeactivate={handleDeactivateAccount}
+                  reactivatingId={reactivatingId}
+                  deactivatingId={deactivatingId}
+                  onAccountClick={(acc) => {
+                    router.push(`/transactions?accountId=${acc.id}`);
+                  }}
+                  onEdit={(acc) => {
+                    setAccountToEdit(acc);
+                    setShowAddModal(true);
+                  }}
+                  onAdjustBalance={(acc) => {
+                    setAccountToAdjust(acc);
+                  }}
+                  onEditCreditCardBalance={(acc) => {
+                    void handleEditCreditCardBalance(acc);
+                  }}
+                  loadingCreditCardId={loadingCreditCardId}
+                  onAddSubaccount={(parent) => {
+                    setSubaccountParent(parent);
+                    setShowAddModal(true);
+                  }}
+                />
+              </div>
+            );
+          }
+
+          if (searchQuery.trim().length > 0) {
+            return (
+              <div className="text-center py-12 bg-card text-card-foreground rounded-xl border border-border shadow-xs">
+                <p className="text-sm font-semibold text-foreground">
+                  No encontramos cuentas que coincidan con &quot;{searchQuery}&quot;
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Prueba con otro término de búsqueda.
+                </p>
+              </div>
+            );
+          }
+
+          return renderEmptyAccountsPrompt(false);
+        })()}
 
       {/* Account Add / Edit Modal */}
       {showAddModal && (

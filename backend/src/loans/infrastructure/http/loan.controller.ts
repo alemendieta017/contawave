@@ -18,15 +18,15 @@ import {
   UpdateLoanPlanRequest,
   UpdateLoanPlanRequestSchema,
 } from '@sistema-contable/shared';
-import { CurrentUser } from '../../../auth/infrastructure/http/current-user.decorator';
-import { JwtAuthGuard } from '../../../auth/infrastructure/http/jwt-auth.guard';
-import { ZodValidationPipe } from '../../../shared/infrastructure/http/zod-validation.pipe';
-import { CreateLoanUseCase } from '../../application/create-loan.use-case';
-import { DeleteLoanPaymentUseCase } from '../../application/delete-loan-payment.use-case';
-import { DeleteLoanUseCase } from '../../application/delete-loan.use-case';
-import { GetLoansUseCase } from '../../application/get-loans.use-case';
-import { PayLoanInstallmentUseCase } from '../../application/pay-loan-installment.use-case';
-import { UpdateLoanPlanUseCase } from '../../application/update-loan-plan.use-case';
+import { CurrentUser } from '../../../auth/infrastructure/http/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../../../auth/infrastructure/http/guards/jwt-auth.guard';
+import { ZodValidationPipe } from '../../../shared/infrastructure/http/pipes/zod-validation.pipe';
+import { CreateLoanUseCase } from '../../application/use-cases/create-loan.use-case';
+import { DeleteLoanPaymentUseCase } from '../../application/use-cases/delete-loan-payment.use-case';
+import { DeleteLoanUseCase } from '../../application/use-cases/delete-loan.use-case';
+import { GetLoansUseCase } from '../../application/use-cases/get-loans.use-case';
+import { PayLoanInstallmentUseCase } from '../../application/use-cases/pay-loan-installment.use-case';
+import { UpdateLoanPlanUseCase } from '../../application/use-cases/update-loan-plan.use-case';
 
 interface AuthenticatedUser {
   id: string;

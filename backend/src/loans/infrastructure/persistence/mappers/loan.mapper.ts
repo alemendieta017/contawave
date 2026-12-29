@@ -6,7 +6,7 @@ import {
   LoanInstallment,
   LoanInstallmentWithParent,
   LoanPaymentAllocation,
-} from '../../../domain/loan.model';
+} from '../../../domain/models/loan.model';
 import { LoanChargeColumnEntity } from '../entities/loan-charge-column.entity';
 import { LoanInstallmentEntity } from '../entities/loan-installment.entity';
 import { LoanPaymentAllocationEntity } from '../entities/loan-payment-allocation.entity';

@@ -1,14 +1,17 @@
-import 'dotenv/config';
+import { config } from 'dotenv';
+config({ quiet: true });
 import { NestFactory } from '@nestjs/core';
+import { ExpressAdapter, type NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { ValidationPipe, Logger } from '@nestjs/common';
-import * as cookieParser from 'cookie-parser';
+import cookieParser from 'cookie-parser';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
   logger.log('Starting NestJS application bootstrap...');
 
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, new ExpressAdapter());
+  app.set('query parser', 'extended');
   app.use(cookieParser());
 
   const rawOrigins = process.env.CORS_ORIGIN || process.env.APP_URL || 'http://localhost:3000';

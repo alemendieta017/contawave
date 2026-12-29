@@ -37,12 +37,18 @@ export interface ForecastReportWorkspaceProps {
   type: ForecastReportType;
 }
 
+const VIEW_MODE_MONTH_DELTA: Record<Exclude<ViewMode, 'annual'>, number> = {
+  monthly: 1,
+  four_months: 4,
+  six_months: 6,
+};
+
 function shiftYearMonth(yearMonth: string, mode: ViewMode, direction: -1 | 1): string {
   const [year, month] = yearMonth.split('-').map(Number);
   if (mode === 'annual') {
     return `${year + direction}-01`;
   }
-  const delta = mode === 'six_months' ? 6 : mode === 'four_months' ? 4 : 1;
+  const delta = VIEW_MODE_MONTH_DELTA[mode];
   let newMonth = month + delta * direction;
   let newYear = year;
   if (newMonth <= 0) {
@@ -149,7 +155,8 @@ export function ForecastReportWorkspace({ type }: ForecastReportWorkspaceProps) 
   const displayMonths = useMemo(() => {
     if (viewMode === 'monthly') {
       const matching = months.filter((m) => m.periodName === currentYearMonth);
-      return matching.length > 0 ? matching : months.length > 0 ? [months[0]] : [];
+      if (matching.length > 0) return matching;
+      return months.length > 0 ? [months[0]] : [];
     }
     return months;
   }, [months, viewMode, currentYearMonth]);
@@ -209,6 +216,38 @@ export function ForecastReportWorkspace({ type }: ForecastReportWorkspaceProps) 
   const loadingLabel = isCashFlow
     ? 'Generando caja proyectada...'
     : 'Generando resultados proyectados...';
+
+  const renderMainContent = () => {
+    if (isLoading) {
+      return (
+        <div className="flex items-center justify-center h-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl">
+          <div className="flex flex-col items-center space-y-2">
+            <RefreshCw className="w-6 h-6 text-indigo-500 animate-spin" />
+            <span className="text-xs font-semibold text-slate-400">{loadingLabel}</span>
+          </div>
+        </div>
+      );
+    }
+    if (isMobile) {
+      return (
+        <ForecastMobileView
+          type={type}
+          months={months}
+          accounts={accounts}
+          activePeriodName={currentYearMonth}
+          baseCurrency={baseCurrency}
+        />
+      );
+    }
+    return (
+      <ForecastMatrixGrid
+        type={type}
+        months={displayMonths}
+        accounts={accounts}
+        baseCurrency={baseCurrency}
+      />
+    );
+  };
 
   return (
     <div className="flex flex-col h-full w-full p-2 sm:p-4 space-y-3 font-sans overflow-hidden">
@@ -401,31 +440,7 @@ export function ForecastReportWorkspace({ type }: ForecastReportWorkspaceProps) 
       )}
 
       {/* 3. Main Content: Mobile View or Desktop Grid */}
-      <div className="flex-1 w-full min-h-0 overflow-hidden">
-        {isLoading ? (
-          <div className="flex items-center justify-center h-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl">
-            <div className="flex flex-col items-center space-y-2">
-              <RefreshCw className="w-6 h-6 text-indigo-500 animate-spin" />
-              <span className="text-xs font-semibold text-slate-400">{loadingLabel}</span>
-            </div>
-          </div>
-        ) : isMobile ? (
-          <ForecastMobileView
-            type={type}
-            months={months}
-            accounts={accounts}
-            activePeriodName={currentYearMonth}
-            baseCurrency={baseCurrency}
-          />
-        ) : (
-          <ForecastMatrixGrid
-            type={type}
-            months={displayMonths}
-            accounts={accounts}
-            baseCurrency={baseCurrency}
-          />
-        )}
-      </div>
+      <div className="flex-1 w-full min-h-0 overflow-hidden">{renderMainContent()}</div>
     </div>
   );
 }

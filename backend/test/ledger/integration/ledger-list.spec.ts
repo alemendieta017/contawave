@@ -1,9 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { UserCurrencyService } from '@/currencies/application/user-currency.service';
-import { CreateTransactionUseCase } from '@/ledger/application/create-transaction.use-case';
-import { DeleteTransactionUseCase } from '@/ledger/application/delete-transaction.use-case';
+import { UserCurrencyService } from '@/currencies/application/services/user-currency.service';
+import { CreateTransactionUseCase } from '@/ledger/application/use-cases/create-transaction.use-case';
+import { DeleteTransactionUseCase } from '@/ledger/application/use-cases/delete-transaction.use-case';
 import { LedgerQueryPort } from '@/ledger/application/ports/ledger-query.port';
-import { UpdateTransactionUseCase } from '@/ledger/application/update-transaction.use-case';
+import { UpdateTransactionUseCase } from '@/ledger/application/use-cases/update-transaction.use-case';
 import { LedgerController } from '@/ledger/infrastructure/http/ledger.controller';
 import { TypeOrmLedgerQuery } from '@/ledger/infrastructure/persistence/queries/typeorm-ledger.query';
 import { TypeOrmTransactionManager } from '@/shared/infrastructure/database/typeorm-transaction-manager';

@@ -124,7 +124,10 @@ export default function Sidebar() {
           type="button"
           onClick={toggleTheme}
           aria-label={theme === 'light' ? 'Activar modo oscuro' : 'Activar modo claro'}
-          title={isCollapsed ? (theme === 'light' ? 'Modo oscuro' : 'Modo claro') : undefined}
+          title={(() => {
+            if (!isCollapsed) return undefined;
+            return theme === 'light' ? 'Modo oscuro' : 'Modo claro';
+          })()}
           className={cn(
             'flex items-center w-full rounded-lg text-sm font-medium text-muted-foreground hover:bg-muted/70 hover:text-foreground transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             isCollapsed ? 'justify-center p-2.5' : 'gap-3 px-3 py-2',

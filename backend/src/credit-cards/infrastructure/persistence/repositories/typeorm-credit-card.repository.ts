@@ -13,7 +13,7 @@ import {
   CreditCardStatement,
   CreditCardStatus,
   CreditCardTransactionCycleOverride,
-} from '../../../domain/credit-card.model';
+} from '../../../domain/models/credit-card.model';
 import {
   CreditCardRepository,
   NewCreditCardInput,

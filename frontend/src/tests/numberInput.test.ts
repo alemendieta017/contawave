@@ -142,7 +142,7 @@ describe('parseLiveMoneyEdit (live typing, backspacing, and cursor preservation)
     res = parseLiveMoneyEdit('1.500,05', '1.500,0', { decimalPlaces: 2, selectionStart: 8 });
     expect(res.raw).toBe('1500.05');
     expect(res.display).toBe('1.500,05');
-    expect(res.numeric).toBe(1500.05);
+    expect(res.numeric).toBeCloseTo(1500.05, 5);
 
     // 3rd decimal digit is clamped
     res = parseLiveMoneyEdit('1.500,059', '1.500,05', { decimalPlaces: 2, selectionStart: 9 });

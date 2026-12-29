@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { FindOptionsWhere } from 'typeorm';
+import { EntityManager, FindOptionsWhere } from 'typeorm';
 import { CurrencySummary, getAccountCapabilities } from '@sistema-contable/shared';
-import { UserCurrencyService } from '../../../../currencies/application/user-currency.service';
+import { UserCurrencyService } from '../../../../currencies/application/services/user-currency.service';
 import { TypeOrmTransactionManager } from '../../../../shared/infrastructure/database/typeorm-transaction-manager';
 import {
   AccountListItem,
@@ -10,6 +10,11 @@ import {
   SummaryCalculationInputs,
 } from '../../../application/ports/accounts-summary-query.port';
 import { AccountEntity } from '../entities/account.entity';
+
+const LIABILITY_ENTITY_QUERIES = {
+  loans: `SELECT "id", "liability_account_id" AS "liabilityAccountId" FROM "loans" WHERE "user_id" = $1`,
+  credit_cards: `SELECT "id", "liability_account_id" AS "liabilityAccountId" FROM "credit_cards" WHERE "user_id" = $1`,
+} as const;
 
 @Injectable()
 export class TypeOrmAccountsSummaryQuery extends AccountsSummaryQueryPort {
@@ -35,18 +40,11 @@ export class TypeOrmAccountsSummaryQuery extends AccountsSummaryQueryPort {
       order: { name: 'ASC' },
     });
 
-    const creditCardIdByLiabilityAccountId = new Map<string, string>();
-    if (accounts.some((acc) => acc.controlType === 'CREDIT_CARD')) {
-      const cards = await manager.query<Array<{ id: string; liabilityAccountId: string }>>(
-        `SELECT "id", "liability_account_id" AS "liabilityAccountId" FROM "credit_cards" WHERE "user_id" = $1`,
-        [userId],
-      );
-      for (const card of cards) {
-        if (card?.id && card?.liabilityAccountId) {
-          creditCardIdByLiabilityAccountId.set(card.liabilityAccountId, card.id);
-        }
-      }
-    }
+    const creditCardIdByLiabilityAccountId = accounts.some(
+      (acc) => acc.controlType === 'CREDIT_CARD',
+    )
+      ? await this.loadLiabilityEntityMap(manager, 'credit_cards', userId)
+      : new Map<string, string>();
 
     const hasCurrencies = accounts.some((acc) => Boolean(acc.currency));
     const currencyById = hasCurrencies
@@ -86,31 +84,15 @@ export class TypeOrmAccountsSummaryQuery extends AccountsSummaryQueryPort {
       relations: ['currency'],
     });
 
-    const loanIdByLiabilityAccountId = new Map<string, string>();
-    if (accounts.some((acc) => acc.controlType === 'LOAN')) {
-      const userLoans = await manager.query<Array<{ id: string; liabilityAccountId: string }>>(
-        `SELECT "id", "liability_account_id" AS "liabilityAccountId" FROM "loans" WHERE "user_id" = $1`,
-        [userId],
-      );
-      for (const loan of userLoans) {
-        if (loan?.id && loan?.liabilityAccountId) {
-          loanIdByLiabilityAccountId.set(loan.liabilityAccountId, loan.id);
-        }
-      }
-    }
+    const loanIdByLiabilityAccountId = accounts.some((acc) => acc.controlType === 'LOAN')
+      ? await this.loadLiabilityEntityMap(manager, 'loans', userId)
+      : new Map<string, string>();
 
-    const creditCardIdByLiabilityAccountId = new Map<string, string>();
-    if (accounts.some((acc) => acc.controlType === 'CREDIT_CARD')) {
-      const userCards = await manager.query<Array<{ id: string; liabilityAccountId: string }>>(
-        `SELECT "id", "liability_account_id" AS "liabilityAccountId" FROM "credit_cards" WHERE "user_id" = $1`,
-        [userId],
-      );
-      for (const card of userCards) {
-        if (card?.id && card?.liabilityAccountId) {
-          creditCardIdByLiabilityAccountId.set(card.liabilityAccountId, card.id);
-        }
-      }
-    }
+    const creditCardIdByLiabilityAccountId = accounts.some(
+      (acc) => acc.controlType === 'CREDIT_CARD',
+    )
+      ? await this.loadLiabilityEntityMap(manager, 'credit_cards', userId)
+      : new Map<string, string>();
 
     const closedPeriodRows = await manager.query<Array<{ id: string; endDate: string }>>(
       `SELECT "id", "end_date" AS "endDate" FROM "periods" WHERE "user_id" = $1 AND "status" = 'CLOSED' ORDER BY "end_date" DESC, "start_date" DESC LIMIT 1`,
@@ -118,19 +100,75 @@ export class TypeOrmAccountsSummaryQuery extends AccountsSummaryQueryPort {
     );
     const latestClosedPeriod = closedPeriodRows[0] ?? null;
 
-    const baseBalances = new Map<string, number>();
-    if (latestClosedPeriod) {
-      const periodBalances = await manager.query<
-        Array<{ accountId: string; closingBalance: string | number }>
-      >(
-        `SELECT "account_id" AS "accountId", "closing_balance" AS "closingBalance" FROM "account_period_balances" WHERE "period_id" = $1`,
-        [latestClosedPeriod.id],
-      );
-      for (const bal of periodBalances) {
-        baseBalances.set(bal.accountId, Number(bal.closingBalance || 0));
+    const baseBalances = latestClosedPeriod
+      ? await this.loadPeriodClosingBalances(manager, latestClosedPeriod.id)
+      : new Map<string, number>();
+
+    const incrementalSums = await this.loadIncrementalSums(manager, userId, latestClosedPeriod);
+
+    return {
+      accounts: accounts.map((acc) => ({
+        id: acc.id,
+        name: acc.name,
+        type: acc.type,
+        currencyId: acc.currencyId,
+        currencyCode: acc.currency?.code || '',
+        currencySymbol: acc.currency?.symbol || '',
+        decimalPlaces: acc.currency?.decimalPlaces ?? 2,
+        parentId: acc.parentId ?? null,
+        status: acc.status,
+        isCashOrBank: acc.isCashOrBank,
+        systemRole: acc.systemRole ?? null,
+        isControlAccount: Boolean(acc.isControlAccount),
+        controlType: acc.controlType ?? null,
+      })),
+      loanIdByLiabilityAccountId,
+      creditCardIdByLiabilityAccountId,
+      baseBalances,
+      incrementalSums,
+    };
+  }
+
+  private async loadLiabilityEntityMap(
+    manager: EntityManager,
+    table: keyof typeof LIABILITY_ENTITY_QUERIES,
+    userId: string,
+  ): Promise<Map<string, string>> {
+    const result = new Map<string, string>();
+    const rows = await manager.query<Array<{ id: string; liabilityAccountId: string }>>(
+      LIABILITY_ENTITY_QUERIES[table],
+      [userId],
+    );
+    for (const row of rows) {
+      if (row?.id && row?.liabilityAccountId) {
+        result.set(row.liabilityAccountId, row.id);
       }
     }
+    return result;
+  }
 
+  private async loadPeriodClosingBalances(
+    manager: EntityManager,
+    periodId: string,
+  ): Promise<Map<string, number>> {
+    const baseBalances = new Map<string, number>();
+    const periodBalances = await manager.query<
+      Array<{ accountId: string; closingBalance: string | number }>
+    >(
+      `SELECT "account_id" AS "accountId", "closing_balance" AS "closingBalance" FROM "account_period_balances" WHERE "period_id" = $1`,
+      [periodId],
+    );
+    for (const bal of periodBalances) {
+      baseBalances.set(bal.accountId, Number(bal.closingBalance || 0));
+    }
+    return baseBalances;
+  }
+
+  private async loadIncrementalSums(
+    manager: EntityManager,
+    userId: string,
+    latestClosedPeriod: { id: string; endDate: string } | null,
+  ): Promise<Record<string, { DEBIT: number; CREDIT: number }>> {
     const rawSums = latestClosedPeriod
       ? await manager.query<
           Array<{ accountId: string; entryType: 'DEBIT' | 'CREDIT'; sum: string | number }>
@@ -162,28 +200,7 @@ export class TypeOrmAccountsSummaryQuery extends AccountsSummaryQueryPort {
       }
       incrementalSums[accId][type] = sum;
     }
-
-    return {
-      accounts: accounts.map((acc) => ({
-        id: acc.id,
-        name: acc.name,
-        type: acc.type,
-        currencyId: acc.currencyId,
-        currencyCode: acc.currency?.code || '',
-        currencySymbol: acc.currency?.symbol || '',
-        decimalPlaces: acc.currency?.decimalPlaces ?? 2,
-        parentId: acc.parentId ?? null,
-        status: acc.status,
-        isCashOrBank: acc.isCashOrBank,
-        systemRole: acc.systemRole ?? null,
-        isControlAccount: Boolean(acc.isControlAccount),
-        controlType: acc.controlType ?? null,
-      })),
-      loanIdByLiabilityAccountId,
-      creditCardIdByLiabilityAccountId,
-      baseBalances,
-      incrementalSums,
-    };
+    return incrementalSums;
   }
 
   async getAccountEntrySums(

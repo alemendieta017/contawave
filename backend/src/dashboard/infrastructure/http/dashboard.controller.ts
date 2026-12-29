@@ -1,9 +1,9 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { DashboardSummaryResponse } from '@sistema-contable/shared';
-import { User } from '../../../auth/domain/user.model';
-import { CurrentUser } from '../../../auth/infrastructure/http/current-user.decorator';
-import { JwtAuthGuard } from '../../../auth/infrastructure/http/jwt-auth.guard';
-import { GetDashboardSummaryUseCase } from '../../application/get-dashboard-summary.use-case';
+import { User } from '../../../auth/domain/models/user.model';
+import { CurrentUser } from '../../../auth/infrastructure/http/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../../../auth/infrastructure/http/guards/jwt-auth.guard';
+import { GetDashboardSummaryUseCase } from '../../application/use-cases/get-dashboard-summary.use-case';
 
 @Controller('api/dashboard')
 @UseGuards(JwtAuthGuard)

@@ -1,11 +1,11 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { CurrentUser } from '../../../auth/infrastructure/http/current-user.decorator';
-import { JwtAuthGuard } from '../../../auth/infrastructure/http/jwt-auth.guard';
+import { CurrentUser } from '../../../auth/infrastructure/http/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../../../auth/infrastructure/http/guards/jwt-auth.guard';
 import { EntityNotFoundException } from '../../../shared/domain/exceptions/domain.exception';
-import { CreateTransactionUseCase } from '../../application/create-transaction.use-case';
-import { DeleteTransactionUseCase } from '../../application/delete-transaction.use-case';
+import { CreateTransactionUseCase } from '../../application/use-cases/create-transaction.use-case';
+import { DeleteTransactionUseCase } from '../../application/use-cases/delete-transaction.use-case';
 import { LedgerQueryPort } from '../../application/ports/ledger-query.port';
-import { UpdateTransactionUseCase } from '../../application/update-transaction.use-case';
+import { UpdateTransactionUseCase } from '../../application/use-cases/update-transaction.use-case';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
 
 interface AuthenticatedUser {

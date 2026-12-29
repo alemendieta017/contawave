@@ -583,12 +583,21 @@ export class TypeOrmReportsQuery extends ReportsQueryPort {
       return excluded;
     }
 
-    const cardIds: string[] = [];
-    for (const card of cards) {
-      cardIds.push(card.id);
+    const cardIds = cards.map((card) => {
       if (card.openingTransactionId) excluded.add(card.openingTransactionId);
-    }
+      return card.id;
+    });
 
+    await this.collectExcludedStatementTxIds(manager, cardIds, excluded);
+    await this.collectExcludedPlanTxIds(manager, cardIds, excluded);
+    return excluded;
+  }
+
+  private async collectExcludedStatementTxIds(
+    manager: ReturnType<TypeOrmTransactionManager['getManager']>,
+    cardIds: string[],
+    excluded: Set<string>,
+  ): Promise<void> {
     const statements = await manager.query<
       Array<{
         closingChargesTransactionId: string | null;
@@ -605,7 +614,13 @@ export class TypeOrmReportsQuery extends ReportsQueryPort {
       if (st.closingChargesTransactionId) excluded.add(st.closingChargesTransactionId);
       if (st.balanceAdjustmentTransactionId) excluded.add(st.balanceAdjustmentTransactionId);
     }
+  }
 
+  private async collectExcludedPlanTxIds(
+    manager: ReturnType<TypeOrmTransactionManager['getManager']>,
+    cardIds: string[],
+    excluded: Set<string>,
+  ): Promise<void> {
     const plans = await manager.query<
       Array<{
         id: string;
@@ -630,19 +645,17 @@ export class TypeOrmReportsQuery extends ReportsQueryPort {
       if (p.isPreexisting && p.purchaseTransactionId) excluded.add(p.purchaseTransactionId);
     }
 
-    if (planIds.length > 0) {
-      const insts = await manager.query<Array<{ interestTransactionId: string | null }>>(
-        `SELECT "interest_transaction_id" AS "interestTransactionId"
-         FROM "credit_card_installments"
-         WHERE "plan_id" = ANY($1::uuid[])`,
-        [planIds],
-      );
-      for (const inst of insts) {
-        if (inst.interestTransactionId) excluded.add(inst.interestTransactionId);
-      }
-    }
+    if (planIds.length === 0) return;
 
-    return excluded;
+    const insts = await manager.query<Array<{ interestTransactionId: string | null }>>(
+      `SELECT "interest_transaction_id" AS "interestTransactionId"
+       FROM "credit_card_installments"
+       WHERE "plan_id" = ANY($1::uuid[])`,
+      [planIds],
+    );
+    for (const inst of insts) {
+      if (inst.interestTransactionId) excluded.add(inst.interestTransactionId);
+    }
   }
 
   async findAllTransactionsWithEntriesOrdered(userId: string): Promise<ReportTransactionRecord[]> {

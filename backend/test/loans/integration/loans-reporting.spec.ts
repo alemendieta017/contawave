@@ -1,18 +1,18 @@
 import { BudgetMatrixSectionKey, CashFlowDirection } from '@sistema-contable/shared';
-import { GetBudgetControlUseCase } from '@/budgets/application/get-budget-control.use-case';
+import { GetBudgetControlUseCase } from '@/budgets/application/use-cases/get-budget-control.use-case';
 import {
   BudgetAccountSummary,
   BudgetAnalyticsQueryPort,
   BudgetPeriodSummary,
 } from '@/budgets/application/ports/budget-analytics-query.port';
-import { BudgetEnvelope, BudgetItem } from '@/budgets/domain/budget.model';
+import { BudgetEnvelope, BudgetItem } from '@/budgets/domain/models/budget.model';
 import { BudgetRepository } from '@/budgets/domain/repositories/budget.repository';
-import { UserCurrencyService } from '@/currencies/application/user-currency.service';
-import { LoanCashFlowAdapter } from '@/loans/application/loan-cash-flow.adapter';
-import { LoanInstallmentWithParent } from '@/loans/domain/loan.model';
+import { UserCurrencyService } from '@/currencies/application/services/user-currency.service';
+import { LoanCashFlowAdapter } from '@/loans/application/adapters/loan-cash-flow.adapter';
+import { LoanInstallmentWithParent } from '@/loans/domain/models/loan.model';
 import { LoanRepository } from '@/loans/domain/repositories/loan.repository';
-import { CashFlowStatementForecastUseCase } from '@/reports/application/cash-flow-statement.use-case';
-import { IncomeStatementForecastUseCase } from '@/reports/application/income-statement-forecast.use-case';
+import { CashFlowStatementForecastUseCase } from '@/reports/application/use-cases/cash-flow-statement.use-case';
+import { IncomeStatementForecastUseCase } from '@/reports/application/use-cases/income-statement-forecast.use-case';
 import {
   ReportAccountRecord,
   ReportPeriodRecord,

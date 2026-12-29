@@ -397,13 +397,10 @@ export default function LoanDetailPage() {
         <KpiCard
           variant={loan.isNextOverdue ? 'rose' : 'default'}
           label="Próximo Vencimiento"
-          value={
-            loan.nextDueDate
-              ? formatLoanShortDate(loan.nextDueDate)
-              : loan.status === 'SETTLED'
-                ? 'Saldado'
-                : 'Sin pendientes'
-          }
+          value={(() => {
+            if (loan.nextDueDate) return formatLoanShortDate(loan.nextDueDate);
+            return loan.status === 'SETTLED' ? 'Saldado' : 'Sin pendientes';
+          })()}
           icon={<CalendarClock className="w-4 h-4 text-muted-foreground" />}
           footer={
             <span className="text-xs text-muted-foreground tabular-nums">
@@ -647,13 +644,13 @@ export default function LoanDetailPage() {
                                       ? () => setDeletePaymentInstallment(inst)
                                       : undefined
                                   }
-                                  title={
-                                    isLatestDeletable
-                                      ? undefined
-                                      : latestDeletableAllocation
-                                        ? `Eliminá primero el pago de la cuota #${latestDeletableAllocation.installmentNumber}`
-                                        : 'Solo podés eliminar el último pago registrado'
-                                  }
+                                  title={(() => {
+                                    if (isLatestDeletable) return undefined;
+                                    if (latestDeletableAllocation) {
+                                      return `Eliminá primero el pago de la cuota #${latestDeletableAllocation.installmentNumber}`;
+                                    }
+                                    return 'Solo podés eliminar el último pago registrado';
+                                  })()}
                                   className={cn(
                                     'inline-flex items-center justify-center gap-1 min-h-11 sm:min-h-9 px-2.5 py-1.5 rounded-lg border border-border text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                                     isLatestDeletable

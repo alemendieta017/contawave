@@ -1,5 +1,9 @@
 import { CashFlowDirection, FlowIntention } from '@sistema-contable/shared';
-import { BudgetEnvelope, BudgetItem, BudgetReassignment } from '@/budgets/domain/budget.model';
+import {
+  BudgetEnvelope,
+  BudgetItem,
+  BudgetReassignment,
+} from '@/budgets/domain/models/budget.model';
 import { BudgetItemEntity } from '@/budgets/infrastructure/persistence/entities/budget-item.entity';
 import { BudgetReassignmentEntity } from '@/budgets/infrastructure/persistence/entities/budget-reassignment.entity';
 import { BudgetEntity } from '@/budgets/infrastructure/persistence/entities/budget.entity';

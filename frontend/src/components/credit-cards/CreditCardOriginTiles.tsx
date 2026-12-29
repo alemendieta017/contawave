@@ -19,6 +19,42 @@ export interface CreditCardOriginTilesProps {
   deltaSign?: 'INCREASE' | 'DECREASE';
 }
 
+function getOriginTileCopy(
+  mode: 'ONBOARDING' | 'STATEMENT_ADJUSTMENT',
+  deltaSign: 'INCREASE' | 'DECREASE',
+) {
+  if (mode !== 'STATEMENT_ADJUSTMENT') {
+    return {
+      cashTitle: 'Desde Caja o Banco',
+      cashDesc: 'Afecta tu saldo en Caja o Banco',
+      categoryTitle: 'Categoría de gasto',
+      categoryDesc: 'Registra el saldo en una categoría',
+      capitalTitle: 'Saldo inicial',
+      capitalDesc: 'No afecta tus saldos ni gastos del mes',
+    };
+  }
+
+  if (deltaSign === 'DECREASE') {
+    return {
+      cashTitle: 'Pagué desde mi cuenta',
+      cashDesc: 'Descuenta el pago de tu cuenta bancaria o efectivo',
+      categoryTitle: 'Reintegro o descuento',
+      categoryDesc: 'Bonificación o devolución del comercio',
+      capitalTitle: 'Ajuste de saldo',
+      capitalDesc: 'Ajusta la diferencia sin mover caja ni gastos',
+    };
+  }
+
+  return {
+    cashTitle: 'Ingresó a mi cuenta',
+    cashDesc: 'Registra el movimiento en tu cuenta bancaria o efectivo',
+    categoryTitle: 'Gasto no registrado',
+    categoryDesc: 'Impuestos, intereses o consumos del período',
+    capitalTitle: 'Ajuste de saldo',
+    capitalDesc: 'Ajusta la diferencia sin mover caja ni gastos',
+  };
+}
+
 export function CreditCardOriginTiles({
   value,
   onChange,
@@ -29,42 +65,8 @@ export function CreditCardOriginTiles({
   mode = 'ONBOARDING',
   deltaSign = 'INCREASE',
 }: CreditCardOriginTilesProps) {
-  const isDecrease = mode === 'STATEMENT_ADJUSTMENT' && deltaSign === 'DECREASE';
-
-  const cashTitle =
-    mode === 'STATEMENT_ADJUSTMENT'
-      ? isDecrease
-        ? 'Pagué desde mi cuenta'
-        : 'Ingresó a mi cuenta'
-      : 'Desde Caja o Banco';
-
-  const cashDesc =
-    mode === 'STATEMENT_ADJUSTMENT'
-      ? isDecrease
-        ? 'Descuenta el pago de tu cuenta bancaria o efectivo'
-        : 'Registra el movimiento en tu cuenta bancaria o efectivo'
-      : 'Afecta tu saldo en Caja o Banco';
-
-  const categoryTitle =
-    mode === 'STATEMENT_ADJUSTMENT'
-      ? isDecrease
-        ? 'Reintegro o descuento'
-        : 'Gasto no registrado'
-      : 'Categoría de gasto';
-
-  const categoryDesc =
-    mode === 'STATEMENT_ADJUSTMENT'
-      ? isDecrease
-        ? 'Bonificación o devolución del comercio'
-        : 'Impuestos, intereses o consumos del período'
-      : 'Registra el saldo en una categoría';
-
-  const capitalTitle = mode === 'STATEMENT_ADJUSTMENT' ? 'Ajuste de saldo' : 'Saldo inicial';
-
-  const capitalDesc =
-    mode === 'STATEMENT_ADJUSTMENT'
-      ? 'Ajusta la diferencia sin mover caja ni gastos'
-      : 'No afecta tus saldos ni gastos del mes';
+  const { cashTitle, cashDesc, categoryTitle, categoryDesc, capitalTitle, capitalDesc } =
+    getOriginTileCopy(mode, deltaSign);
 
   return (
     <div className="space-y-3">

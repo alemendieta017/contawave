@@ -44,6 +44,622 @@ interface DraftInstallment {
 
 type CommitmentFrequency = 'MONTHLY' | 'BIWEEKLY' | 'WEEKLY';
 
+function getContactStepLabel(selectedContact: ContactDto | undefined, description: string): string {
+  if (!selectedContact) return 'Contacto: Falta seleccionar';
+  if (description.trim().length === 0) return `Contacto: ${selectedContact.name} · Falta concepto`;
+  return `Contacto: ${selectedContact.name}`;
+}
+
+function getAmountStepLabel(totalAmount: number, installmentsMatch: boolean): string {
+  if (totalAmount <= 0) return 'Monto y cuotas: Ingresa monto > 0';
+  if (!installmentsMatch) return 'Monto y cuotas: Las cuotas no cuadran';
+  return 'Monto y cuotas';
+}
+
+function getOriginStepLabel(
+  originType: CommitmentOriginType,
+  selectedOriginAccount: AccountOption | undefined,
+): string {
+  if (originType === 'CAPITAL_ADJUSTMENT') return 'Cuenta: Capital';
+  if (selectedOriginAccount) return `Cuenta: ${selectedOriginAccount.name}`;
+  return 'Falta seleccionar cuenta';
+}
+
+function getCounterpartPreviewLabel(
+  originType: CommitmentOriginType,
+  selectedCash: AccountOption | undefined,
+  selectedCategory: AccountOption | undefined,
+): string {
+  if (originType === 'CASH_TRANSFER') return selectedCash?.name || 'Cuenta líquida por elegir';
+  if (originType === 'CATEGORY') return selectedCategory?.name || 'Categoría por elegir';
+  return 'Capital / Ajustes de Apertura (Patrimonio)';
+}
+
+function buildPayloadInstallments(
+  scheduleMode: 'SINGLE' | 'INSTALLMENTS',
+  totalAmount: number,
+  singleNoDate: boolean,
+  singleDueDate: string,
+  draftInstallments: DraftInstallment[],
+  decimals: number,
+) {
+  if (scheduleMode === 'SINGLE') {
+    return [{ amount: totalAmount, dueDate: singleNoDate ? null : singleDueDate || null }];
+  }
+  return draftInstallments.map((row) => ({
+    amount: parseNumericInput(row.amount, decimals),
+    dueDate: row.noDate ? null : row.dueDate || null,
+  }));
+}
+
+interface Step1Props {
+  direction: CommitmentFlowDirection;
+  selectedContact: ContactDto | undefined;
+  originDate: string;
+  description: string;
+  notes: string;
+  onOpenContactPicker: () => void;
+  onOriginDateChange: (val: string) => void;
+  onDescriptionChange: (val: string) => void;
+  onNotesChange: (val: string) => void;
+}
+
+function CommitmentContactStep({
+  direction,
+  selectedContact,
+  originDate,
+  description,
+  notes,
+  onOpenContactPicker,
+  onOriginDateChange,
+  onDescriptionChange,
+  onNotesChange,
+}: Step1Props) {
+  return (
+    <section className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
+      <div className="flex items-center gap-2.5">
+        <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
+          1
+        </span>
+        <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+          ¿Quién y por qué concepto?
+        </h2>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+            {direction === 'INFLOW' ? 'Persona o cliente que te debe *' : 'A quién le debes *'}
+          </label>
+          <button
+            type="button"
+            onClick={onOpenContactPicker}
+            className="w-full px-3.5 py-2.5 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-left flex items-center justify-between gap-2 hover:border-indigo-400 cursor-pointer"
+          >
+            <span
+              className={`text-sm truncate ${
+                selectedContact ? 'font-bold text-slate-900 dark:text-slate-100' : 'text-slate-400'
+              }`}
+            >
+              {selectedContact ? selectedContact.name : 'Seleccionar o crear contacto...'}
+            </span>
+            <Users className="w-4 h-4 text-indigo-600 shrink-0" />
+          </button>
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+            Fecha del acuerdo / origen
+          </label>
+          <input
+            type="date"
+            value={originDate}
+            onChange={(e) => onOriginDateChange(e.target.value)}
+            required
+            className="w-full px-3.5 py-2.5 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-slate-100"
+          />
+        </div>
+      </div>
+
+      <div>
+        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+          Concepto / descripción *
+        </label>
+        <input
+          type="text"
+          value={description}
+          onChange={(e) => onDescriptionChange(e.target.value)}
+          maxLength={255}
+          placeholder="Servicio prestado, Venta de Producto, Prestamo, Compra..."
+          className="w-full px-3.5 py-2.5 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-slate-100"
+        />
+      </div>
+
+      <div>
+        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+          Notas internas (opcional)
+        </label>
+        <textarea
+          value={notes}
+          onChange={(e) => onNotesChange(e.target.value)}
+          rows={2}
+          placeholder="Alias bancario, referencia de factura o condiciones acordadas..."
+          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-slate-100"
+        />
+      </div>
+    </section>
+  );
+}
+
+interface Step2Props {
+  direction: CommitmentFlowDirection;
+  baseCurrency: CurrencyInfo;
+  decimals: number;
+  totalAmountInput: string;
+  totalAmount: number;
+  scheduleMode: 'SINGLE' | 'INSTALLMENTS';
+  singleNoDate: boolean;
+  singleDueDate: string;
+  installmentCount: number;
+  frequency: CommitmentFrequency;
+  firstDueDate: string;
+  draftInstallments: DraftInstallment[];
+  installmentsSum: number;
+  installmentsMatch: boolean;
+  onTotalAmountChange: (raw: string) => void;
+  onScheduleModeChange: (mode: 'SINGLE' | 'INSTALLMENTS') => void;
+  onSingleNoDateChange: (val: boolean) => void;
+  onSingleDueDateChange: (val: string) => void;
+  onInstallmentCountChange: (count: number) => void;
+  onFrequencyChange: (freq: CommitmentFrequency) => void;
+  onFirstDueDateChange: (val: string) => void;
+  onRegenerate: () => void;
+  onUpdateDraftRow: (idx: number, patch: Partial<DraftInstallment>) => void;
+}
+
+function CommitmentScheduleStep({
+  direction,
+  baseCurrency,
+  decimals,
+  totalAmountInput,
+  totalAmount,
+  scheduleMode,
+  singleNoDate,
+  singleDueDate,
+  installmentCount,
+  frequency,
+  firstDueDate,
+  draftInstallments,
+  installmentsSum,
+  installmentsMatch,
+  onTotalAmountChange,
+  onScheduleModeChange,
+  onSingleNoDateChange,
+  onSingleDueDateChange,
+  onInstallmentCountChange,
+  onFrequencyChange,
+  onFirstDueDateChange,
+  onRegenerate,
+  onUpdateDraftRow,
+}: Step2Props) {
+  return (
+    <section className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
+      <div className="flex items-center gap-2.5">
+        <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
+          2
+        </span>
+        <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+          Importe y plan de vencimientos
+        </h2>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+        <div>
+          <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+            Monto total ({baseCurrency.code}) *
+          </label>
+          <MoneyInput
+            decimalPlaces={decimals}
+            value={totalAmountInput}
+            onValueChange={onTotalAmountChange}
+            placeholder={decimals === 0 ? '0' : '0,00'}
+            className="w-full px-3.5 py-2.5 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-right text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100"
+          />
+        </div>
+
+        <div className="flex bg-slate-100 dark:bg-slate-950 p-1 rounded-2xl">
+          <button
+            type="button"
+            onClick={() => onScheduleModeChange('SINGLE')}
+            className={`flex-1 py-2.5 px-3 min-h-11 rounded-xl text-xs font-bold cursor-pointer transition ${
+              scheduleMode === 'SINGLE'
+                ? 'bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-300 shadow-xs'
+                : 'text-slate-600 dark:text-slate-400'
+            }`}
+          >
+            Pago único
+          </button>
+          <button
+            type="button"
+            onClick={() => onScheduleModeChange('INSTALLMENTS')}
+            className={`flex-1 py-2.5 px-3 min-h-11 rounded-xl text-xs font-bold cursor-pointer transition ${
+              scheduleMode === 'INSTALLMENTS'
+                ? 'bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-300 shadow-xs'
+                : 'text-slate-600 dark:text-slate-400'
+            }`}
+          >
+            En cuotas
+          </button>
+        </div>
+      </div>
+
+      {scheduleMode === 'SINGLE' ? (
+        <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onSingleNoDateChange(false)}
+              className={`px-3.5 py-2 min-h-11 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
+                !singleNoDate
+                  ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <Calendar className="w-4 h-4" />
+              <span>Con fecha esperada</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onSingleNoDateChange(true)}
+              className={`px-3.5 py-2 min-h-11 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
+                singleNoDate
+                  ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <CalendarOff className="w-4 h-4" />
+              <span>Sin fecha definida</span>
+            </button>
+          </div>
+
+          {!singleNoDate ? (
+            <div className="max-w-xs">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                Fecha esperada de {direction === 'INFLOW' ? 'cobro' : 'pago'}
+              </label>
+              <input
+                type="date"
+                value={singleDueDate}
+                onChange={(e) => onSingleDueDateChange(e.target.value)}
+                required
+                className="w-full px-3.5 py-2.5 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              />
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Se reflejará en tu Balance General desde el día 1, pero no proyectará ingresos/egresos
+              mensuales hasta que definas una fecha.
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Cantidad de cuotas
+                </label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={2}
+                  max={60}
+                  value={installmentCount}
+                  onChange={(e) =>
+                    onInstallmentCountChange(Math.max(2, Math.min(60, Number(e.target.value) || 2)))
+                  }
+                  className="w-full px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-bold text-right tabular-nums"
+                />
+                <div className="flex gap-1.5 mt-2">
+                  {[2, 3, 6, 12].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => onInstallmentCountChange(preset)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer ${
+                        installmentCount === preset
+                          ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-500'
+                      }`}
+                    >
+                      {preset}x
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Frecuencia
+                </label>
+                <select
+                  value={frequency}
+                  onChange={(e) => onFrequencyChange(e.target.value as CommitmentFrequency)}
+                  className="w-full px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                >
+                  <option value="MONTHLY">Mensual</option>
+                  <option value="BIWEEKLY">Quincenal (15 días)</option>
+                  <option value="WEEKLY">Semanal (7 días)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  1.er vencimiento
+                </label>
+                <input
+                  type="date"
+                  value={firstDueDate}
+                  onChange={(e) => onFirstDueDateChange(e.target.value)}
+                  className="w-full px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="text-slate-600 dark:text-slate-400">Suma de cuotas:</span>
+                <span
+                  className={`font-bold tracking-tight tabular-nums ${
+                    installmentsMatch ? 'text-emerald-600' : 'text-rose-600'
+                  }`}
+                >
+                  {formatCurrency(installmentsSum, baseCurrency)}
+                </span>
+                <span className="text-slate-400">
+                  / {formatCurrency(totalAmount, baseCurrency)}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={onRegenerate}
+                className="inline-flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400 font-bold hover:underline cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Recalcular cuotas iguales</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2.5 sm:hidden">
+            {draftInstallments.map((row, idx) => (
+              <div
+                key={row.installmentNumber}
+                className="p-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 space-y-2.5 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-800 dark:text-slate-200">
+                    Cuota #{row.installmentNumber}
+                  </span>
+                  <label className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-medium cursor-pointer min-h-11 px-1">
+                    <input
+                      type="checkbox"
+                      checked={row.noDate}
+                      onChange={(e) => onUpdateDraftRow(idx, { noDate: e.target.checked })}
+                    />
+                    <span>Sin fecha</span>
+                  </label>
+                </div>
+                <div className="grid grid-cols-1 gap-2">
+                  <input
+                    type="date"
+                    disabled={row.noDate}
+                    value={row.dueDate}
+                    onChange={(e) => onUpdateDraftRow(idx, { dueDate: e.target.value })}
+                    aria-label={`Fecha vencimiento cuota ${row.installmentNumber}`}
+                    className="w-full px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40"
+                  />
+                  <MoneyInput
+                    decimalPlaces={decimals}
+                    value={row.amount}
+                    onValueChange={(raw) => onUpdateDraftRow(idx, { amount: raw })}
+                    aria-label={`Monto cuota ${row.installmentNumber}`}
+                    className="w-full px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-right font-bold"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden sm:block overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200/70 dark:border-slate-800 text-slate-500">
+                <tr>
+                  <th className="px-3 py-2.5 font-bold">Cuota</th>
+                  <th className="px-3 py-2.5 font-bold">Fecha de vencimiento</th>
+                  <th className="px-3 py-2.5 font-bold">¿Sin fecha?</th>
+                  <th className="px-3 py-2.5 text-right font-bold">Monto</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {draftInstallments.map((row, idx) => (
+                  <tr key={row.installmentNumber}>
+                    <td className="px-3 py-2 font-bold text-slate-700 dark:text-slate-300">
+                      #{row.installmentNumber}
+                    </td>
+                    <td className="px-3 py-2">
+                      <input
+                        type="date"
+                        disabled={row.noDate}
+                        value={row.dueDate}
+                        onChange={(e) => onUpdateDraftRow(idx, { dueDate: e.target.value })}
+                        className="px-2.5 py-1.5 min-h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40"
+                      />
+                    </td>
+                    <td className="px-3 py-2">
+                      <input
+                        type="checkbox"
+                        checked={row.noDate}
+                        onChange={(e) => onUpdateDraftRow(idx, { noDate: e.target.checked })}
+                        aria-label={`Sin fecha cuota ${row.installmentNumber}`}
+                      />
+                    </td>
+                    <td className="px-3 py-2 text-right">
+                      <MoneyInput
+                        decimalPlaces={decimals}
+                        value={row.amount}
+                        onValueChange={(raw) => onUpdateDraftRow(idx, { amount: raw })}
+                        className="w-32 px-2.5 py-1.5 min-h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-right font-bold"
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+interface Step3Props {
+  direction: CommitmentFlowDirection;
+  originType: CommitmentOriginType;
+  accounts: AccountOption[];
+  cashAccountId: string;
+  categoryAccountId: string;
+  baseCurrency: CurrencyInfo;
+  onOriginTypeChange: (origin: CommitmentOriginType) => void;
+  onCashAccountChange: (id: string) => void;
+  onCategoryAccountChange: (id: string) => void;
+  onQuickCreateCash: (name: string) => void;
+  onQuickCreateCategory: (name: string) => void;
+}
+
+function CommitmentOriginStep({
+  direction,
+  originType,
+  accounts,
+  cashAccountId,
+  categoryAccountId,
+  baseCurrency,
+  onOriginTypeChange,
+  onCashAccountChange,
+  onCategoryAccountChange,
+  onQuickCreateCash,
+  onQuickCreateCategory,
+}: Step3Props) {
+  return (
+    <section className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
+      <div className="flex items-center gap-2.5">
+        <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
+          3
+        </span>
+        <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Origen contable</h2>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <button
+          type="button"
+          onClick={() => onOriginTypeChange('CASH_TRANSFER')}
+          className={`p-4 rounded-2xl border text-left space-y-1.5 transition cursor-pointer ${
+            originType === 'CASH_TRANSFER'
+              ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40'
+              : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40'
+          }`}
+        >
+          <Wallet className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+          <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+            {direction === 'INFLOW' ? 'Entrega de dinero' : 'Ingreso de dinero'}
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {direction === 'INFLOW'
+              ? 'Prestaste dinero real desde una cuenta líquida'
+              : 'Recibiste dinero en tu Caja o Banco que debes devolver'}
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onOriginTypeChange('CATEGORY')}
+          className={`p-4 rounded-2xl border text-left space-y-1.5 transition cursor-pointer ${
+            originType === 'CATEGORY'
+              ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40'
+              : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40'
+          }`}
+        >
+          <Tag className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+          <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+            {direction === 'INFLOW' ? 'Venta o servicio' : 'Compra o gasto acordado'}
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {direction === 'INFLOW'
+              ? 'Registras un ingreso pendiente de cobro (sin mover caja hoy)'
+              : 'Registras un gasto pendiente de pago (sin mover caja hoy)'}
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onOriginTypeChange('CAPITAL_ADJUSTMENT')}
+          className={`p-4 rounded-2xl border text-left space-y-1.5 transition cursor-pointer ${
+            originType === 'CAPITAL_ADJUSTMENT'
+              ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40'
+              : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40'
+          }`}
+        >
+          <Landmark className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+          <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+            Saldo anterior / Ajuste
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Deuda o crédito que ya existía antes de usar ContaWave
+          </p>
+        </button>
+      </div>
+
+      {originType === 'CASH_TRANSFER' && (
+        <AccountPickerSheet
+          label={
+            direction === 'INFLOW'
+              ? 'Cuenta líquida de origen (Caja / Banco) *'
+              : 'Cuenta líquida donde ingresó el dinero *'
+          }
+          placeholder="Elegir Caja o Banco..."
+          accounts={accounts}
+          selectedAccountId={cashAccountId}
+          filterMode="CASH_BANK"
+          baseCurrency={baseCurrency}
+          onSelect={(acc) => onCashAccountChange(acc.id)}
+          onQuickCreateAccount={onQuickCreateCash}
+        />
+      )}
+
+      {originType === 'CATEGORY' && (
+        <AccountPickerSheet
+          label={direction === 'INFLOW' ? 'Categoría de Ingreso *' : 'Categoría de Gasto *'}
+          placeholder="Elegir categoría contable..."
+          accounts={accounts}
+          selectedAccountId={categoryAccountId}
+          filterMode={direction === 'INFLOW' ? 'INCOMES' : 'EXPENSES'}
+          baseCurrency={baseCurrency}
+          onSelect={(acc) => onCategoryAccountChange(acc.id)}
+          onQuickCreateAccount={onQuickCreateCategory}
+        />
+      )}
+
+      {originType === 'CAPITAL_ADJUSTMENT' && (
+        <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
+          Se registrará automáticamente contra tu cuenta de <strong>Capital</strong> sin alterar tus
+          saldos de Caja ni el resultado operativo del período.
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function NewCommitmentPage() {
   const router = useRouter();
   const [contacts, setContacts] = useState<ContactDto[]>([]);
@@ -185,31 +801,17 @@ export default function NewCommitmentPage() {
     {
       key: 'contact-concept',
       ok: hasStep1,
-      label: !selectedContact
-        ? 'Contacto: Falta seleccionar'
-        : description.trim().length === 0
-          ? `Contacto: ${selectedContact.name} · Falta concepto`
-          : `Contacto: ${selectedContact.name}`,
+      label: getContactStepLabel(selectedContact, description),
     },
     {
       key: 'amount-installments',
       ok: hasStep2,
-      label:
-        totalAmount <= 0
-          ? 'Monto y cuotas: Ingresa monto > 0'
-          : !installmentsMatch
-            ? 'Monto y cuotas: Las cuotas no cuadran'
-            : 'Monto y cuotas',
+      label: getAmountStepLabel(totalAmount, installmentsMatch),
     },
     {
       key: 'origin-account',
       ok: hasStep3,
-      label:
-        originType === 'CAPITAL_ADJUSTMENT'
-          ? 'Cuenta: Capital'
-          : selectedOriginAccount
-            ? `Cuenta: ${selectedOriginAccount.name}`
-            : 'Falta seleccionar cuenta',
+      label: getOriginStepLabel(originType, selectedOriginAccount),
     },
   ];
 
@@ -218,12 +820,11 @@ export default function NewCommitmentPage() {
   // Accounting double-entry live preview
   const previewControlLabel =
     direction === 'INFLOW' ? 'Cuentas por Cobrar (Activo)' : 'Cuentas por Pagar (Pasivo)';
-  const previewCounterpartLabel =
-    originType === 'CASH_TRANSFER'
-      ? selectedCash?.name || 'Cuenta líquida por elegir'
-      : originType === 'CATEGORY'
-        ? selectedCategory?.name || 'Categoría por elegir'
-        : 'Capital / Ajustes de Apertura (Patrimonio)';
+  const previewCounterpartLabel = getCounterpartPreviewLabel(
+    originType,
+    selectedCash,
+    selectedCategory,
+  );
 
   const previewDebit = direction === 'INFLOW' ? previewControlLabel : previewCounterpartLabel;
   const previewCredit = direction === 'INFLOW' ? previewCounterpartLabel : previewControlLabel;
@@ -244,18 +845,14 @@ export default function NewCommitmentPage() {
       return;
     }
 
-    const payloadInstallments =
-      scheduleMode === 'SINGLE'
-        ? [
-            {
-              amount: totalAmount,
-              dueDate: singleNoDate ? null : singleDueDate || null,
-            },
-          ]
-        : draftInstallments.map((row) => ({
-            amount: parseNumericInput(row.amount, decimals),
-            dueDate: row.noDate ? null : row.dueDate || null,
-          }));
+    const payloadInstallments = buildPayloadInstallments(
+      scheduleMode,
+      totalAmount,
+      singleNoDate,
+      singleDueDate,
+      draftInstallments,
+      decimals,
+    );
 
     try {
       setSubmitting(true);
@@ -344,530 +941,78 @@ export default function NewCommitmentPage() {
         >
           {/* Left 70% */}
           <div className="lg:col-span-8 space-y-5">
-            {/* Step 1 */}
-            <section className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
-              <div className="flex items-center gap-2.5">
-                <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
-                  1
-                </span>
-                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  ¿Quién y por qué concepto?
-                </h2>
-              </div>
+            <CommitmentContactStep
+              direction={direction}
+              selectedContact={selectedContact}
+              originDate={originDate}
+              description={description}
+              notes={notes}
+              onOpenContactPicker={() => setContactPickerOpen(true)}
+              onOriginDateChange={setOriginDate}
+              onDescriptionChange={setDescription}
+              onNotesChange={setNotes}
+            />
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                    {direction === 'INFLOW'
-                      ? 'Persona o cliente que te debe *'
-                      : 'A quién le debes *'}
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setContactPickerOpen(true)}
-                    className="w-full px-3.5 py-2.5 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-left flex items-center justify-between gap-2 hover:border-indigo-400 cursor-pointer"
-                  >
-                    <span
-                      className={`text-sm truncate ${
-                        selectedContact
-                          ? 'font-bold text-slate-900 dark:text-slate-100'
-                          : 'text-slate-400'
-                      }`}
-                    >
-                      {selectedContact ? selectedContact.name : 'Seleccionar o crear contacto...'}
-                    </span>
-                    <Users className="w-4 h-4 text-indigo-600 shrink-0" />
-                  </button>
-                </div>
+            <CommitmentScheduleStep
+              direction={direction}
+              baseCurrency={baseCurrency}
+              decimals={decimals}
+              totalAmountInput={totalAmountInput}
+              totalAmount={totalAmount}
+              scheduleMode={scheduleMode}
+              singleNoDate={singleNoDate}
+              singleDueDate={singleDueDate}
+              installmentCount={installmentCount}
+              frequency={frequency}
+              firstDueDate={firstDueDate}
+              draftInstallments={draftInstallments}
+              installmentsSum={installmentsSum}
+              installmentsMatch={installmentsMatch}
+              onTotalAmountChange={setTotalAmountInput}
+              onScheduleModeChange={setScheduleMode}
+              onSingleNoDateChange={setSingleNoDate}
+              onSingleDueDateChange={setSingleDueDate}
+              onInstallmentCountChange={setInstallmentCount}
+              onFrequencyChange={setFrequency}
+              onFirstDueDateChange={setFirstDueDate}
+              onRegenerate={() =>
+                regenerateInstallments(totalAmount, installmentCount, firstDueDate, frequency)
+              }
+              onUpdateDraftRow={(idx, patch) => {
+                setDraftInstallments((prev) => {
+                  const next = [...prev];
+                  next[idx] = { ...next[idx], ...patch };
+                  return next;
+                });
+              }}
+            />
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Fecha del acuerdo / origen
-                  </label>
-                  <input
-                    type="date"
-                    value={originDate}
-                    onChange={(e) => setOriginDate(e.target.value)}
-                    required
-                    className="w-full px-3.5 py-2.5 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Concepto / descripción *
-                </label>
-                <input
-                  type="text"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  maxLength={255}
-                  placeholder="Servicio prestado, Venta de Producto, Prestamo, Compra..."
-                  className="w-full px-3.5 py-2.5 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-slate-100"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Notas internas (opcional)
-                </label>
-                <textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  rows={2}
-                  placeholder="Alias bancario, referencia de factura o condiciones acordadas..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-slate-100"
-                />
-              </div>
-            </section>
-
-            {/* Step 2 */}
-            <section className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
-              <div className="flex items-center gap-2.5">
-                <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
-                  2
-                </span>
-                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Importe y plan de vencimientos
-                </h2>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Monto total ({baseCurrency.code}) *
-                  </label>
-                  <MoneyInput
-                    decimalPlaces={decimals}
-                    value={totalAmountInput}
-                    onValueChange={(raw) => setTotalAmountInput(raw)}
-                    placeholder={decimals === 0 ? '0' : '0,00'}
-                    className="w-full px-3.5 py-2.5 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-right text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100"
-                  />
-                </div>
-
-                <div className="flex bg-slate-100 dark:bg-slate-950 p-1 rounded-2xl">
-                  <button
-                    type="button"
-                    onClick={() => setScheduleMode('SINGLE')}
-                    className={`flex-1 py-2.5 px-3 min-h-11 rounded-xl text-xs font-bold cursor-pointer transition ${
-                      scheduleMode === 'SINGLE'
-                        ? 'bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-300 shadow-xs'
-                        : 'text-slate-600 dark:text-slate-400'
-                    }`}
-                  >
-                    Pago único
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setScheduleMode('INSTALLMENTS')}
-                    className={`flex-1 py-2.5 px-3 min-h-11 rounded-xl text-xs font-bold cursor-pointer transition ${
-                      scheduleMode === 'INSTALLMENTS'
-                        ? 'bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-300 shadow-xs'
-                        : 'text-slate-600 dark:text-slate-400'
-                    }`}
-                  >
-                    En cuotas
-                  </button>
-                </div>
-              </div>
-
-              {scheduleMode === 'SINGLE' ? (
-                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-3">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setSingleNoDate(false)}
-                      className={`px-3.5 py-2 min-h-11 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                        !singleNoDate
-                          ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
-                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
-                      }`}
-                    >
-                      <Calendar className="w-4 h-4" />
-                      <span>Con fecha esperada</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSingleNoDate(true)}
-                      className={`px-3.5 py-2 min-h-11 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                        singleNoDate
-                          ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
-                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
-                      }`}
-                    >
-                      <CalendarOff className="w-4 h-4" />
-                      <span>Sin fecha definida</span>
-                    </button>
-                  </div>
-
-                  {!singleNoDate ? (
-                    <div className="max-w-xs">
-                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                        Fecha esperada de {direction === 'INFLOW' ? 'cobro' : 'pago'}
-                      </label>
-                      <input
-                        type="date"
-                        value={singleDueDate}
-                        onChange={(e) => setSingleDueDate(e.target.value)}
-                        required
-                        className="w-full px-3.5 py-2.5 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
-                      />
-                    </div>
-                  ) : (
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Se reflejará en tu Balance General desde el día 1, pero no proyectará
-                      ingresos/egresos mensuales hasta que definas una fecha.
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                          Cantidad de cuotas
-                        </label>
-                        <input
-                          type="number"
-                          inputMode="numeric"
-                          min={2}
-                          max={60}
-                          value={installmentCount}
-                          onChange={(e) =>
-                            setInstallmentCount(
-                              Math.max(2, Math.min(60, Number(e.target.value) || 2)),
-                            )
-                          }
-                          className="w-full px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-bold text-right tabular-nums"
-                        />
-                        <div className="flex gap-1.5 mt-2">
-                          {[2, 3, 6, 12].map((preset) => (
-                            <button
-                              key={preset}
-                              type="button"
-                              onClick={() => setInstallmentCount(preset)}
-                              className={`px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer ${
-                                installmentCount === preset
-                                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300'
-                                  : 'border-slate-200 dark:border-slate-700 text-slate-500'
-                              }`}
-                            >
-                              {preset}x
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                          Frecuencia
-                        </label>
-                        <select
-                          value={frequency}
-                          onChange={(e) =>
-                            setFrequency(e.target.value as 'MONTHLY' | 'BIWEEKLY' | 'WEEKLY')
-                          }
-                          className="w-full px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
-                        >
-                          <option value="MONTHLY">Mensual</option>
-                          <option value="BIWEEKLY">Quincenal (15 días)</option>
-                          <option value="WEEKLY">Semanal (7 días)</option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                          1.er vencimiento
-                        </label>
-                        <input
-                          type="date"
-                          value={firstDueDate}
-                          onChange={(e) => setFirstDueDate(e.target.value)}
-                          className="w-full px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Cuadre banner */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-xs">
-                      <div className="flex items-center gap-2">
-                        <span className="text-slate-600 dark:text-slate-400">Suma de cuotas:</span>
-                        <span
-                          className={`font-bold tracking-tight tabular-nums ${
-                            installmentsMatch ? 'text-emerald-600' : 'text-rose-600'
-                          }`}
-                        >
-                          {formatCurrency(installmentsSum, baseCurrency)}
-                        </span>
-                        <span className="text-slate-400">
-                          / {formatCurrency(totalAmount, baseCurrency)}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          regenerateInstallments(
-                            totalAmount,
-                            installmentCount,
-                            firstDueDate,
-                            frequency,
-                          )
-                        }
-                        className="inline-flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400 font-bold hover:underline cursor-pointer"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" />
-                        <span>Recalcular cuotas iguales</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Mobile stacked installment cards (320px+) */}
-                  <div className="space-y-2.5 sm:hidden">
-                    {draftInstallments.map((row, idx) => (
-                      <div
-                        key={row.installmentNumber}
-                        className="p-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 space-y-2.5 text-xs"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-slate-800 dark:text-slate-200">
-                            Cuota #{row.installmentNumber}
-                          </span>
-                          <label className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-medium cursor-pointer min-h-11 px-1">
-                            <input
-                              type="checkbox"
-                              checked={row.noDate}
-                              onChange={(e) => {
-                                const next = [...draftInstallments];
-                                next[idx] = { ...row, noDate: e.target.checked };
-                                setDraftInstallments(next);
-                              }}
-                            />
-                            <span>Sin fecha</span>
-                          </label>
-                        </div>
-                        <div className="grid grid-cols-1 gap-2">
-                          <input
-                            type="date"
-                            disabled={row.noDate}
-                            value={row.dueDate}
-                            onChange={(e) => {
-                              const next = [...draftInstallments];
-                              next[idx] = { ...row, dueDate: e.target.value };
-                              setDraftInstallments(next);
-                            }}
-                            aria-label={`Fecha vencimiento cuota ${row.installmentNumber}`}
-                            className="w-full px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40"
-                          />
-                          <MoneyInput
-                            decimalPlaces={decimals}
-                            value={row.amount}
-                            onValueChange={(raw) => {
-                              const next = [...draftInstallments];
-                              next[idx] = {
-                                ...row,
-                                amount: raw,
-                              };
-                              setDraftInstallments(next);
-                            }}
-                            aria-label={`Monto cuota ${row.installmentNumber}`}
-                            className="w-full px-3 py-2 min-h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-right font-bold"
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Desktop editable installment schedule table */}
-                  <div className="hidden sm:block overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
-                    <table className="w-full text-xs text-left">
-                      <thead className="bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200/70 dark:border-slate-800 text-slate-500">
-                        <tr>
-                          <th className="px-3 py-2.5 font-bold">Cuota</th>
-                          <th className="px-3 py-2.5 font-bold">Fecha de vencimiento</th>
-                          <th className="px-3 py-2.5 font-bold">¿Sin fecha?</th>
-                          <th className="px-3 py-2.5 text-right font-bold">Monto</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {draftInstallments.map((row, idx) => (
-                          <tr key={row.installmentNumber}>
-                            <td className="px-3 py-2 font-bold text-slate-700 dark:text-slate-300">
-                              #{row.installmentNumber}
-                            </td>
-                            <td className="px-3 py-2">
-                              <input
-                                type="date"
-                                disabled={row.noDate}
-                                value={row.dueDate}
-                                onChange={(e) => {
-                                  const next = [...draftInstallments];
-                                  next[idx] = { ...row, dueDate: e.target.value };
-                                  setDraftInstallments(next);
-                                }}
-                                className="px-2.5 py-1.5 min-h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40"
-                              />
-                            </td>
-                            <td className="px-3 py-2">
-                              <input
-                                type="checkbox"
-                                checked={row.noDate}
-                                onChange={(e) => {
-                                  const next = [...draftInstallments];
-                                  next[idx] = { ...row, noDate: e.target.checked };
-                                  setDraftInstallments(next);
-                                }}
-                                aria-label={`Sin fecha cuota ${row.installmentNumber}`}
-                              />
-                            </td>
-                            <td className="px-3 py-2 text-right">
-                              <MoneyInput
-                                decimalPlaces={decimals}
-                                value={row.amount}
-                                onValueChange={(raw) => {
-                                  const next = [...draftInstallments];
-                                  next[idx] = {
-                                    ...row,
-                                    amount: raw,
-                                  };
-                                  setDraftInstallments(next);
-                                }}
-                                className="w-32 px-2.5 py-1.5 min-h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-right font-bold"
-                              />
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-            </section>
-
-            {/* Step 3 */}
-            <section className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
-              <div className="flex items-center gap-2.5">
-                <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
-                  3
-                </span>
-                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  Origen contable
-                </h2>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setOriginType('CASH_TRANSFER')}
-                  className={`p-4 rounded-2xl border text-left space-y-1.5 transition cursor-pointer ${
-                    originType === 'CASH_TRANSFER'
-                      ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40'
-                      : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                  }`}
-                >
-                  <Wallet className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    {direction === 'INFLOW' ? 'Entrega de dinero' : 'Ingreso de dinero'}
-                  </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {direction === 'INFLOW'
-                      ? 'Prestaste dinero real desde una cuenta líquida'
-                      : 'Recibiste dinero en tu Caja o Banco que debes devolver'}
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setOriginType('CATEGORY')}
-                  className={`p-4 rounded-2xl border text-left space-y-1.5 transition cursor-pointer ${
-                    originType === 'CATEGORY'
-                      ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40'
-                      : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                  }`}
-                >
-                  <Tag className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    {direction === 'INFLOW' ? 'Venta o servicio' : 'Compra o gasto acordado'}
-                  </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {direction === 'INFLOW'
-                      ? 'Registras un ingreso pendiente de cobro (sin mover caja hoy)'
-                      : 'Registras un gasto pendiente de pago (sin mover caja hoy)'}
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setOriginType('CAPITAL_ADJUSTMENT')}
-                  className={`p-4 rounded-2xl border text-left space-y-1.5 transition cursor-pointer ${
-                    originType === 'CAPITAL_ADJUSTMENT'
-                      ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40'
-                      : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                  }`}
-                >
-                  <Landmark className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    Saldo anterior / Ajuste
-                  </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Deuda o crédito que ya existía antes de usar ContaWave
-                  </p>
-                </button>
-              </div>
-
-              {originType === 'CASH_TRANSFER' && (
-                <AccountPickerSheet
-                  label={
-                    direction === 'INFLOW'
-                      ? 'Cuenta líquida de origen (Caja / Banco) *'
-                      : 'Cuenta líquida donde ingresó el dinero *'
-                  }
-                  placeholder="Elegir Caja o Banco..."
-                  accounts={accounts}
-                  selectedAccountId={cashAccountId}
-                  filterMode="CASH_BANK"
-                  baseCurrency={baseCurrency}
-                  onSelect={(acc) => setCashAccountId(acc.id)}
-                  onQuickCreateAccount={(name) =>
-                    setQuickCreateAccount({
-                      initialName: name,
-                      initialType: AccountType.ASSET,
-                      initialIsCashOrBank: true,
-                      target: 'cash',
-                    })
-                  }
-                />
-              )}
-
-              {originType === 'CATEGORY' && (
-                <AccountPickerSheet
-                  label={direction === 'INFLOW' ? 'Categoría de Ingreso *' : 'Categoría de Gasto *'}
-                  placeholder="Elegir categoría contable..."
-                  accounts={accounts}
-                  selectedAccountId={categoryAccountId}
-                  filterMode={direction === 'INFLOW' ? 'INCOMES' : 'EXPENSES'}
-                  baseCurrency={baseCurrency}
-                  onSelect={(acc) => setCategoryAccountId(acc.id)}
-                  onQuickCreateAccount={(name) =>
-                    setQuickCreateAccount({
-                      initialName: name,
-                      initialType:
-                        direction === 'INFLOW' ? AccountType.INCOME : AccountType.EXPENSE,
-                      target: 'category',
-                    })
-                  }
-                />
-              )}
-
-              {originType === 'CAPITAL_ADJUSTMENT' && (
-                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
-                  Se registrará automáticamente contra tu cuenta de <strong>Capital</strong> sin
-                  alterar tus saldos de Caja ni el resultado operativo del período.
-                </div>
-              )}
-            </section>
+            <CommitmentOriginStep
+              direction={direction}
+              originType={originType}
+              accounts={accounts}
+              cashAccountId={cashAccountId}
+              categoryAccountId={categoryAccountId}
+              baseCurrency={baseCurrency}
+              onOriginTypeChange={setOriginType}
+              onCashAccountChange={setCashAccountId}
+              onCategoryAccountChange={setCategoryAccountId}
+              onQuickCreateCash={(name) =>
+                setQuickCreateAccount({
+                  initialName: name,
+                  initialType: AccountType.ASSET,
+                  initialIsCashOrBank: true,
+                  target: 'cash',
+                })
+              }
+              onQuickCreateCategory={(name) =>
+                setQuickCreateAccount({
+                  initialName: name,
+                  initialType: direction === 'INFLOW' ? AccountType.INCOME : AccountType.EXPENSE,
+                  target: 'category',
+                })
+              }
+            />
           </div>
 
           {/* Right 30% Sticky Card */}

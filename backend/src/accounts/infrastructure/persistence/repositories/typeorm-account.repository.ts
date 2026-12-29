@@ -6,7 +6,7 @@ import {
   AccountStatusValue,
   AccountType,
   SystemRole,
-} from '../../../domain/account.model';
+} from '../../../domain/models/account.model';
 import { AccountRepository } from '../../../domain/repositories/account.repository';
 import { AccountEntity } from '../entities/account.entity';
 import { AccountMapper } from '../mappers/account.mapper';
@@ -81,9 +81,10 @@ export class TypeOrmAccountRepository extends AccountRepository {
   async countJournalEntries(accountId: string): Promise<number> {
     const rows = await this.txManager
       .getManager()
-      .query<
-        Array<{ count: string }>
-      >(`SELECT COUNT(*)::text AS "count" FROM "journal_entries" WHERE "account_id" = $1`, [accountId]);
+      .query<Array<{ count: string }>>(
+        `SELECT COUNT(*)::text AS "count" FROM "journal_entries" WHERE "account_id" = $1`,
+        [accountId],
+      );
     return Number(rows[0]?.count ?? 0);
   }
 

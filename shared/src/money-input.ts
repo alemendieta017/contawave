@@ -74,6 +74,20 @@ function numberToCanonicalString(val: number, decimalPlaces?: number): string {
   return String(val);
 }
 
+function formatZeroDecimalMoneyInput(unsigned: string, isNegative: boolean): string {
+  // If a canonical decimal string (e.g. "1500000.00" from DB) is passed for a 0-decimal currency,
+  // round/truncate the fractional part rather than concatenating fractional zeros into integer digits.
+  if (/^\d+\.\d+$/.test(unsigned)) {
+    const rounded = Math.round(Number(unsigned));
+    if (!Number.isFinite(rounded)) return '';
+    const formatted = formatIntegerDigits(String(rounded));
+    return (isNegative && rounded !== 0 ? '-' : '') + formatted;
+  }
+  const intDigits = unsigned.replace(/\D/g, '');
+  if (!intDigits) return isNegative ? '-' : '';
+  return (isNegative ? '-' : '') + formatIntegerDigits(intDigits);
+}
+
 /**
  * Formats a canonical raw string (dot = decimal separator, no thousands separators) or number
  * into the ContaWave es-PY display format ('.' for thousands, ',' for decimals).
@@ -101,31 +115,80 @@ export function formatMoneyInput(
   const unsigned = isNegative ? str.slice(1) : str;
 
   if (decimalPlaces === 0) {
-    // If a canonical decimal string (e.g. "1500000.00" from DB) is passed for a 0-decimal currency,
-    // round/truncate the fractional part rather than concatenating fractional zeros into integer digits.
-    const hasSingleCanonicalDot = /^\d+\.\d+$/.test(unsigned);
-    if (hasSingleCanonicalDot) {
-      const rounded = Math.round(Number(unsigned));
-      if (!Number.isFinite(rounded)) return '';
-      const formatted = formatIntegerDigits(String(rounded));
-      return (isNegative && rounded !== 0 ? '-' : '') + formatted;
-    }
-    const intDigits = unsigned.replace(/\D/g, '');
-    if (!intDigits) return isNegative ? '-' : '';
-    return (isNegative ? '-' : '') + formatIntegerDigits(intDigits);
+    return formatZeroDecimalMoneyInput(unsigned, isNegative);
   }
 
+  const sign = isNegative ? '-' : '';
   const dotIdx = unsigned.indexOf('.');
   if (dotIdx !== -1) {
     const rawInt = unsigned.slice(0, dotIdx).replace(/\D/g, '');
     const rawDec = clampDecimalDigits(unsigned.slice(dotIdx + 1).replace(/\D/g, ''), decimalPlaces);
     const formattedInt = rawInt === '' ? '0' : formatIntegerDigits(rawInt);
-    return (isNegative ? '-' : '') + formattedInt + ',' + rawDec;
+    return sign + formattedInt + ',' + rawDec;
   }
 
   const rawInt = unsigned.replace(/\D/g, '');
-  if (!rawInt) return isNegative ? '-' : '';
-  return (isNegative ? '-' : '') + formatIntegerDigits(rawInt);
+  if (!rawInt) return sign;
+  return sign + formatIntegerDigits(rawInt);
+}
+
+function normalizeIntDigits(value: string): string {
+  return value.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+}
+
+function parseZeroDecimalMoneyInput(unsigned: string, sign: string): string {
+  // Special case for pasting bank/spreadsheet formatted zero-decimal amounts like "1.500.000,00"
+  // or "1,500,000.00": both separators appear and the trailing group has 1-2 digits.
+  const cleanSymbols = unsigned.replace(/[^\d.,]/g, '');
+  if (cleanSymbols.includes('.') && cleanSymbols.includes(',')) {
+    const sepIdx = Math.max(cleanSymbols.lastIndexOf(','), cleanSymbols.lastIndexOf('.'));
+    if (cleanSymbols.slice(sepIdx + 1).length <= 2) {
+      return sign + normalizeIntDigits(cleanSymbols.slice(0, sepIdx));
+    }
+  }
+
+  const digitsOnly = normalizeIntDigits(unsigned);
+  return digitsOnly ? sign + digitsOnly : sign;
+}
+
+function parseBothSeparators(clean: string, sign: string, decimalPlaces?: number): string {
+  // Both comma and dot present: whichever appears last is the decimal separator (if 0..maxDec digits follow)
+  const sepIdx = Math.max(clean.lastIndexOf(','), clean.lastIndexOf('.'));
+  const intPart = normalizeIntDigits(clean.slice(0, sepIdx));
+  const decPart = clampDecimalDigits(clean.slice(sepIdx + 1).replace(/\D/g, ''), decimalPlaces);
+  return sign + (intPart || '0') + '.' + decPart;
+}
+
+function parseCommaOnly(clean: string, sign: string, decimalPlaces?: number): string {
+  const commaCount = (clean.match(/,/g) || []).length;
+  if (commaCount > 1) {
+    // Multiple commas are always US thousand separators: "1,500,000" -> "1500000"
+    return sign + normalizeIntDigits(clean);
+  }
+  const commaIdx = clean.indexOf(',');
+  const rawInt = normalizeIntDigits(clean.slice(0, commaIdx));
+  const rawDec = clean.slice(commaIdx + 1).replace(/\D/g, '');
+  const decPart = clampDecimalDigits(rawDec, decimalPlaces);
+  return sign + (rawInt || '0') + '.' + decPart;
+}
+
+function parseDotOnly(clean: string, sign: string, decimalPlaces?: number): string {
+  const dotCount = (clean.match(/\./g) || []).length;
+  if (dotCount > 1) {
+    // Multiple dots are always thousand separators: "1.000.000" -> "1000000"
+    return sign + normalizeIntDigits(clean);
+  }
+  const dotIdx = clean.indexOf('.');
+  const rawInt = clean.slice(0, dotIdx).replace(/\D/g, '');
+  const rawDec = clean.slice(dotIdx + 1).replace(/\D/g, '');
+  // In es-PY formatted inputs, 3+ digits after a single dot are a thousands group (e.g. "5.000", "1.0000")
+  const maxDecThreshold = decimalPlaces !== undefined ? Math.max(decimalPlaces, 2) : 2;
+  if (rawDec.length > maxDecThreshold) {
+    return sign + (rawInt + rawDec).replace(/^0+(?=\d)/, '');
+  }
+  const safeInt = rawInt.replace(/^0+(?=\d)/, '') || '0';
+  const decPart = clampDecimalDigits(rawDec, decimalPlaces);
+  return sign + safeInt + '.' + decPart;
 }
 
 /**
@@ -147,128 +210,38 @@ export function parseMoneyInput(inputStr: string, options: ParseMoneyInputOption
   if (!trimmed) return '';
 
   const isNegative = allowNegative && trimmed.startsWith('-');
+  const sign = isNegative ? '-' : '';
   const unsigned = (trimmed.startsWith('-') ? trimmed.slice(1) : trimmed).trim();
 
   if (!unsigned) {
-    return isNegative ? '-' : '';
+    return sign;
   }
 
   // Zero-decimal currencies (e.g. PYG): NEVER treat dots or commas as decimal separators.
   if (decimalPlaces === 0) {
-    // Special case for pasting bank/spreadsheet formatted zero-decimal amounts like "1.500.000,00"
-    // or "1,500,000.00": both separators appear and the trailing group has 1-2 digits.
-    const cleanSymbols = unsigned.replace(/[^\d.,]/g, '');
-    if (cleanSymbols.includes('.') && cleanSymbols.includes(',')) {
-      const lastComma = cleanSymbols.lastIndexOf(',');
-      const lastDot = cleanSymbols.lastIndexOf('.');
-      if (lastComma > lastDot) {
-        const decCandidate = cleanSymbols.slice(lastComma + 1);
-        if (decCandidate.length <= 2) {
-          const intPart = cleanSymbols.slice(0, lastComma).replace(/\D/g, '');
-          const normalizedInt = intPart.replace(/^0+(?=\d)/, '');
-          return (isNegative ? '-' : '') + normalizedInt;
-        }
-      } else {
-        const decCandidate = cleanSymbols.slice(lastDot + 1);
-        if (decCandidate.length <= 2) {
-          const intPart = cleanSymbols.slice(0, lastDot).replace(/\D/g, '');
-          const normalizedInt = intPart.replace(/^0+(?=\d)/, '');
-          return (isNegative ? '-' : '') + normalizedInt;
-        }
-      }
-    }
-
-    const digitsOnly = unsigned.replace(/\D/g, '');
-    if (!digitsOnly) return isNegative ? '-' : '';
-    const normalizedInt = digitsOnly.replace(/^0+(?=\d)/, '');
-    return (isNegative ? '-' : '') + normalizedInt;
+    return parseZeroDecimalMoneyInput(unsigned, sign);
   }
 
   // Strip currency symbols, letters, and whitespace while keeping digits, dots, and commas
   const clean = unsigned.replace(/[^\d.,]/g, '');
   if (!clean) {
-    return isNegative ? '-' : '';
+    return sign;
   }
 
   const hasComma = clean.includes(',');
   const hasDot = clean.includes('.');
 
-  // Both comma and dot present: whichever appears last is the decimal separator (if 0..maxDec digits follow)
   if (hasComma && hasDot) {
-    const lastComma = clean.lastIndexOf(',');
-    const lastDot = clean.lastIndexOf('.');
-
-    if (lastComma > lastDot) {
-      // es-PY / EU format: "1.500,50"
-      const intPart = clean
-        .slice(0, lastComma)
-        .replace(/\D/g, '')
-        .replace(/^0+(?=\d)/, '');
-      const decPart = clampDecimalDigits(
-        clean.slice(lastComma + 1).replace(/\D/g, ''),
-        decimalPlaces,
-      );
-      const safeInt = intPart || '0';
-      return (isNegative ? '-' : '') + safeInt + '.' + decPart;
-    } else {
-      // US format: "1,500.50"
-      const intPart = clean
-        .slice(0, lastDot)
-        .replace(/\D/g, '')
-        .replace(/^0+(?=\d)/, '');
-      const decPart = clampDecimalDigits(
-        clean.slice(lastDot + 1).replace(/\D/g, ''),
-        decimalPlaces,
-      );
-      const safeInt = intPart || '0';
-      return (isNegative ? '-' : '') + safeInt + '.' + decPart;
-    }
+    return parseBothSeparators(clean, sign, decimalPlaces);
   }
-
-  // Only comma(s) present
   if (hasComma) {
-    const commaCount = (clean.match(/,/g) || []).length;
-    if (commaCount > 1) {
-      // Multiple commas are always US thousand separators: "1,500,000" -> "1500000"
-      const intPart = clean.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
-      return (isNegative ? '-' : '') + intPart;
-    }
-    const commaIdx = clean.indexOf(',');
-    const rawInt = clean
-      .slice(0, commaIdx)
-      .replace(/\D/g, '')
-      .replace(/^0+(?=\d)/, '');
-    const rawDec = clean.slice(commaIdx + 1).replace(/\D/g, '');
-    const decPart = clampDecimalDigits(rawDec, decimalPlaces);
-    const safeInt = rawInt || '0';
-    return (isNegative ? '-' : '') + safeInt + '.' + decPart;
+    return parseCommaOnly(clean, sign, decimalPlaces);
   }
-
-  // Only dot(s) present
   if (hasDot) {
-    const dotCount = (clean.match(/\./g) || []).length;
-    if (dotCount > 1) {
-      // Multiple dots are always thousand separators: "1.000.000" -> "1000000"
-      const intPart = clean.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
-      return (isNegative ? '-' : '') + intPart;
-    }
-    const dotIdx = clean.indexOf('.');
-    const rawInt = clean.slice(0, dotIdx).replace(/\D/g, '');
-    const rawDec = clean.slice(dotIdx + 1).replace(/\D/g, '');
-    // In es-PY formatted inputs, 3+ digits after a single dot are a thousands group (e.g. "5.000", "1.0000")
-    const maxDecThreshold = decimalPlaces !== undefined ? Math.max(decimalPlaces, 2) : 2;
-    if (rawDec.length > maxDecThreshold) {
-      const combined = (rawInt + rawDec).replace(/^0+(?=\d)/, '');
-      return (isNegative ? '-' : '') + combined;
-    }
-    const safeInt = rawInt.replace(/^0+(?=\d)/, '') || '0';
-    const decPart = clampDecimalDigits(rawDec, decimalPlaces);
-    return (isNegative ? '-' : '') + safeInt + '.' + decPart;
+    return parseDotOnly(clean, sign, decimalPlaces);
   }
 
-  // Only digits
-  const digitsOnly = clean.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
-  return (isNegative ? '-' : '') + digitsOnly;
+  return sign + normalizeIntDigits(clean);
 }
 
 /**
@@ -384,6 +357,175 @@ function toNumericOrNull(raw: string, decimalPlaces?: number): number | null {
   return num;
 }
 
+function computeCommonAffixes(
+  prevDisplay: string,
+  nextValue: string,
+): { lcp: number; removed: string; inserted: string } {
+  let lcp = 0;
+  const minLen = Math.min(prevDisplay.length, nextValue.length);
+  while (lcp < minLen && prevDisplay[lcp] === nextValue[lcp]) {
+    lcp++;
+  }
+  let lcs = 0;
+  while (
+    lcs < minLen - lcp &&
+    prevDisplay[prevDisplay.length - 1 - lcs] === nextValue[nextValue.length - 1 - lcs]
+  ) {
+    lcs++;
+  }
+  return {
+    lcp,
+    removed: prevDisplay.slice(lcp, prevDisplay.length - lcs),
+    inserted: nextValue.slice(lcp, nextValue.length - lcs),
+  };
+}
+
+function applySeparatorDeletion(
+  nextValue: string,
+  rawCursor: number,
+  lcp: number,
+  removed: string,
+  inserted: string,
+  lastKey: string | null,
+): { workingNext: string; workingCursor: number } {
+  // Special UX: Backspacing or Deleting directly over a thousands-separator dot ('.')
+  // Instead of doing nothing (re-inserting the dot), delete the adjacent digit.
+  if (removed !== '.' || inserted !== '') {
+    return { workingNext: nextValue, workingCursor: rawCursor };
+  }
+  if (lastKey === 'Delete' && lcp < nextValue.length && /\d/.test(nextValue[lcp])) {
+    return {
+      workingNext: nextValue.slice(0, lcp) + nextValue.slice(lcp + 1),
+      workingCursor: lcp,
+    };
+  }
+  if (lastKey !== 'Delete' && lcp > 0 && /\d/.test(nextValue[lcp - 1])) {
+    return {
+      workingNext: nextValue.slice(0, lcp - 1) + nextValue.slice(lcp),
+      workingCursor: Math.max(0, lcp - 1),
+    };
+  }
+  return { workingNext: nextValue, workingCursor: rawCursor };
+}
+
+function parseStatelessLiveResult(
+  value: string,
+  decimalPlaces: number,
+  allowNegative: boolean,
+): LiveMoneyEditResult {
+  const raw = parseMoneyInput(value, { decimalPlaces, allowNegative });
+  const display = formatMoneyInput(raw, decimalPlaces);
+  return {
+    raw,
+    display,
+    numeric: toNumericOrNull(raw, decimalPlaces),
+    cursor: display.length,
+  };
+}
+
+function parseLiveZeroDecimalEdit(
+  workingNext: string,
+  workingCursor: number,
+  allowNegative: boolean,
+): LiveMoneyEditResult {
+  const isNegative = allowNegative && workingNext.trim().startsWith('-');
+  const digitsOnly = workingNext.replace(/\D/g, '');
+
+  if (!digitsOnly) {
+    const raw = isNegative ? '-' : '';
+    return { raw, display: raw, numeric: null, cursor: raw.length };
+  }
+
+  const normalizedDigits = digitsOnly.replace(/^0+(?=\d)/, '');
+  const leadingZerosStripped = digitsOnly.length - normalizedDigits.length;
+
+  const raw = (isNegative ? '-' : '') + normalizedDigits;
+  const display = formatMoneyInput(raw, 0);
+
+  const sigBefore = Math.max(
+    0,
+    countSignificantChars(workingNext, workingCursor, false, allowNegative) - leadingZerosStripped,
+  );
+  const cursor = findCursorForSignificantCount(display, sigBefore, false, allowNegative);
+
+  return {
+    raw,
+    display,
+    numeric: toNumericOrNull(raw, 0),
+    cursor,
+  };
+}
+
+function extractLiveDecimalParts(
+  cleanChars: string,
+  isNegative: boolean,
+  decimalPlaces: number,
+): { raw: string; autoPrependedZero: boolean; leadingZerosStripped: number } | null {
+  const sign = isNegative ? '-' : '';
+  const commaIdx = cleanChars.indexOf(',');
+
+  if (commaIdx !== -1) {
+    const rawInt = cleanChars.slice(0, commaIdx).replace(/\D/g, '');
+    const rawDec = cleanChars.slice(commaIdx + 1).replace(/\D/g, '');
+    const clampedDec = clampDecimalDigits(rawDec, decimalPlaces);
+
+    let normalizedInt = rawInt.replace(/^0+(?=\d)/, '');
+    const leadingZerosStripped = rawInt.length - normalizedInt.length;
+    let autoPrependedZero = false;
+    if (!normalizedInt) {
+      normalizedInt = '0';
+      autoPrependedZero = rawInt.length === 0;
+    }
+
+    return {
+      raw: sign + normalizedInt + '.' + clampedDec,
+      autoPrependedZero,
+      leadingZerosStripped,
+    };
+  }
+
+  const rawInt = cleanChars.replace(/\D/g, '');
+  if (!rawInt) {
+    return null;
+  }
+  const normalizedInt = rawInt.replace(/^0+(?=\d)/, '');
+  return {
+    raw: sign + normalizedInt,
+    autoPrependedZero: false,
+    leadingZerosStripped: rawInt.length - normalizedInt.length,
+  };
+}
+
+function computeLiveDecimalCursor(params: {
+  effectiveNext: string;
+  workingCursor: number;
+  display: string;
+  allowNegative: boolean;
+  autoPrependedZero: boolean;
+  leadingZerosStripped: number;
+  ignoredExtraDot: boolean;
+}): number {
+  const {
+    effectiveNext,
+    workingCursor,
+    display,
+    allowNegative,
+    autoPrependedZero,
+    leadingZerosStripped,
+    ignoredExtraDot,
+  } = params;
+  let sigBefore = countSignificantChars(effectiveNext, workingCursor, true, allowNegative);
+  if (!ignoredExtraDot) {
+    if (autoPrependedZero && sigBefore > 0) {
+      // e.g. user typed "," or "." on empty input -> became "0," -> caret should sit after ","
+      sigBefore += 1;
+    } else if (leadingZerosStripped > 0) {
+      sigBefore = Math.max(0, sigBefore - leadingZerosStripped);
+    }
+  }
+  return findCursorForSignificantCount(display, sigBefore, true, allowNegative);
+}
+
 /**
  * Context-aware live edit processor for controlled money inputs.
  *
@@ -410,118 +552,33 @@ export function parseLiveMoneyEdit(
     lastKey = null,
   } = options;
 
-  const rawCursor = selectionStart ?? nextValue.length;
-
-  // Empty input
   if (!nextValue) {
     return { raw: '', display: '', numeric: null, cursor: 0 };
   }
 
-  // Handle explicit paste via stateless parser
   if (isPaste) {
-    const raw = parseMoneyInput(nextValue, { decimalPlaces, allowNegative });
-    const display = formatMoneyInput(raw, decimalPlaces);
-    return {
-      raw,
-      display,
-      numeric: toNumericOrNull(raw, decimalPlaces),
-      cursor: display.length,
-    };
+    return parseStatelessLiveResult(nextValue, decimalPlaces, allowNegative);
   }
 
-  // Compute common prefix & suffix between prevDisplay and nextValue
-  let lcp = 0;
-  const minLen = Math.min(prevDisplay.length, nextValue.length);
-  while (lcp < minLen && prevDisplay[lcp] === nextValue[lcp]) {
-    lcp++;
-  }
-  let lcs = 0;
-  while (
-    lcs < minLen - lcp &&
-    prevDisplay[prevDisplay.length - 1 - lcs] === nextValue[nextValue.length - 1 - lcs]
-  ) {
-    lcs++;
-  }
+  const rawCursor = selectionStart ?? nextValue.length;
+  const { lcp, removed, inserted } = computeCommonAffixes(prevDisplay, nextValue);
+  const { workingNext, workingCursor } = applySeparatorDeletion(
+    nextValue,
+    rawCursor,
+    lcp,
+    removed,
+    inserted,
+    lastKey,
+  );
 
-  const removed = prevDisplay.slice(lcp, prevDisplay.length - lcs);
-  const inserted = nextValue.slice(lcp, nextValue.length - lcs);
-
-  // Special UX: Backspacing or Deleting directly over a thousands-separator dot ('.')
-  // Instead of doing nothing (re-inserting the dot), delete the adjacent digit.
-  let workingNext = nextValue;
-  let workingCursor = rawCursor;
-
-  if (removed === '.' && inserted === '') {
-    if (lastKey === 'Delete') {
-      // Forward delete right before '.': remove the digit immediately after the removed dot
-      if (lcp < workingNext.length && /\d/.test(workingNext[lcp])) {
-        workingNext = workingNext.slice(0, lcp) + workingNext.slice(lcp + 1);
-        workingCursor = lcp;
-      }
-    } else if (lcp > 0 && /\d/.test(workingNext[lcp - 1])) {
-      // Backspace right after '.': remove the digit immediately before the removed dot
-      workingNext = workingNext.slice(0, lcp - 1) + workingNext.slice(lcp);
-      workingCursor = Math.max(0, lcp - 1);
-    }
+  // Handle multi-character paste/replacement like "1.500.000,00" or fireEvent.change("150.50")
+  if (inserted.length > 1 && (inserted.includes('.') || inserted.includes(','))) {
+    return parseStatelessLiveResult(workingNext, decimalPlaces, allowNegative);
   }
 
   // Zero-decimal currencies (PYG): strip all dots/commas unconditionally
   if (decimalPlaces === 0) {
-    // Handle multi-character paste/replacement like "1.500.000,00" via stateless parser
-    if (inserted.length > 1 && (inserted.includes('.') || inserted.includes(','))) {
-      const raw = parseMoneyInput(workingNext, { decimalPlaces: 0, allowNegative });
-      const display = formatMoneyInput(raw, 0);
-      return {
-        raw,
-        display,
-        numeric: toNumericOrNull(raw, 0),
-        cursor: display.length,
-      };
-    }
-
-    const isNegative = allowNegative && workingNext.trim().startsWith('-');
-    const digitsOnly = workingNext.replace(/\D/g, '');
-
-    if (!digitsOnly) {
-      const raw = isNegative ? '-' : '';
-      return { raw, display: raw, numeric: null, cursor: raw.length };
-    }
-
-    const normalizedDigits = digitsOnly.replace(/^0+(?=\d)/, '');
-    const leadingZerosStripped = digitsOnly.length - normalizedDigits.length;
-
-    const raw = (isNegative ? '-' : '') + normalizedDigits;
-    const display = formatMoneyInput(raw, 0);
-
-    const sigBefore = Math.max(
-      0,
-      countSignificantChars(workingNext, workingCursor, false, allowNegative) -
-        leadingZerosStripped,
-    );
-    const cursor = findCursorForSignificantCount(display, sigBefore, false, allowNegative);
-
-    return {
-      raw,
-      display,
-      numeric: toNumericOrNull(raw, 0),
-      cursor,
-    };
-  }
-
-  // Decimal currencies (decimalPlaces > 0):
-  // Check if this is a multi-character replacement/paste (e.g. programmatic fireEvent.change("150.50"))
-  const isMultiCharInsertWithSeparator =
-    inserted.length > 1 && (inserted.includes('.') || inserted.includes(','));
-
-  if (isMultiCharInsertWithSeparator) {
-    const raw = parseMoneyInput(workingNext, { decimalPlaces, allowNegative });
-    const display = formatMoneyInput(raw, decimalPlaces);
-    return {
-      raw,
-      display,
-      numeric: toNumericOrNull(raw, decimalPlaces),
-      cursor: display.length,
-    };
+    return parseLiveZeroDecimalEdit(workingNext, workingCursor, allowNegative);
   }
 
   // Single-character or live interactive edit in a decimal currency:
@@ -536,55 +593,26 @@ export function parseLiveMoneyEdit(
 
   // In live es-PY editing, all remaining dots are ALWAYS thousands separators, and ',' is the decimal separator.
   const isNegative = allowNegative && effectiveNext.trim().startsWith('-');
-  const withoutDots = effectiveNext.replace(/\./g, '');
-  const cleanChars = withoutDots.replace(/[^\d,]/g, '');
+  const cleanChars = effectiveNext.replace(/\./g, '').replace(/[^\d,]/g, '');
+  const extracted = extractLiveDecimalParts(cleanChars, isNegative, decimalPlaces);
 
-  const commaIdx = cleanChars.indexOf(',');
-  let raw: string;
-  let autoPrependedZero = false;
-  let leadingZerosStripped = 0;
-
-  if (commaIdx !== -1) {
-    const rawInt = cleanChars.slice(0, commaIdx).replace(/\D/g, '');
-    const rawDec = cleanChars.slice(commaIdx + 1).replace(/\D/g, '');
-    const clampedDec = clampDecimalDigits(rawDec, decimalPlaces);
-
-    let normalizedInt = rawInt.replace(/^0+(?=\d)/, '');
-    leadingZerosStripped = rawInt.length - normalizedInt.length;
-    if (!normalizedInt) {
-      normalizedInt = '0';
-      autoPrependedZero = rawInt.length === 0;
-    }
-
-    raw = (isNegative ? '-' : '') + normalizedInt + '.' + clampedDec;
-  } else {
-    const rawInt = cleanChars.replace(/\D/g, '');
-    if (!rawInt) {
-      raw = isNegative ? '-' : '';
-      return { raw, display: raw, numeric: null, cursor: raw.length };
-    }
-    const normalizedInt = rawInt.replace(/^0+(?=\d)/, '');
-    leadingZerosStripped = rawInt.length - normalizedInt.length;
-    raw = (isNegative ? '-' : '') + normalizedInt;
+  if (!extracted) {
+    const raw = isNegative ? '-' : '';
+    return { raw, display: raw, numeric: null, cursor: raw.length };
   }
 
+  const { raw, autoPrependedZero, leadingZerosStripped } = extracted;
   const display = formatMoneyInput(raw, decimalPlaces);
 
-  // Calculate preserved caret position
-  let sigBefore = countSignificantChars(effectiveNext, workingCursor, true, allowNegative);
-  if (autoPrependedZero && sigBefore > 0) {
-    // e.g. user typed "," or "." on empty input -> became "0," -> caret should sit after ","
-    sigBefore += 1;
-  } else if (leadingZerosStripped > 0) {
-    sigBefore = Math.max(0, sigBefore - leadingZerosStripped);
-  }
-
-  // If user typed a '.' when comma already existed, it was ignored and didn't add a significant char
-  if (!insertedDecimalFromDot && inserted === '.' && prevDisplay.includes(',')) {
-    sigBefore = countSignificantChars(effectiveNext, workingCursor, true, allowNegative);
-  }
-
-  const cursor = findCursorForSignificantCount(display, sigBefore, true, allowNegative);
+  const cursor = computeLiveDecimalCursor({
+    effectiveNext,
+    workingCursor,
+    display,
+    allowNegative,
+    autoPrependedZero,
+    leadingZerosStripped,
+    ignoredExtraDot: !insertedDecimalFromDot && inserted === '.' && prevDisplay.includes(','),
+  });
 
   return {
     raw,

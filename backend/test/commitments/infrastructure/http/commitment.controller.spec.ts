@@ -1,14 +1,14 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UserEntity } from '@/auth/infrastructure/persistence/entities/user.entity';
-import { CreateCommitmentUseCase } from '@/commitments/application/create-commitment.use-case';
-import { DeleteCommitmentSettlementUseCase } from '@/commitments/application/delete-commitment-settlement.use-case';
-import { DeleteCommitmentUseCase } from '@/commitments/application/delete-commitment.use-case';
-import { ForgiveCommitmentInstallmentUseCase } from '@/commitments/application/forgive-commitment-installment.use-case';
-import { GetCommitmentsUseCase } from '@/commitments/application/get-commitments.use-case';
-import { ManageCommitmentInstallmentsUseCase } from '@/commitments/application/manage-commitment-installments.use-case';
-import { RescheduleCommitmentInstallmentUseCase } from '@/commitments/application/reschedule-commitment-installment.use-case';
-import { SettleCommitmentInstallmentUseCase } from '@/commitments/application/settle-commitment-installment.use-case';
-import { UpdateCommitmentUseCase } from '@/commitments/application/update-commitment.use-case';
+import { CreateCommitmentUseCase } from '@/commitments/application/use-cases/create-commitment.use-case';
+import { DeleteCommitmentSettlementUseCase } from '@/commitments/application/use-cases/delete-commitment-settlement.use-case';
+import { DeleteCommitmentUseCase } from '@/commitments/application/use-cases/delete-commitment.use-case';
+import { ForgiveCommitmentInstallmentUseCase } from '@/commitments/application/use-cases/forgive-commitment-installment.use-case';
+import { GetCommitmentsUseCase } from '@/commitments/application/use-cases/get-commitments.use-case';
+import { ManageCommitmentInstallmentsUseCase } from '@/commitments/application/use-cases/manage-commitment-installments.use-case';
+import { RescheduleCommitmentInstallmentUseCase } from '@/commitments/application/use-cases/reschedule-commitment-installment.use-case';
+import { SettleCommitmentInstallmentUseCase } from '@/commitments/application/use-cases/settle-commitment-installment.use-case';
+import { UpdateCommitmentUseCase } from '@/commitments/application/use-cases/update-commitment.use-case';
 import { CommitmentController } from '@/commitments/infrastructure/http/commitment.controller';
 
 describe('CommitmentController', () => {

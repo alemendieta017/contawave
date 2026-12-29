@@ -7,12 +7,7 @@ import type { AccountOption } from '../../types/account';
 import { AccountType, getAccountCapabilities } from '@sistema-contable/shared';
 
 type AccountPickerFilterMode =
-  | 'ALL'
-  | 'PAYMENT_ACCOUNTS'
-  | 'CASH_BANK'
-  | 'EXPENSES'
-  | 'INCOMES'
-  | 'ASSETS';
+  'ALL' | 'PAYMENT_ACCOUNTS' | 'CASH_BANK' | 'EXPENSES' | 'INCOMES' | 'ASSETS';
 
 export interface AccountPickerSheetProps {
   accounts: AccountOption[];
@@ -127,6 +122,251 @@ const ORDERED_GROUPS: Array<{
   { type: AccountType.EQUITY, label: 'Patrimonio Neto' },
 ];
 
+const FILTER_MODE_ALLOWED_TYPES: Record<string, AccountType[]> = {
+  PAYMENT_ACCOUNTS: [AccountType.ASSET, AccountType.LIABILITY],
+  CASH_BANK: [AccountType.ASSET],
+  EXPENSES: [AccountType.EXPENSE],
+  INCOMES: [AccountType.INCOME],
+  ASSETS: [AccountType.ASSET],
+};
+
+const ALL_ACCOUNT_TYPES: AccountType[] = [
+  AccountType.ASSET,
+  AccountType.LIABILITY,
+  AccountType.EQUITY,
+  AccountType.INCOME,
+  AccountType.EXPENSE,
+];
+
+function isAccountOperableForMode(
+  a: AccountOption,
+  selectedAccountId: string | undefined,
+  filterMode: string,
+  effectiveAllowedTypes: AccountType[],
+): boolean {
+  if (a.systemRole === 'NET_INCOME') return false;
+  if (a.status === 'INACTIVE' && a.id !== selectedAccountId) return false;
+  if (filterMode === 'PAYMENT_ACCOUNTS') {
+    return a.isCashOrBank || a.type === AccountType.ASSET || a.type === AccountType.LIABILITY;
+  }
+  if (filterMode === 'CASH_BANK') {
+    return Boolean(a.isCashOrBank) && a.type === AccountType.ASSET;
+  }
+  return effectiveAllowedTypes.includes(a.type);
+}
+
+function resolveSuggestedAccountType(
+  activeTab: string,
+  filterMode: string,
+  allowedTypes?: AccountType[],
+): AccountType | undefined {
+  if (activeTab !== 'ALL' && Object.values(AccountType).includes(activeTab as AccountType)) {
+    return activeTab as AccountType;
+  }
+  const byMode: Record<string, AccountType> = {
+    EXPENSES: AccountType.EXPENSE,
+    INCOMES: AccountType.INCOME,
+    PAYMENT_ACCOUNTS: AccountType.ASSET,
+    ASSETS: AccountType.ASSET,
+    CASH_BANK: AccountType.ASSET,
+  };
+  if (byMode[filterMode]) return byMode[filterMode];
+  if (allowedTypes && allowedTypes.length === 1) return allowedTypes[0];
+  return undefined;
+}
+
+const ACCOUNT_TYPE_BADGE_CLASSES: Record<string, string> = {
+  [AccountType.ASSET]:
+    'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400',
+  [AccountType.LIABILITY]: 'bg-rose-50 text-rose-700 dark:bg-rose-950/30 dark:text-rose-400',
+  [AccountType.EXPENSE]: 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400',
+  [AccountType.INCOME]: 'bg-sky-50 text-sky-700 dark:bg-sky-950/30 dark:text-sky-400',
+  [AccountType.EQUITY]: 'bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:text-violet-400',
+};
+
+const ACCOUNT_TYPE_LABELS_ES: Record<string, string> = {
+  [AccountType.ASSET]: 'Activo',
+  [AccountType.LIABILITY]: 'Pasivo',
+  [AccountType.EXPENSE]: 'Gasto',
+  [AccountType.INCOME]: 'Ingreso',
+  [AccountType.EQUITY]: 'Patrimonio',
+};
+
+const getTypeBadgeClasses = (type: string) =>
+  ACCOUNT_TYPE_BADGE_CLASSES[type] ??
+  'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
+
+const getTypeLabel = (type: string) => ACCOUNT_TYPE_LABELS_ES[type] ?? type;
+
+function highlightMatch(text: string, query: string) {
+  const trimmed = query.trim();
+  if (!trimmed) return <span>{text}</span>;
+  const parts = text.split(
+    new RegExp(`(${trimmed.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')})`, 'gi'),
+  );
+  return (
+    <span>
+      {parts.map((part, i) =>
+        part.toLowerCase() === trimmed.toLowerCase() ? (
+          <mark
+            key={i}
+            className="bg-indigo-100 text-indigo-950 dark:bg-indigo-950/60 dark:text-indigo-200 px-0.5 rounded-xs font-bold"
+          >
+            {part}
+          </mark>
+        ) : (
+          <span key={i}>{part}</span>
+        ),
+      )}
+    </span>
+  );
+}
+
+function isTouchOrMobileViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.innerWidth < 640 ||
+    Boolean(window.matchMedia?.('(pointer: coarse)').matches) ||
+    ('ontouchstart' in window && window.innerWidth < 1024)
+  );
+}
+
+function handlePickerKeyNavigation<T extends { kind: string }>(
+  e: React.KeyboardEvent<HTMLInputElement>,
+  flatItems: T[],
+  focusedIndex: number,
+  setFocusedIndex: React.Dispatch<React.SetStateAction<number>>,
+  onActivateItem: (item: T) => void,
+  onClose: () => void,
+) {
+  if (flatItems.length === 0) return;
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    setFocusedIndex((prev) => (prev + 1 < flatItems.length ? prev + 1 : 0));
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    setFocusedIndex((prev) => (prev - 1 >= 0 ? prev - 1 : flatItems.length - 1));
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    const targetIdx = focusedIndex >= 0 ? focusedIndex : 0;
+    if (targetIdx < flatItems.length) {
+      onActivateItem(flatItems[targetIdx]);
+    }
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    onClose();
+  }
+}
+
+function getAccountOptionClassName(
+  isLocked: boolean,
+  isSelected: boolean,
+  isFocused: boolean,
+): string {
+  if (isLocked) {
+    return 'opacity-65 cursor-not-allowed bg-slate-50/60 dark:bg-slate-900/40 text-slate-500 dark:text-slate-400';
+  }
+  if (isSelected) {
+    return 'bg-indigo-50/80 text-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200 font-semibold';
+  }
+  if (isFocused) {
+    return 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100';
+  }
+  return 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800';
+}
+
+interface AccountPickerDefaultTriggerProps {
+  isOpen: boolean;
+  disabled: boolean;
+  error?: string;
+  selectedAccount?: AccountOption;
+  selectedAccountId?: string;
+  allowEmpty: boolean;
+  emptyLabel: string;
+  placeholder: string;
+  formatAccountName: (a: AccountOption) => string;
+  isBalanceEligible: (type?: string) => boolean;
+  formatAccBalance: (a: AccountOption) => string;
+  onOpen: () => void;
+}
+
+function AccountPickerDefaultTrigger({
+  isOpen,
+  disabled,
+  error,
+  selectedAccount,
+  selectedAccountId,
+  allowEmpty,
+  emptyLabel,
+  placeholder,
+  formatAccountName,
+  isBalanceEligible,
+  formatAccBalance,
+  onOpen,
+}: AccountPickerDefaultTriggerProps) {
+  let labelContent: React.ReactNode;
+  if (selectedAccount) {
+    labelContent = formatAccountName(selectedAccount);
+  } else {
+    const emptyText = allowEmpty && !selectedAccountId ? emptyLabel : placeholder;
+    labelContent = (
+      <span className="text-slate-400 dark:text-slate-500 font-normal">{emptyText}</span>
+    );
+  }
+  const showBalance =
+    selectedAccount &&
+    isBalanceEligible(selectedAccount.type) &&
+    selectedAccount.balance !== undefined;
+  return (
+    <button
+      type="button"
+      role="combobox"
+      aria-expanded={isOpen}
+      aria-haspopup="dialog"
+      disabled={disabled}
+      onClick={() => !disabled && onOpen()}
+      onKeyDown={(e) => {
+        if (!disabled && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+          e.preventDefault();
+          onOpen();
+        }
+      }}
+      className={cn(
+        'w-full flex items-center justify-between gap-2 px-3.5 py-2.5 min-h-11 text-xs font-medium rounded-xl border bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 transition text-left outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500',
+        error
+          ? 'border-rose-500 dark:border-rose-600 focus:ring-rose-500/15'
+          : 'border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-slate-600 shadow-2xs',
+        disabled && 'opacity-50 cursor-not-allowed bg-slate-50 dark:bg-slate-900',
+      )}
+    >
+      <div className="flex items-center gap-2 min-w-0 flex-1">
+        <span className="truncate font-semibold">{labelContent}</span>
+      </div>
+
+      <div className="flex items-center gap-2 shrink-0">
+        {showBalance && (
+          <span
+            className={cn(
+              'text-xs font-bold px-2 py-0.5 rounded-lg tabular-nums',
+              (selectedAccount.balance ?? 0) < 0
+                ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400'
+                : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
+            )}
+          >
+            {formatAccBalance(selectedAccount)}
+          </span>
+        )}
+        <ChevronDown
+          className={cn(
+            'w-4 h-4 text-slate-400 transition-transform duration-200',
+            isOpen && 'rotate-180',
+          )}
+        />
+      </div>
+    </button>
+  );
+}
+
 export default function AccountPickerSheet({
   accounts,
   selectedAccountId,
@@ -205,46 +445,14 @@ export default function AccountPickerSheet({
     if (allowedTypes && allowedTypes.length > 0) {
       return allowedTypes;
     }
-    if (filterMode === 'PAYMENT_ACCOUNTS') {
-      return [AccountType.ASSET, AccountType.LIABILITY];
-    }
-    if (filterMode === 'CASH_BANK') {
-      return [AccountType.ASSET];
-    }
-    if (filterMode === 'EXPENSES') {
-      return [AccountType.EXPENSE];
-    }
-    if (filterMode === 'INCOMES') {
-      return [AccountType.INCOME];
-    }
-    if (filterMode === 'ASSETS') {
-      return [AccountType.ASSET];
-    }
-    return [
-      AccountType.ASSET,
-      AccountType.LIABILITY,
-      AccountType.EQUITY,
-      AccountType.INCOME,
-      AccountType.EXPENSE,
-    ];
+    return FILTER_MODE_ALLOWED_TYPES[filterMode] ?? ALL_ACCOUNT_TYPES;
   }, [allowedTypes, filterMode]);
 
   // Operable accounts pool
   const operableAccounts = useMemo(() => {
-    return accounts.filter((a) => {
-      // Exclude non-operable NET_INCOME system account
-      if (a.systemRole === 'NET_INCOME') return false;
-      // Exclude inactive accounts unless currently selected
-      if (a.status === 'INACTIVE' && a.id !== selectedAccountId) return false;
-      // Filter by mode / allowedTypes
-      if (filterMode === 'PAYMENT_ACCOUNTS') {
-        return a.isCashOrBank || a.type === AccountType.ASSET || a.type === AccountType.LIABILITY;
-      }
-      if (filterMode === 'CASH_BANK') {
-        return Boolean(a.isCashOrBank) && a.type === AccountType.ASSET;
-      }
-      return effectiveAllowedTypes.includes(a.type);
-    });
+    return accounts.filter((a) =>
+      isAccountOperableForMode(a, selectedAccountId, filterMode, effectiveAllowedTypes),
+    );
   }, [accounts, selectedAccountId, effectiveAllowedTypes, filterMode]);
 
   // Tabs available based on operable accounts
@@ -309,8 +517,7 @@ export default function AccountPickerSheet({
 
   // Flat list of selectable items for keyboard navigation
   type FlatItem =
-    | { kind: 'SEARCH_CREATE'; term: string }
-    | { kind: 'ACCOUNT'; account: AccountOption };
+    { kind: 'SEARCH_CREATE'; term: string } | { kind: 'ACCOUNT'; account: AccountOption };
 
   const flatItems = useMemo<FlatItem[]>(() => {
     const items: FlatItem[] = [];
@@ -361,24 +568,18 @@ export default function AccountPickerSheet({
 
   // Auto focus search input on desktop only (non-touch / viewport >= 640px)
   useEffect(() => {
-    if (isOpen) {
-      const isTouchOrMobile =
-        typeof window !== 'undefined' &&
-        (window.innerWidth < 640 ||
-          Boolean(window.matchMedia?.('(pointer: coarse)').matches) ||
-          ('ontouchstart' in window && window.innerWidth < 1024));
-
-      if (!isTouchOrMobile) {
-        const timer = setTimeout(() => {
-          searchInputRef.current?.focus();
-        }, 50);
-        return () => clearTimeout(timer);
-      }
-    } else {
+    if (!isOpen) {
       setSearch('');
       setActiveTab('ALL');
       setExpenseScope('FINANCIAL');
       setFocusedIndex(-1);
+      return;
+    }
+    if (!isTouchOrMobileViewport()) {
+      const timer = setTimeout(() => {
+        searchInputRef.current?.focus();
+      }, 50);
+      return () => clearTimeout(timer);
     }
   }, [isOpen]);
 
@@ -388,55 +589,29 @@ export default function AccountPickerSheet({
     setIsOpen(false);
   };
 
-  const isAccountType = (val: string): val is AccountType =>
-    Object.values(AccountType).includes(val as AccountType);
-
-  const getSuggestedType = (): AccountType | undefined => {
-    if (activeTab !== 'ALL' && isAccountType(activeTab)) {
-      return activeTab;
-    }
-    if (filterMode === 'EXPENSES') return AccountType.EXPENSE;
-    if (filterMode === 'INCOMES') return AccountType.INCOME;
-    if (
-      filterMode === 'PAYMENT_ACCOUNTS' ||
-      filterMode === 'ASSETS' ||
-      filterMode === 'CASH_BANK'
-    ) {
-      return AccountType.ASSET;
-    }
-    if (allowedTypes && allowedTypes.length === 1) return allowedTypes[0];
-    return undefined;
-  };
-
   const handleQuickCreate = (initialName: string) => {
     setIsOpen(false);
-    onQuickCreateAccount?.(initialName, getSuggestedType());
+    onQuickCreateAccount?.(
+      initialName,
+      resolveSuggestedAccountType(activeTab, filterMode, allowedTypes),
+    );
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (flatItems.length === 0) return;
-
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setFocusedIndex((prev) => (prev + 1 < flatItems.length ? prev + 1 : 0));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setFocusedIndex((prev) => (prev - 1 >= 0 ? prev - 1 : flatItems.length - 1));
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      const targetIdx = focusedIndex >= 0 ? focusedIndex : 0;
-      if (targetIdx < flatItems.length) {
-        const item = flatItems[targetIdx];
+    handlePickerKeyNavigation(
+      e,
+      flatItems,
+      focusedIndex,
+      setFocusedIndex,
+      (item) => {
         if (item.kind === 'ACCOUNT') {
           handleSelectAccount(item.account);
         } else if (item.kind === 'SEARCH_CREATE') {
           handleQuickCreate(item.term);
         }
-      }
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      setIsOpen(false);
-    }
+      },
+      () => setIsOpen(false),
+    );
   };
 
   // Helper to count accounts in tab
@@ -447,65 +622,6 @@ export default function AccountPickerSheet({
     );
     if (tabId === 'ALL') return matchingSearch.length;
     return matchingSearch.filter((a) => a.type === tabId).length;
-  };
-
-  // Highlight search matches
-  const highlightMatch = (text: string, query: string) => {
-    const trimmed = query.trim();
-    if (!trimmed) return <span>{text}</span>;
-    const parts = text.split(
-      new RegExp(`(${trimmed.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')})`, 'gi'),
-    );
-    return (
-      <span>
-        {parts.map((part, i) =>
-          part.toLowerCase() === trimmed.toLowerCase() ? (
-            <mark
-              key={i}
-              className="bg-indigo-100 text-indigo-950 dark:bg-indigo-950/60 dark:text-indigo-200 px-0.5 rounded-xs font-bold"
-            >
-              {part}
-            </mark>
-          ) : (
-            <span key={i}>{part}</span>
-          ),
-        )}
-      </span>
-    );
-  };
-
-  const getTypeBadgeClasses = (type: string) => {
-    switch (type) {
-      case AccountType.ASSET:
-        return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400';
-      case AccountType.LIABILITY:
-        return 'bg-rose-50 text-rose-700 dark:bg-rose-950/30 dark:text-rose-400';
-      case AccountType.EXPENSE:
-        return 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400';
-      case AccountType.INCOME:
-        return 'bg-sky-50 text-sky-700 dark:bg-sky-950/30 dark:text-sky-400';
-      case AccountType.EQUITY:
-        return 'bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:text-violet-400';
-      default:
-        return 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
-    }
-  };
-
-  const getTypeLabel = (type: string) => {
-    switch (type) {
-      case AccountType.ASSET:
-        return 'Activo';
-      case AccountType.LIABILITY:
-        return 'Pasivo';
-      case AccountType.EXPENSE:
-        return 'Gasto';
-      case AccountType.INCOME:
-        return 'Ingreso';
-      case AccountType.EQUITY:
-        return 'Patrimonio';
-      default:
-        return type;
-    }
   };
 
   return (
@@ -524,62 +640,20 @@ export default function AccountPickerSheet({
           isOpen,
         })
       ) : (
-        <button
-          type="button"
-          role="combobox"
-          aria-expanded={isOpen}
-          aria-haspopup="dialog"
+        <AccountPickerDefaultTrigger
+          isOpen={isOpen}
           disabled={disabled}
-          onClick={() => !disabled && setIsOpen(true)}
-          onKeyDown={(e) => {
-            if (!disabled && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-              e.preventDefault();
-              setIsOpen(true);
-            }
-          }}
-          className={cn(
-            'w-full flex items-center justify-between gap-2 px-3.5 py-2.5 min-h-11 text-xs font-medium rounded-xl border bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 transition text-left outline-none focus:ring-4 focus:ring-indigo-500/15 focus:border-indigo-500',
-            error
-              ? 'border-rose-500 dark:border-rose-600 focus:ring-rose-500/15'
-              : 'border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-slate-600 shadow-2xs',
-            disabled && 'opacity-50 cursor-not-allowed bg-slate-50 dark:bg-slate-900',
-          )}
-        >
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <span className="truncate font-semibold">
-              {selectedAccount ? (
-                formatAccountName(selectedAccount)
-              ) : (
-                <span className="text-slate-400 dark:text-slate-500 font-normal">
-                  {allowEmpty && !selectedAccountId ? emptyLabel : placeholder}
-                </span>
-              )}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {selectedAccount &&
-              isBalanceEligible(selectedAccount.type) &&
-              selectedAccount.balance !== undefined && (
-                <span
-                  className={cn(
-                    'text-xs font-bold px-2 py-0.5 rounded-lg tabular-nums',
-                    selectedAccount.balance < 0
-                      ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400'
-                      : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
-                  )}
-                >
-                  {formatAccBalance(selectedAccount)}
-                </span>
-              )}
-            <ChevronDown
-              className={cn(
-                'w-4 h-4 text-slate-400 transition-transform duration-200',
-                isOpen && 'rotate-180',
-              )}
-            />
-          </div>
-        </button>
+          error={error}
+          selectedAccount={selectedAccount}
+          selectedAccountId={selectedAccountId}
+          allowEmpty={allowEmpty}
+          emptyLabel={emptyLabel}
+          placeholder={placeholder}
+          formatAccountName={formatAccountName}
+          isBalanceEligible={isBalanceEligible}
+          formatAccBalance={formatAccBalance}
+          onOpen={() => setIsOpen(true)}
+        />
       )}
 
       {error && <p className="text-xs font-medium text-rose-600 dark:text-rose-400">{error}</p>}
@@ -817,13 +891,7 @@ export default function AccountPickerSheet({
                             }}
                             className={cn(
                               'w-full text-left px-3.5 py-2.5 min-h-11 rounded-xl text-xs transition flex items-center justify-between gap-3 group outline-none',
-                              isLocked
-                                ? 'opacity-65 cursor-not-allowed bg-slate-50/60 dark:bg-slate-900/40 text-slate-500 dark:text-slate-400'
-                                : isSelected
-                                  ? 'bg-indigo-50/80 text-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200 font-semibold'
-                                  : isFocused
-                                    ? 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100'
-                                    : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800',
+                              getAccountOptionClassName(isLocked, isSelected, isFocused),
                             )}
                           >
                             <div className="flex flex-col min-w-0 flex-1">

@@ -1,20 +1,20 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
-import * as request from 'supertest';
-import { AdjustAccountBalanceUseCase } from '@/accounts/application/adjust-account-balance.use-case';
-import { CreateAccountUseCase } from '@/accounts/application/create-account.use-case';
-import { DeleteAccountUseCase } from '@/accounts/application/delete-account.use-case';
-import { GetAccountsSummaryUseCase } from '@/accounts/application/get-accounts-summary.use-case';
+import request from 'supertest';
+import { AdjustAccountBalanceUseCase } from '@/accounts/application/use-cases/adjust-account-balance.use-case';
+import { CreateAccountUseCase } from '@/accounts/application/use-cases/create-account.use-case';
+import { DeleteAccountUseCase } from '@/accounts/application/use-cases/delete-account.use-case';
+import { GetAccountsSummaryUseCase } from '@/accounts/application/use-cases/get-accounts-summary.use-case';
 import { AccountsSummaryQueryPort } from '@/accounts/application/ports/accounts-summary-query.port';
-import { UpdateAccountUseCase } from '@/accounts/application/update-account.use-case';
+import { UpdateAccountUseCase } from '@/accounts/application/use-cases/update-account.use-case';
 import { AccountController } from '@/accounts/infrastructure/http/account.controller';
-import { JwtAuthGuard } from '@/auth/infrastructure/http/jwt-auth.guard';
-import { CreateTransactionUseCase } from '@/ledger/application/create-transaction.use-case';
-import { DeleteTransactionUseCase } from '@/ledger/application/delete-transaction.use-case';
+import { JwtAuthGuard } from '@/auth/infrastructure/http/guards/jwt-auth.guard';
+import { CreateTransactionUseCase } from '@/ledger/application/use-cases/create-transaction.use-case';
+import { DeleteTransactionUseCase } from '@/ledger/application/use-cases/delete-transaction.use-case';
 import { LedgerQueryPort } from '@/ledger/application/ports/ledger-query.port';
-import { UpdateTransactionUseCase } from '@/ledger/application/update-transaction.use-case';
+import { UpdateTransactionUseCase } from '@/ledger/application/use-cases/update-transaction.use-case';
 import { LedgerController } from '@/ledger/infrastructure/http/ledger.controller';
-import { DomainExceptionFilter } from '@/shared/infrastructure/http/domain-exception.filter';
+import { DomainExceptionFilter } from '@/shared/infrastructure/http/filters/domain-exception.filter';
 
 describe('Ledger Endpoints Contract Tests', () => {
   let app: INestApplication;

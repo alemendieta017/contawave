@@ -4,7 +4,7 @@ import {
   CommitmentInstallment,
   CommitmentSettlement,
   Contact,
-} from '../../../domain/commitment.model';
+} from '../../../domain/models/commitment.model';
 import { CommitmentEntity } from '../entities/commitment.entity';
 import { CommitmentInstallmentEntity } from '../entities/commitment-installment.entity';
 import { CommitmentSettlementEntity } from '../entities/commitment-settlement.entity';

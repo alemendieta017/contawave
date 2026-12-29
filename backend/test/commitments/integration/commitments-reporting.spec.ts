@@ -4,15 +4,15 @@ import {
   CashFlowCommitmentSource,
   CashFlowDirection,
 } from '@sistema-contable/shared';
-import { GetBudgetControlUseCase } from '@/budgets/application/get-budget-control.use-case';
+import { GetBudgetControlUseCase } from '@/budgets/application/use-cases/get-budget-control.use-case';
 import { BudgetAnalyticsQueryPort } from '@/budgets/application/ports/budget-analytics-query.port';
-import { BudgetEnvelope, BudgetItem } from '@/budgets/domain/budget.model';
+import { BudgetEnvelope, BudgetItem } from '@/budgets/domain/models/budget.model';
 import { BudgetRepository } from '@/budgets/domain/repositories/budget.repository';
-import { CommitmentCashFlowAdapter } from '@/commitments/application/commitment-cash-flow.adapter';
-import { ScheduledCommitmentInstallment } from '@/commitments/domain/commitment.model';
+import { CommitmentCashFlowAdapter } from '@/commitments/application/adapters/commitment-cash-flow.adapter';
+import { ScheduledCommitmentInstallment } from '@/commitments/domain/models/commitment.model';
 import { CommitmentRepository } from '@/commitments/domain/repositories/commitment.repository';
-import { BalanceSheetUseCase } from '@/reports/application/balance-sheet.use-case';
-import { CashFlowStatementForecastUseCase } from '@/reports/application/cash-flow-statement.use-case';
+import { BalanceSheetUseCase } from '@/reports/application/use-cases/balance-sheet.use-case';
+import { CashFlowStatementForecastUseCase } from '@/reports/application/use-cases/cash-flow-statement.use-case';
 import {
   ReportAccountRecord,
   ReportBudgetItemRecord,

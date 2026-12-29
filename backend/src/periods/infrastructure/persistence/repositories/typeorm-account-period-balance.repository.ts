@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { In } from 'typeorm';
 import { TypeOrmTransactionManager } from '../../../../shared/infrastructure/database/typeorm-transaction-manager';
-import { AccountPeriodBalance } from '../../../domain/period.model';
+import { AccountPeriodBalance } from '../../../domain/models/period.model';
 import { AccountPeriodBalanceRepository } from '../../../domain/repositories/account-period-balance.repository';
 import { AccountPeriodBalanceEntity } from '../entities/account-period-balance.entity';
 import { PeriodMapper } from '../mappers/period.mapper';

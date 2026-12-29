@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UserEntity } from '@/auth/infrastructure/persistence/entities/user.entity';
-import { ContactsUseCase } from '@/commitments/application/contacts.use-case';
+import { ContactsUseCase } from '@/commitments/application/use-cases/contacts.use-case';
 import { ContactController } from '@/commitments/infrastructure/http/contact.controller';
 
 describe('ContactController', () => {

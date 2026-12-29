@@ -41,6 +41,28 @@ export interface AccountSummary {
   capabilities?: AccountCapabilities;
 }
 
+const ACCOUNT_TYPE_LABELS: Record<string, string> = {
+  ASSET: 'Activo',
+  LIABILITY: 'Pasivo',
+  INCOME: 'Ingreso',
+  EXPENSE: 'Egreso',
+  EQUITY: 'Patrimonio',
+};
+
+const ACCOUNT_TYPE_BALANCE_CLASS: Record<string, string> = {
+  ASSET: 'text-emerald-600 dark:text-emerald-400',
+  LIABILITY: 'text-red-500 dark:text-red-400',
+  INCOME: 'text-indigo-600 dark:text-indigo-400',
+};
+
+const SYSTEM_ROLE_LABELS: Record<string, string> = {
+  NET_INCOME: 'Resultado',
+  RETAINED_EARNINGS: 'Retenidas',
+  ACCOUNTS_RECEIVABLE: 'Cobros',
+  ACCOUNTS_PAYABLE: 'Pagos',
+  CAPITAL: 'Capital',
+};
+
 export interface AccountsListProps {
   accounts: AccountSummary[];
   activeTab?: 'FINANCIAL' | 'CATEGORIES';
@@ -219,19 +241,7 @@ export default function AccountsList({
                           title="Cuenta especial reservada por el sistema"
                         >
                           <Lock className="w-2.5 h-2.5" />
-                          <span>
-                            Sistema (
-                            {(
-                              {
-                                NET_INCOME: 'Resultado',
-                                RETAINED_EARNINGS: 'Retenidas',
-                                ACCOUNTS_RECEIVABLE: 'Cobros',
-                                ACCOUNTS_PAYABLE: 'Pagos',
-                                CAPITAL: 'Capital',
-                              } as Record<string, string>
-                            )[a.systemRole] ?? a.systemRole}
-                            )
-                          </span>
+                          <span>Sistema ({SYSTEM_ROLE_LABELS[a.systemRole] ?? a.systemRole})</span>
                         </span>
                       )}
 
@@ -258,15 +268,7 @@ export default function AccountsList({
 
                     <p className="text-xs text-slate-400 dark:text-slate-500 font-medium truncate mt-0.5">
                       {isChild ? subEntityBadge : ''}
-                      {a.type === 'ASSET'
-                        ? 'Activo'
-                        : a.type === 'LIABILITY'
-                          ? 'Pasivo'
-                          : a.type === 'INCOME'
-                            ? 'Ingreso'
-                            : a.type === 'EXPENSE'
-                              ? 'Egreso'
-                              : 'Patrimonio'}
+                      {ACCOUNT_TYPE_LABELS[a.type] ?? 'Patrimonio'}
                       {a.currencyCode ? ` • ${a.currencyCode}` : ''}
                     </p>
                   </div>
@@ -277,13 +279,7 @@ export default function AccountsList({
                   {showBalances && (
                     <span
                       className={`font-bold tabular-nums text-xs sm:text-sm text-right ${
-                        a.type === 'ASSET'
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : a.type === 'LIABILITY'
-                            ? 'text-red-500 dark:text-red-400'
-                            : a.type === 'INCOME'
-                              ? 'text-indigo-600 dark:text-indigo-400'
-                              : 'text-slate-600 dark:text-slate-300'
+                        ACCOUNT_TYPE_BALANCE_CLASS[a.type] ?? 'text-slate-600 dark:text-slate-300'
                       }`}
                     >
                       {formatCurrency(a.balance, {

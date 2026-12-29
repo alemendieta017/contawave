@@ -471,31 +471,39 @@ export function FreeJournalEntryGrid({
 
         {/* Balance Status Badge */}
         <div className="flex items-center justify-end">
-          {!hasMovements ? (
-            <div
-              data-testid="balance-badge"
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700 text-xs font-medium shadow-xs"
-            >
-              <div className="w-2 h-2 rounded-full bg-slate-400" />
-              <span>Sin movimientos</span>
-            </div>
-          ) : isBalanced ? (
-            <div
-              data-testid="balance-badge"
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/70 text-xs font-semibold shadow-xs animate-in zoom-in-95 duration-150"
-            >
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Cuadrado</span>
-            </div>
-          ) : (
-            <div
-              data-testid="balance-badge"
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-300 dark:border-amber-700/70 text-xs font-semibold shadow-xs animate-in zoom-in-95 duration-150"
-            >
-              <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <span>Descuadrado</span>
-            </div>
-          )}
+          {(() => {
+            if (!hasMovements) {
+              return (
+                <div
+                  data-testid="balance-badge"
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700 text-xs font-medium shadow-xs"
+                >
+                  <div className="w-2 h-2 rounded-full bg-slate-400" />
+                  <span>Sin movimientos</span>
+                </div>
+              );
+            }
+            if (isBalanced) {
+              return (
+                <div
+                  data-testid="balance-badge"
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/70 text-xs font-semibold shadow-xs animate-in zoom-in-95 duration-150"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>Cuadrado</span>
+                </div>
+              );
+            }
+            return (
+              <div
+                data-testid="balance-badge"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-300 dark:border-amber-700/70 text-xs font-semibold shadow-xs animate-in zoom-in-95 duration-150"
+              >
+                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>Descuadrado</span>
+              </div>
+            );
+          })()}
         </div>
       </div>
 

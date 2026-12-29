@@ -3,13 +3,13 @@ import { AccountEntity } from '../../../../../accounts/infrastructure/persistenc
 import {
   buildCommitmentTransactionDescription,
   getTodayIsoDate,
-} from '../../../../../commitments/domain/commitment-calculator';
+} from '../../../../../commitments/domain/calculators/commitment-calculator';
 import { CommitmentInstallmentEntity } from '../../../../../commitments/infrastructure/persistence/entities/commitment-installment.entity';
 import { CommitmentSettlementEntity } from '../../../../../commitments/infrastructure/persistence/entities/commitment-settlement.entity';
 import { CommitmentEntity } from '../../../../../commitments/infrastructure/persistence/entities/commitment.entity';
 import { ContactEntity } from '../../../../../commitments/infrastructure/persistence/entities/contact.entity';
 import { TransactionEntity } from '../../../../../ledger/infrastructure/persistence/entities/transaction.entity';
-import { BalanceUpdateService } from '../../../../../periods/application/balance-update.service';
+import { BalanceUpdateService } from '../../../../../periods/application/services/balance-update.service';
 import { PeriodEntity } from '../../../../../periods/infrastructure/persistence/entities/period.entity';
 import { LedgerBuilder } from './ledger-builder';
 

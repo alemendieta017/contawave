@@ -124,77 +124,82 @@ export default function DashboardBentoView() {
         </div>
       </div>
 
-      {loading && !data ? (
-        <DashboardSkeleton />
-      ) : error ? (
-        <div className="rounded-xl bg-card border border-rose-200 dark:border-rose-900/50 p-6 text-center space-y-3">
-          <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">{error}</p>
-          <button
-            type="button"
-            onClick={() => void loadSummary(period)}
-            className="inline-flex items-center gap-2 min-h-10 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Reintentar</span>
-          </button>
-        </div>
-      ) : data ? (
-        <div className={loading ? 'space-y-4 opacity-70 transition-opacity' : 'space-y-4'}>
-          {/* Row 1: Net Worth Hero, Available Cash, Monthly Result */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <NetWorthHeroCard kpis={data.kpis} currency={data.baseCurrency} />
-            <AvailableCashCard
-              total={data.kpis.availableCashTotal}
-              accounts={data.kpis.availableCashAccounts}
-              currency={data.baseCurrency}
-            />
-            <MonthlyResultCard kpis={data.kpis} currency={data.baseCurrency} />
-          </div>
+      {(() => {
+        if (loading && !data) return <DashboardSkeleton />;
+        if (error) {
+          return (
+            <div className="rounded-xl bg-card border border-rose-200 dark:border-rose-900/50 p-6 text-center space-y-3">
+              <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">{error}</p>
+              <button
+                type="button"
+                onClick={() => void loadSummary(period)}
+                className="inline-flex items-center gap-2 min-h-10 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Reintentar</span>
+              </button>
+            </div>
+          );
+        }
+        if (!data) return null;
+        return (
+          <div className={loading ? 'space-y-4 opacity-70 transition-opacity' : 'space-y-4'}>
+            {/* Row 1: Net Worth Hero, Available Cash, Monthly Result */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <NetWorthHeroCard kpis={data.kpis} currency={data.baseCurrency} />
+              <AvailableCashCard
+                total={data.kpis.availableCashTotal}
+                accounts={data.kpis.availableCashAccounts}
+                currency={data.baseCurrency}
+              />
+              <MonthlyResultCard kpis={data.kpis} currency={data.baseCurrency} />
+            </div>
 
-          {/* Row 2: Cash Flow Forecast (8 cols) + Category Distribution (4 cols) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div className="lg:col-span-8 min-w-0">
-              <CashFlowForecastCard data={data.cashFlowForecast} currency={data.baseCurrency} />
+            {/* Row 2: Cash Flow Forecast (8 cols) + Category Distribution (4 cols) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div className="lg:col-span-8 min-w-0">
+                <CashFlowForecastCard data={data.cashFlowForecast} currency={data.baseCurrency} />
+              </div>
+              <div className="lg:col-span-4 min-w-0">
+                <CategoryDistributionCard
+                  expenses={data.categoryDistribution.expenses}
+                  income={data.categoryDistribution.income}
+                  currency={data.baseCurrency}
+                />
+              </div>
             </div>
-            <div className="lg:col-span-4 min-w-0">
-              <CategoryDistributionCard
-                expenses={data.categoryDistribution.expenses}
-                income={data.categoryDistribution.income}
-                currency={data.baseCurrency}
-              />
-            </div>
-          </div>
 
-          {/* Row 3: Net Worth Evolution (7 cols) + Budget Execution (5 cols) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div className="lg:col-span-7 min-w-0">
-              <NetWorthEvolutionCard
-                evolution={data.netWorthEvolution}
-                currency={data.baseCurrency}
-              />
+            {/* Row 3: Net Worth Evolution (7 cols) + Budget Execution (5 cols) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div className="lg:col-span-7 min-w-0">
+                <NetWorthEvolutionCard
+                  evolution={data.netWorthEvolution}
+                  currency={data.baseCurrency}
+                />
+              </div>
+              <div className="lg:col-span-5 min-w-0">
+                <BudgetExecutionCard budget={data.budgetControl} currency={data.baseCurrency} />
+              </div>
             </div>
-            <div className="lg:col-span-5 min-w-0">
-              <BudgetExecutionCard budget={data.budgetControl} currency={data.baseCurrency} />
-            </div>
-          </div>
 
-          {/* Row 4: Upcoming Obligations (6 cols) + Recent Transactions (6 cols) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div className="lg:col-span-6 min-w-0">
-              <UpcomingObligationsCard
-                obligations={data.upcomingObligations}
-                currency={data.baseCurrency}
-              />
-            </div>
-            <div className="lg:col-span-6 min-w-0">
-              <RecentTransactionsCard
-                transactions={data.recentTransactions}
-                currency={data.baseCurrency}
-              />
+            {/* Row 4: Upcoming Obligations (6 cols) + Recent Transactions (6 cols) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div className="lg:col-span-6 min-w-0">
+                <UpcomingObligationsCard
+                  obligations={data.upcomingObligations}
+                  currency={data.baseCurrency}
+                />
+              </div>
+              <div className="lg:col-span-6 min-w-0">
+                <RecentTransactionsCard
+                  transactions={data.recentTransactions}
+                  currency={data.baseCurrency}
+                />
+              </div>
             </div>
           </div>
-        </div>
-      ) : null}
+        );
+      })()}
     </div>
   );
 }

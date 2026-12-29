@@ -12,6 +12,23 @@ interface DeleteLoanModalProps {
   onDeleted: (res: DeleteLoanResponse) => Promise<void> | void;
 }
 
+function getDeleteLoanBodyMessage(
+  isBlocked: boolean,
+  activeMovementsCount: number,
+  adjustmentsCount: number,
+): string {
+  if (isBlocked) {
+    const paymentLabel =
+      activeMovementsCount === 1 ? 'pago de cuota registrado' : 'pagos de cuotas registrados';
+    return `Todavía hay ${activeMovementsCount} ${paymentLabel}. Eliminá primero esos pagos para poder borrar el préstamo.`;
+  }
+  if (adjustmentsCount > 0) {
+    const suffix = adjustmentsCount === 1 ? '' : 's';
+    return `Se eliminarán permanentemente el préstamo, ${adjustmentsCount} ajuste${suffix} de capital vinculado${suffix} y se revertirá el movimiento inicial en tus cuentas.`;
+  }
+  return 'Al no tener pagos registrados, se eliminarán permanentemente el préstamo y el movimiento inicial en tus cuentas.';
+}
+
 export default function DeleteLoanModal({
   isOpen,
   onClose,
@@ -46,17 +63,11 @@ export default function DeleteLoanModal({
     ? 'No se puede eliminar este préstamo'
     : 'Confirmar eliminación del préstamo';
 
-  const bodyMessage = isBlocked
-    ? `Todavía hay ${loan.activeMovementsCount} ${
-        loan.activeMovementsCount === 1 ? 'pago de cuota registrado' : 'pagos de cuotas registrados'
-      }. Eliminá primero esos pagos para poder borrar el préstamo.`
-    : adjustmentsCount > 0
-      ? `Se eliminarán permanentemente el préstamo, ${adjustmentsCount} ajuste${
-          adjustmentsCount === 1 ? '' : 's'
-        } de capital vinculado${
-          adjustmentsCount === 1 ? '' : 's'
-        } y se revertirá el movimiento inicial en tus cuentas.`
-      : 'Al no tener pagos registrados, se eliminarán permanentemente el préstamo y el movimiento inicial en tus cuentas.';
+  const bodyMessage = getDeleteLoanBodyMessage(
+    isBlocked,
+    loan.activeMovementsCount,
+    adjustmentsCount,
+  );
 
   const handleConfirm = async () => {
     try {

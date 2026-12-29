@@ -1,7 +1,7 @@
-import * as bcrypt from 'bcrypt';
+import bcrypt from 'bcrypt';
 import { UserEntity } from '../../../../../auth/infrastructure/persistence/entities/user.entity';
-import { syncCurrencyCatalog } from '../../../../../currencies/application/currency-catalog.helper';
-import { Currency } from '../../../../../currencies/domain/currency.model';
+import { syncCurrencyCatalog } from '../../../../../currencies/application/helpers/currency-catalog.helper';
+import { Currency } from '../../../../../currencies/domain/models/currency.model';
 import { TypeOrmCurrencyRepository } from '../../../../../currencies/infrastructure/persistence/repositories/typeorm-currency.repository';
 import { TypeOrmTransactionManager } from '../../typeorm-transaction-manager';
 

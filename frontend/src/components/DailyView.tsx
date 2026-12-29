@@ -178,11 +178,15 @@ export default function DailyView({ transactions, onDelete, baseCurrency }: Dail
                         <div
                           className={cn(
                             'w-7 h-7 rounded-xl flex items-center justify-center border shrink-0',
-                            isExpense
-                              ? 'bg-red-50 dark:bg-red-950/20 text-red-500 border-red-100 dark:border-red-900/60'
-                              : isIncome
-                                ? 'bg-green-50 dark:bg-green-950/20 text-green-500 border-green-100 dark:border-green-900/60'
-                                : 'bg-indigo-50 dark:bg-indigo-950/20 text-indigo-500 border-indigo-100 dark:border-indigo-900/60',
+                            (() => {
+                              if (isExpense) {
+                                return 'bg-red-50 dark:bg-red-950/20 text-red-500 border-red-100 dark:border-red-900/60';
+                              }
+                              if (isIncome) {
+                                return 'bg-green-50 dark:bg-green-950/20 text-green-500 border-green-100 dark:border-green-900/60';
+                              }
+                              return 'bg-indigo-50 dark:bg-indigo-950/20 text-indigo-500 border-indigo-100 dark:border-indigo-900/60';
+                            })(),
                           )}
                         >
                           {isIncome ? (
@@ -213,11 +217,11 @@ export default function DailyView({ transactions, onDelete, baseCurrency }: Dail
                           <p
                             className={cn(
                               'text-xs font-bold tracking-tight tabular-nums whitespace-nowrap shrink-0',
-                              isExpense
-                                ? 'text-red-500'
-                                : isIncome
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-indigo-600 dark:text-indigo-400',
+                              (() => {
+                                if (isExpense) return 'text-red-500';
+                                if (isIncome) return 'text-emerald-600 dark:text-emerald-400';
+                                return 'text-indigo-600 dark:text-indigo-400';
+                              })(),
                             )}
                           >
                             {formatCurrency(

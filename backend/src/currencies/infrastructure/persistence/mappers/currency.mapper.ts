@@ -1,4 +1,4 @@
-import { Currency, UserCurrencyRate } from '../../../domain/currency.model';
+import { Currency, UserCurrencyRate } from '../../../domain/models/currency.model';
 import { CurrencyEntity } from '../entities/currency.entity';
 import { UserCurrencyRateEntity } from '../entities/user-currency-rate.entity';
 

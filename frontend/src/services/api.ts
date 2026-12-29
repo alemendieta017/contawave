@@ -24,6 +24,7 @@ import {
   PeriodResponse,
   NetWorthEvolutionResponse,
   DashboardSummaryResponse,
+  CashFlowStatementForecastReport,
   ContactDto,
   CreateContactRequest,
   UpdateContactRequest,
@@ -188,8 +189,7 @@ async function authenticate(path: string, body: unknown): Promise<AuthResponse> 
 }
 
 type RealVsProjectedOptions =
-  | string
-  | { startPeriod?: string; fiscalYearId?: string; rolling?: boolean; months?: number };
+  string | { startPeriod?: string; fiscalYearId?: string; rolling?: boolean; months?: number };
 
 function buildRealVsProjectedUrl(
   endpoint: string,
@@ -515,12 +515,14 @@ export const api = {
       dataOrFiscalYear: string | BatchUpdateBudgetMatrixRequest | UpdateBudgetMatrixRequest,
       updates?: MatrixCellUpdate[],
     ): Promise<BatchUpdateBudgetMatrixResponse> {
-      const body =
-        typeof dataOrFiscalYear === 'string'
-          ? { updates: updates || [] }
-          : 'updates' in dataOrFiscalYear && Array.isArray(dataOrFiscalYear.updates)
-            ? dataOrFiscalYear
-            : { updates: [] };
+      let body: BatchUpdateBudgetMatrixRequest | UpdateBudgetMatrixRequest;
+      if (typeof dataOrFiscalYear === 'string') {
+        body = { updates: updates || [] };
+      } else if ('updates' in dataOrFiscalYear && Array.isArray(dataOrFiscalYear.updates)) {
+        body = dataOrFiscalYear;
+      } else {
+        body = { updates: [] };
+      }
       const res = await apiFetch(`${API_BASE_URL}/budgets/matrix/batch-update`, {
         method: 'PUT',
         body: JSON.stringify(body),
@@ -698,11 +700,9 @@ export const api = {
     },
 
     async realVsProjectedCashFlow(
-      options?:
-        | string
-        | { startPeriod?: string; fiscalYearId?: string; rolling?: boolean; months?: number },
+      options?: RealVsProjectedOptions,
       rolling?: boolean,
-    ) {
+    ): Promise<CashFlowStatementForecastReport> {
       const url = buildRealVsProjectedUrl('/reports/cash-flow/real-vs-projected', options, rolling);
       const res = await apiFetch(url, {
         method: 'GET',

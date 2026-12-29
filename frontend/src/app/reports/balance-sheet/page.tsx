@@ -28,8 +28,10 @@ type ReportItem = {
   contactBreakdown?: VirtualContactSubRow[];
 };
 
+type BalanceSheetMode = 'period' | 'date' | 'comparative';
+
 type BalanceSheetData = {
-  mode: 'period' | 'date' | 'comparative';
+  mode: BalanceSheetMode;
   period?: string;
   date?: string;
   periods?: string[];
@@ -62,13 +64,60 @@ function getLocalYearMonth(): string {
   return getLocalIsoDate().substring(0, 7);
 }
 
+function getIsBalanced(report: BalanceSheetData | null, isComparative: boolean): boolean {
+  if (!report) return true;
+  if (isComparative) {
+    return (report.balanced as boolean[]).every((b) => b);
+  }
+  return report.balanced as boolean;
+}
+
+function getTotalLiabEquity(
+  report: BalanceSheetData | null,
+  isComparative: boolean,
+): number | number[] {
+  if (!report) return 0;
+  if (
+    isComparative &&
+    Array.isArray(report.totalLiabilities) &&
+    Array.isArray(report.totalEquity)
+  ) {
+    return report.totalLiabilities.map((val, idx) => val + (report.totalEquity as number[])[idx]);
+  }
+  return (report.totalLiabilities as number) + (report.totalEquity as number);
+}
+
+function BalanceSheetModeLabel({ mode }: { mode: BalanceSheetMode }) {
+  if (mode === 'period') {
+    return (
+      <span className="flex items-center gap-1.5">
+        <Grid className="w-3.5 h-3.5" />
+        Por Período
+      </span>
+    );
+  }
+  if (mode === 'date') {
+    return (
+      <span className="flex items-center gap-1.5">
+        <Clock className="w-3.5 h-3.5" />A la Fecha
+      </span>
+    );
+  }
+  return (
+    <span className="flex items-center gap-1.5">
+      <Sliders className="w-3.5 h-3.5" />
+      Comparativo
+    </span>
+  );
+}
+
 export default function BalanceSheetPage() {
   const [periods, setPeriods] = useState<Period[]>([]);
   const [selectedPeriodId, setSelectedPeriodId] = useState('');
   const [selectedDate, setSelectedDate] = useState(getLocalIsoDate);
   const [selectedPeriodIds, setSelectedPeriodIds] = useState<string[]>([]);
   const depth = 4;
-  const [mode, setMode] = useState<'period' | 'date' | 'comparative'>('period');
+  const [mode, setMode] = useState<BalanceSheetMode>('period');
 
   const [report, setReport] = useState<BalanceSheetData | null>(null);
   const [currencies, setCurrencies] = useState<Array<CurrencyInfo & { isBase?: boolean }>>([]);
@@ -189,17 +238,8 @@ export default function BalanceSheetPage() {
     Boolean(report?.periods && Array.isArray(report.periods) && report.periods.length > 0);
 
   // Check balance integrity
-  const isBalanced = report
-    ? isComparative
-      ? (report.balanced as boolean[]).every((b) => b)
-      : (report.balanced as boolean)
-    : true;
-
-  const totalLiabEquity = report
-    ? isComparative && Array.isArray(report.totalLiabilities) && Array.isArray(report.totalEquity)
-      ? report.totalLiabilities.map((val, idx) => val + (report.totalEquity as number[])[idx])
-      : (report.totalLiabilities as number) + (report.totalEquity as number)
-    : 0;
+  const isBalanced = getIsBalanced(report, isComparative);
+  const totalLiabEquity = getTotalLiabEquity(report, isComparative);
 
   const renderRow = (item: ReportItem) => {
     const breakdown = !isComparative && item.contactBreakdown ? item.contactBreakdown : [];
@@ -354,21 +394,7 @@ export default function BalanceSheetPage() {
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
-                {m === 'period' ? (
-                  <span className="flex items-center gap-1.5">
-                    <Grid className="w-3.5 h-3.5" />
-                    Por Período
-                  </span>
-                ) : m === 'date' ? (
-                  <span className="flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5" />A la Fecha
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-1.5">
-                    <Sliders className="w-3.5 h-3.5" />
-                    Comparativo
-                  </span>
-                )}
+                <BalanceSheetModeLabel mode={m} />
               </button>
             ))}
           </div>

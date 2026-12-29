@@ -58,39 +58,104 @@ type Account = {
   parentId?: string | null;
 };
 
+type TransactionsView = 'daily' | 'calendar' | 'monthly';
+
+interface DateRange {
+  startDate: string;
+  endDate: string;
+}
+
+function getFirstDayOfCurrentMonth(): string {
+  const d = new Date();
+  const firstDay = new Date(d.getFullYear(), d.getMonth(), 1);
+  const y = firstDay.getFullYear();
+  const m = String(firstDay.getMonth() + 1).padStart(2, '0');
+  const day = String(firstDay.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function getLastDayOfCurrentMonth(): string {
+  const d = new Date();
+  const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+  const y = lastDay.getFullYear();
+  const m = String(lastDay.getMonth() + 1).padStart(2, '0');
+  const day = String(lastDay.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function getActiveDateRange(
+  view: TransactionsView,
+  dailyDates: DateRange,
+  calendarDates: DateRange,
+  monthlyDates: DateRange,
+): DateRange {
+  if (view === 'daily') return dailyDates;
+  if (view === 'calendar') return calendarDates;
+  return monthlyDates;
+}
+
+function filterTransactionsList(
+  transactions: TransactionRecord[],
+  selectedAccountId: string,
+  searchQuery: string,
+): TransactionRecord[] {
+  const q = searchQuery.trim().toLowerCase();
+  return transactions.filter((tx) => {
+    if (selectedAccountId && !tx.entries.some((e) => e.accountId === selectedAccountId)) {
+      return false;
+    }
+    if (q) {
+      const matchDesc = tx.description.toLowerCase().includes(q);
+      const matchAccount = tx.entries.some((e) => e.account?.name.toLowerCase().includes(q));
+      if (!matchDesc && !matchAccount) return false;
+    }
+    return true;
+  });
+}
+
+function computePeriodTotals(transactions: TransactionRecord[]): {
+  totalIncome: number;
+  totalExpense: number;
+} {
+  let totalIncome = 0;
+  let totalExpense = 0;
+  for (const tx of transactions) {
+    for (const entry of tx.entries) {
+      if (entry.entryType === 'CREDIT' && entry.account?.type === 'INCOME') {
+        totalIncome += Number(entry.amountBase || entry.amount);
+      }
+      if (entry.entryType === 'DEBIT' && entry.account?.type === 'EXPENSE') {
+        totalExpense += Number(entry.amountBase || entry.amount);
+      }
+    }
+  }
+  return { totalIncome, totalExpense };
+}
+
+function getDesktopFilterButtonClass(showDesktopFilters: boolean, hasFilters: boolean): string {
+  if (showDesktopFilters) {
+    return 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400';
+  }
+  if (hasFilters) {
+    return 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 text-amber-600 dark:text-amber-400';
+  }
+  return 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700';
+}
+
 function TransactionsPageContent() {
   const searchParams = useSearchParams();
   const { searchQuery } = useSearch();
-  const [view, setView] = useState<'daily' | 'calendar' | 'monthly'>('daily');
+  const [view, setView] = useState<TransactionsView>('daily');
 
-  // Date Range (default: current month)
-  const getFirstDayOfMonth = () => {
-    const d = new Date();
-    const firstDay = new Date(d.getFullYear(), d.getMonth(), 1);
-    const y = firstDay.getFullYear();
-    const m = String(firstDay.getMonth() + 1).padStart(2, '0');
-    const day = String(firstDay.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  };
-  const getLastDayOfMonth = () => {
-    const d = new Date();
-    const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0);
-    const y = lastDay.getFullYear();
-    const m = String(lastDay.getMonth() + 1).padStart(2, '0');
-    const day = lastDay.getDate();
-    const dayStr = String(day).padStart(2, '0');
-    return `${y}-${m}-${dayStr}`;
-  };
-
-  const [dailyDates, setDailyDates] = useState({
-    startDate: getFirstDayOfMonth(),
-    endDate: getLastDayOfMonth(),
+  const [dailyDates, setDailyDates] = useState<DateRange>({
+    startDate: getFirstDayOfCurrentMonth(),
+    endDate: getLastDayOfCurrentMonth(),
   });
-  const [calendarDates, setCalendarDates] = useState({
-    startDate: getFirstDayOfMonth(),
-    endDate: getLastDayOfMonth(),
+  const [calendarDates, setCalendarDates] = useState<DateRange>({
+    startDate: getFirstDayOfCurrentMonth(),
+    endDate: getLastDayOfCurrentMonth(),
   });
-  const [monthlyDates, setMonthlyDates] = useState({
+  const [monthlyDates, setMonthlyDates] = useState<DateRange>({
     startDate: `${new Date().getFullYear()}-01-01`,
     endDate: `${new Date().getFullYear()}-12-31`,
   });
@@ -112,21 +177,15 @@ function TransactionsPageContent() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const activeStartDate =
-    view === 'daily'
-      ? dailyDates.startDate
-      : view === 'calendar'
-        ? calendarDates.startDate
-        : monthlyDates.startDate;
-
-  const activeEndDate =
-    view === 'daily'
-      ? dailyDates.endDate
-      : view === 'calendar'
-        ? calendarDates.endDate
-        : monthlyDates.endDate;
+  const { startDate: activeStartDate, endDate: activeEndDate } = getActiveDateRange(
+    view,
+    dailyDates,
+    calendarDates,
+    monthlyDates,
+  );
 
   const isCustomRangeActive = view === 'daily' && !isFullMonth(activeStartDate, activeEndDate);
+  const hasDesktopFilters = Boolean(selectedAccountId) || isCustomRangeActive;
 
   useEffect(() => {
     fetchData();
@@ -174,23 +233,7 @@ function TransactionsPageContent() {
   };
 
   // Perform Client-side search and account filters
-  const filteredTransactions = transactions.filter((tx) => {
-    // 1. Account Filter
-    if (selectedAccountId) {
-      const containsAccount = tx.entries.some((e) => e.accountId === selectedAccountId);
-      if (!containsAccount) return false;
-    }
-
-    // 2. Substring query search (filters description, notes, or entries account names)
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const matchDesc = tx.description.toLowerCase().includes(q);
-      const matchAccount = tx.entries.some((e) => e.account?.name.toLowerCase().includes(q));
-      if (!matchDesc && !matchAccount) return false;
-    }
-
-    return true;
-  });
+  const filteredTransactions = filterTransactionsList(transactions, selectedAccountId, searchQuery);
 
   // Find the base currency to display totals
   const baseCurrency = currencies.find((c) => c.isBase) || {
@@ -200,22 +243,20 @@ function TransactionsPageContent() {
   };
 
   // Calculate totals for dashboard summary cards (aggregates in base currency)
-  let totalIncome = 0;
-  let totalExpense = 0;
+  const { totalIncome, totalExpense } = computePeriodTotals(filteredTransactions);
 
-  filteredTransactions.forEach((tx) => {
-    tx.entries.forEach((entry) => {
-      if (entry.entryType === 'CREDIT' && entry.account?.type === 'INCOME') {
-        totalIncome += Number(entry.amountBase || entry.amount);
-      }
-      if (entry.entryType === 'DEBIT' && entry.account?.type === 'EXPENSE') {
-        totalExpense += Number(entry.amountBase || entry.amount);
-      }
-    });
-  });
-
-  const handleViewChange = (newView: 'daily' | 'calendar' | 'monthly') => {
+  const handleViewChange = (newView: TransactionsView) => {
     setView(newView);
+  };
+
+  const handleDateRangeChange = (start: string, end: string) => {
+    if (view === 'daily') {
+      setDailyDates({ startDate: start, endDate: end });
+    } else if (view === 'calendar') {
+      setCalendarDates({ startDate: start, endDate: end });
+    } else {
+      setMonthlyDates({ startDate: start, endDate: end });
+    }
   };
 
   const netBalance = totalIncome - totalExpense;
@@ -339,15 +380,7 @@ function TransactionsPageContent() {
             <MonthNavigator
               startDate={activeStartDate}
               endDate={activeEndDate}
-              onDateRangeChange={(start, end) => {
-                if (view === 'daily') {
-                  setDailyDates({ startDate: start, endDate: end });
-                } else if (view === 'calendar') {
-                  setCalendarDates({ startDate: start, endDate: end });
-                } else if (view === 'monthly') {
-                  setMonthlyDates({ startDate: start, endDate: end });
-                }
-              }}
+              onDateRangeChange={handleDateRangeChange}
               view={view}
             />
           </div>
@@ -395,13 +428,10 @@ function TransactionsPageContent() {
             <button
               onClick={() => setShowDesktopFilters(!showDesktopFilters)}
               type="button"
-              className={`flex items-center gap-1.5 px-3 py-1.5 font-bold rounded-xl border transition cursor-pointer text-xs ${
-                showDesktopFilters
-                  ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400'
-                  : selectedAccountId || isCustomRangeActive
-                    ? 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 text-amber-600 dark:text-amber-400'
-                    : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
-              }`}
+              className={`flex items-center gap-1.5 px-3 py-1.5 font-bold rounded-xl border transition cursor-pointer text-xs ${getDesktopFilterButtonClass(
+                showDesktopFilters,
+                hasDesktopFilters,
+              )}`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>Filtros</span>
@@ -481,15 +511,7 @@ function TransactionsPageContent() {
           <FilterDrawer
             startDate={activeStartDate}
             endDate={activeEndDate}
-            onDateRangeChange={(start, end) => {
-              if (view === 'daily') {
-                setDailyDates({ startDate: start, endDate: end });
-              } else if (view === 'calendar') {
-                setCalendarDates({ startDate: start, endDate: end });
-              } else if (view === 'monthly') {
-                setMonthlyDates({ startDate: start, endDate: end });
-              }
-            }}
+            onDateRangeChange={handleDateRangeChange}
             selectedAccountId={selectedAccountId}
             onAccountIdChange={setSelectedAccountId}
             accounts={accounts}
@@ -502,15 +524,7 @@ function TransactionsPageContent() {
       <TransactionFilters
         startDate={activeStartDate}
         endDate={activeEndDate}
-        onDateRangeChange={(start, end) => {
-          if (view === 'daily') {
-            setDailyDates({ startDate: start, endDate: end });
-          } else if (view === 'calendar') {
-            setCalendarDates({ startDate: start, endDate: end });
-          } else if (view === 'monthly') {
-            setMonthlyDates({ startDate: start, endDate: end });
-          }
-        }}
+        onDateRangeChange={handleDateRangeChange}
         selectedAccountId={selectedAccountId}
         onAccountIdChange={setSelectedAccountId}
         accounts={accounts}

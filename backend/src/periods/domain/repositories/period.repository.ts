@@ -1,4 +1,4 @@
-import { Period } from '../period.model';
+import { Period } from '../models/period.model';
 
 export abstract class PeriodRepository {
   abstract findByIdAndUser(periodId: string, userId: string): Promise<Period | null>;

@@ -1,7 +1,7 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import * as cookieParser from 'cookie-parser';
-import * as request from 'supertest';
+import cookieParser from 'cookie-parser';
+import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { addMonthsToPeriod, resolveTodayIso } from '@sistema-contable/shared';
 import { AppModule } from '@/app.module';

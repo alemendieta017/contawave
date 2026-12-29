@@ -3,7 +3,7 @@ import {
   BudgetItem,
   BudgetReassignment,
   LegacyBudgetRecord,
-} from '../../../domain/budget.model';
+} from '../../../domain/models/budget.model';
 import { BudgetItemEntity } from '../entities/budget-item.entity';
 import { BudgetReassignmentEntity } from '../entities/budget-reassignment.entity';
 import { BudgetEntity } from '../entities/budget.entity';

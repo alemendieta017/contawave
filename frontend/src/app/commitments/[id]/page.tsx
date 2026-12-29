@@ -623,11 +623,12 @@ export default function CommitmentDetailPage() {
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 text-xs">
                         <span className="font-bold text-slate-900 dark:text-slate-100">
-                          {s.settlementType === 'FORGIVEN'
-                            ? 'Condonación / Incobrable'
-                            : isInflow
+                          {(() => {
+                            if (s.settlementType === 'FORGIVEN') return 'Condonación / Incobrable';
+                            return isInflow
                               ? 'Cobro en efectivo / banco'
-                              : 'Pago en efectivo / banco'}
+                              : 'Pago en efectivo / banco';
+                          })()}
                         </span>
                         <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold">
                           Cuota #{s.installmentNumber}

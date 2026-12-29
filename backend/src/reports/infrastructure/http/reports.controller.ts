@@ -1,14 +1,15 @@
 import { BadRequestException, Controller, Get, Post, Query, Res, UseGuards } from '@nestjs/common';
-import { Response } from 'express';
-import { CurrentUser } from '../../../auth/infrastructure/http/current-user.decorator';
-import { JwtAuthGuard } from '../../../auth/infrastructure/http/jwt-auth.guard';
-import { BalanceSheetUseCase } from '../../application/balance-sheet.use-case';
-import { CashFlowStatementForecastUseCase } from '../../application/cash-flow-statement.use-case';
-import { ExportExcelService } from '../../application/export-excel.service';
-import { IncomeStatementForecastUseCase } from '../../application/income-statement-forecast.use-case';
-import { IncomeStatementUseCase } from '../../application/income-statement.use-case';
-import { NetWorthEvolutionUseCase } from '../../application/net-worth-evolution.use-case';
-import { ReconstructBalancesUseCase } from '../../application/reconstruct-balances.use-case';
+import type { CashFlowStatementForecastReport } from '@sistema-contable/shared';
+import type { Response } from 'express';
+import { CurrentUser } from '../../../auth/infrastructure/http/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../../../auth/infrastructure/http/guards/jwt-auth.guard';
+import { BalanceSheetUseCase } from '../../application/use-cases/balance-sheet.use-case';
+import { CashFlowStatementForecastUseCase } from '../../application/use-cases/cash-flow-statement.use-case';
+import { ExportExcelService } from '../../application/services/export-excel.service';
+import { IncomeStatementForecastUseCase } from '../../application/use-cases/income-statement-forecast.use-case';
+import { IncomeStatementUseCase } from '../../application/use-cases/income-statement.use-case';
+import { NetWorthEvolutionUseCase } from '../../application/use-cases/net-worth-evolution.use-case';
+import { ReconstructBalancesUseCase } from '../../application/use-cases/reconstruct-balances.use-case';
 
 interface AuthenticatedUser {
   id: string;
@@ -122,7 +123,7 @@ export class ReportsController {
     @Query('fiscalYearId') fiscalYearId?: string,
     @Query('rolling') rolling?: string,
     @Query('months') months?: string,
-  ) {
+  ): Promise<CashFlowStatementForecastReport> {
     const targetStart = startPeriod || fiscalYearId;
     const isRolling = rolling === undefined || rolling === 'true';
     const parsedMonths = months ? Math.min(24, Math.max(1, parseInt(months, 10))) : 12;

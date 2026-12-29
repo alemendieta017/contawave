@@ -9,14 +9,14 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { CurrentUser } from '../../../auth/infrastructure/http/current-user.decorator';
-import { JwtAuthGuard } from '../../../auth/infrastructure/http/jwt-auth.guard';
-import { AdjustAccountBalanceUseCase } from '../../application/adjust-account-balance.use-case';
-import { CreateAccountUseCase } from '../../application/create-account.use-case';
-import { DeleteAccountUseCase } from '../../application/delete-account.use-case';
-import { GetAccountsSummaryUseCase } from '../../application/get-accounts-summary.use-case';
+import { CurrentUser } from '../../../auth/infrastructure/http/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../../../auth/infrastructure/http/guards/jwt-auth.guard';
+import { AdjustAccountBalanceUseCase } from '../../application/use-cases/adjust-account-balance.use-case';
+import { CreateAccountUseCase } from '../../application/use-cases/create-account.use-case';
+import { DeleteAccountUseCase } from '../../application/use-cases/delete-account.use-case';
+import { GetAccountsSummaryUseCase } from '../../application/use-cases/get-accounts-summary.use-case';
 import { AccountsSummaryQueryPort } from '../../application/ports/accounts-summary-query.port';
-import { UpdateAccountUseCase } from '../../application/update-account.use-case';
+import { UpdateAccountUseCase } from '../../application/use-cases/update-account.use-case';
 import { AdjustAccountBalanceDto } from './dto/adjust-account-balance.dto';
 import { CreateAccountDto } from './dto/create-account.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';

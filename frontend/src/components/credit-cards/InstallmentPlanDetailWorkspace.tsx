@@ -61,6 +61,136 @@ export interface InstallmentPlanDetailWorkspaceProps {
   onDeleted: () => void;
 }
 
+function getPrincipalInputBorderClass(amount: number, isDirty: boolean): string {
+  if (amount <= 0) return 'border-rose-500';
+  if (isDirty) return 'border-primary/40';
+  return 'border-border';
+}
+
+function isPlanRowScheduleInvalid(rows: EditableRow[], closedPeriods: Set<string>): boolean {
+  const seen = new Set<string>();
+  for (let i = 0; i < rows.length; i++) {
+    const p = rows[i].targetStatementPeriod;
+    if (closedPeriods.has(p) || seen.has(p)) return true;
+    if (i > 0 && comparePeriods(p, rows[i - 1].targetStatementPeriod) <= 0) return true;
+    seen.add(p);
+  }
+  return false;
+}
+
+function isPlanRowsDirty(
+  description: string,
+  originalDescription: string,
+  rows: EditableRow[],
+  initialRows: EditableRow[],
+): boolean {
+  if (description.trim() !== originalDescription.trim()) return true;
+  if (rows.length !== initialRows.length) return true;
+  return rows.some(
+    (r, idx) =>
+      r.targetStatementPeriod !== initialRows[idx].targetStatementPeriod ||
+      Math.abs(r.principalAmount - initialRows[idx].principalAmount) >=
+        CREDIT_CARD_BALANCE_TOLERANCE ||
+      Math.abs(r.interestAmount - initialRows[idx].interestAmount) >= CREDIT_CARD_BALANCE_TOLERANCE,
+  );
+}
+
+function buildOpenPeriodOptions(
+  cycles: CreditCardDetailResponse['cycles'],
+  rows: EditableRow[],
+  activePeriod: string,
+  closedPeriods: Set<string>,
+): string[] {
+  const start =
+    cycles.find((c) => c.derivedStatus === 'OPEN')?.period ||
+    rows[0]?.targetStatementPeriod ||
+    activePeriod;
+  const minFromRows = rows.reduce<string>(
+    (min, r) => (r.targetStatementPeriod < min ? r.targetStatementPeriod : min),
+    start,
+  );
+  const maxFromRows = rows.reduce<string>(
+    (max, r) => (r.targetStatementPeriod > max ? r.targetStatementPeriod : max),
+    addMonthsToPeriod(start, 24),
+  );
+  const options: string[] = [];
+  let cursor = minFromRows < start ? minFromRows : start;
+  const end = addMonthsToPeriod(maxFromRows, 6);
+  let guard = 0;
+  while (comparePeriods(cursor, end) <= 0 && guard < 84) {
+    if (!closedPeriods.has(cursor)) {
+      options.push(cursor);
+    }
+    cursor = addMonthsToPeriod(cursor, 1);
+    guard += 1;
+  }
+  return options;
+}
+
+function getLockedInstallments(
+  installments: CreditCardInstallmentPlanDto['installments'],
+  closedPeriods: Set<string>,
+) {
+  return installments.filter(
+    (i) =>
+      i.isLocked ??
+      (i.status !== 'SCHEDULED' ||
+        Boolean(i.interestTransactionId) ||
+        closedPeriods.has(i.targetStatementPeriod)),
+  );
+}
+
+function mapPendingInstallmentRows(
+  installments: CreditCardInstallmentPlanDto['installments'],
+  lockedRows: CreditCardInstallmentPlanDto['installments'],
+  decimals: number,
+): EditableRow[] {
+  const lockedIds = new Set(lockedRows.map((l) => l.id));
+  return installments
+    .filter((i) => !lockedIds.has(i.id))
+    .map((i) => ({
+      key: i.id,
+      installmentNumber: i.installmentNumber,
+      targetStatementPeriod: i.targetStatementPeriod,
+      principalAmount: roundCreditCardMoney(i.principalAmount, decimals),
+      interestAmount: roundCreditCardMoney(i.interestAmount, decimals),
+      originalPrincipal: roundCreditCardMoney(i.principalAmount, decimals),
+      originalInterest: roundCreditCardMoney(i.interestAmount, decimals),
+      originalPeriod: i.targetStatementPeriod,
+    }));
+}
+
+function getPlanBaseNumber(
+  lockedRows: CreditCardInstallmentPlanDto['installments'],
+  startInstallmentNumber: number,
+): number {
+  return lockedRows.length > 0
+    ? Math.max(...lockedRows.map((i) => i.installmentNumber))
+    : startInstallmentNumber - 1;
+}
+
+function computeCanSavePlan(params: {
+  canEdit: boolean;
+  isDirty: boolean;
+  description: string;
+  rowsLength: number;
+  isCapitalBalanced: boolean;
+  hasZeroPrincipal: boolean;
+  hasDuplicateOrClosedPeriod: boolean;
+  saving: boolean;
+}): boolean {
+  return (
+    params.canEdit &&
+    params.isDirty &&
+    params.description.trim().length > 0 &&
+    params.rowsLength > 0 &&
+    params.isCapitalBalanced &&
+    !params.hasZeroPrincipal &&
+    !params.hasDuplicateOrClosedPeriod &&
+    !params.saving
+  );
+}
+
 export function InstallmentPlanDetailWorkspace({
   detail,
   plan,
@@ -85,31 +215,12 @@ export function InstallmentPlanDetailWorkspace({
   );
 
   const lockedRows = useMemo(
-    () =>
-      plan.installments.filter(
-        (i) =>
-          i.isLocked ??
-          (i.status !== 'SCHEDULED' ||
-            Boolean(i.interestTransactionId) ||
-            closedPeriods.has(i.targetStatementPeriod)),
-      ),
+    () => getLockedInstallments(plan.installments, closedPeriods),
     [plan.installments, closedPeriods],
   );
 
   const initialPendingRows = useMemo<EditableRow[]>(
-    () =>
-      plan.installments
-        .filter((i) => !lockedRows.some((l) => l.id === i.id))
-        .map((i) => ({
-          key: i.id,
-          installmentNumber: i.installmentNumber,
-          targetStatementPeriod: i.targetStatementPeriod,
-          principalAmount: roundCreditCardMoney(i.principalAmount, decimals),
-          interestAmount: roundCreditCardMoney(i.interestAmount, decimals),
-          originalPrincipal: roundCreditCardMoney(i.principalAmount, decimals),
-          originalInterest: roundCreditCardMoney(i.interestAmount, decimals),
-          originalPeriod: i.targetStatementPeriod,
-        })),
+    () => mapPendingInstallmentRows(plan.installments, lockedRows, decimals),
     [plan.installments, lockedRows, decimals],
   );
 
@@ -150,10 +261,7 @@ export function InstallmentPlanDetailWorkspace({
     setPrevRowsSnapshot(null);
   }, [plan.description, plan.withInterest, initialPendingRows]);
 
-  const baseNumber =
-    lockedRows.length > 0
-      ? Math.max(...lockedRows.map((i) => i.installmentNumber))
-      : plan.startInstallmentNumber - 1;
+  const baseNumber = getPlanBaseNumber(lockedRows, plan.startInstallmentNumber);
 
   const currentPendingPrincipal = roundCreditCardMoney(
     rows.reduce((s, r) => s + r.principalAmount, 0),
@@ -169,68 +277,33 @@ export function InstallmentPlanDetailWorkspace({
   );
   const isCapitalBalanced = Math.abs(capitalDiff) < CREDIT_CARD_BALANCE_TOLERANCE;
   const hasZeroPrincipal = rows.some((r) => r.principalAmount <= 0);
-  const hasDuplicateOrClosedPeriod = useMemo(() => {
-    const seen = new Set<string>();
-    for (let i = 0; i < rows.length; i++) {
-      const p = rows[i].targetStatementPeriod;
-      if (closedPeriods.has(p) || seen.has(p)) return true;
-      if (i > 0 && comparePeriods(p, rows[i - 1].targetStatementPeriod) <= 0) return true;
-      seen.add(p);
-    }
-    return false;
-  }, [rows, closedPeriods]);
+  const hasDuplicateOrClosedPeriod = useMemo(
+    () => isPlanRowScheduleInvalid(rows, closedPeriods),
+    [rows, closedPeriods],
+  );
 
-  const isDirty = useMemo(() => {
-    if (description.trim() !== plan.description.trim()) return true;
-    if (rows.length !== initialPendingRows.length) return true;
-    return rows.some(
-      (r, idx) =>
-        r.targetStatementPeriod !== initialPendingRows[idx].targetStatementPeriod ||
-        Math.abs(r.principalAmount - initialPendingRows[idx].principalAmount) >=
-          CREDIT_CARD_BALANCE_TOLERANCE ||
-        Math.abs(r.interestAmount - initialPendingRows[idx].interestAmount) >=
-          CREDIT_CARD_BALANCE_TOLERANCE,
-    );
-  }, [description, plan.description, rows, initialPendingRows]);
+  const isDirty = useMemo(
+    () => isPlanRowsDirty(description, plan.description, rows, initialPendingRows),
+    [description, plan.description, rows, initialPendingRows],
+  );
 
-  const openPeriodOptions = useMemo(() => {
-    const start =
-      cycles.find((c) => c.derivedStatus === 'OPEN')?.period ||
-      rows[0]?.targetStatementPeriod ||
-      card.activePeriod;
-    const minFromRows = rows.reduce<string>(
-      (min, r) => (r.targetStatementPeriod < min ? r.targetStatementPeriod : min),
-      start,
-    );
-    const maxFromRows = rows.reduce<string>(
-      (max, r) => (r.targetStatementPeriod > max ? r.targetStatementPeriod : max),
-      addMonthsToPeriod(start, 24),
-    );
-    const options: string[] = [];
-    let cursor = minFromRows < start ? minFromRows : start;
-    const end = addMonthsToPeriod(maxFromRows, 6);
-    let guard = 0;
-    while (comparePeriods(cursor, end) <= 0 && guard < 84) {
-      if (!closedPeriods.has(cursor)) {
-        options.push(cursor);
-      }
-      cursor = addMonthsToPeriod(cursor, 1);
-      guard += 1;
-    }
-    return options;
-  }, [cycles, rows, card.activePeriod, closedPeriods]);
+  const openPeriodOptions = useMemo(
+    () => buildOpenPeriodOptions(cycles, rows, card.activePeriod, closedPeriods),
+    [cycles, rows, card.activePeriod, closedPeriods],
+  );
 
   const canEdit =
     card.status === 'ACTIVE' && plan.status === 'ACTIVE' && initialPendingRows.length > 0;
-  const canSave =
-    canEdit &&
-    isDirty &&
-    description.trim().length > 0 &&
-    rows.length > 0 &&
-    isCapitalBalanced &&
-    !hasZeroPrincipal &&
-    !hasDuplicateOrClosedPeriod &&
-    !saving;
+  const canSave = computeCanSavePlan({
+    canEdit,
+    isDirty,
+    description,
+    rowsLength: rows.length,
+    isCapitalBalanced,
+    hasZeroPrincipal,
+    hasDuplicateOrClosedPeriod,
+    saving,
+  });
 
   const handleSave = useCallback(async () => {
     if (!canSave) return;
@@ -873,11 +946,7 @@ export function InstallmentPlanDetailWorkspace({
                           }}
                           className={cn(
                             'w-28 ml-auto min-h-9 rounded-lg border bg-background px-2 text-right text-xs font-semibold tabular-nums',
-                            row.principalAmount <= 0
-                              ? 'border-rose-500'
-                              : isPrincipalDirty
-                                ? 'border-primary/40'
-                                : 'border-border',
+                            getPrincipalInputBorderClass(row.principalAmount, isPrincipalDirty),
                           )}
                         />
                       ) : (

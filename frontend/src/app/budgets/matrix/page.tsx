@@ -50,6 +50,200 @@ function getSpanishMonthName(yearMonth: string): string {
   return `${SPANISH_MONTHS[monthIdx] || ''} ${year}`;
 }
 
+type MatrixViewMode = 'monthly' | 'four_months' | 'six_months' | 'annual';
+
+interface HeroSummaryTotals {
+  ingresos: number;
+  egresos: number;
+  resultado: number;
+  ahorros: number;
+  deudas: number;
+  margenLibre: number;
+}
+
+function getViewModeUnitLabel(viewMode: MatrixViewMode): string {
+  if (viewMode === 'annual') return 'Año';
+  if (viewMode === 'six_months') return 'Semestre';
+  if (viewMode === 'four_months') return 'Cuatrimestre';
+  return 'Mes';
+}
+
+function getMonthDelta(viewMode: MatrixViewMode): number {
+  if (viewMode === 'six_months') return 6;
+  if (viewMode === 'four_months') return 4;
+  return 1;
+}
+
+function shiftYearMonth(yearMonth: string, viewMode: MatrixViewMode, direction: -1 | 1): string {
+  const [year, month] = yearMonth.split('-').map(Number);
+  if (viewMode === 'annual') {
+    return `${year + direction}-01`;
+  }
+  const delta = getMonthDelta(viewMode);
+  const totalMonths = year * 12 + (month - 1) + direction * delta;
+  const newYear = Math.floor(totalMonths / 12);
+  const newMonth = (totalMonths % 12) + 1;
+  return `${newYear}-${String(newMonth).padStart(2, '0')}`;
+}
+
+interface HeroSummaryBuckets {
+  ing: number;
+  egr: number;
+  ahorroOutflows: number;
+  ahorroInflows: number;
+  deudaOutflows: number;
+  deudaInflows: number;
+}
+
+function resolveTargetPeriodIds(
+  matrixData: RollingBudgetMatrixResponse,
+  currentYearMonth: string,
+  viewMode: MatrixViewMode,
+): string[] {
+  if (viewMode !== 'monthly') {
+    return matrixData.periods.map((p) => p.id);
+  }
+  const matchedId =
+    matrixData.periods.find((p) => p.name === currentYearMonth)?.id || matrixData.periods[0]?.id;
+  return matchedId ? [matchedId] : [];
+}
+
+function applyRowToBuckets(
+  sectionKey: string,
+  row: BudgetMatrixRow,
+  rowSum: number,
+  buckets: HeroSummaryBuckets,
+): void {
+  const isInflow = row.cashFlowDirection === CashFlowDirection.INGRESO_EFECTIVO;
+  if (sectionKey === BudgetMatrixSectionKey.INGRESOS) {
+    buckets.ing += rowSum;
+    return;
+  }
+  if (
+    sectionKey === BudgetMatrixSectionKey.EGRESOS ||
+    sectionKey === BudgetMatrixSectionKey.GASTOS_VIDA
+  ) {
+    buckets.egr += rowSum;
+    return;
+  }
+  if (sectionKey === BudgetMatrixSectionKey.AHORRO_INVERSIONES) {
+    if (isInflow) buckets.ahorroInflows += rowSum;
+    else buckets.ahorroOutflows += rowSum;
+    return;
+  }
+  if (sectionKey === BudgetMatrixSectionKey.DEUDAS_FINANCIACION) {
+    if (isInflow) buckets.deudaInflows += rowSum;
+    else buckets.deudaOutflows += rowSum;
+  }
+}
+
+function computeHeroSummaryTotals(
+  matrixData: RollingBudgetMatrixResponse | null,
+  currentYearMonth: string,
+  viewMode: MatrixViewMode,
+): HeroSummaryTotals {
+  if (!matrixData) {
+    return { ingresos: 0, egresos: 0, resultado: 0, ahorros: 0, deudas: 0, margenLibre: 0 };
+  }
+
+  const buckets: HeroSummaryBuckets = {
+    ing: 0,
+    egr: 0,
+    ahorroOutflows: 0,
+    ahorroInflows: 0,
+    deudaOutflows: 0,
+    deudaInflows: 0,
+  };
+
+  const targetPeriodIds = resolveTargetPeriodIds(matrixData, currentYearMonth, viewMode);
+  const sumRow = (row: BudgetMatrixRow) =>
+    targetPeriodIds.reduce((acc, pId) => acc + (row.amounts[pId] || 0), 0);
+
+  for (const sec of matrixData.sections || []) {
+    for (const r of sec.rows) {
+      if (r.isParent) continue;
+      applyRowToBuckets(sec.sectionKey, r, sumRow(r), buckets);
+    }
+  }
+
+  const totalInflows = buckets.ing + buckets.ahorroInflows + buckets.deudaInflows;
+  const totalOutflows = buckets.egr + buckets.ahorroOutflows + buckets.deudaOutflows;
+
+  return {
+    ingresos: buckets.ing,
+    egresos: buckets.egr,
+    resultado: buckets.ing - buckets.egr,
+    ahorros: buckets.ahorroOutflows - buckets.ahorroInflows,
+    deudas: buckets.deudaOutflows - buckets.deudaInflows,
+    margenLibre: totalInflows - totalOutflows,
+  };
+}
+
+function updateRowCellValue(
+  row: BudgetMatrixRow,
+  accountId: string,
+  periodId: string,
+  value: number,
+  subRowId?: string | null,
+): BudgetMatrixRow {
+  const matchesSubRow = row.subRowId === subRowId || (!row.subRowId && !subRowId);
+  if (row.accountId !== accountId || !matchesSubRow) return row;
+  const newAmounts = { ...row.amounts, [periodId]: value };
+  const newRowTotal = Object.values(newAmounts).reduce((sum, v) => sum + v, 0);
+  return { ...row, amounts: newAmounts, rowTotal: newRowTotal };
+}
+
+function computeUpdatedMatrixAfterCellChange(
+  prev: RollingBudgetMatrixResponse | null,
+  accountId: string,
+  periodId: string,
+  value: number,
+  subRowId?: string | null,
+): RollingBudgetMatrixResponse | null {
+  if (!prev) return null;
+  const updatedSections = (prev.sections || []).map((sec) => {
+    const updatedRows = sec.rows.map((row) =>
+      updateRowCellValue(row, accountId, periodId, value, subRowId),
+    );
+    const newSecTotals: Record<string, number> & { total: number } = { total: 0 };
+    const leafRows = updatedRows.filter((r) => !r.isParent);
+    for (const p of prev.periods) {
+      let pTot = 0;
+      for (const r of leafRows) pTot += r.amounts[p.id] || 0;
+      newSecTotals[p.id] = pTot;
+      newSecTotals.total += pTot;
+    }
+    return { ...sec, rows: updatedRows, sectionTotals: newSecTotals };
+  });
+  return { ...prev, sections: updatedSections };
+}
+
+function matchesSelectedCategory(sectionKey: string, selectedCategory: string): boolean {
+  if (selectedCategory === 'INGRESOS') return sectionKey === BudgetMatrixSectionKey.INGRESOS;
+  if (selectedCategory === 'EGRESOS') {
+    return (
+      sectionKey === BudgetMatrixSectionKey.EGRESOS ||
+      sectionKey === BudgetMatrixSectionKey.GASTOS_VIDA
+    );
+  }
+  if (selectedCategory === 'AHORRO_INVERSIONES') {
+    return sectionKey === BudgetMatrixSectionKey.AHORRO_INVERSIONES;
+  }
+  if (selectedCategory === 'DEUDAS_FINANCIACION') {
+    return sectionKey === BudgetMatrixSectionKey.DEUDAS_FINANCIACION;
+  }
+  return true;
+}
+
+function getQueryWindow(currentYearMonth: string, viewMode: MatrixViewMode) {
+  const [yearStr] = currentYearMonth.split('-');
+  const year = parseInt(yearStr, 10);
+  if (viewMode === 'monthly') return { queryStartPeriod: currentYearMonth, queryMonths: 1 };
+  if (viewMode === 'four_months') return { queryStartPeriod: currentYearMonth, queryMonths: 4 };
+  if (viewMode === 'six_months') return { queryStartPeriod: currentYearMonth, queryMonths: 6 };
+  return { queryStartPeriod: `${year}-01`, queryMonths: 12 };
+}
+
 export default function BudgetMatrixPage() {
   const isMobile = useIsMobile();
 
@@ -60,9 +254,7 @@ export default function BudgetMatrixPage() {
   });
 
   // View Mode: 'monthly' (1 mes), 'four_months' (4 meses - DEFAULT desktop), 'six_months' (6 meses), 'annual' (12 meses)
-  const [viewMode, setViewMode] = useState<'monthly' | 'four_months' | 'six_months' | 'annual'>(
-    'four_months',
-  );
+  const [viewMode, setViewMode] = useState<MatrixViewMode>('four_months');
   const [selectedCategory, setSelectedCategory] = useState<string>('');
   const [matrixData, setMatrixData] = useState<RollingBudgetMatrixResponse | null>(null);
   const [activePeriodId, setActivePeriodId] = useState<string>('');
@@ -133,23 +325,10 @@ export default function BudgetMatrixPage() {
   };
 
   // Determine startPeriod and months count based on viewMode
-  const { queryStartPeriod, queryMonths } = useMemo(() => {
-    const [yearStr] = currentYearMonth.split('-');
-    const year = parseInt(yearStr, 10);
-
-    if (viewMode === 'monthly') {
-      return { queryStartPeriod: currentYearMonth, queryMonths: 1 };
-    } else if (viewMode === 'four_months') {
-      // 4 months window (current month is first on left)
-      return { queryStartPeriod: currentYearMonth, queryMonths: 4 };
-    } else if (viewMode === 'six_months') {
-      // 6 months window
-      return { queryStartPeriod: currentYearMonth, queryMonths: 6 };
-    } else {
-      // Annual: 12 months (Ene - Dic)
-      return { queryStartPeriod: `${year}-01`, queryMonths: 12 };
-    }
-  }, [currentYearMonth, viewMode]);
+  const { queryStartPeriod, queryMonths } = useMemo(
+    () => getQueryWindow(currentYearMonth, viewMode),
+    [currentYearMonth, viewMode],
+  );
 
   // Fetch Matrix Data (always loads complete matrix so summary metrics are never broken by quadrant filters)
   const fetchMatrixData = useCallback(async () => {
@@ -181,19 +360,9 @@ export default function BudgetMatrixPage() {
     if (!matrixData) return null;
     if (!selectedCategory) return matrixData;
 
-    const filteredSections = (matrixData.sections || []).filter((s) => {
-      if (selectedCategory === 'INGRESOS') return s.sectionKey === BudgetMatrixSectionKey.INGRESOS;
-      if (selectedCategory === 'EGRESOS')
-        return (
-          s.sectionKey === BudgetMatrixSectionKey.EGRESOS ||
-          s.sectionKey === BudgetMatrixSectionKey.GASTOS_VIDA
-        );
-      if (selectedCategory === 'AHORRO_INVERSIONES')
-        return s.sectionKey === BudgetMatrixSectionKey.AHORRO_INVERSIONES;
-      if (selectedCategory === 'DEUDAS_FINANCIACION')
-        return s.sectionKey === BudgetMatrixSectionKey.DEUDAS_FINANCIACION;
-      return true;
-    });
+    const filteredSections = (matrixData.sections || []).filter((s) =>
+      matchesSelectedCategory(s.sectionKey, selectedCategory),
+    );
 
     return {
       ...matrixData,
@@ -203,61 +372,11 @@ export default function BudgetMatrixPage() {
 
   // Navigation helpers
   const handlePrev = () => {
-    const [year, month] = currentYearMonth.split('-').map(Number);
-    if (viewMode === 'annual') {
-      setCurrentYearMonth(`${year - 1}-01`);
-    } else if (viewMode === 'six_months') {
-      let newMonth = month - 6;
-      let newYear = year;
-      if (newMonth <= 0) {
-        newMonth += 12;
-        newYear -= 1;
-      }
-      setCurrentYearMonth(`${newYear}-${String(newMonth).padStart(2, '0')}`);
-    } else if (viewMode === 'four_months') {
-      let newMonth = month - 4;
-      let newYear = year;
-      if (newMonth <= 0) {
-        newMonth += 12;
-        newYear -= 1;
-      }
-      setCurrentYearMonth(`${newYear}-${String(newMonth).padStart(2, '0')}`);
-    } else {
-      if (month === 1) {
-        setCurrentYearMonth(`${year - 1}-12`);
-      } else {
-        setCurrentYearMonth(`${year}-${String(month - 1).padStart(2, '0')}`);
-      }
-    }
+    setCurrentYearMonth((prev) => shiftYearMonth(prev, viewMode, -1));
   };
 
   const handleNext = () => {
-    const [year, month] = currentYearMonth.split('-').map(Number);
-    if (viewMode === 'annual') {
-      setCurrentYearMonth(`${year + 1}-01`);
-    } else if (viewMode === 'six_months') {
-      let newMonth = month + 6;
-      let newYear = year;
-      if (newMonth > 12) {
-        newMonth -= 12;
-        newYear += 1;
-      }
-      setCurrentYearMonth(`${newYear}-${String(newMonth).padStart(2, '0')}`);
-    } else if (viewMode === 'four_months') {
-      let newMonth = month + 4;
-      let newYear = year;
-      if (newMonth > 12) {
-        newMonth -= 12;
-        newYear += 1;
-      }
-      setCurrentYearMonth(`${newYear}-${String(newMonth).padStart(2, '0')}`);
-    } else {
-      if (month === 12) {
-        setCurrentYearMonth(`${year + 1}-01`);
-      } else {
-        setCurrentYearMonth(`${year}-${String(month + 1).padStart(2, '0')}`);
-      }
-    }
+    setCurrentYearMonth((prev) => shiftYearMonth(prev, viewMode, 1));
   };
 
   const handleGoToday = () => {
@@ -281,85 +400,10 @@ export default function BudgetMatrixPage() {
   }, [viewMode, currentYearMonth, matrixData]);
 
   // Compute Hero Summary KPI Totals dynamically from full matrixData with accurate flow direction
-  const heroSummary = useMemo(() => {
-    if (!matrixData) {
-      return {
-        ingresos: 0,
-        egresos: 0,
-        resultado: 0,
-        ahorros: 0,
-        deudas: 0,
-        margenLibre: 0,
-      };
-    }
-
-    let ing = 0;
-    let egr = 0;
-    let ahorroOutflows = 0;
-    let ahorroInflows = 0;
-    let deudaOutflows = 0;
-    let deudaInflows = 0;
-
-    const targetPeriodIds =
-      viewMode === 'monthly'
-        ? [
-            matrixData.periods.find((p) => p.name === currentYearMonth)?.id ||
-              matrixData.periods[0]?.id,
-          ].filter(Boolean)
-        : matrixData.periods.map((p) => p.id);
-
-    if (matrixData.sections && matrixData.sections.length > 0) {
-      for (const sec of matrixData.sections) {
-        for (const r of sec.rows) {
-          if (r.isParent) continue;
-          let rowSum = 0;
-          for (const pId of targetPeriodIds) {
-            if (pId) rowSum += r.amounts[pId] || 0;
-          }
-
-          if (sec.sectionKey === BudgetMatrixSectionKey.INGRESOS) {
-            ing += rowSum;
-          } else if (
-            sec.sectionKey === BudgetMatrixSectionKey.EGRESOS ||
-            sec.sectionKey === BudgetMatrixSectionKey.GASTOS_VIDA
-          ) {
-            egr += rowSum;
-          } else if (sec.sectionKey === BudgetMatrixSectionKey.AHORRO_INVERSIONES) {
-            if (r.cashFlowDirection === CashFlowDirection.INGRESO_EFECTIVO) {
-              ahorroInflows += rowSum;
-            } else {
-              ahorroOutflows += rowSum;
-            }
-          } else if (sec.sectionKey === BudgetMatrixSectionKey.DEUDAS_FINANCIACION) {
-            if (r.cashFlowDirection === CashFlowDirection.INGRESO_EFECTIVO) {
-              deudaInflows += rowSum;
-            } else {
-              deudaOutflows += rowSum;
-            }
-          }
-        }
-      }
-    }
-
-    const resultado = ing - egr;
-    // Net cash dedicated to savings (Aportes - Rescates)
-    const netAhorros = ahorroOutflows - ahorroInflows;
-    // Net cash dedicated to debt repayment (Pagos - Financiación recibida)
-    const netDeudas = deudaOutflows - deudaInflows;
-    // Margen Libre: real available cash = Total Inflows - Total Outflows
-    const totalInflows = ing + ahorroInflows + deudaInflows;
-    const totalOutflows = egr + ahorroOutflows + deudaOutflows;
-    const margenLibre = totalInflows - totalOutflows;
-
-    return {
-      ingresos: ing,
-      egresos: egr,
-      resultado,
-      ahorros: netAhorros,
-      deudas: netDeudas,
-      margenLibre,
-    };
-  }, [matrixData, currentYearMonth, viewMode]);
+  const heroSummary = useMemo(
+    () => computeHeroSummaryTotals(matrixData, currentYearMonth, viewMode),
+    [matrixData, currentYearMonth, viewMode],
+  );
 
   // Handle cell change
   const handleCellChange = (
@@ -393,35 +437,9 @@ export default function BudgetMatrixPage() {
     setDirtyCells((prev) => new Set(prev).add(cellKey));
 
     // Optimistically update matrixData
-    setMatrixData((prev) => {
-      if (!prev) return null;
-      const updatedSections = (prev.sections || []).map((sec) => {
-        const updatedRows = sec.rows.map((row) => {
-          if (
-            row.accountId === accountId &&
-            (row.subRowId === subRowId || (!row.subRowId && !subRowId))
-          ) {
-            const newAmounts = { ...row.amounts, [periodId]: value };
-            const newRowTotal = Object.values(newAmounts).reduce((sum, v) => sum + v, 0);
-            return { ...row, amounts: newAmounts, rowTotal: newRowTotal };
-          }
-          return row;
-        });
-
-        const newSecTotals: Record<string, number> & { total: number } = { total: 0 };
-        const leafRows = updatedRows.filter((r) => !r.isParent);
-        for (const p of prev.periods) {
-          let pTot = 0;
-          for (const r of leafRows) pTot += r.amounts[p.id] || 0;
-          newSecTotals[p.id] = pTot;
-          newSecTotals.total += pTot;
-        }
-
-        return { ...sec, rows: updatedRows, sectionTotals: newSecTotals };
-      });
-
-      return { ...prev, sections: updatedSections };
-    });
+    setMatrixData((prev) =>
+      computeUpdatedMatrixAfterCellChange(prev, accountId, periodId, value, subRowId),
+    );
   };
 
   // Discard all pending changes and reset to persisted state
@@ -813,40 +831,60 @@ export default function BudgetMatrixPage() {
 
       {/* 3. Main Content: Mobile View or Desktop Grid */}
       <div className="flex-1 w-full min-h-0 overflow-y-auto">
-        {isLoading ? (
-          <div className="flex items-center justify-center h-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl">
-            <div className="flex flex-col items-center space-y-2">
-              <RefreshCw className="w-6 h-6 text-indigo-500 animate-spin" />
-              <span className="text-xs font-semibold text-slate-400">Cargando presupuesto...</span>
-            </div>
-          </div>
-        ) : displayMatrixData ? (
-          isMobile ? (
-            <BudgetMobileView
-              matrixData={displayMatrixData}
-              summaryTotals={heroSummary}
-              activePeriodId={activePeriodId}
-              onSelectPeriod={(pId) => {
-                setActivePeriodId(pId);
-                const p = displayMatrixData.periods.find((x) => x.id === pId);
-                if (p) setCurrentYearMonth(p.name);
-              }}
-              baseCurrency={baseCurrency}
-              onCellChange={handleCellChange}
-              onSave={handleSave}
-              onDiscard={handleDiscard}
-              onOpenAutofill={(row) => {
-                setActiveAutofillRow(row);
-                setIsAutofillModalOpen(true);
-              }}
-              onAddBalanceRow={handleAddBalanceRow}
-              onEditBalanceRow={handleEditBalanceRow}
-              onDeleteRow={handleDeleteRow}
-              isSaving={isSaving}
-              dirtyCells={dirtyCells}
-              saveSuccessMessage={saveSuccessMessage}
-            />
-          ) : (
+        {(() => {
+          if (isLoading) {
+            return (
+              <div className="flex items-center justify-center h-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl">
+                <div className="flex flex-col items-center space-y-2">
+                  <RefreshCw className="w-6 h-6 text-indigo-500 animate-spin" />
+                  <span className="text-xs font-semibold text-slate-400">
+                    Cargando presupuesto...
+                  </span>
+                </div>
+              </div>
+            );
+          }
+
+          if (!displayMatrixData) {
+            return (
+              <div className="flex items-center justify-center h-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl">
+                <span className="text-xs text-slate-400">
+                  No hay datos presupuestarios disponibles.
+                </span>
+              </div>
+            );
+          }
+
+          if (isMobile) {
+            return (
+              <BudgetMobileView
+                matrixData={displayMatrixData}
+                summaryTotals={heroSummary}
+                activePeriodId={activePeriodId}
+                onSelectPeriod={(pId) => {
+                  setActivePeriodId(pId);
+                  const p = displayMatrixData.periods.find((x) => x.id === pId);
+                  if (p) setCurrentYearMonth(p.name);
+                }}
+                baseCurrency={baseCurrency}
+                onCellChange={handleCellChange}
+                onSave={handleSave}
+                onDiscard={handleDiscard}
+                onOpenAutofill={(row) => {
+                  setActiveAutofillRow(row);
+                  setIsAutofillModalOpen(true);
+                }}
+                onAddBalanceRow={handleAddBalanceRow}
+                onEditBalanceRow={handleEditBalanceRow}
+                onDeleteRow={handleDeleteRow}
+                isSaving={isSaving}
+                dirtyCells={dirtyCells}
+                saveSuccessMessage={saveSuccessMessage}
+              />
+            );
+          }
+
+          return (
             <BudgetMatrixGrid
               matrixData={displayMatrixData}
               viewMode={viewMode}
@@ -863,14 +901,8 @@ export default function BudgetMatrixPage() {
               isSaving={isSaving}
               dirtyCells={dirtyCells}
             />
-          )
-        ) : (
-          <div className="flex items-center justify-center h-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl">
-            <span className="text-xs text-slate-400">
-              No hay datos presupuestarios disponibles.
-            </span>
-          </div>
-        )}
+          );
+        })()}
       </div>
 
       {/* 4. Desktop Bottom Navigation Bar (Paginador) */}
@@ -882,17 +914,7 @@ export default function BudgetMatrixPage() {
             className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
-            <span>
-              Anterior (
-              {viewMode === 'annual'
-                ? 'Año'
-                : viewMode === 'six_months'
-                  ? 'Semestre'
-                  : viewMode === 'four_months'
-                    ? 'Cuatrimestre'
-                    : 'Mes'}
-              )
-            </span>
+            <span>Anterior ({getViewModeUnitLabel(viewMode)})</span>
           </button>
 
           <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
@@ -904,17 +926,7 @@ export default function BudgetMatrixPage() {
             onClick={handleNext}
             className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
           >
-            <span>
-              Siguiente (
-              {viewMode === 'annual'
-                ? 'Año'
-                : viewMode === 'six_months'
-                  ? 'Semestre'
-                  : viewMode === 'four_months'
-                    ? 'Cuatrimestre'
-                    : 'Mes'}
-              )
-            </span>
+            <span>Siguiente ({getViewModeUnitLabel(viewMode)})</span>
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>

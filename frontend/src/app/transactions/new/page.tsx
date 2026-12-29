@@ -134,6 +134,45 @@ function mapTransactionToFreeValues(tx: TransactionRecord): FreeJournalFormValue
   };
 }
 
+function resolveInitialOperationType(typeParam: string | null): QuickOperationType {
+  if (typeParam === 'INCOME') return QuickOperationType.INCOME;
+  if (typeParam === 'TRANSFER') return QuickOperationType.TRANSFER;
+  return QuickOperationType.EXPENSE;
+}
+
+function getControlledOriginMeta(
+  originModule: string,
+  originEntityId?: string | null,
+): { label: string; href: string } {
+  switch (originModule) {
+    case 'COMMITMENT':
+      return {
+        label: 'Pagos y Cobros',
+        href: originEntityId ? `/commitments/${originEntityId}` : '/commitments',
+      };
+    case 'LOAN':
+      return {
+        label: 'Préstamos',
+        href: originEntityId ? `/loans/${originEntityId}` : '/loans',
+      };
+    case 'CREDIT_CARD':
+      return {
+        label: 'Tarjetas de Crédito',
+        href: originEntityId ? `/credit-cards/${originEntityId}` : '/credit-cards',
+      };
+    case 'BALANCE_ADJUSTMENT':
+      return { label: 'su módulo de origen', href: '/accounts' };
+    default:
+      return { label: 'su módulo de origen', href: '/commitments' };
+  }
+}
+
+function getTransactionPageTitle(isEditMode: boolean, isCloneMode: boolean): string {
+  if (isEditMode) return 'Editar Asiento Contable';
+  if (isCloneMode) return 'Clonar Asiento Contable';
+  return 'Nuevo Asiento Contable';
+}
+
 function TransactionPageContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -165,12 +204,7 @@ function TransactionPageContent() {
   const [quickInitialValues, setQuickInitialValues] = useState<Partial<QuickTransactionFormValues>>(
     {
       accountingDate: getTodayString(),
-      operationType:
-        typeParam === 'INCOME'
-          ? QuickOperationType.INCOME
-          : typeParam === 'TRANSFER'
-            ? QuickOperationType.TRANSFER
-            : QuickOperationType.EXPENSE,
+      operationType: resolveInitialOperationType(typeParam),
       primaryAccountId: accountIdParam || '',
     },
   );
@@ -246,33 +280,10 @@ function TransactionPageContent() {
       const tx = await api.transactions.get(id);
       if (tx) {
         if (tx.originModule && tx.originModule !== 'MANUAL') {
-          const originHref =
-            tx.originModule === 'COMMITMENT'
-              ? tx.originEntityId
-                ? `/commitments/${tx.originEntityId}`
-                : '/commitments'
-              : tx.originModule === 'LOAN'
-                ? tx.originEntityId
-                  ? `/loans/${tx.originEntityId}`
-                  : '/loans'
-                : tx.originModule === 'CREDIT_CARD'
-                  ? tx.originEntityId
-                    ? `/credit-cards/${tx.originEntityId}`
-                    : '/credit-cards'
-                  : tx.originModule === 'BALANCE_ADJUSTMENT'
-                    ? '/accounts'
-                    : '/commitments';
-          const originLabel =
-            tx.originModule === 'COMMITMENT'
-              ? 'Pagos y Cobros'
-              : tx.originModule === 'LOAN'
-                ? 'Préstamos'
-                : tx.originModule === 'CREDIT_CARD'
-                  ? 'Tarjetas de Crédito'
-                  : 'su módulo de origen';
-          setControlledOrigin({ label: originLabel, href: originHref });
+          const originMeta = getControlledOriginMeta(tx.originModule, tx.originEntityId);
+          setControlledOrigin(originMeta);
           setError(
-            `Esta transacción es gestionada por ${originLabel} y no puede ${
+            `Esta transacción es gestionada por ${originMeta.label} y no puede ${
               isEditMode ? 'editarse' : 'duplicarse'
             } manualmente desde el Libro Diario.`,
           );
@@ -449,11 +460,7 @@ function TransactionPageContent() {
               )}
             </div>
             <h1 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 tracking-tight">
-              {isEditMode
-                ? 'Editar Asiento Contable'
-                : isCloneMode
-                  ? 'Clonar Asiento Contable'
-                  : 'Nuevo Asiento Contable'}
+              {getTransactionPageTitle(isEditMode, isCloneMode)}
             </h1>
           </div>
         </div>

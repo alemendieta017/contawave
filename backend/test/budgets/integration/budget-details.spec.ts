@@ -1,9 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { CopyPreviousBudgetUseCase } from '@/budgets/application/copy-previous-budget.use-case';
-import { GetBudgetDetailUseCase } from '@/budgets/application/get-budget-detail.use-case';
+import { CopyPreviousBudgetUseCase } from '@/budgets/application/use-cases/copy-previous-budget.use-case';
+import { GetBudgetDetailUseCase } from '@/budgets/application/use-cases/get-budget-detail.use-case';
 import { BudgetAnalyticsQueryPort } from '@/budgets/application/ports/budget-analytics-query.port';
-import { UpdateBudgetItemsUseCase } from '@/budgets/application/update-budget-items.use-case';
-import { BudgetEnvelope, BudgetItem } from '@/budgets/domain/budget.model';
+import { UpdateBudgetItemsUseCase } from '@/budgets/application/use-cases/update-budget-items.use-case';
+import { BudgetEnvelope, BudgetItem } from '@/budgets/domain/models/budget.model';
 import { BudgetRepository } from '@/budgets/domain/repositories/budget.repository';
 import { TransactionManager } from '@/shared/application/ports/transaction-manager.port';
 import {

@@ -225,7 +225,7 @@ ContaWave es una plataforma de **contabilidad personal y patrimonial por partida
 
 ## 4. Registro de Verificación E2E en Navegador (Spec 026)
 
-Verificación ejecutada en navegador real el **2026-12-26** contra `http://localhost:3000` (backend `http://localhost:3001`, `postgres:16-alpine` con 15 migraciones y seed `default`):
+Verificación ejecutada en navegador real el **2026-12-26** contra `http://localhost:3000` (backend `http://localhost:3001`, `postgres:16-alpine` con 16 migraciones y seed `default`):
 
 | Bounded Context / Flujo                            | Estado    | Resumen de lo verificado con escritura/persistencia real                                                                                                     | Errores HTTP ≥ 400 / Consola                       |
 | :------------------------------------------------- | :-------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------- |

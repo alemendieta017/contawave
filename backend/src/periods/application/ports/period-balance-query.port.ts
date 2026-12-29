@@ -1,4 +1,4 @@
-import { PeriodAccountType } from '../../domain/period.model';
+import { PeriodAccountType } from '../../domain/models/period.model';
 
 export interface PeriodAccountSummary {
   id: string;

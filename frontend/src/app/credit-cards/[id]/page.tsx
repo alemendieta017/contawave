@@ -40,6 +40,90 @@ import {
 } from '../../../components/credit-cards/credit-card-ui';
 
 type DetailTab = 'statements' | 'installments' | 'planning';
+type EditModalFocus = 'name' | 'balance' | 'dates' | null;
+
+function resolveInitialTab(tabParam: string | null): DetailTab {
+  if (tabParam === 'installments') return 'installments';
+  if (tabParam === 'planning') return 'planning';
+  return 'statements';
+}
+
+function resolveInitialEditFocus(editParam: string | null): EditModalFocus {
+  if (editParam === 'balance') return 'balance';
+  if (editParam === 'dates') return 'dates';
+  if (editParam === 'true') return 'name';
+  return null;
+}
+
+function formatNextPaymentDueValue(
+  card: CreditCardDetailResponse['card'],
+  cardCurrency: CurrencyInfo,
+): string {
+  if (card.nextPaymentDue === undefined) {
+    return formatCurrency(card.activeStatement.forecastPayable, cardCurrency);
+  }
+  if (card.nextPaymentDue) {
+    return formatCurrency(card.nextPaymentDue.amount, cardCurrency);
+  }
+  return formatCurrency(0, cardCurrency);
+}
+
+function formatNextPaymentDueFooter(
+  card: CreditCardDetailResponse['card'],
+  cardCurrency: CurrencyInfo,
+): string {
+  if (card.nextPaymentDue === undefined) {
+    return `${card.activeStatement.label} · Vence ${formatCardDateShort(card.activeStatement.dueDate)}`;
+  }
+  if (!card.nextPaymentDue) {
+    return 'Al día';
+  }
+  const paidSuffix =
+    card.nextPaymentDue.paidAmount > 0
+      ? ` · Ya pagado ${formatCurrency(card.nextPaymentDue.paidAmount, cardCurrency)}`
+      : '';
+  return `${card.nextPaymentDue.label} · Vence ${formatCardDateShort(card.nextPaymentDue.dueDate)}${paidSuffix}`;
+}
+
+function getWizardSubtitle(
+  mode: 'PREEXISTING' | 'NEW_PURCHASE',
+  card: CreditCardDetailResponse['card'],
+  cardCurrency: CurrencyInfo,
+): string {
+  if (mode !== 'PREEXISTING') {
+    return `${card.name} · ${card.currencyCode}`;
+  }
+  const remaining = card.openingBalanceRemaining ?? 0;
+  if (remaining > 0) {
+    return `Se descontará de tu saldo inicial (${formatCurrency(remaining, cardCurrency)} disponible).`;
+  }
+  return 'No queda saldo inicial por reclasificar; este plan se sumará como deuda adicional.';
+}
+
+function getClosedOpeningStatement(
+  mode: 'PREEXISTING' | 'NEW_PURCHASE',
+  card: CreditCardDetailResponse['card'],
+) {
+  if (mode !== 'PREEXISTING' || card.nextPaymentDue?.derivedStatus !== 'CLOSED') {
+    return null;
+  }
+  return {
+    period: card.nextPaymentDue.period,
+    closingDate: card.nextPaymentDue.closingDate,
+    dueDate: card.nextPaymentDue.dueDate,
+  };
+}
+
+function getDebtFooterText(
+  card: CreditCardDetailResponse['card'],
+  cardCurrency: CurrencyInfo,
+): string {
+  const futureFormatted = formatCurrency(card.futureInstallments, cardCurrency);
+  if (card.totalDebt < -CREDIT_CARD_BALANCE_TOLERANCE) {
+    return `Saldo a favor · ${futureFormatted} en cuotas por vencer`;
+  }
+  return `Incluye ${futureFormatted} en cuotas por vencer`;
+}
 
 export default function CreditCardDetailPage() {
   const params = useParams<{ id: string }>();
@@ -49,26 +133,16 @@ export default function CreditCardDetailPage() {
 
   const initialPeriodParam = searchParams.get('period') || '';
   const initialTabParam = searchParams.get('tab');
-  const [activeTab, setActiveTab] = useState<DetailTab>(
-    initialTabParam === 'installments'
-      ? 'installments'
-      : initialTabParam === 'planning'
-        ? 'planning'
-        : 'statements',
-  );
+  const [activeTab, setActiveTab] = useState<DetailTab>(() => resolveInitialTab(initialTabParam));
   const [selectedPeriod, setSelectedPeriod] = useState<string>(initialPeriodParam);
   const [detail, setDetail] = useState<CreditCardDetailResponse | null>(null);
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const [editModalFocus, setEditModalFocus] = useState<'name' | 'balance' | 'dates' | null>(() => {
-    const editParam = searchParams.get('edit');
-    if (editParam === 'balance') return 'balance';
-    if (editParam === 'dates') return 'dates';
-    if (editParam === 'true') return 'name';
-    return null;
-  });
+  const [editModalFocus, setEditModalFocus] = useState<EditModalFocus>(() =>
+    resolveInitialEditFocus(searchParams.get('edit')),
+  );
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showRefundModal, setShowRefundModal] = useState(false);
   const [installmentWizardMode, setInstallmentWizardMode] = useState<
@@ -312,9 +386,7 @@ export default function CreditCardDetailPage() {
           footer={
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-white/85 tabular-nums">
-                {card.totalDebt < -CREDIT_CARD_BALANCE_TOLERANCE
-                  ? `Saldo a favor · ${formatCurrency(card.futureInstallments, cardCurrency)} en cuotas por vencer`
-                  : `Incluye ${formatCurrency(card.futureInstallments, cardCurrency)} en cuotas por vencer`}
+                {getDebtFooterText(card, cardCurrency)}
               </p>
               {card.status === 'ACTIVE' && (
                 <button
@@ -365,26 +437,12 @@ export default function CreditCardDetailPage() {
 
         <KpiCard
           label="Próximo Vencimiento"
-          value={
-            card.nextPaymentDue !== undefined
-              ? card.nextPaymentDue
-                ? formatCurrency(card.nextPaymentDue.amount, cardCurrency)
-                : formatCurrency(0, cardCurrency)
-              : formatCurrency(card.activeStatement.forecastPayable, cardCurrency)
-          }
+          value={formatNextPaymentDueValue(card, cardCurrency)}
           valueClassName="whitespace-normal break-words text-lg sm:text-xl xl:text-2xl"
           icon={<CalendarClock className="w-5 h-5 text-muted-foreground" />}
           footer={
             <p className="text-xs text-muted-foreground tabular-nums">
-              {card.nextPaymentDue !== undefined
-                ? card.nextPaymentDue
-                  ? `${card.nextPaymentDue.label} · Vence ${formatCardDateShort(card.nextPaymentDue.dueDate)}${
-                      card.nextPaymentDue.paidAmount > 0
-                        ? ` · Ya pagado ${formatCurrency(card.nextPaymentDue.paidAmount, cardCurrency)}`
-                        : ''
-                    }`
-                  : 'Al día'
-                : `${card.activeStatement.label} · Vence ${formatCardDateShort(card.activeStatement.dueDate)}`}
+              {formatNextPaymentDueFooter(card, cardCurrency)}
             </p>
           }
         />
@@ -533,11 +591,7 @@ export default function CreditCardDetailPage() {
                       : 'Nueva compra en cuotas'}
                   </h2>
                   <p className="text-xs text-muted-foreground">
-                    {installmentWizardMode === 'PREEXISTING'
-                      ? (card.openingBalanceRemaining ?? 0) > 0
-                        ? `Se descontará de tu saldo inicial (${formatCurrency(card.openingBalanceRemaining ?? 0, cardCurrency)} disponible).`
-                        : 'No queda saldo inicial por reclasificar; este plan se sumará como deuda adicional.'
-                      : `${card.name} · ${card.currencyCode}`}
+                    {getWizardSubtitle(installmentWizardMode, card, cardCurrency)}
                   </p>
                 </div>
               </div>
@@ -577,16 +631,7 @@ export default function CreditCardDetailPage() {
                 openCyclePeriod={
                   cycles.find((c) => c.derivedStatus === 'OPEN')?.period || card.activePeriod
                 }
-                closedOpeningStatement={
-                  installmentWizardMode === 'PREEXISTING' &&
-                  card.nextPaymentDue?.derivedStatus === 'CLOSED'
-                    ? {
-                        period: card.nextPaymentDue.period,
-                        closingDate: card.nextPaymentDue.closingDate,
-                        dueDate: card.nextPaymentDue.dueDate,
-                      }
-                    : null
-                }
+                closedOpeningStatement={getClosedOpeningStatement(installmentWizardMode, card)}
                 accounts={accounts}
                 submitting={wizardSubmitting}
                 onCancel={() => setInstallmentWizardMode(null)}

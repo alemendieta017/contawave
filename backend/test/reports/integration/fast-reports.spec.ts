@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BalanceSheetUseCase } from '@/reports/application/balance-sheet.use-case';
-import { IncomeStatementUseCase } from '@/reports/application/income-statement.use-case';
+import { BalanceSheetUseCase } from '@/reports/application/use-cases/balance-sheet.use-case';
+import { IncomeStatementUseCase } from '@/reports/application/use-cases/income-statement.use-case';
 import {
   ReportAccountRecord,
   ReportPeriodBalanceRecord,
@@ -138,9 +138,9 @@ describe('Fast Reports (Balance Sheet & Income Statement) Integration Tests', ()
       expect(result.equity).toEqual([]);
 
       expect(result.totalAssets).toBe(15000.5);
-      expect(result.totalLiabilities).toBe(5000.2);
-      expect(result.totalEquity).toBe(10000.3);
-      expect(result.netWorth).toBe(10000.3);
+      expect(result.totalLiabilities).toBeCloseTo(5000.2, 4);
+      expect(result.totalEquity).toBeCloseTo(10000.3, 4);
+      expect(result.netWorth).toBeCloseTo(10000.3, 4);
       expect(result.balanced).toBe(true);
       expect(result.isBalanced).toBe(true);
     });

@@ -158,7 +158,10 @@ export default function ChangePasswordModal({ onClose }: ChangePasswordModalProp
               disabled={!isFormValid || isLoading}
               className="min-h-11 px-4 py-2 bg-primary hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed text-primary-foreground rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {isLoading ? 'Saving...' : isPasswordless ? 'Set Local Password' : 'Update Password'}
+              {(() => {
+                if (isLoading) return 'Saving...';
+                return isPasswordless ? 'Set Local Password' : 'Update Password';
+              })()}
             </button>
           </div>
         </form>

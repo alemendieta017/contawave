@@ -94,6 +94,296 @@ const MobileAccordionSection: React.FC<MobileAccordionSectionProps> = ({
   </div>
 );
 
+interface ForecastAccountNodeProps {
+  type: ForecastReportType;
+  accounts: AccountForecastItem[];
+  acc: AccountForecastItem;
+  activePeriodId: string;
+  flowFilter: ForecastFlowFilter;
+  baseCurrency?: CurrencyInfo | null;
+  expandedAccounts: Record<string, boolean>;
+  onToggleAccount: (accId: string) => void;
+}
+
+const ForecastAccountNode: React.FC<ForecastAccountNodeProps> = ({
+  type,
+  accounts,
+  acc,
+  activePeriodId,
+  flowFilter,
+  baseCurrency,
+  expandedAccounts,
+  onToggleAccount,
+}) => {
+  const depth = getAccountDepth(accounts, acc);
+  const childrenPresent = hasAccountChildren(accounts, acc.accountId);
+  const contactSubRows = getContactSubRows(acc, flowFilter, [activePeriodId]);
+  const isExpandable = childrenPresent || contactSubRows.length > 0;
+  const isExpanded = expandedAccounts[acc.accountId];
+  const rawVal = getSubtreeValue(accounts, acc.accountId, activePeriodId, flowFilter);
+  const val =
+    acc.accountType === 'EXPENSE' || flowFilter === 'CASH_OUT' ? Math.abs(rawVal) : rawVal;
+  const directChildren = accounts
+    .filter((a) => a.parentId === acc.accountId)
+    .filter((child) =>
+      flowFilter === 'DEFAULT'
+        ? true
+        : getSubtreeValue(accounts, child.accountId, activePeriodId, flowFilter) !== 0,
+    );
+  const showFlowBadge =
+    type === 'CASH_FLOW' && (acc.accountType === 'ASSET' || acc.accountType === 'LIABILITY');
+
+  return (
+    <React.Fragment>
+      <div
+        className="flex items-center justify-between p-3 active:bg-slate-100 dark:active:bg-slate-800 transition-colors min-h-11 border-b border-slate-100 dark:border-slate-800/60 last:border-b-0"
+        style={{ paddingLeft: `${Math.max(12, depth * 16 + 12)}px` }}
+      >
+        <div className="flex items-center space-x-1.5 flex-1 pr-2 min-w-0">
+          {isExpandable ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleAccount(acc.accountId);
+              }}
+              className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-md transition-colors cursor-pointer shrink-0 text-slate-500 dark:text-slate-400"
+              title={isExpanded ? 'Colapsar' : 'Expandir'}
+            >
+              {isExpanded ? (
+                <ChevronDown className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5" />
+              )}
+            </button>
+          ) : (
+            <span className="w-4 h-4 shrink-0 flex items-center justify-center text-slate-400">
+              <File className="w-3 h-3" />
+            </span>
+          )}
+
+          <span
+            className={`text-xs block truncate font-medium ${
+              isExpandable
+                ? 'text-slate-900 dark:text-slate-100'
+                : 'text-slate-700 dark:text-slate-300'
+            }`}
+          >
+            {acc.accountName}
+          </span>
+
+          {showFlowBadge && (
+            <span
+              className="shrink-0 select-none ml-1"
+              title={flowFilter === 'CASH_IN' ? 'Entrada de caja' : 'Salida de caja'}
+            >
+              {flowFilter === 'CASH_IN' ? (
+                <TrendingUp className="w-3.5 h-3.5 text-emerald-500" />
+              ) : (
+                <TrendingDown className="w-3.5 h-3.5 text-rose-500" />
+              )}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center space-x-2 shrink-0 tabular-nums">
+          <span
+            className={`text-xs px-2.5 py-1 rounded-lg font-medium ${
+              val === 0
+                ? 'text-slate-400 bg-slate-100/60 dark:bg-slate-800/60'
+                : 'text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800'
+            }`}
+          >
+            {val === 0 ? '—' : formatCurrency(val, baseCurrency)}
+          </span>
+        </div>
+      </div>
+
+      {isExpanded &&
+        contactSubRows.map((sub, idx) => {
+          const subVal = Math.abs(sub.valuesByPeriod?.[activePeriodId] ?? sub.amount ?? 0);
+          const prefix = idx === contactSubRows.length - 1 ? '└─ ' : '├─ ';
+          return (
+            <div
+              key={`${acc.accountId}-contact-${sub.contactId ?? 'none'}-${idx}`}
+              className="flex items-center justify-between p-2.5 min-h-11 border-b border-slate-100 dark:border-slate-800/40 bg-slate-50/40 dark:bg-slate-900/30"
+              style={{ paddingLeft: `${Math.max(24, (depth + 1) * 16 + 12)}px` }}
+            >
+              <span className="text-xs font-normal text-slate-600 dark:text-slate-400 truncate pr-2">
+                {prefix}
+                {sub.contactName}
+              </span>
+              <span className="text-xs font-medium text-slate-700 dark:text-slate-300 tabular-nums shrink-0">
+                {subVal === 0 ? '—' : formatCurrency(subVal, baseCurrency)}
+              </span>
+            </div>
+          );
+        })}
+
+      {isExpanded &&
+        directChildren.map((child) => (
+          <ForecastAccountNode
+            key={child.accountId}
+            type={type}
+            accounts={accounts}
+            acc={child}
+            activePeriodId={activePeriodId}
+            flowFilter={flowFilter}
+            baseCurrency={baseCurrency}
+            expandedAccounts={expandedAccounts}
+            onToggleAccount={onToggleAccount}
+          />
+        ))}
+    </React.Fragment>
+  );
+};
+
+interface CashFlowSummaryGridProps {
+  activeMonth?: MonthForecastItem;
+  baseCurrency?: CurrencyInfo | null;
+}
+
+const CashFlowSummaryGrid: React.FC<CashFlowSummaryGridProps> = ({ activeMonth, baseCurrency }) => {
+  const netFlow = activeMonth?.netFlow || 0;
+  const finalCash = activeMonth?.finalCash || 0;
+  return (
+    <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100 dark:border-slate-800 text-xs">
+      <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
+        <div className="flex items-center justify-between text-slate-500">
+          <span className="text-xs">Saldo Inicial</span>
+          <Building2 className="w-3 h-3 text-slate-400" />
+        </div>
+        <p className="font-bold text-slate-800 dark:text-slate-200 tabular-nums text-xs sm:text-sm truncate mt-0.5">
+          {formatCurrency(activeMonth?.initialCash || 0, baseCurrency)}
+        </p>
+      </div>
+
+      <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
+        <div className="flex items-center justify-between text-slate-500">
+          <span className="text-xs">Entradas</span>
+          <TrendingUp className="w-3 h-3 text-emerald-500" />
+        </div>
+        <p className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums text-xs sm:text-sm truncate mt-0.5">
+          {formatCurrency(activeMonth?.totalEntradas || 0, baseCurrency)}
+        </p>
+      </div>
+
+      <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
+        <div className="flex items-center justify-between text-slate-500">
+          <span className="text-xs">Salidas</span>
+          <TrendingDown className="w-3 h-3 text-rose-500" />
+        </div>
+        <p className="font-bold text-rose-600 dark:text-rose-400 tabular-nums text-xs sm:text-sm truncate mt-0.5">
+          {formatCurrency(Math.abs(activeMonth?.totalSalidas || 0), baseCurrency)}
+        </p>
+      </div>
+
+      <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
+        <div className="flex items-center justify-between text-slate-500">
+          <span className="text-xs">Flujo Neto</span>
+          <Wallet className="w-3 h-3 text-indigo-500" />
+        </div>
+        <p
+          className={`font-bold tabular-nums text-xs sm:text-sm truncate mt-0.5 ${
+            netFlow >= 0
+              ? 'text-emerald-600 dark:text-emerald-400'
+              : 'text-rose-600 dark:text-rose-400'
+          }`}
+        >
+          {netFlow > 0 ? '+' : ''}
+          {formatCurrency(netFlow, baseCurrency)}
+        </p>
+      </div>
+
+      <div className="col-span-2 p-2.5 bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-900/60 rounded-xl flex items-center justify-between">
+        <div className="flex items-center space-x-1.5 text-indigo-700 dark:text-indigo-300 font-semibold">
+          <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+          <span className="text-xs">Saldo Final de Caja</span>
+        </div>
+        <p
+          className={`font-bold tracking-tight tabular-nums text-xs sm:text-sm truncate ${
+            finalCash >= 0
+              ? 'text-indigo-950 dark:text-indigo-100'
+              : 'text-rose-600 dark:text-rose-400'
+          }`}
+        >
+          {formatCurrency(finalCash, baseCurrency)}
+        </p>
+      </div>
+    </div>
+  );
+};
+
+interface IncomeSummaryGridProps {
+  incomeVal: number;
+  expenseVal: number;
+  netProfitVal: number;
+  marginPct: number;
+  baseCurrency?: CurrencyInfo | null;
+}
+
+const IncomeSummaryGrid: React.FC<IncomeSummaryGridProps> = ({
+  incomeVal,
+  expenseVal,
+  netProfitVal,
+  marginPct,
+  baseCurrency,
+}) => (
+  <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100 dark:border-slate-800 text-xs">
+    <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
+      <div className="flex items-center justify-between text-slate-500">
+        <span className="text-xs">Ingresos</span>
+        <TrendingUp className="w-3 h-3 text-emerald-500" />
+      </div>
+      <p className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums text-xs sm:text-sm truncate mt-0.5">
+        {formatCurrency(incomeVal, baseCurrency)}
+      </p>
+    </div>
+
+    <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
+      <div className="flex items-center justify-between text-slate-500">
+        <span className="text-xs">Gastos</span>
+        <TrendingDown className="w-3 h-3 text-rose-500" />
+      </div>
+      <p className="font-bold text-rose-600 dark:text-rose-400 tabular-nums text-xs sm:text-sm truncate mt-0.5">
+        {formatCurrency(expenseVal, baseCurrency)}
+      </p>
+    </div>
+
+    <div className="p-2 bg-indigo-50/60 dark:bg-indigo-950/30 rounded-xl">
+      <div className="flex items-center justify-between text-indigo-700 dark:text-indigo-300">
+        <span className="text-xs font-semibold">Resultado</span>
+        <Wallet className="w-3 h-3" />
+      </div>
+      <p
+        className={`font-bold tabular-nums text-xs sm:text-sm truncate mt-0.5 ${
+          netProfitVal >= 0
+            ? 'text-indigo-700 dark:text-indigo-300'
+            : 'text-rose-600 dark:text-rose-400'
+        }`}
+      >
+        {formatCurrency(netProfitVal, baseCurrency)}
+      </p>
+    </div>
+
+    <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
+      <div className="flex items-center justify-between text-slate-500">
+        <span className="text-xs">Margen</span>
+        <Percent className="w-3 h-3 text-slate-400" />
+      </div>
+      <p
+        className={`font-bold tabular-nums text-xs sm:text-sm truncate mt-0.5 ${
+          marginPct >= 0
+            ? 'text-emerald-600 dark:text-emerald-400'
+            : 'text-rose-600 dark:text-rose-400'
+        }`}
+      >
+        {marginPct.toFixed(1)}%
+      </p>
+    </div>
+  </div>
+);
+
 export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
   type,
   months,
@@ -129,115 +419,19 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
     }));
   };
 
-  const renderAccountNode = (acc: AccountForecastItem, flowFilter: ForecastFlowFilter) => {
-    const depth = getAccountDepth(accounts, acc);
-    const childrenPresent = hasAccountChildren(accounts, acc.accountId);
-    const contactSubRows = getContactSubRows(acc, flowFilter, [activePeriodId]);
-    const isExpandable = childrenPresent || contactSubRows.length > 0;
-    const isExpanded = expandedAccounts[acc.accountId];
-    const rawVal = getSubtreeValue(accounts, acc.accountId, activePeriodId, flowFilter);
-    const val =
-      acc.accountType === 'EXPENSE' || flowFilter === 'CASH_OUT' ? Math.abs(rawVal) : rawVal;
-    const directChildren = accounts
-      .filter((a) => a.parentId === acc.accountId)
-      .filter((child) =>
-        flowFilter === 'DEFAULT'
-          ? true
-          : getSubtreeValue(accounts, child.accountId, activePeriodId, flowFilter) !== 0,
-      );
-
-    return (
-      <React.Fragment key={acc.accountId}>
-        <div
-          className="flex items-center justify-between p-3 active:bg-slate-100 dark:active:bg-slate-800 transition-colors min-h-11 border-b border-slate-100 dark:border-slate-800/60 last:border-b-0"
-          style={{ paddingLeft: `${Math.max(12, depth * 16 + 12)}px` }}
-        >
-          <div className="flex items-center space-x-1.5 flex-1 pr-2 min-w-0">
-            {isExpandable ? (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleAccount(acc.accountId);
-                }}
-                className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-md transition-colors cursor-pointer shrink-0 text-slate-500 dark:text-slate-400"
-                title={isExpanded ? 'Colapsar' : 'Expandir'}
-              >
-                {isExpanded ? (
-                  <ChevronDown className="w-3.5 h-3.5" />
-                ) : (
-                  <ChevronRight className="w-3.5 h-3.5" />
-                )}
-              </button>
-            ) : (
-              <span className="w-4 h-4 shrink-0 flex items-center justify-center text-slate-400">
-                <File className="w-3 h-3" />
-              </span>
-            )}
-
-            <span
-              className={`text-xs block truncate font-medium ${
-                isExpandable
-                  ? 'text-slate-900 dark:text-slate-100'
-                  : 'text-slate-700 dark:text-slate-300'
-              }`}
-            >
-              {acc.accountName}
-            </span>
-
-            {type === 'CASH_FLOW' &&
-              (acc.accountType === 'ASSET' || acc.accountType === 'LIABILITY') && (
-                <span
-                  className="shrink-0 select-none ml-1"
-                  title={flowFilter === 'CASH_IN' ? 'Entrada de caja' : 'Salida de caja'}
-                >
-                  {flowFilter === 'CASH_IN' ? (
-                    <TrendingUp className="w-3.5 h-3.5 text-emerald-500" />
-                  ) : (
-                    <TrendingDown className="w-3.5 h-3.5 text-rose-500" />
-                  )}
-                </span>
-              )}
-          </div>
-
-          <div className="flex items-center space-x-2 shrink-0 tabular-nums">
-            <span
-              className={`text-xs px-2.5 py-1 rounded-lg font-medium ${
-                val === 0
-                  ? 'text-slate-400 bg-slate-100/60 dark:bg-slate-800/60'
-                  : 'text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800'
-              }`}
-            >
-              {val === 0 ? '—' : formatCurrency(val, baseCurrency)}
-            </span>
-          </div>
-        </div>
-
-        {isExpanded &&
-          contactSubRows.map((sub, idx) => {
-            const subVal = Math.abs(sub.valuesByPeriod?.[activePeriodId] ?? sub.amount ?? 0);
-            const prefix = idx === contactSubRows.length - 1 ? '└─ ' : '├─ ';
-            return (
-              <div
-                key={`${acc.accountId}-contact-${sub.contactId ?? 'none'}-${idx}`}
-                className="flex items-center justify-between p-2.5 min-h-11 border-b border-slate-100 dark:border-slate-800/40 bg-slate-50/40 dark:bg-slate-900/30"
-                style={{ paddingLeft: `${Math.max(24, (depth + 1) * 16 + 12)}px` }}
-              >
-                <span className="text-xs font-normal text-slate-600 dark:text-slate-400 truncate pr-2">
-                  {prefix}
-                  {sub.contactName}
-                </span>
-                <span className="text-xs font-medium text-slate-700 dark:text-slate-300 tabular-nums shrink-0">
-                  {subVal === 0 ? '—' : formatCurrency(subVal, baseCurrency)}
-                </span>
-              </div>
-            );
-          })}
-
-        {isExpanded && directChildren.map((child) => renderAccountNode(child, flowFilter))}
-      </React.Fragment>
-    );
-  };
+  const renderAccountNode = (acc: AccountForecastItem, flowFilter: ForecastFlowFilter) => (
+    <ForecastAccountNode
+      key={acc.accountId}
+      type={type}
+      accounts={accounts}
+      acc={acc}
+      activePeriodId={activePeriodId}
+      flowFilter={flowFilter}
+      baseCurrency={baseCurrency}
+      expandedAccounts={expandedAccounts}
+      onToggleAccount={toggleAccount}
+    />
+  );
 
   const monthLabel = activeMonth ? getSpanishMonthName(activeMonth.periodName) : '';
 
@@ -298,124 +492,15 @@ export const ForecastMobileView: React.FC<ForecastMobileViewProps> = ({
           </div>
 
           {type === 'INCOME_STATEMENT' ? (
-            <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100 dark:border-slate-800 text-xs">
-              <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
-                <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-xs">Ingresos</span>
-                  <TrendingUp className="w-3 h-3 text-emerald-500" />
-                </div>
-                <p className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums text-xs sm:text-sm truncate mt-0.5">
-                  {formatCurrency(incomeVal, baseCurrency)}
-                </p>
-              </div>
-
-              <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
-                <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-xs">Gastos</span>
-                  <TrendingDown className="w-3 h-3 text-rose-500" />
-                </div>
-                <p className="font-bold text-rose-600 dark:text-rose-400 tabular-nums text-xs sm:text-sm truncate mt-0.5">
-                  {formatCurrency(expenseVal, baseCurrency)}
-                </p>
-              </div>
-
-              <div className="p-2 bg-indigo-50/60 dark:bg-indigo-950/30 rounded-xl">
-                <div className="flex items-center justify-between text-indigo-700 dark:text-indigo-300">
-                  <span className="text-xs font-semibold">Resultado</span>
-                  <Wallet className="w-3 h-3" />
-                </div>
-                <p
-                  className={`font-bold tabular-nums text-xs sm:text-sm truncate mt-0.5 ${
-                    netProfitVal >= 0
-                      ? 'text-indigo-700 dark:text-indigo-300'
-                      : 'text-rose-600 dark:text-rose-400'
-                  }`}
-                >
-                  {formatCurrency(netProfitVal, baseCurrency)}
-                </p>
-              </div>
-
-              <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
-                <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-xs">Margen</span>
-                  <Percent className="w-3 h-3 text-slate-400" />
-                </div>
-                <p
-                  className={`font-bold tabular-nums text-xs sm:text-sm truncate mt-0.5 ${
-                    marginPct >= 0
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-rose-600 dark:text-rose-400'
-                  }`}
-                >
-                  {marginPct.toFixed(1)}%
-                </p>
-              </div>
-            </div>
+            <IncomeSummaryGrid
+              incomeVal={incomeVal}
+              expenseVal={expenseVal}
+              netProfitVal={netProfitVal}
+              marginPct={marginPct}
+              baseCurrency={baseCurrency}
+            />
           ) : (
-            <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100 dark:border-slate-800 text-xs">
-              <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
-                <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-xs">Saldo Inicial</span>
-                  <Building2 className="w-3 h-3 text-slate-400" />
-                </div>
-                <p className="font-bold text-slate-800 dark:text-slate-200 tabular-nums text-xs sm:text-sm truncate mt-0.5">
-                  {formatCurrency(activeMonth?.initialCash || 0, baseCurrency)}
-                </p>
-              </div>
-
-              <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
-                <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-xs">Entradas</span>
-                  <TrendingUp className="w-3 h-3 text-emerald-500" />
-                </div>
-                <p className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums text-xs sm:text-sm truncate mt-0.5">
-                  {formatCurrency(activeMonth?.totalEntradas || 0, baseCurrency)}
-                </p>
-              </div>
-
-              <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
-                <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-xs">Salidas</span>
-                  <TrendingDown className="w-3 h-3 text-rose-500" />
-                </div>
-                <p className="font-bold text-rose-600 dark:text-rose-400 tabular-nums text-xs sm:text-sm truncate mt-0.5">
-                  {formatCurrency(Math.abs(activeMonth?.totalSalidas || 0), baseCurrency)}
-                </p>
-              </div>
-
-              <div className="p-2 bg-slate-50 dark:bg-slate-800/50 rounded-xl">
-                <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-xs">Flujo Neto</span>
-                  <Wallet className="w-3 h-3 text-indigo-500" />
-                </div>
-                <p
-                  className={`font-bold tabular-nums text-xs sm:text-sm truncate mt-0.5 ${
-                    (activeMonth?.netFlow || 0) >= 0
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-rose-600 dark:text-rose-400'
-                  }`}
-                >
-                  {(activeMonth?.netFlow || 0) > 0 ? '+' : ''}
-                  {formatCurrency(activeMonth?.netFlow || 0, baseCurrency)}
-                </p>
-              </div>
-
-              <div className="col-span-2 p-2.5 bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-900/60 rounded-xl flex items-center justify-between">
-                <div className="flex items-center space-x-1.5 text-indigo-700 dark:text-indigo-300 font-semibold">
-                  <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                  <span className="text-xs">Saldo Final de Caja</span>
-                </div>
-                <p
-                  className={`font-bold tracking-tight tabular-nums text-xs sm:text-sm truncate ${
-                    (activeMonth?.finalCash || 0) >= 0
-                      ? 'text-indigo-950 dark:text-indigo-100'
-                      : 'text-rose-600 dark:text-rose-400'
-                  }`}
-                >
-                  {formatCurrency(activeMonth?.finalCash || 0, baseCurrency)}
-                </p>
-              </div>
-            </div>
+            <CashFlowSummaryGrid activeMonth={activeMonth} baseCurrency={baseCurrency} />
           )}
         </div>
       </div>

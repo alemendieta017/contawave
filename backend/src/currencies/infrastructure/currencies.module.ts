@@ -1,7 +1,7 @@
 import { Module, OnApplicationBootstrap } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { syncCurrencyCatalog } from '../application/currency-catalog.helper';
-import { UserCurrencyService } from '../application/user-currency.service';
+import { syncCurrencyCatalog } from '../application/helpers/currency-catalog.helper';
+import { UserCurrencyService } from '../application/services/user-currency.service';
 import { CurrencyRepository } from '../domain/repositories/currency.repository';
 import { CurrencyController } from './http/currency.controller';
 import { CurrencyEntity } from './persistence/entities/currency.entity';

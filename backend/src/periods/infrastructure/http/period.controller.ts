@@ -14,10 +14,10 @@ import {
   PeriodResponse,
   UpdatePeriodRequestSchema,
 } from '@sistema-contable/shared';
-import { CurrentUser } from '../../../auth/infrastructure/http/current-user.decorator';
-import { JwtAuthGuard } from '../../../auth/infrastructure/http/jwt-auth.guard';
-import { EnsurePeriodService } from '../../application/ensure-period.service';
-import { UpdatePeriodUseCase } from '../../application/update-period.use-case';
+import { CurrentUser } from '../../../auth/infrastructure/http/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../../../auth/infrastructure/http/guards/jwt-auth.guard';
+import { EnsurePeriodService } from '../../application/services/ensure-period.service';
+import { UpdatePeriodUseCase } from '../../application/use-cases/update-period.use-case';
 import { PeriodRepository } from '../../domain/repositories/period.repository';
 
 @Controller('api/periods')

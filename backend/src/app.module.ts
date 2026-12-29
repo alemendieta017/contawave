@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 import { DatabaseModule } from './shared/infrastructure/database/database.module';
-import { DomainExceptionFilter } from './shared/infrastructure/http/domain-exception.filter';
+import { DomainExceptionFilter } from './shared/infrastructure/http/filters/domain-exception.filter';
 import { CurrenciesModule } from './currencies/infrastructure/currencies.module';
 import { AuthModule } from './auth/infrastructure/auth.module';
 import { PeriodsModule } from './periods/infrastructure/periods.module';

@@ -1,4 +1,4 @@
-import { RefreshToken } from '../user.model';
+import { RefreshToken } from '../models/user.model';
 
 export interface CreateRefreshTokenData {
   userId: string;

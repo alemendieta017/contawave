@@ -1,4 +1,4 @@
-import { AccountPeriodBalance, Period } from '../../../domain/period.model';
+import { AccountPeriodBalance, Period } from '../../../domain/models/period.model';
 import { AccountPeriodBalanceEntity } from '../entities/account-period-balance.entity';
 import { PeriodEntity } from '../entities/period.entity';
 

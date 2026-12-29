@@ -3,7 +3,7 @@ import {
   BudgetItem,
   BudgetReassignment,
   LegacyBudgetRecord,
-} from '../budget.model';
+} from '../models/budget.model';
 
 export abstract class BudgetRepository {
   abstract findByUserAndPeriodId(

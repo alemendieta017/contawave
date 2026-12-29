@@ -36,6 +36,15 @@ interface ComputedPlanRow {
   paymentEdited: boolean;
 }
 
+function resolvePaymentPlanStatus(
+  exceedsLimit: boolean,
+  endingFinanced: number,
+): CreditCardPaymentPlanRowDto['statusLabel'] {
+  if (exceedsLimit) return 'EXCEEDS_LIMIT';
+  if (endingFinanced > CREDIT_CARD_BALANCE_TOLERANCE) return 'FINANCED';
+  return 'TOTALERO';
+}
+
 export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) {
   const [plan, setPlan] = useState<CreditCardPaymentPlanResponse | null>(null);
   const [drafts, setDrafts] = useState<Record<string, DraftRowValues>>({});
@@ -148,11 +157,7 @@ export function PaymentPlanningTab({ card, currency }: PaymentPlanningTabProps) 
         plan.creditLimit > 0 &&
         projectedTotalBalance > plan.creditLimit + CREDIT_CARD_BALANCE_TOLERANCE;
 
-      const statusLabel: CreditCardPaymentPlanRowDto['statusLabel'] = exceedsLimit
-        ? 'EXCEEDS_LIMIT'
-        : endingFinanced > CREDIT_CARD_BALANCE_TOLERANCE
-          ? 'FINANCED'
-          : 'TOTALERO';
+      const statusLabel = resolvePaymentPlanStatus(exceedsLimit, endingFinanced);
 
       carryFinanced = endingFinanced;
       carryPlannedUsage = effectivePlannedUsage;

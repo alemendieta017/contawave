@@ -1,9 +1,9 @@
 import { UnauthorizedException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import type { Request, Response } from 'express';
-import { AuthService } from '@/auth/application/auth.service';
-import { User } from '@/auth/domain/user.model';
-import { REFRESH_COOKIE_NAME } from '@/auth/infrastructure/http/auth-cookie.helper';
+import { AuthService } from '@/auth/application/services/auth.service';
+import { User } from '@/auth/domain/models/user.model';
+import { REFRESH_COOKIE_NAME } from '@/auth/infrastructure/http/helpers/auth-cookie.helper';
 import { AuthController } from '@/auth/infrastructure/http/auth.controller';
 import {
   DomainException,

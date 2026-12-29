@@ -8,7 +8,7 @@ import {
   SystemRole,
   Transaction,
   TransactionOriginModule,
-} from '../../../domain/ledger.model';
+} from '../../../domain/models/ledger.model';
 import {
   CreateLedgerAccountInput,
   LedgerRepository,
@@ -197,9 +197,10 @@ export class TypeOrmLedgerRepository extends LedgerRepository {
   async getCurrencyDecimalPlaces(currencyId: string): Promise<number> {
     const rows = await this.txManager
       .getManager()
-      .query<
-        Array<{ decimalPlaces: number }>
-      >(`SELECT "decimal_places" AS "decimalPlaces" FROM "currencies" WHERE "id" = $1 LIMIT 1`, [currencyId]);
+      .query<Array<{ decimalPlaces: number }>>(
+        `SELECT "decimal_places" AS "decimalPlaces" FROM "currencies" WHERE "id" = $1 LIMIT 1`,
+        [currencyId],
+      );
     return rows[0]?.decimalPlaces ?? 4;
   }
 

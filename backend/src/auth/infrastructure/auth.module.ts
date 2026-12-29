@@ -5,21 +5,20 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { CurrenciesModule } from '../../currencies/infrastructure/currencies.module';
 import { EmailPort } from '../../shared/application/ports/email.port';
 import { ConsoleEmailService } from '../../shared/infrastructure/mail/email.service';
-import { AuthService } from '../application/auth.service';
+import { AuthService } from '../application/services/auth.service';
 import {
   GOOGLE_TOKEN_VERIFIER_PORT,
   GoogleTokenVerifierPort,
 } from '../application/ports/google-token-verifier.port';
 import { TokenSignerPort } from '../application/ports/token-signer.port';
-import { RefreshTokenService } from '../application/refresh-token.service';
-import { UserProfileMapper } from '../application/user-profile.mapper';
+import { RefreshTokenService } from '../application/services/refresh-token.service';
 import { PasswordResetTokenRepository } from '../domain/repositories/password-reset-token.repository';
 import { RefreshTokenRepository } from '../domain/repositories/refresh-token.repository';
 import { UserRepository } from '../domain/repositories/user.repository';
-import { GoogleTokenVerifierService } from './google-token-verifier.service';
+import { GoogleTokenVerifierAdapter } from './adapters/google-token-verifier.adapter';
 import { AuthController } from './http/auth.controller';
-import { JwtStrategy } from './http/jwt.strategy';
-import { JwtTokenSignerService } from './jwt-token-signer.service';
+import { JwtStrategy } from './http/strategies/jwt.strategy';
+import { JwtTokenSignerAdapter } from './adapters/jwt-token-signer.adapter';
 import { PasswordResetTokenEntity } from './persistence/entities/password-reset-token.entity';
 import { RefreshTokenEntity } from './persistence/entities/refresh-token.entity';
 import { UserEntity } from './persistence/entities/user.entity';
@@ -50,20 +49,19 @@ import { TypeOrmUserRepository } from './persistence/repositories/typeorm-user.r
   providers: [
     AuthService,
     RefreshTokenService,
-    UserProfileMapper,
-    GoogleTokenVerifierService,
+    GoogleTokenVerifierAdapter,
     {
       provide: GoogleTokenVerifierPort,
-      useExisting: GoogleTokenVerifierService,
+      useExisting: GoogleTokenVerifierAdapter,
     },
     {
       provide: GOOGLE_TOKEN_VERIFIER_PORT,
-      useExisting: GoogleTokenVerifierService,
+      useExisting: GoogleTokenVerifierAdapter,
     },
-    JwtTokenSignerService,
+    JwtTokenSignerAdapter,
     {
       provide: TokenSignerPort,
-      useExisting: JwtTokenSignerService,
+      useExisting: JwtTokenSignerAdapter,
     },
     ConsoleEmailService,
     {
@@ -91,14 +89,13 @@ import { TypeOrmUserRepository } from './persistence/repositories/typeorm-user.r
   exports: [
     AuthService,
     RefreshTokenService,
-    GoogleTokenVerifierService,
+    GoogleTokenVerifierAdapter,
     GoogleTokenVerifierPort,
     GOOGLE_TOKEN_VERIFIER_PORT,
     JwtStrategy,
     PassportModule,
     EmailPort,
     UserRepository,
-    UserProfileMapper,
   ],
 })
 export class AuthModule {}

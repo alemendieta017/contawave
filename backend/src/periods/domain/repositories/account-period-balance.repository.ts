@@ -1,4 +1,4 @@
-import { AccountPeriodBalance } from '../period.model';
+import { AccountPeriodBalance } from '../models/period.model';
 
 export abstract class AccountPeriodBalanceRepository {
   abstract findOneByAccountAndPeriod(

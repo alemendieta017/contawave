@@ -1,4 +1,4 @@
-import { Account } from '../../../domain/account.model';
+import { Account } from '../../../domain/models/account.model';
 import { AccountEntity } from '../entities/account.entity';
 
 export class AccountMapper {

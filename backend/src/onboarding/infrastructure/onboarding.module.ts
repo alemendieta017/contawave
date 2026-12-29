@@ -5,10 +5,10 @@ import { CreditCardsModule } from '../../credit-cards/infrastructure/credit-card
 import { CurrenciesModule } from '../../currencies/infrastructure/currencies.module';
 import { LedgerModule } from '../../ledger/infrastructure/ledger.module';
 import { PeriodsModule } from '../../periods/infrastructure/periods.module';
-import { CompleteOnboardingUseCase } from '../application/complete-onboarding.use-case';
+import { CompleteOnboardingUseCase } from '../application/use-cases/complete-onboarding.use-case';
 import { OnboardingLedgerPort } from '../application/ports/onboarding-ledger.port';
 import { OnboardingController } from './http/onboarding.controller';
-import { TypeOrmOnboardingLedgerAdapter } from './persistence/typeorm-onboarding-ledger.adapter';
+import { TypeOrmOnboardingLedgerAdapter } from './persistence/adapters/typeorm-onboarding-ledger.adapter';
 
 @Module({
   imports: [
