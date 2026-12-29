@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "name": "ticket-factory",
+  "description": "Six-stage deterministic Agentic Software Factory for ContaWave (Analyst -> Architect -> Implementer -> Parallel Dual-Axis Review -> Adversarial Hybrid QA -> Proposal-Only Learner) with contract gates and bounded retries.",
+  "script": "run.py",
+  "type": "object",
+  "properties": {
+    "spec_dir": {
+      "type": "string",
+      "description": "Absolute or worktree-relative path to docs/specs/active/<id>-<slug>."
+    },
+    "base_branch": {
+      "type": "string",
+      "default": "develop",
+      "description": "Base git branch used for diffing and PR target."
+    },
+    "max_stage_retries": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5,
+      "default": 2,
+      "description": "Max retries per stage when deterministic contract or npm validate gate fails."
+    },
+    "max_review_cycles": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4,
+      "default": 2,
+      "description": "Max Review -> Implementer remediation cycles."
+    },
+    "max_qa_cycles": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4,
+      "default": 2,
+      "description": "Max QA -> Implementer remediation cycles."
+    },
+    "max_tokens": {
+      "type": "integer",
+      "minimum": 100000,
+      "default": 2500000,
+      "description": "Hard total_tokens budget cap for the entire ticket run."
+    },
+    "max_agents": {
+      "type": "integer",
+      "minimum": 7,
+      "default": 18,
+      "description": "Hard distinct-agent cap for the entire ticket run."
+    },
+    "max_seconds": {
+      "type": "integer",
+      "minimum": 300,
+      "default": 3600,
+      "description": "Hard wall-clock timeout in seconds."
+    }
+  },
+  "required": ["spec_dir"]
+}

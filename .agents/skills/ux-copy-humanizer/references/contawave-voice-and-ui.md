@@ -1,6 +1,6 @@
 # Voz de Marca, Glosario Oficial y Tokens UI — ContaWave
 
-Guía condensada para mantener 100% de coherencia entre todos los módulos de ContaWave (`frontend/src/app/globals.css`, `frontend/src/config/navigation.ts` y `docs/Manual de Marca y Sistema de Diseño UI.md`).
+Guía condensada para mantener 100% de coherencia entre todos los módulos de ContaWave (`frontend/src/app/globals.css`, `frontend/src/config/navigation.ts` y `docs/design/Manual de Marca y Sistema de Diseño UI.md`).
 
 ---
 

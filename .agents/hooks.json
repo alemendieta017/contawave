@@ -1,0 +1,30 @@
+{
+  "contawave-safety-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ../scripts/hooks/pre-tool-guard.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "contawave-spec-pack-validator": {
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ../scripts/hooks/post-spec-validate.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

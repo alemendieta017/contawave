@@ -239,6 +239,8 @@ export default tseslint.config(
       '**/.next_local/**',
       '**/coverage/**',
       'frontend/next-env.d.ts',
+      'playwright-report/**',
+      'test-results/**',
     ],
   },
 
@@ -275,9 +277,15 @@ export default tseslint.config(
     },
   },
   {
-    files: ['frontend/**/*.{ts,tsx}'],
+    files: ['frontend/**/*.{ts,tsx}', 'e2e/**/*.ts'],
     languageOptions: {
       globals: { ...globals.browser, ...globals.node },
+    },
+  },
+  {
+    files: ['playwright.config.ts'],
+    languageOptions: {
+      globals: { ...globals.node },
     },
   },
 

@@ -1,16 +1,9 @@
-<!-- SPECKIT START -->
-
-For additional context about technologies to be used, project structure,
-shell commands, and other important information, read the current plan
-at specs/023-personal-wealth-hub/plan.md
-
-<!-- SPECKIT END -->
-
 # AGENTS.md — Reglas Arquitectónicas y Quality Gates
 
 Directrices técnicas innegociables para **Antigravity** y desarrolladores en este monorepo (NestJS 11 + Next.js 16 + TypeScript + Tailwind CSS).
 
-> **Mapa funcional y guía de ejecución:** Para entender cómo levantar la app, qué sentido y razón de ser tiene cada uno de los 14 bounded contexts, sus endpoints/rutas y cómo verificar sus flujos E2E en navegador, consulta [docs/FEATURE_MAP.md](docs/FEATURE_MAP.md).
+> **Mapa funcional y guía de ejecución:** Para entender cómo levantar la app, qué sentido y razón de ser tiene cada uno de los 14 bounded contexts, sus endpoints/rutas y cómo verificar sus flujos E2E en navegador, consulta [docs/architecture/FEATURE_MAP.md](docs/architecture/FEATURE_MAP.md).
+> **Flujo de desarrollo agéntico y specs:** Toda especificación activa vive en `docs/specs/active/<id>-<slug>/` (histórico congelado en `docs/specs/archive/`). Consulta [docs/specs/README.md](docs/specs/README.md) y la skill [`ticket-factory`](.agents/skills/ticket-factory/SKILL.md).
 
 ---
 
@@ -76,7 +69,7 @@ La lógica backend se estructura directamente bajo `backend/src/` en **14 Bounde
 
 ### 3.2 Tailwind CSS y Estándares de Diseño
 
-- **Manual de Marca (Fuente de Verdad Visual):** Toda nueva pantalla o componente debe seguir estrictamente [docs/Manual de Marca y Sistema de Diseño UI.md](docs/Manual%20de%20Marca%20y%20Sistema%20de%20Dise%C3%B1o%20UI.md).
+- **Manual de Marca (Fuente de Verdad Visual):** Toda nueva pantalla o componente debe seguir estrictamente [docs/design/Manual de Marca y Sistema de Diseño UI.md](docs/design/Manual%20de%20Marca%20y%20Sistema%20de%20Dise%C3%B1o%20UI.md).
 - **Tipografía y Counters/KPIs:**
   - Fuente oficial única: `Plus Jakarta Sans` (`--font-plus-jakarta-sans`).
   - Todo counter, KPI y cifra monetaria destacada debe usar **`font-bold tracking-tight tabular-nums`** (PROHIBIDO `font-extrabold` o `font-mono` para importes monetarios).

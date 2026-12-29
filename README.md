@@ -9,7 +9,7 @@ Este es un monorepo para la aplicación de Contabilidad de partida doble con Nes
 
 ## Ambientes en la Nube (Dokploy + Cloudflare)
 
-La configuración de los ambientes de **Producción** (`https://contawave.com`, rama `master`) y **Desarrollo** (`https://dev.contawave.com`, rama `develop`), junto con los registros DNS/SSL en Cloudflare y los servicios en Dokploy, está documentada en [docs/environments.md](./docs/environments.md).
+La configuración de los ambientes de **Producción** (`https://contawave.com`, rama `master`) y **Desarrollo** (`https://dev.contawave.com`, rama `develop`), junto con los registros DNS/SSL en Cloudflare y los servicios en Dokploy, está documentada en [docs/architecture/environments.md](./docs/architecture/environments.md).
 
 ---
 

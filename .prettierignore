@@ -8,3 +8,6 @@ pnpm-lock.yaml
 frontend/.next
 frontend/.next_local
 feature-loans/
+docs/specs/archive/
+playwright-report/
+test-results/

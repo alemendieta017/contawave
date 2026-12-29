@@ -32,7 +32,7 @@ Procedimiento sistemático para transformar pantallas funcionales (especialmente
    bash .agents/skills/ux-copy-humanizer/scripts/audit-ui-smells.sh frontend/src/app/<modulo> frontend/src/components/<modulo>
    ```
 2. Consulta la línea base real del proyecto antes de proponer cambios:
-   - [Manual de Marca y Sistema de Diseño UI](../../../docs/Manual%20de%20Marca%20y%20Sistema%20de%20Dise%C3%B1o%20UI.md)
+   - [Manual de Marca y Sistema de Diseño UI](../../../docs/design/Manual%20de%20Marca%20y%20Sistema%20de%20Dise%C3%B1o%20UI.md)
    - [navigation.ts](../../../frontend/src/config/navigation.ts) (nombres oficiales de pantallas en ContaWave)
    - [contawave-voice-and-ui.md](./references/contawave-voice-and-ui.md) (voz, glosario oficial y tabla de tokens UI)
    - Al menos 1 pantalla madura de referencia (`frontend/src/app/loans/page.tsx`, `frontend/src/app/commitments/page.tsx` o `frontend/src/app/credit-cards/page.tsx`).
