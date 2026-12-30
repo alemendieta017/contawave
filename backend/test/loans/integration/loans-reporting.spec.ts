@@ -172,6 +172,7 @@ describe('Spec 00 Integration (LoanCashFlowAdapter -> CashFlow, BudgetControl & 
       findPeriodByStartOrName: jest.fn().mockResolvedValue(periodDec),
       findUserAccounts: jest.fn().mockResolvedValue(reportAccounts),
       findAccountPeriodBalancesWithAccounts: jest.fn().mockResolvedValue([]),
+      findLatestCashClosingBalancesBeforeDate: jest.fn().mockResolvedValue([]),
       findTransactionsWithEntriesInRange: jest.fn().mockResolvedValue([]),
       findBudgetItemsForPeriod: jest.fn().mockResolvedValue([]),
     } as unknown as ReportsQueryPort;

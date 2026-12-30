@@ -262,4 +262,76 @@ describe('ForecastReportWorkspace', () => {
       expect(screen.getByRole('button', { name: 'Cuatrimestral' })).toBeInTheDocument();
     });
   });
+
+  test('displays carried-forward initialCash, netFlow, and finalCash in annual view for future year 2030', async () => {
+    const months2030 = [
+      {
+        periodId: 'p-2030-01',
+        periodName: '2030-01',
+        status: 'PLANNING',
+        isReal: false,
+        periodStatus: 'PROYECTADO',
+        initialCash: 5000000,
+        ingresosOperativos: 0,
+        entradasActivoPasivo: 0,
+        totalEntradas: 0,
+        egresosOperativos: 0,
+        salidasActivoPasivo: 0,
+        totalSalidas: 0,
+        netFlow: 0,
+        finalCash: 5000000,
+      },
+      {
+        periodId: 'p-2030-02',
+        periodName: '2030-02',
+        status: 'PLANNING',
+        isReal: false,
+        periodStatus: 'PROYECTADO',
+        initialCash: 5000000,
+        ingresosOperativos: 0,
+        entradasActivoPasivo: 0,
+        totalEntradas: 0,
+        egresosOperativos: 0,
+        salidasActivoPasivo: 0,
+        totalSalidas: 0,
+        netFlow: 0,
+        finalCash: 5000000,
+      },
+      {
+        periodId: 'p-2030-03',
+        periodName: '2030-03',
+        status: 'PLANNING',
+        isReal: false,
+        periodStatus: 'PROYECTADO',
+        initialCash: 5000000,
+        ingresosOperativos: 0,
+        entradasActivoPasivo: 0,
+        totalEntradas: 0,
+        egresosOperativos: 1000000,
+        salidasActivoPasivo: 0,
+        totalSalidas: 1000000,
+        netFlow: -1000000,
+        finalCash: 4000000,
+      },
+    ];
+    (api.reports.realVsProjectedCashFlow as jest.Mock).mockResolvedValue({
+      months: months2030,
+      accounts: [],
+    });
+
+    render(<ForecastReportWorkspace type="CASH_FLOW" />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('forecast-matrix-grid')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Anual' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Saldo Inicial')).toBeInTheDocument();
+    });
+    expect(screen.getByText(/5[.,\s]000[.,\s]000/)).toBeInTheDocument();
+    expect(screen.getByText(/-\D{0,4}1[.,\s]000[.,\s]000/)).toBeInTheDocument();
+    expect(screen.getByText(/4[.,\s]000[.,\s]000/)).toBeInTheDocument();
+  });
 });

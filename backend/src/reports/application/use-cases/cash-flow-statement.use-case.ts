@@ -469,10 +469,18 @@ export class CashFlowStatementForecastUseCase {
     return this.txManager.runInTransaction(async () => {
       const { periods, fiscalYearName, todayStr } = await resolveForecastPeriods(
         this.reportsQuery,
-        { userId, fiscalYearId, rolling, currentDate, monthsCount },
+        {
+          userId,
+          fiscalYearId,
+          rolling,
+          currentDate,
+          monthsCount,
+          readOnlyCalendarPeriods: true,
+        },
       );
 
       const accountsList = (await this.reportsQuery.findUserAccounts(userId)) || [];
+      const liquidAccounts = accountsList.filter((acc) => acc.isCashOrBank);
       const accountById = new Map(accountsList.map((acc) => [acc.id, acc]));
       const accountsMap = new Map<string, CashFlowAccountForecast>();
       for (const acc of accountsList) {
@@ -496,7 +504,8 @@ export class CashFlowStatementForecastUseCase {
         const periodStartStr = String(period.startDate);
         const periodEndStr = String(period.endDate);
         const periodStatus = resolvePeriodStatus(periodStartStr, periodEndStr, todayStr);
-        const initialCash = i === 0 ? await this.loadInitialOpeningCash(period) : runningCash;
+        const initialCash =
+          i === 0 ? await this.loadInitialOpeningCash(userId, period, liquidAccounts) : runningCash;
 
         const execMaps = await this.computeExecutedForPeriod(
           userId,
@@ -589,11 +598,53 @@ export class CashFlowStatementForecastUseCase {
     return [...(commitmentItems || []), ...(loanItems || []), ...(creditCardItems || [])];
   }
 
-  private async loadInitialOpeningCash(period: ForecastPeriod): Promise<number> {
-    if (period.__isSynthetic) return 0;
-    const firstBalances =
-      (await this.reportsQuery.findAccountPeriodBalancesWithAccounts(period.id, true)) || [];
-    return firstBalances.reduce((sum, bal) => sum + Number(bal?.openingBalance || 0), 0);
+  private async loadInitialOpeningCash(
+    userId: string,
+    period: ForecastPeriod,
+    liquidAccounts: ReportAccountRecord[],
+  ): Promise<number> {
+    if (liquidAccounts.length === 0) return 0;
+
+    const liquidAccountIds = new Set(liquidAccounts.map((acc) => acc.id));
+    const explicitOpeningByAccountId = new Map<string, number>();
+
+    if (!period.__isSynthetic) {
+      const firstBalances =
+        (await this.reportsQuery.findAccountPeriodBalancesWithAccounts(period.id, true)) || [];
+      for (const bal of firstBalances) {
+        if (bal && liquidAccountIds.has(bal.accountId)) {
+          explicitOpeningByAccountId.set(bal.accountId, Number(bal.openingBalance || 0));
+        }
+      }
+    }
+
+    const missingAccountIds = liquidAccounts
+      .map((acc) => acc.id)
+      .filter((id) => !explicitOpeningByAccountId.has(id));
+
+    const fallbackClosingByAccountId = new Map<string, number>();
+    if (missingAccountIds.length > 0) {
+      const fallbackRows =
+        (await this.reportsQuery.findLatestCashClosingBalancesBeforeDate(
+          userId,
+          String(period.startDate),
+          missingAccountIds,
+        )) || [];
+      for (const row of fallbackRows) {
+        if (row && liquidAccountIds.has(row.accountId)) {
+          fallbackClosingByAccountId.set(row.accountId, Number(row.closingBalance || 0));
+        }
+      }
+    }
+
+    return liquidAccounts.reduce((sum, acc) => {
+      const explicitOpening = explicitOpeningByAccountId.get(acc.id);
+      const resolvedBalance =
+        explicitOpening !== undefined
+          ? explicitOpening
+          : (fallbackClosingByAccountId.get(acc.id) ?? 0);
+      return sum + resolvedBalance;
+    }, 0);
   }
 
   private async computeExecutedForPeriod(

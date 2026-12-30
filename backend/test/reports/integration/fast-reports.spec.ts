@@ -54,6 +54,7 @@ describe('Fast Reports (Balance Sheet & Income Statement) Integration Tests', ()
       findUserAccounts: jest.fn().mockResolvedValue([]),
       findAccountPeriodBalances: jest.fn().mockResolvedValue([]),
       findAccountPeriodBalancesWithAccounts: jest.fn().mockResolvedValue([]),
+      findLatestCashClosingBalancesBeforeDate: jest.fn().mockResolvedValue([]),
       sumJournalEntriesByAccountAndType: jest.fn().mockResolvedValue([]),
       findCommitmentsForBreakdown: jest.fn().mockResolvedValue([]),
       findBudgetItemsForPeriod: jest.fn().mockResolvedValue([]),

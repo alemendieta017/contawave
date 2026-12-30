@@ -238,4 +238,59 @@ describe('ForecastMobileView Component', () => {
     fireEvent.click(screen.getByTitle('Expandir'));
     expect(screen.getByText(/└─ Empresa Beta/)).toBeInTheDocument();
   });
+
+  it('renders carried-forward positive and negative initialCash/finalCash on mobile for future periods', () => {
+    const futureMonth: MonthForecastItem[] = [
+      {
+        periodId: 'p-2030-03',
+        periodName: '2030-03',
+        status: 'PLANNING',
+        isReal: false,
+        periodStatus: 'PROYECTADO',
+        initialCash: 5000000,
+        ingresosOperativos: 0,
+        entradasActivoPasivo: 0,
+        totalEntradas: 0,
+        egresosOperativos: 1000000,
+        salidasActivoPasivo: 0,
+        totalSalidas: 1000000,
+        netFlow: -1000000,
+        finalCash: 4000000,
+      },
+    ];
+
+    const { rerender } = render(
+      <ForecastMobileView
+        type="CASH_FLOW"
+        months={futureMonth}
+        accounts={[]}
+        activePeriodName="2030-03"
+        baseCurrency={mockBaseCurrency}
+      />,
+    );
+
+    expect(screen.getAllByText(/5[.,\s]000[.,\s]000/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/4[.,\s]000[.,\s]000/).length).toBeGreaterThanOrEqual(1);
+
+    rerender(
+      <ForecastMobileView
+        type="CASH_FLOW"
+        months={[
+          {
+            ...futureMonth[0],
+            initialCash: -500000,
+            egresosOperativos: 0,
+            totalSalidas: 0,
+            netFlow: 0,
+            finalCash: -500000,
+          },
+        ]}
+        accounts={[]}
+        activePeriodName="2030-03"
+        baseCurrency={mockBaseCurrency}
+      />,
+    );
+
+    expect(screen.getAllByText(/-\D{0,4}500[.,\s]000/).length).toBeGreaterThanOrEqual(2);
+  });
 });

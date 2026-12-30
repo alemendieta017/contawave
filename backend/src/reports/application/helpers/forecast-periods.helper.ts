@@ -10,6 +10,7 @@ export interface ResolveForecastPeriodsOptions {
   currentDate?: Date;
   monthsCount: number;
   reuseStartPeriodOnFirstMonth?: boolean;
+  readOnlyCalendarPeriods?: boolean;
 }
 
 export interface ResolvedForecastPeriods {
@@ -140,6 +141,7 @@ async function resolveCalendarYearPeriods(
   reportsQuery: ReportsQueryPort,
   userId: string,
   fiscalYearId?: string,
+  readOnlyCalendarPeriods = false,
 ): Promise<{ periods: ForecastPeriod[]; fiscalYearName: string }> {
   let targetYear = new Date().getFullYear();
 
@@ -163,6 +165,22 @@ async function resolveCalendarYearPeriods(
     { length: 12 },
     (_, i) => `${targetYear}-${String(i + 1).padStart(2, '0')}`,
   );
+  if (readOnlyCalendarPeriods) {
+    const existingPeriods = (await reportsQuery.findPeriodsByIdsOrNames(userId, periodNames)) || [];
+    const existingByName = new Map<string, ReportPeriodRecord>();
+    for (const p of existingPeriods) {
+      existingByName.set(p.name, p);
+    }
+    const periods: ForecastPeriod[] = Array.from({ length: 12 }, (_, i) => {
+      const month = i + 1;
+      const pName = `${targetYear}-${String(month).padStart(2, '0')}`;
+      return (
+        existingByName.get(pName) ?? buildSyntheticPeriod(userId, targetYear, month, 'PLANNING')
+      );
+    });
+    return { periods, fiscalYearName: `Año Calendario ${targetYear}` };
+  }
+
   const periods = await reportsQuery.ensureMonthlyPeriods(userId, periodNames);
   return { periods, fiscalYearName: `Año Calendario ${targetYear}` };
 }
@@ -173,7 +191,12 @@ export async function resolveForecastPeriods(
 ): Promise<ResolvedForecastPeriods> {
   const result = options.rolling
     ? await resolveRollingPeriods(reportsQuery, options)
-    : await resolveCalendarYearPeriods(reportsQuery, options.userId, options.fiscalYearId);
+    : await resolveCalendarYearPeriods(
+        reportsQuery,
+        options.userId,
+        options.fiscalYearId,
+        options.readOnlyCalendarPeriods,
+      );
 
   return {
     periods: result.periods,

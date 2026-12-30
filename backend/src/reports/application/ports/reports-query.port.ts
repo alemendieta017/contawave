@@ -38,6 +38,11 @@ export interface ReportPeriodBalanceRecord {
   closingBalance: number;
 }
 
+export interface AccountClosingBalanceRecord {
+  accountId: string;
+  closingBalance: number;
+}
+
 export interface ReportPeriodBalanceWithAccountRecord extends ReportPeriodBalanceRecord {
   account: {
     id: string;
@@ -190,6 +195,12 @@ export abstract class ReportsQueryPort {
     periodId: string,
     onlyCashOrBank?: boolean,
   ): Promise<ReportPeriodBalanceWithAccountRecord[]>;
+
+  abstract findLatestCashClosingBalancesBeforeDate(
+    userId: string,
+    beforeStartDate: string,
+    accountIds?: string[],
+  ): Promise<AccountClosingBalanceRecord[]>;
 
   abstract sumJournalEntriesByAccountAndType(
     userId: string,

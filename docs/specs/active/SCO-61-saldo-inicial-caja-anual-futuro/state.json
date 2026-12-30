@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "spec_id": "SCO-61",
+  "slug": "saldo-inicial-caja-anual-futuro",
+  "title": "Saldo inicial en caja anual en 0 cuando me voy muchos periodos hacia el futuro, no toma el ultimo",
+  "status": "READY_FOR_REVIEW",
+  "current_stage": "done",
+  "base_branch": "develop",
+  "feature_branch": "feature/SCO-61/saldo-inicial-caja-anual-futuro",
+  "worktree_path": "/Users/alejandromendieta/dev/contawave-wt-sco-61-saldo-inicial-caja-anual-futuro",
+  "notion": {
+    "page_id": "422d233cf96280d7bb26da89e39f0714",
+    "url": "https://app.notion.com/p/422d233cf96280d7bb26da89e39f0714",
+    "priority": "Media"
+  },
+  "pr": {
+    "number": null,
+    "url": ""
+  },
+  "counters": {
+    "analyst_attempts": 1,
+    "architect_attempts": 1,
+    "impl_attempts": 2,
+    "review_cycles": 1,
+    "qa_cycles": 2
+  },
+  "stages": {
+    "intake": "ready",
+    "spec": "ready",
+    "plan": "ready",
+    "impl": "ready",
+    "review": "approved",
+    "qa": "pass",
+    "learnings": "ready"
+  },
+  "created_at": "2026-12-30T02:07:09.509Z",
+  "updated_at": "2026-12-30T02:44:19Z"
+}
