@@ -3,8 +3,8 @@
   "spec_id": "SCO-31",
   "slug": "reemplazar-alerts-por-modales",
   "title": "Reemplazar todos los alerts por modales",
-  "status": "QA_PASSED",
-  "current_stage": "qa",
+  "status": "READY_FOR_REVIEW",
+  "current_stage": "done",
   "base_branch": "develop",
   "feature_branch": "feature/SCO-31/reemplazar-alerts-por-modales",
   "worktree_path": "/Users/alejandromendieta/orca/workspaces/contawave/SCO-31-reemplazar-alerts-por-modales",
@@ -58,10 +58,16 @@
       "stage": "qa",
       "kind": "validate_fail",
       "summary": "npm run validate failed after QA (tail): > sistema-contable-monorepo@1.0.0 validate > npm run format:check && npm run shared:build && npm run type-check && npm run lint && npm run check:guardrails && npm run check:duplication && npm run check:dead-code && npm run test:scripts && npm test --workspace=shared -- --coverage && npm run test:unit --workspace=backend -- --coverage && npm run test:integra"
+    },
+    {
+      "timestamp": "2026-12-31T23:36:14Z",
+      "stage": "pr",
+      "kind": "finalize_fail",
+      "summary": "npm run validate failed during finalize (tail): > sistema-contable-monorepo@1.0.0 validate > npm run format:check && npm run shared:build && npm run type-check && npm run lint && npm run check:guardrails && npm run check:duplication && npm run check:dead-code && npm run test:scripts && npm test --workspace=shared -- --coverage && npm run test:unit --workspace=backend -- --coverage && npm run test:"
     }
   ],
   "created_at": "2026-12-31T23:19:46.170Z",
-  "updated_at": "2026-12-31T23:36:03Z",
+  "updated_at": "2026-12-31T23:37:22Z",
   "limits": {
     "max_review_cycles": 3,
     "max_qa_cycles": 3
@@ -84,7 +90,7 @@
       "plan": "99bf724adf2910e0cefc3537866f9eb643d971a1",
       "impl": "b3628d1a7f76319ef497635ac643eca80ded6085",
       "review": "d7b46b0fb9b8eafd9ce092354de0b0bfa4899042",
-      "qa": ""
+      "qa": "a3aa54e56f18968b1cc6094fc1ee092f6456ed25"
     }
   }
 }
