@@ -22,6 +22,7 @@ describe('Net Worth Evolution Integration Tests (US4 / SC-001)', () => {
       findUserAccounts: jest.fn().mockResolvedValue([]),
       findAccountPeriodBalances: jest.fn().mockResolvedValue([]),
       findAccountPeriodBalancesWithAccounts: jest.fn().mockResolvedValue([]),
+      findLatestCashClosingBalancesBeforeDate: jest.fn().mockResolvedValue([]),
       sumJournalEntriesByAccountAndType: jest.fn().mockResolvedValue([]),
       findCommitmentsForBreakdown: jest.fn().mockResolvedValue([]),
       findBudgetItemsForPeriod: jest.fn().mockResolvedValue([]),

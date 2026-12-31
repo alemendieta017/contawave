@@ -11,6 +11,7 @@ describe('forecast-periods.helper', () => {
     findPeriodByIdOrName: jest.fn().mockResolvedValue(null),
     findAllPeriodsOrdered: jest.fn().mockResolvedValue([]),
     findPeriodByStartOrName: jest.fn().mockResolvedValue(null),
+    findPeriodsByIdsOrNames: jest.fn().mockResolvedValue([]),
     ensureMonthlyPeriods: jest.fn().mockResolvedValue([]),
   });
 
@@ -97,5 +98,46 @@ describe('forecast-periods.helper', () => {
     expect(result.periods).toHaveLength(12);
     expect(result.periods[0].name).toBe('2025-01');
     expect(result.periods[11].name).toBe('2025-12');
+    expect(query.ensureMonthlyPeriods).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads calendar year periods without persisting missing ones when readOnlyCalendarPeriods is true', async () => {
+    const query = createReportsQueryMock();
+    query.findPeriodsByIdsOrNames.mockResolvedValue([
+      {
+        id: 'p-2030-03',
+        name: '2030-03',
+        startDate: '2030-03-01',
+        endDate: '2030-03-31',
+        status: 'PLANNING',
+        userId: 'user-1',
+      },
+    ]);
+
+    const result = await resolveForecastPeriods(query as unknown as ReportsQueryPort, {
+      userId: 'user-1',
+      fiscalYearId: '2030',
+      rolling: false,
+      currentDate: new Date(2026, 5, 1),
+      monthsCount: 12,
+      readOnlyCalendarPeriods: true,
+    });
+
+    expect(result.fiscalYearName).toBe('Año Calendario 2030');
+    expect(result.periods).toHaveLength(12);
+    expect(query.ensureMonthlyPeriods).not.toHaveBeenCalled();
+    expect(query.findPeriodsByIdsOrNames).toHaveBeenCalledWith(
+      'user-1',
+      Array.from({ length: 12 }, (_, i) => `2030-${String(i + 1).padStart(2, '0')}`),
+    );
+    expect(result.periods[0].name).toBe('2030-01');
+    expect(result.periods[0].__isSynthetic).toBe(true);
+    expect(result.periods[0].startDate).toBe('2030-01-01');
+    expect(result.periods[0].endDate).toBe('2030-01-31');
+    expect(result.periods[0].status).toBe('PLANNING');
+    expect(result.periods[2].id).toBe('p-2030-03');
+    expect(result.periods[2].__isSynthetic).toBeUndefined();
+    expect(result.periods[11].name).toBe('2030-12');
+    expect(result.periods[11].__isSynthetic).toBe(true);
   });
 });

@@ -7,6 +7,7 @@ import {
 } from '@sistema-contable/shared';
 import { TypeOrmTransactionManager } from '../../../../shared/infrastructure/database/typeorm-transaction-manager';
 import {
+  AccountClosingBalanceRecord,
   AccountEntryTypeSum,
   CategoryStatSumRow,
   ExcelTransactionRecord,
@@ -299,6 +300,48 @@ export class TypeOrmReportsQuery extends ReportsQueryPort {
         type: r.accType,
         isCashOrBank: Boolean(r.accIsCashOrBank),
       },
+    }));
+  }
+
+  async findLatestCashClosingBalancesBeforeDate(
+    userId: string,
+    beforeStartDate: string,
+    accountIds?: string[],
+  ): Promise<AccountClosingBalanceRecord[]> {
+    if (accountIds !== undefined && accountIds.length === 0) {
+      return [];
+    }
+
+    const params: unknown[] = [userId, beforeStartDate];
+    let accountFilterSql = '';
+    if (accountIds !== undefined) {
+      params.push(accountIds);
+      accountFilterSql = ' AND apb."account_id" = ANY($3::uuid[])';
+    }
+
+    const rows = await this.txManager.getManager().query<
+      Array<{
+        accountId: string;
+        closingBalance: string | number;
+      }>
+    >(
+      `SELECT DISTINCT ON (apb."account_id")
+              apb."account_id" AS "accountId",
+              apb."closing_balance" AS "closingBalance"
+       FROM "account_period_balances" apb
+       INNER JOIN "periods" p ON p."id" = apb."period_id"
+       INNER JOIN "accounts" a ON a."id" = apb."account_id"
+       WHERE p."user_id" = $1
+         AND a."user_id" = $1
+         AND a."is_cash_or_bank" = true
+         AND p."start_date" < $2::date${accountFilterSql}
+       ORDER BY apb."account_id", p."start_date" DESC, p."name" DESC`,
+      params,
+    );
+
+    return rows.map((r) => ({
+      accountId: r.accountId,
+      closingBalance: Number(r.closingBalance || 0),
     }));
   }
 

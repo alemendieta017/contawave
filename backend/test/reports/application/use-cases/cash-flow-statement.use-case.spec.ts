@@ -36,6 +36,7 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
       findUserAccounts: jest.fn().mockResolvedValue([]),
       findAccountPeriodBalances: jest.fn().mockResolvedValue([]),
       findAccountPeriodBalancesWithAccounts: jest.fn().mockResolvedValue([]),
+      findLatestCashClosingBalancesBeforeDate: jest.fn().mockResolvedValue([]),
       sumJournalEntriesByAccountAndType: jest.fn().mockResolvedValue([]),
       findCommitmentsForBreakdown: jest.fn().mockResolvedValue([]),
       findBudgetItemsForPeriod: jest.fn().mockResolvedValue([]),
@@ -143,7 +144,7 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
       },
     ];
 
-    reportsQueryMock.ensureMonthlyPeriods.mockResolvedValue(
+    reportsQueryMock.findPeriodsByIdsOrNames.mockResolvedValue(
       Array.from({ length: 12 }, (_, idx) => {
         const m = String(idx + 1).padStart(2, '0');
         return idx === 0
@@ -329,21 +330,7 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
       },
     ];
 
-    reportsQueryMock.ensureMonthlyPeriods.mockResolvedValue(
-      Array.from({ length: 12 }, (_, idx) => {
-        const m = String(idx + 1).padStart(2, '0');
-        return idx === 0
-          ? mockPeriod
-          : {
-              id: `p-${idx + 1}`,
-              userId: 'user-1',
-              name: `2026-${m}`,
-              startDate: `2026-${m}-01`,
-              endDate: `2026-${m}-28`,
-              status: 'PLANNING' as const,
-            };
-      }),
-    );
+    reportsQueryMock.findPeriodsByIdsOrNames.mockResolvedValue([mockPeriod]);
     reportsQueryMock.findUserAccounts.mockResolvedValue(mockAccounts);
     reportsQueryMock.findAccountPeriodBalancesWithAccounts.mockImplementation(
       async (periodId: string, onlyCashOrBank?: boolean) => {
@@ -354,8 +341,9 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
 
     const result = await useCase.execute('user-1', '2026-05', false, new Date('2026-06-01'));
     expect(result.months).toHaveLength(12);
-    expect(result.months[0].initialCash).toBe(10000);
-    expect(result.months[0].salidasActivoPasivo).toBe(3000); // 2000 inv + 1000 debt
+    const mayMonth = result.months.find((m) => m.periodName === '2026-05')!;
+    expect(mayMonth.initialCash).toBe(0);
+    expect(mayMonth.salidasActivoPasivo).toBe(3000); // 2000 inv + 1000 debt
   });
 
   it('absorbs Q2 budget on credit card purchase (and reverts on refund) in ACTUAL without inflating netFlow, plus emits Q4 scheduled items', async () => {
@@ -609,7 +597,7 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
 
     it('should correctly process INGRESO_EFECTIVO flow direction for Liability items (+ Cash)', async () => {
       reportsQueryMock.findPeriodByIdOrName.mockResolvedValue(janPeriod);
-      reportsQueryMock.ensureMonthlyPeriods.mockResolvedValue([janPeriod]);
+      reportsQueryMock.findPeriodsByIdsOrNames.mockResolvedValue([janPeriod]);
       reportsQueryMock.findUserAccounts.mockResolvedValue(baseAccounts);
       reportsQueryMock.findBudgetItemsForPeriod.mockResolvedValue([
         {
@@ -630,7 +618,7 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
       const currentDate = new Date('2025-12-01');
       const result = await useCase.execute('user-1', 'fy-2026', false, currentDate);
 
-      expect(result.months).toHaveLength(1);
+      expect(result.months).toHaveLength(12);
       const month = result.months[0];
       expect(month.entradasActivoPasivo).toBe(50000);
       expect(month.salidasActivoPasivo).toBe(0);
@@ -640,7 +628,7 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
 
     it('should correctly process EGRESO_EFECTIVO flow direction for Liability items (- Cash)', async () => {
       reportsQueryMock.findPeriodByIdOrName.mockResolvedValue(janPeriod);
-      reportsQueryMock.ensureMonthlyPeriods.mockResolvedValue([janPeriod]);
+      reportsQueryMock.findPeriodsByIdsOrNames.mockResolvedValue([janPeriod]);
       reportsQueryMock.findUserAccounts.mockResolvedValue(baseAccounts);
       reportsQueryMock.findBudgetItemsForPeriod.mockResolvedValue([
         {
@@ -661,7 +649,7 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
       const currentDate = new Date('2025-12-01');
       const result = await useCase.execute('user-1', 'fy-2026', false, currentDate);
 
-      expect(result.months).toHaveLength(1);
+      expect(result.months).toHaveLength(12);
       const month = result.months[0];
       expect(month.entradasActivoPasivo).toBe(0);
       expect(month.salidasActivoPasivo).toBe(20000);
@@ -671,7 +659,7 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
 
     it('should calculate net cash flow incorporating dynamic sub-rows under the same account', async () => {
       reportsQueryMock.findPeriodByIdOrName.mockResolvedValue(janPeriod);
-      reportsQueryMock.ensureMonthlyPeriods.mockResolvedValue([janPeriod]);
+      reportsQueryMock.findPeriodsByIdsOrNames.mockResolvedValue([janPeriod]);
       reportsQueryMock.findUserAccounts.mockResolvedValue(baseAccounts);
       reportsQueryMock.findBudgetItemsForPeriod.mockResolvedValue([
         {
@@ -731,7 +719,7 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
       const currentDate = new Date('2025-12-01');
       const result = await useCase.execute('user-1', 'fy-2026', false, currentDate);
 
-      expect(result.months).toHaveLength(1);
+      expect(result.months).toHaveLength(12);
       const month = result.months[0];
       expect(month.ingresosOperativos).toBe(100000);
       expect(month.egresosOperativos).toBe(30000);
@@ -744,7 +732,7 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
 
     it('should correctly process all 4 executive blocks simultaneously with Asset and Liability dual flows', async () => {
       reportsQueryMock.findPeriodByIdOrName.mockResolvedValue(janPeriod);
-      reportsQueryMock.ensureMonthlyPeriods.mockResolvedValue([janPeriod]);
+      reportsQueryMock.findPeriodsByIdsOrNames.mockResolvedValue([janPeriod]);
       reportsQueryMock.findUserAccounts.mockResolvedValue(baseAccounts);
       reportsQueryMock.findBudgetItemsForPeriod.mockResolvedValue([
         {
@@ -830,7 +818,7 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
       const currentDate = new Date('2025-12-01');
       const result = await useCase.execute('user-1', 'fy-2026', false, currentDate);
 
-      expect(result.months).toHaveLength(1);
+      expect(result.months).toHaveLength(12);
       const month = result.months[0];
       expect(month.ingresosOperativos).toBe(200000);
       expect(month.egresosOperativos).toBe(80000);
@@ -843,7 +831,7 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
 
     it('should correctly calculate multi-period net flows and cumulative cash flow progression', async () => {
       reportsQueryMock.findPeriodByIdOrName.mockResolvedValue(janPeriod);
-      reportsQueryMock.ensureMonthlyPeriods.mockResolvedValue([janPeriod, febPeriod]);
+      reportsQueryMock.findPeriodsByIdsOrNames.mockResolvedValue([janPeriod, febPeriod]);
       reportsQueryMock.findUserAccounts.mockResolvedValue(baseAccounts);
       reportsQueryMock.findAccountPeriodBalancesWithAccounts.mockResolvedValue([
         {
@@ -944,7 +932,7 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
       const currentDate = new Date('2025-12-01');
       const result = await useCase.execute('user-1', 'fy-2026', false, currentDate);
 
-      expect(result.months).toHaveLength(2);
+      expect(result.months).toHaveLength(12);
 
       // Month 1 (Jan)
       const m1 = result.months[0];
@@ -1000,7 +988,7 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
       ];
 
       reportsQueryMock.findPeriodByIdOrName.mockResolvedValue(periods[0]);
-      reportsQueryMock.ensureMonthlyPeriods.mockResolvedValue(periods);
+      reportsQueryMock.findPeriodsByIdsOrNames.mockResolvedValue(periods);
       reportsQueryMock.findUserAccounts.mockResolvedValue([
         {
           id: 'acc-cash',
@@ -1200,7 +1188,7 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
       const result = await useCase.execute('user-123', 'fy-uuid', false, currentDate);
 
       expect(result.fiscalYearName).toBe('Año Calendario 2026');
-      expect(result.months).toHaveLength(3);
+      expect(result.months).toHaveLength(12);
       expect(result.accounts).toBeDefined();
       expect(result.accounts.length).toBeGreaterThan(0);
 
@@ -1472,7 +1460,7 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
       };
 
       reportsQueryMock.findPeriodByIdOrName.mockResolvedValue(mayPeriod);
-      reportsQueryMock.ensureMonthlyPeriods.mockResolvedValue([mayPeriod, junPeriod, julPeriod]);
+      reportsQueryMock.findPeriodsByIdsOrNames.mockResolvedValue([mayPeriod, junPeriod, julPeriod]);
       reportsQueryMock.findUserAccounts.mockResolvedValue([
         {
           id: 'cash-1',
@@ -1780,10 +1768,11 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
 
       const result = await fullUseCase.execute('user-1', 'fy-2026', false, new Date('2026-06-15'));
 
-      expect(result.months).toHaveLength(3);
+      expect(result.months).toHaveLength(12);
+      const mayMonth = result.months.find((m) => m.periodName === '2026-05')!;
       // May uses realCashNetFlow (transaction cash path: -100 + 40 + 60 = 0)
-      expect(result.months[0].netFlow).toBe(0);
-      expect(result.months[0].periodStatus).toBe('REAL');
+      expect(mayMonth.netFlow).toBe(0);
+      expect(mayMonth.periodStatus).toBe('REAL');
 
       // AR breakdown combines ct-1's two items (300 + 200 = 500)
       const arAcc = result.accounts.find((a) => a.accountId === 'ar-ctrl')!;
@@ -1809,7 +1798,7 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
         status: 'CLOSED',
       };
       reportsQueryMock.findPeriodByIdOrName.mockResolvedValue(mayPeriod);
-      reportsQueryMock.ensureMonthlyPeriods.mockResolvedValue([mayPeriod]);
+      reportsQueryMock.findPeriodsByIdsOrNames.mockResolvedValue([mayPeriod]);
       reportsQueryMock.findUserAccounts.mockResolvedValue([
         {
           id: 'inc-1',
@@ -1888,9 +1877,245 @@ describe('CashFlowStatementForecastUseCase (US4)', () => {
       ]);
 
       const res = await bareUseCase.execute('user-1', 'fy-2026', false, new Date('2026-06-15'));
-      expect(res.months[0].egresosOperativos).toBe(60);
-      expect(res.months[0].ingresosOperativos).toBe(50);
-      expect(res.months[0].entradasActivoPasivo).toBe(300);
+      const mayRes = res.months.find((m) => m.periodName === '2026-05')!;
+      expect(mayRes.egresosOperativos).toBe(60);
+      expect(mayRes.ingresosOperativos).toBe(50);
+      expect(mayRes.entradasActivoPasivo).toBe(300);
+    });
+  });
+
+  describe('future periods opening cash carry-forward (SCO-61)', () => {
+    const bankAccount: ReportAccountRecord = {
+      id: 'acc-bank',
+      userId: 'user-1',
+      name: 'Banco',
+      parentId: null,
+      type: 'ASSET',
+      status: 'ACTIVE',
+      isCashOrBank: true,
+      systemRole: null,
+      isControlAccount: false,
+      controlType: null,
+    };
+    const cashAccount: ReportAccountRecord = {
+      id: 'acc-cash',
+      userId: 'user-1',
+      name: 'Efectivo',
+      parentId: null,
+      type: 'ASSET',
+      status: 'ACTIVE',
+      isCashOrBank: true,
+      systemRole: null,
+      isControlAccount: false,
+      controlType: null,
+    };
+    const nonLiquidAsset: ReportAccountRecord = {
+      id: 'acc-stocks',
+      userId: 'user-1',
+      name: 'Acciones',
+      parentId: null,
+      type: 'ASSET',
+      status: 'ACTIVE',
+      isCashOrBank: false,
+      systemRole: null,
+      isControlAccount: false,
+      controlType: null,
+    };
+
+    it('AC-01/AC-08: carries forward latest closing cash in read-only annual 2030 without calling ensureMonthlyPeriods', async () => {
+      reportsQueryMock.findPeriodsByIdsOrNames.mockResolvedValue([]);
+      reportsQueryMock.findUserAccounts.mockResolvedValue([bankAccount, nonLiquidAsset]);
+      reportsQueryMock.findLatestCashClosingBalancesBeforeDate.mockResolvedValue([
+        { accountId: 'acc-bank', closingBalance: 5000000 },
+      ]);
+
+      const result = await useCase.execute('user-1', '2030', false, new Date('2026-12-30'), 12);
+
+      expect(reportsQueryMock.ensureMonthlyPeriods).not.toHaveBeenCalled();
+      expect(reportsQueryMock.findAccountPeriodBalancesWithAccounts).not.toHaveBeenCalled();
+      expect(reportsQueryMock.findLatestCashClosingBalancesBeforeDate).toHaveBeenCalledWith(
+        'user-1',
+        '2030-01-01',
+        ['acc-bank'],
+      );
+      expect(result.months).toHaveLength(12);
+      expect(result.months[0].initialCash).toBe(5000000);
+      for (let i = 1; i < result.months.length; i++) {
+        expect(result.months[i].initialCash).toBe(result.months[i - 1].finalCash);
+        expect(result.months[i].finalCash).toBe(
+          result.months[i].initialCash + result.months[i].netFlow,
+        );
+      }
+    });
+
+    it('AC-02: excludes non-liquid accounts and respects an explicit zero closing balance', async () => {
+      reportsQueryMock.findPeriodsByIdsOrNames.mockResolvedValue([]);
+      reportsQueryMock.findUserAccounts.mockResolvedValue([
+        bankAccount,
+        cashAccount,
+        nonLiquidAsset,
+      ]);
+      reportsQueryMock.findLatestCashClosingBalancesBeforeDate.mockResolvedValue([
+        { accountId: 'acc-bank', closingBalance: 3000000 },
+        { accountId: 'acc-cash', closingBalance: 0 },
+        { accountId: 'acc-stocks', closingBalance: 10000000 },
+      ]);
+
+      const result = await useCase.execute('user-1', '2030', false, new Date('2026-12-30'), 12);
+
+      expect(result.months[0].initialCash).toBe(3000000);
+    });
+
+    it('AC-03: chains scheduled outflow in 2030-03 into subsequent months', async () => {
+      const commitmentAdapter = {
+        getScheduledCashFlowItems: jest.fn().mockResolvedValue([
+          {
+            sourceType: 'COMMITMENT',
+            sourceId: 'c-1',
+            dueDate: '2030-03-15',
+            direction: 'OUTFLOW',
+            amount: 1000000,
+            categoryAccountId: 'acc-exp',
+            controlAccountId: null,
+          },
+        ]),
+      };
+      const scopedUseCase = new CashFlowStatementForecastUseCase(
+        txManagerMock as never,
+        reportsQueryMock,
+        commitmentAdapter as never,
+      );
+      reportsQueryMock.findPeriodsByIdsOrNames.mockResolvedValue([]);
+      reportsQueryMock.findUserAccounts.mockResolvedValue([
+        bankAccount,
+        {
+          id: 'acc-exp',
+          userId: 'user-1',
+          name: 'Cuota',
+          parentId: null,
+          type: 'EXPENSE',
+          status: 'ACTIVE',
+          isCashOrBank: false,
+          systemRole: null,
+          isControlAccount: false,
+          controlType: null,
+        },
+      ]);
+      reportsQueryMock.findLatestCashClosingBalancesBeforeDate.mockResolvedValue([
+        { accountId: 'acc-bank', closingBalance: 5000000 },
+      ]);
+
+      const result = await scopedUseCase.execute(
+        'user-1',
+        '2030-01',
+        false,
+        new Date('2026-12-30'),
+        12,
+      );
+
+      expect(result.months[0].initialCash).toBe(5000000);
+      expect(result.months[1].initialCash).toBe(5000000);
+      expect(result.months[2].periodName).toBe('2030-03');
+      expect(result.months[2].initialCash).toBe(5000000);
+      expect(result.months[2].netFlow).toBe(-1000000);
+      expect(result.months[2].finalCash).toBe(4000000);
+      for (let i = 3; i < 12; i++) {
+        expect(result.months[i].initialCash).toBe(4000000);
+      }
+    });
+
+    it('AC-04: carries forward latest closing cash in rolling synthetic mode', async () => {
+      reportsQueryMock.findPeriodByIdOrName.mockResolvedValue(null);
+      reportsQueryMock.findPeriodByStartOrName.mockResolvedValue(null);
+      reportsQueryMock.findUserAccounts.mockResolvedValue([bankAccount]);
+      reportsQueryMock.findLatestCashClosingBalancesBeforeDate.mockResolvedValue([
+        { accountId: 'acc-bank', closingBalance: 5000000 },
+      ]);
+
+      const result = await useCase.execute('user-1', '2030-01', true, new Date('2026-12-30'), 4);
+
+      expect(result.months).toHaveLength(4);
+      expect(result.months[0].initialCash).toBe(5000000);
+      expect(reportsQueryMock.findLatestCashClosingBalancesBeforeDate).toHaveBeenCalledWith(
+        'user-1',
+        '2030-01-01',
+        ['acc-bank'],
+      );
+    });
+
+    it('AC-05: preserves explicit openingBalance (including 0) and falls back only for missing liquid accounts', async () => {
+      const planningJan2030: ReportPeriodRecord = {
+        id: 'p-2030-01',
+        userId: 'user-1',
+        name: '2030-01',
+        startDate: '2030-01-01',
+        endDate: '2030-01-31',
+        status: 'PLANNING',
+      };
+      reportsQueryMock.findPeriodsByIdsOrNames.mockResolvedValue([planningJan2030]);
+      reportsQueryMock.findUserAccounts.mockResolvedValue([bankAccount, cashAccount]);
+      reportsQueryMock.findAccountPeriodBalancesWithAccounts.mockResolvedValue([
+        {
+          accountId: 'acc-bank',
+          periodId: 'p-2030-01',
+          openingBalance: 0,
+          totalDebits: 0,
+          totalCredits: 0,
+          closingBalance: 0,
+          account: { id: 'acc-bank', name: 'Banco', type: 'ASSET', isCashOrBank: true },
+        },
+      ]);
+      reportsQueryMock.findLatestCashClosingBalancesBeforeDate.mockResolvedValue([
+        { accountId: 'acc-cash', closingBalance: 750000 },
+        { accountId: 'acc-bank', closingBalance: 9999999 },
+      ]);
+
+      const result = await useCase.execute('user-1', '2030', false, new Date('2026-12-30'), 12);
+
+      expect(reportsQueryMock.findLatestCashClosingBalancesBeforeDate).toHaveBeenCalledWith(
+        'user-1',
+        '2030-01-01',
+        ['acc-cash'],
+      );
+      expect(result.months[0].initialCash).toBe(750000);
+    });
+
+    it('AC-06/AC-07: preserves negative overdraft balances and returns 0 when no liquid accounts or prior snapshots exist', async () => {
+      reportsQueryMock.findPeriodsByIdsOrNames.mockResolvedValue([]);
+      reportsQueryMock.findUserAccounts.mockResolvedValue([bankAccount]);
+      reportsQueryMock.findLatestCashClosingBalancesBeforeDate.mockResolvedValue([
+        { accountId: 'acc-bank', closingBalance: -500000 },
+      ]);
+
+      const negResult = await useCase.execute('user-1', '2030', false, new Date('2026-12-30'), 12);
+      expect(negResult.months[0].initialCash).toBe(-500000);
+
+      reportsQueryMock.findLatestCashClosingBalancesBeforeDate.mockResolvedValue([]);
+      const emptyResult = await useCase.execute(
+        'user-2',
+        '2024',
+        false,
+        new Date('2026-12-30'),
+        12,
+      );
+      expect(emptyResult.months[0].initialCash).toBe(0);
+      expect(reportsQueryMock.findLatestCashClosingBalancesBeforeDate).toHaveBeenLastCalledWith(
+        'user-2',
+        '2024-01-01',
+        ['acc-bank'],
+      );
+
+      reportsQueryMock.findLatestCashClosingBalancesBeforeDate.mockClear();
+      reportsQueryMock.findUserAccounts.mockResolvedValue([nonLiquidAsset]);
+      const noLiquidResult = await useCase.execute(
+        'user-2',
+        '2030',
+        false,
+        new Date('2026-12-30'),
+        12,
+      );
+      expect(noLiquidResult.months[0].initialCash).toBe(0);
+      expect(reportsQueryMock.findLatestCashClosingBalancesBeforeDate).not.toHaveBeenCalled();
     });
   });
 });

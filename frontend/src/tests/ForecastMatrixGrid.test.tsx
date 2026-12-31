@@ -280,4 +280,73 @@ describe('ForecastMatrixGrid Component', () => {
     fireEvent.click(expandBtns[0]);
     expect(screen.getByText(/└─ Cliente Norte/)).toBeInTheDocument();
   });
+
+  it('renders carried-forward initialCash, chaining outflow, and negative overdraft balances for future periods', () => {
+    const futureMonths: MonthForecastItem[] = [
+      {
+        periodId: 'p-2030-01',
+        periodName: '2030-01',
+        status: 'PLANNING',
+        isReal: false,
+        periodStatus: 'PROYECTADO',
+        initialCash: 5000000,
+        ingresosOperativos: 0,
+        entradasActivoPasivo: 0,
+        totalEntradas: 0,
+        egresosOperativos: 0,
+        salidasActivoPasivo: 0,
+        totalSalidas: 0,
+        netFlow: 0,
+        finalCash: 5000000,
+      },
+      {
+        periodId: 'p-2030-03',
+        periodName: '2030-03',
+        status: 'PLANNING',
+        isReal: false,
+        periodStatus: 'PROYECTADO',
+        initialCash: 5000000,
+        ingresosOperativos: 0,
+        entradasActivoPasivo: 0,
+        totalEntradas: 0,
+        egresosOperativos: 1000000,
+        salidasActivoPasivo: 0,
+        totalSalidas: 1000000,
+        netFlow: -1000000,
+        finalCash: 4000000,
+      },
+    ];
+
+    const { rerender } = render(
+      <ForecastMatrixGrid
+        type="CASH_FLOW"
+        months={futureMonths}
+        accounts={[]}
+        baseCurrency={mockBaseCurrency}
+      />,
+    );
+
+    expect(screen.getByText('Saldo Inicial de Caja')).toBeInTheDocument();
+    expect(screen.getByText('SALDO FINAL DE CAJA')).toBeInTheDocument();
+    expect(screen.getAllByText(/5[.,\s]000[.,\s]000/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/4[.,\s]000[.,\s]000/).length).toBeGreaterThanOrEqual(1);
+
+    rerender(
+      <ForecastMatrixGrid
+        type="CASH_FLOW"
+        months={[
+          {
+            ...futureMonths[0],
+            initialCash: -500000,
+            netFlow: 0,
+            finalCash: -500000,
+          },
+        ]}
+        accounts={[]}
+        baseCurrency={mockBaseCurrency}
+      />,
+    );
+
+    expect(screen.getAllByText(/-\D{0,4}500[.,\s]000/).length).toBeGreaterThanOrEqual(2);
+  });
 });
