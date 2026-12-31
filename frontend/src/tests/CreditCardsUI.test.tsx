@@ -1109,7 +1109,7 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
     const janPayInput = screen.getByLabelText(/Pago planificado Mes 2027-01/i);
     fireEvent.change(janPayInput, { target: { value: '9001977' } });
 
-    expect(screen.getByTestId('ending-financed-2027-01')).toHaveTextContent('9.001.977');
+    expect(screen.getByTestId('ending-credit-2027-01')).toHaveTextContent('9.001.977');
     expect(screen.getAllByText('Adelanto').length).toBeGreaterThan(0);
     expect(screen.getByTestId('debt-of-month-2027-02')).toHaveTextContent('0');
     expect(screen.getByTestId('debt-of-month-2027-02')).toHaveTextContent('Cubierto con adelanto');
