@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "spec_id": "SCO-31",
+  "slug": "reemplazar-alerts-por-modales",
+  "title": "Reemplazar todos los alerts por modales",
+  "status": "READY_FOR_REVIEW",
+  "current_stage": "done",
+  "base_branch": "develop",
+  "feature_branch": "feature/SCO-31/reemplazar-alerts-por-modales",
+  "worktree_path": "/Users/alejandromendieta/orca/workspaces/contawave/SCO-31-reemplazar-alerts-por-modales",
+  "notion": {
+    "page_id": "3bed233c-f962-8056-9070-c9a9673c5025",
+    "url": "https://app.notion.com/p/3bed233cf96280569070c9a9673c5025",
+    "priority": "Baja"
+  },
+  "pr": {
+    "number": null,
+    "url": ""
+  },
+  "counters": {
+    "planner_attempts": 1,
+    "impl_attempts": 1,
+    "review_cycles": 1,
+    "qa_cycles": 1
+  },
+  "stages": {
+    "intake": "ready",
+    "spec": "ready",
+    "plan": "ready",
+    "impl": "ready",
+    "review": "approved",
+    "qa": "pass"
+  },
+  "plan_meta": {
+    "bounded_contexts": [],
+    "requires_migration": false,
+    "requires_ui_qa": true
+  },
+  "telemetry": {
+    "runs": 0,
+    "total": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_tokens": 0,
+      "total_tokens": 0
+    },
+    "stages": {}
+  },
+  "frictions": [
+    {
+      "timestamp": "2026-12-31T23:25:05Z",
+      "stage": "impl",
+      "kind": "validate_fail",
+      "summary": "npm run validate failed (tail): ✔ Factory v2 lifecycle works without 06-learnings.md and renders telemetry & frictions in PR_BODY (21.708625ms) ✔ collectBatchLearnings aggregates active & recent archive specs, ignores legacy & old specs, and detects empty signal (4.54225ms) ℹ tests 11 ℹ suites 0 ℹ pass 9 ℹ fail 2 ℹ cancelled 0 ℹ skipped 0 ℹ todo 0 ℹ duration_ms 97.079125  ✖ failing tests:  test at"
+    },
+    {
+      "timestamp": "2026-12-31T23:34:58Z",
+      "stage": "qa",
+      "kind": "validate_fail",
+      "summary": "npm run validate failed after QA (tail): > sistema-contable-monorepo@1.0.0 validate > npm run format:check && npm run shared:build && npm run type-check && npm run lint && npm run check:guardrails && npm run check:duplication && npm run check:dead-code && npm run test:scripts && npm test --workspace=shared -- --coverage && npm run test:unit --workspace=backend -- --coverage && npm run test:integra"
+    },
+    {
+      "timestamp": "2026-12-31T23:36:14Z",
+      "stage": "pr",
+      "kind": "finalize_fail",
+      "summary": "npm run validate failed during finalize (tail): > sistema-contable-monorepo@1.0.0 validate > npm run format:check && npm run shared:build && npm run type-check && npm run lint && npm run check:guardrails && npm run check:duplication && npm run check:dead-code && npm run test:scripts && npm test --workspace=shared -- --coverage && npm run test:unit --workspace=backend -- --coverage && npm run test:"
+    }
+  ],
+  "created_at": "2026-12-31T23:19:46.170Z",
+  "updated_at": "2026-12-31T23:37:22Z",
+  "limits": {
+    "max_review_cycles": 3,
+    "max_qa_cycles": 3
+  },
+  "orca": {
+    "run_id": "run_e85c25cbf0cc",
+    "worktree_selector": "path:/Users/alejandromendieta/orca/workspaces/contawave/SCO-31-reemplazar-alerts-por-modales",
+    "workers": {
+      "planner": ["ctx_1fd327cc40c7"],
+      "implementer": ["ctx_781016da157f", "ctx_96257db6e930"],
+      "reviewer": ["ctx_4079325d0716"],
+      "qa": ["ctx_41e64ee69bbc"]
+    },
+    "current": {
+      "role": "qa",
+      "task_id": "task_9310666d4bcb",
+      "dispatch_id": "ctx_41e64ee69bbc"
+    },
+    "commits": {
+      "plan": "99bf724adf2910e0cefc3537866f9eb643d971a1",
+      "impl": "b3628d1a7f76319ef497635ac643eca80ded6085",
+      "review": "d7b46b0fb9b8eafd9ce092354de0b0bfa4899042",
+      "qa": "a3aa54e56f18968b1cc6094fc1ee092f6456ed25"
+    }
+  }
+}

@@ -11,6 +11,7 @@ import {
 import { BudgetMatrixGrid } from '../../../components/budgets/BudgetMatrixGrid';
 import { BudgetMobileView } from '../../../components/budgets/BudgetMobileView';
 import { AutofillModal } from '../../../components/budgets/AutofillModal';
+import AlertModal from '../../../components/ui/AlertModal';
 import { useIsMobile } from '../../../hooks/useMediaQuery';
 import { formatCurrency, getErrorMessage, type CurrencyInfo } from '../../../lib/utils';
 import {
@@ -269,6 +270,7 @@ export default function BudgetMatrixPage() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [saveSuccessMessage, setSaveSuccessMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Dirty tracking state
   const [dirtyCells, setDirtyCells] = useState<Set<string>>(new Set());
@@ -454,6 +456,7 @@ export default function BudgetMatrixPage() {
     if (pendingUpdates.size === 0) return;
     setIsSaving(true);
     setSaveSuccessMessage(null);
+    setSaveError(null);
     try {
       const updatesList = Array.from(pendingUpdates.values());
       await api.budgets.updateBudgetMatrix({ updates: updatesList });
@@ -461,7 +464,7 @@ export default function BudgetMatrixPage() {
       setTimeout(() => setSaveSuccessMessage(null), 3000);
       await fetchMatrixData();
     } catch (err: unknown) {
-      alert(`Error al guardar cambios: ${getErrorMessage(err, 'Intente nuevamente')}`);
+      setSaveError(getErrorMessage(err, 'Intente nuevamente'));
     } finally {
       setIsSaving(false);
     }
@@ -946,6 +949,14 @@ export default function BudgetMatrixPage() {
           }}
         />
       )}
+
+      {/* Error save modal */}
+      <AlertModal
+        isOpen={saveError !== null}
+        title="Error al guardar cambios"
+        message={saveError ?? ''}
+        onClose={() => setSaveError(null)}
+      />
     </div>
   );
 }
