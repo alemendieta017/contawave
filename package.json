@@ -20,6 +20,7 @@
     "factory:bootstrap": "node scripts/factory-bootstrap.mjs",
     "factory:pr-body": "node scripts/factory-pr-summary.mjs",
     "factory:collect-learnings": "node scripts/collect-batch-learnings.mjs",
+    "factory:orca": "node scripts/orca-factory.mjs",
     "spec:validate": "node scripts/validate-spec-pack.mjs",
     "spec:archive": "node scripts/archive-spec.mjs",
     "test:scripts": "node --test scripts/__tests__/*.test.mjs",

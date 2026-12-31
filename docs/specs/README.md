@@ -18,18 +18,20 @@ Este directorio gestiona los **deltas de cambio** (especificaciones por ticket/f
 
 ## Estructura de un Spec Pack (`active/<id>-<slug>/`)
 
-| Archivo          | Dueño (escritura)                             | Propósito                                                                                       |
-| :--------------- | :-------------------------------------------- | :---------------------------------------------------------------------------------------------- |
-| `state.json`     | Orquestador (`run.py` / CLI)                  | Checkpoints reanudables, telemetría acumulada de tokens, fricciones y metadata Notion/Git.      |
-| `history.log.md` | Orquestador (`run.py` / CLI)                  | Bitácora append-only de cada ejecución, tokens por fase, gate y transición.                     |
-| `00-intake.md`   | Bootstrap / Orquestador                       | Snapshot inmutable del ticket original (Notion o brief directo).                                |
-| `01-spec.md`     | Agente `planner`                              | Requisitos `REQ-XX`, invariantes `INV-XX`, criterios `AC-XX`, fuera de alcance y DoD.           |
-| `02-plan.md`     | Agente `planner`                              | Bounded contexts, capas Clean Architecture, migraciones/seeds y trazabilidad `REQ-XX`/`INV-XX`. |
-| `03-impl.md`     | Agente `implementer`                          | Handoff estructurado de archivos tocados, decisiones y evidencia de pruebas dirigidas.          |
-| `04-review.md`   | Orquestador (desde `code-reviewer` dual-axis) | Revisión en dos ejes separados (`Standards` + `Spec Compliance`) con veredicto consolidado.     |
-| `05-qa.md`       | Agente `qa`                                   | Matriz adversaria de casos de prueba (`AC-XX` / `INV-XX`), tests Jest/Playwright y evidencia.   |
-| `PR_BODY.md`     | Orquestador (`factory-pr-summary.mjs`)        | Resumen ejecutivo + telemetría listo para el Pull Request en GitHub.                            |
-| `evidence/`      | Agente `qa`                                   | Capturas de navegador, trazas o evidencia de pruebas E2E.                                       |
+| Archivo          | Dueño (escritura)                           | Propósito                                                                                            |
+| :--------------- | :------------------------------------------ | :--------------------------------------------------------------------------------------------------- |
+| `state.json`     | Orquestador (`run.py` / `orca-factory.mjs`) | Checkpoints reanudables, contadores, límites, telemetría opcional, fricciones y metadata Notion/Git. |
+| `history.log.md` | Orquestador (`run.py` / `orca-factory.mjs`) | Bitácora append-only de cada ejecución, gate y transición.                                           |
+| `00-intake.md`   | Bootstrap / Orquestador                     | Snapshot inmutable del ticket original (Notion o brief directo).                                     |
+| `01-spec.md`     | Agente `planner`                            | Requisitos `REQ-XX`, invariantes `INV-XX`, criterios `AC-XX`, fuera de alcance y DoD.                |
+| `02-plan.md`     | Agente `planner`                            | Bounded contexts, capas Clean Architecture, migraciones/seeds y trazabilidad `REQ-XX`/`INV-XX`.      |
+| `03-impl.md`     | Agente `implementer`                        | Handoff estructurado de archivos tocados, decisiones y evidencia de pruebas dirigidas.               |
+| `04-review.md`   | `code-reviewer` dual-axis                   | Revisión en dos ejes separados (`Standards` + `Spec Compliance`) con veredicto consolidado.          |
+| `05-qa.md`       | Agente `qa`                                 | Matriz adversaria de casos de prueba (`AC-XX` / `INV-XX`), tests Jest/Playwright y evidencia.        |
+| `PR_BODY.md`     | Orquestador (`factory-pr-summary.mjs`)      | Resumen ejecutivo + telemetría listo para el Pull Request en GitHub.                                 |
+| `evidence/`      | Agente `qa`                                 | Capturas de navegador, trazas o evidencia de pruebas E2E.                                            |
+
+> **Modo Orca:** el coordinador usa `.agents/skills/ticket-factory-orca/SKILL.md`, workers de Orca y `scripts/orca-factory.mjs` para gates, límites y estado. El flujo Antigravity (`run.py` / `run_workflow`) sigue disponible sin cambios.
 
 ---
 
@@ -51,4 +53,7 @@ npm run spec:archive -- SCO-61-saldo-inicial-caja-anual
 
 # 5. Previsualizar digest determinista de fricciones y telemetría (últimos 5 días, 0 tokens)
 npm run factory:collect-learnings -- --days 5
+
+# 6. Harness Orca: estado, gates y finalize (coordinador)
+node scripts/orca-factory.mjs status docs/specs/active/SCO-61-saldo-inicial-caja-anual
 ```

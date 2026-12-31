@@ -1,0 +1,26 @@
+{
+  "max_review_cycles": 2,
+  "max_qa_cycles": 2,
+  "roles": {
+    "planner": {
+      "agent": "antigravity",
+      "model": "",
+      "effort": ""
+    },
+    "implementer": {
+      "agent": "opencode",
+      "model": "openrouter/z-ai/glm-5.3:free",
+      "effort": ""
+    },
+    "reviewer": {
+      "agent": "antigravity",
+      "model": "",
+      "effort": ""
+    },
+    "qa": {
+      "agent": "antigravity",
+      "model": "",
+      "effort": ""
+    }
+  }
+}

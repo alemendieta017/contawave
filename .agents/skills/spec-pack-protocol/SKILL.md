@@ -18,16 +18,23 @@ shared across isolated subagent contexts.
 ## 1. File Ownership & Isolation Rules
 
 - **`state.json` and `history.log.md`**: Read-only for subagents. Owned
-  exclusively by the Python orchestrator (`run.py`) and factory CLI scripts.
-  `state.json` persists stage checkpoints, accumulated token telemetry, and
-  structured frictions for the periodic `batch-learner`.
+  exclusively by the active orchestrator: `run.py` in Antigravity mode and
+  `scripts/orca-factory.mjs` in Orca mode. `state.json` persists stage
+  checkpoints, counters, limits, optional telemetry, and structured frictions
+  for the periodic `batch-learner`.
 - **`00-intake.md`**: Immutable snapshot of the original ticket / intake brief.
 - **Stage artifacts (`01`..`05`)**: Each specialist subagent writes ONLY its
   assigned artifact(s) following the canonical templates in `docs/specs/_templates/`:
   - `planner` -> `01-spec.md` and `02-plan.md` (stops after `01-spec.md` if `NEEDS_CLARIFICATION`)
-  - `implementer` -> `03-impl.md`
-  - `code-reviewer` -> read-only; returns separated `standards` + `spec` findings (orchestrator writes `04-review.md`)
-  - `qa` -> `05-qa.md` + screenshots/traces in `evidence/`
+  - `implementer` -> code/tests + `03-impl.md`
+  - `code-reviewer` -> read-only on code; in Antigravity mode returns separated `standards` + `spec` findings (the orchestrator writes `04-review.md`); in Orca mode writes only `04-review.md` using the `code-review` skill
+  - `qa` -> tests + `05-qa.md` + screenshots/traces in `evidence/` (no production code edits)
+
+> **Orca mode:** see `.agents/skills/ticket-factory-orca/SKILL.md` and its
+> `references/protocol.md`. The coordinator commits checkpoints after each
+> passed gate so `code-review` can review committed diffs, and all state
+> transitions go through `scripts/orca-factory.mjs`.
+
 - **Batch learnings (out-of-band):** `learner` runs periodically (outside individual tickets) via `.agents/workflows/batch-learner/run.py` and writes ONLY proposal-only reports under `docs/specs/learnings/`.
 - **Frozen archive**: Never modify any file under `docs/specs/archive/`.
 
