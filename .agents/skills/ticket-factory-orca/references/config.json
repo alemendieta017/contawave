@@ -3,23 +3,23 @@
   "max_qa_cycles": 2,
   "roles": {
     "planner": {
-      "agent": "antigravity",
-      "model": "",
-      "effort": ""
+      "agent": "opencode",
+      "model": "opencode/deepseek-v4.1-flash-free",
+      "effort": "high"
     },
     "implementer": {
       "agent": "opencode",
-      "model": "openrouter/z-ai/glm-5.3:free",
+      "model": "opencode/nemotron-3.5-super-vl-free",
       "effort": ""
     },
     "reviewer": {
-      "agent": "antigravity",
-      "model": "",
-      "effort": ""
+      "agent": "opencode",
+      "model": "opencode/deepseek-v4.1-flash-free",
+      "effort": "max"
     },
     "qa": {
-      "agent": "antigravity",
-      "model": "",
+      "agent": "opencode",
+      "model": "opencode/nemotron-3.5-super-vl-free",
       "effort": ""
     }
   }
