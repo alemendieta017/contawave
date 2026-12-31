@@ -50,12 +50,12 @@ requires_ui_qa: true
 
 ## Trazabilidad y Plan de Tareas
 
-| Tarea                                                    | Capa / Archivos clave                                                                                      | Cubre (`REQ` / `INV`)          |
-| :------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------- | :----------------------------- |
-| T1: Crear componente modal reutilizable accesible         | `frontend/src/components/ui/AlertModal.tsx`                                                                | `REQ-01`, `INV-03`             |
-| T2: Reemplazar `alert()` de guardado en matriz            | `frontend/src/app/budgets/matrix/page.tsx`                                                                 | `REQ-02`, `REQ-03`, `INV-01`, `INV-02` |
-| T3: Test unitario del modal                               | `frontend/src/tests/AlertModal.test.tsx`                                                                   | `REQ-01`, `REQ-04`, `INV-03`   |
-| T4: Actualizar test de página para modal de error         | `frontend/src/tests/BudgetMatrixPageCoverage.test.tsx`                                                     | `REQ-02`, `REQ-03`, `REQ-04`, `INV-01`, `INV-02` |
+| Tarea                                             | Capa / Archivos clave                                  | Cubre (`REQ` / `INV`)                            |
+| :------------------------------------------------ | :----------------------------------------------------- | :----------------------------------------------- |
+| T1: Crear componente modal reutilizable accesible | `frontend/src/components/ui/AlertModal.tsx`            | `REQ-01`, `INV-03`                               |
+| T2: Reemplazar `alert()` de guardado en matriz    | `frontend/src/app/budgets/matrix/page.tsx`             | `REQ-02`, `REQ-03`, `INV-01`, `INV-02`           |
+| T3: Test unitario del modal                       | `frontend/src/tests/AlertModal.test.tsx`               | `REQ-01`, `REQ-04`, `INV-03`                     |
+| T4: Actualizar test de página para modal de error | `frontend/src/tests/BudgetMatrixPageCoverage.test.tsx` | `REQ-02`, `REQ-03`, `REQ-04`, `INV-01`, `INV-02` |
 
 ## Estrategia de Pruebas
 

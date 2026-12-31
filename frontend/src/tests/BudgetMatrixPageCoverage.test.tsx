@@ -338,14 +338,27 @@ describe('BudgetMatrixPageCoverage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'grid-add-liab' }));
     fireEvent.click(screen.getByRole('button', { name: 'grid-edit-balance-row' }));
 
-    // Save error alerts user
+    // Save error shows modal instead of alert
     (api.budgets.updateBudgetMatrix as jest.Mock).mockRejectedValueOnce(new Error('Fallo red'));
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Guardar Todo/i }));
     });
-    expect(window.alert).toHaveBeenCalledWith(expect.stringContaining('Fallo red'));
+    expect(window.alert).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('dialog')).toHaveTextContent(/Error al guardar cambios/);
+    expect(screen.getByRole('dialog')).toHaveTextContent(/Fallo red/);
 
-    // Save success refreshes matrix
+    // Cerrar el modal conserva los cambios pendientes y no muestra éxito
+    fireEvent.click(screen.getByTestId('alert-modal-close'));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(screen.queryByText(/¡Guardado con éxito!/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Cancelar/i })).toBeInTheDocument();
+
+    // Nuevo intento de guardado vuelve a llamar a la API
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Guardar Todo/i }));
     });

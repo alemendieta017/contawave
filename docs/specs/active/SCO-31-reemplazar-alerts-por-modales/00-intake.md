@@ -4,9 +4,9 @@ stage: intake
 schema_version: 1
 status: ready
 author_agent: orchestrator
-updated_at: "2026-12-31T23:19:46.170Z"
-notion_page_id: "3bed233c-f962-8056-9070-c9a9673c5025"
-notion_url: "https://app.notion.com/p/3bed233cf96280569070c9a9673c5025"
+updated_at: '2026-12-31T23:19:46.170Z'
+notion_page_id: '3bed233c-f962-8056-9070-c9a9673c5025'
+notion_url: 'https://app.notion.com/p/3bed233cf96280569070c9a9673c5025'
 priority: Baja
 ---
 
@@ -26,6 +26,7 @@ Prioridad: Baja
 Estado: Backlog
 
 ## Cuerpo del ticket
+
 La página de Notion no tiene contenido adicional (blank page).
 Objetivo derivado del título: reemplazar todos los usos de `window.alert` / `alert()` en la aplicación frontend por modales (componentes de diálogo consistentes con el sistema de diseño del proyecto).
 

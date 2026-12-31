@@ -333,6 +333,7 @@ test('Review and QA cycles are bounded and persist FIX_REQUESTED / NEEDS_HUMAN_R
   try {
     const specDir = boot.spec_dir;
     prepareImplReady(specDir);
+    const maxReviewCycles = getStatus(specDir).limits.max_review_cycles;
 
     beginStage(specDir, 'review');
     writeArtifact(specDir, '04-review.md', reviewDoc('CW-950', 'changes_requested', 1));
@@ -346,12 +347,29 @@ test('Review and QA cycles are bounded and persist FIX_REQUESTED / NEEDS_HUMAN_R
       'run_reviewer',
     );
 
+    // Ciclo 2: aún dentro del límite configurado → FIX_REQUESTED, no decisión humana todavía.
     beginStage(specDir, 'review');
     writeArtifact(specDir, '04-review.md', reviewDoc('CW-950', 'changes_requested', 2));
     const secondReview = gateSpecPack(specDir, { stage: 'review', gitStatus: () => [] });
-    assert.equal(secondReview.next_action, 'human_decision');
-    assert.equal(getStatus(specDir).status, 'NEEDS_HUMAN_REVIEW');
+    assert.equal(secondReview.next_action, 'send_implementer_fix');
+    assert.equal(getStatus(specDir).status, 'FIX_REQUESTED');
     assert.equal(getStatus(specDir).counters.review_cycles, 2);
+
+    beginStage(specDir, 'impl', { mode: 'fix' });
+    writeArtifact(specDir, '03-impl.md', implDoc('CW-950', 3));
+    assert.equal(
+      gateSpecPack(specDir, { stage: 'impl', commandRunner: makeRunner() }).next_action,
+      'run_reviewer',
+    );
+
+    // Ciclo 3: se agota el límite configurado → NEEDS_HUMAN_REVIEW.
+    beginStage(specDir, 'review');
+    writeArtifact(specDir, '04-review.md', reviewDoc('CW-950', 'changes_requested', 3));
+    const thirdReview = gateSpecPack(specDir, { stage: 'review', gitStatus: () => [] });
+    assert.equal(thirdReview.next_action, 'human_decision');
+    assert.equal(getStatus(specDir).status, 'NEEDS_HUMAN_REVIEW');
+    assert.equal(getStatus(specDir).counters.review_cycles, maxReviewCycles);
+
     assert.throws(() => beginStage(specDir, 'review'), /terminal status|Max review cycles/);
     assert.throws(() => beginStage(specDir, 'impl', { mode: 'fix' }), /terminal status/);
   } finally {
@@ -405,6 +423,9 @@ test('QA gate guards production writes, handles validate failures, and caps QA c
       writeArtifact(secondDir, '04-review.md', reviewDoc('CW-950', 'approved'));
       gateSpecPack(secondDir, { stage: 'review', gitStatus: () => [] });
 
+      const maxQaCycles = getStatus(secondDir).limits.max_qa_cycles;
+
+      // QA ciclo 1: falla → send_implementer_fix (dentro del límite).
       beginStage(secondDir, 'qa');
       writeArtifact(secondDir, '05-qa.md', qaDoc('CW-950', 'fail', 1));
       assert.equal(
@@ -418,8 +439,27 @@ test('QA gate guards production writes, handles validate failures, and caps QA c
         gateSpecPack(secondDir, { stage: 'impl', commandRunner: makeRunner() }).next_action,
         'run_qa',
       );
+
+      // QA ciclo 2: aún dentro del límite → FIX_REQUESTED, no decisión humana todavía.
       beginStage(secondDir, 'qa');
       writeArtifact(secondDir, '05-qa.md', qaDoc('CW-950', 'fail', 2));
+      assert.equal(
+        gateSpecPack(secondDir, { stage: 'qa', gitStatus: () => [], commandRunner: makeRunner() })
+          .next_action,
+        'send_implementer_fix',
+      );
+      assert.equal(getStatus(secondDir).status, 'FIX_REQUESTED');
+      assert.equal(getStatus(secondDir).counters.qa_cycles, 2);
+      beginStage(secondDir, 'impl', { mode: 'fix' });
+      writeArtifact(secondDir, '03-impl.md', implDoc('CW-950', 3));
+      assert.equal(
+        gateSpecPack(secondDir, { stage: 'impl', commandRunner: makeRunner() }).next_action,
+        'run_qa',
+      );
+
+      // QA ciclo 3: se agota el límite configurado → human_decision.
+      beginStage(secondDir, 'qa');
+      writeArtifact(secondDir, '05-qa.md', qaDoc('CW-950', 'fail', 3));
       const capped = gateSpecPack(secondDir, {
         stage: 'qa',
         gitStatus: () => [],
@@ -427,6 +467,7 @@ test('QA gate guards production writes, handles validate failures, and caps QA c
       });
       assert.equal(capped.next_action, 'human_decision');
       assert.equal(getStatus(secondDir).status, 'NEEDS_HUMAN_REVIEW');
+      assert.equal(getStatus(secondDir).counters.qa_cycles, maxQaCycles);
     } finally {
       fs.rmSync(second.repoRoot, { recursive: true, force: true });
     }

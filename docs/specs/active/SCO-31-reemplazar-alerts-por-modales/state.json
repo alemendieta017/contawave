@@ -3,8 +3,8 @@
   "spec_id": "SCO-31",
   "slug": "reemplazar-alerts-por-modales",
   "title": "Reemplazar todos los alerts por modales",
-  "status": "PLAN_READY",
-  "current_stage": "plan",
+  "status": "IMPL_READY",
+  "current_stage": "impl",
   "base_branch": "develop",
   "feature_branch": "feature/SCO-31/reemplazar-alerts-por-modales",
   "worktree_path": "/Users/alejandromendieta/orca/workspaces/contawave/SCO-31-reemplazar-alerts-por-modales",
@@ -19,7 +19,7 @@
   },
   "counters": {
     "planner_attempts": 1,
-    "impl_attempts": 0,
+    "impl_attempts": 1,
     "review_cycles": 0,
     "qa_cycles": 0
   },
@@ -27,7 +27,7 @@
     "intake": "ready",
     "spec": "ready",
     "plan": "ready",
-    "impl": "pending",
+    "impl": "ready",
     "review": "pending",
     "qa": "pending"
   },
@@ -46,9 +46,16 @@
     },
     "stages": {}
   },
-  "frictions": [],
+  "frictions": [
+    {
+      "timestamp": "2026-12-31T23:25:05Z",
+      "stage": "impl",
+      "kind": "validate_fail",
+      "summary": "npm run validate failed (tail): ✔ Factory v2 lifecycle works without 06-learnings.md and renders telemetry & frictions in PR_BODY (21.708625ms) ✔ collectBatchLearnings aggregates active & recent archive specs, ignores legacy & old specs, and detects empty signal (4.54225ms) ℹ tests 11 ℹ suites 0 ℹ pass 9 ℹ fail 2 ℹ cancelled 0 ℹ skipped 0 ℹ todo 0 ℹ duration_ms 97.079125  ✖ failing tests:  test at"
+    }
+  ],
   "created_at": "2026-12-31T23:19:46.170Z",
-  "updated_at": "2026-12-31T23:20:45Z",
+  "updated_at": "2026-12-31T23:29:03Z",
   "limits": {
     "max_review_cycles": 3,
     "max_qa_cycles": 3
@@ -57,20 +64,18 @@
     "run_id": "run_e85c25cbf0cc",
     "worktree_selector": "path:/Users/alejandromendieta/orca/workspaces/contawave/SCO-31-reemplazar-alerts-por-modales",
     "workers": {
-      "planner": [
-        "ctx_1fd327cc40c7"
-      ],
-      "implementer": [],
+      "planner": ["ctx_1fd327cc40c7"],
+      "implementer": ["ctx_781016da157f", "ctx_96257db6e930"],
       "reviewer": [],
       "qa": []
     },
     "current": {
-      "role": "planner",
-      "task_id": "task_438f90524021",
-      "dispatch_id": "ctx_1fd327cc40c7"
+      "role": "implementer",
+      "task_id": "task_057d0946a354",
+      "dispatch_id": "ctx_96257db6e930"
     },
     "commits": {
-      "plan": "",
+      "plan": "99bf724adf2910e0cefc3537866f9eb643d971a1",
       "impl": "",
       "review": "",
       "qa": ""
