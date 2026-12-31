@@ -1,6 +1,6 @@
 {
-  "max_review_cycles": 2,
-  "max_qa_cycles": 2,
+  "max_review_cycles": 3,
+  "max_qa_cycles": 3,
   "roles": {
     "planner": {
       "agent": "opencode",
@@ -9,7 +9,7 @@
     },
     "implementer": {
       "agent": "opencode",
-      "model": "opencode/nemotron-3.5-super-vl-free",
+      "model": "openrouter/nvidia/nemotron-3.5-super-vl:free",
       "effort": ""
     },
     "reviewer": {
@@ -19,7 +19,7 @@
     },
     "qa": {
       "agent": "opencode",
-      "model": "opencode/nemotron-3.5-super-vl-free",
+      "model": "openrouter/nvidia/nemotron-3.5-super-vl:free",
       "effort": ""
     }
   }
