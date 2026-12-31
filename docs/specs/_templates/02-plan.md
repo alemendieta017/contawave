@@ -3,7 +3,7 @@ spec_id: CW-000
 stage: plan
 schema_version: 1
 status: ready
-author_agent: architect
+author_agent: planner
 updated_at: '2026-12-29T00:00:00Z'
 ---
 

@@ -3,8 +3,8 @@ name: spec-pack-protocol
 description: >-
   Shared contract and rules for reading, writing, and validating ContaWave
   Agentic Factory Spec Packs under docs/specs/active/<id>-<slug>/. Activate for
-  any agent participating in the ticket pipeline (analyst, architect,
-  implementer, reviewer-standards, reviewer-spec, qa, learner).
+  any agent participating in the ticket pipeline (planner, implementer,
+  code-reviewer, qa).
 ---
 
 # ContaWave Spec Pack Protocol
@@ -19,20 +19,21 @@ shared across isolated subagent contexts.
 
 - **`state.json` and `history.log.md`**: Read-only for subagents. Owned
   exclusively by the Python orchestrator (`run.py`) and factory CLI scripts.
-- **`00-intake.md`**: Immutable snapshot of the original Notion ticket.
-- **Stage artifacts (`01`..`06`)**: Each specialist subagent writes ONLY its
-  assigned artifact following the canonical template in `docs/specs/_templates/`:
-  - `analyst` -> `01-spec.md`
-  - `architect` -> `02-plan.md`
+  `state.json` persists stage checkpoints, accumulated token telemetry, and
+  structured frictions for the periodic `batch-learner`.
+- **`00-intake.md`**: Immutable snapshot of the original ticket / intake brief.
+- **Stage artifacts (`01`..`05`)**: Each specialist subagent writes ONLY its
+  assigned artifact(s) following the canonical templates in `docs/specs/_templates/`:
+  - `planner` -> `01-spec.md` and `02-plan.md` (stops after `01-spec.md` if `NEEDS_CLARIFICATION`)
   - `implementer` -> `03-impl.md`
-  - `reviewer-standards` & `reviewer-spec` -> return structured findings (orchestrator writes `04-review.md`)
+  - `code-reviewer` -> read-only; returns separated `standards` + `spec` findings (orchestrator writes `04-review.md`)
   - `qa` -> `05-qa.md` + screenshots/traces in `evidence/`
-  - `learner` -> `06-learnings.md` (**proposal-only**: never edit source code, guardrails, skills, or living docs directly)
+- **Batch learnings (out-of-band):** `learner` runs periodically (outside individual tickets) via `.agents/workflows/batch-learner/run.py` and writes ONLY proposal-only reports under `docs/specs/learnings/`.
 - **Frozen archive**: Never modify any file under `docs/specs/archive/`.
 
 ---
 
-## 2. Frontmatter Contract (Mandatory on `01`..`06`)
+## 2. Frontmatter Contract (Mandatory on `01`..`05`)
 
 Every stage Markdown artifact MUST begin with valid YAML frontmatter:
 
@@ -42,7 +43,7 @@ spec_id: CW-042
 stage: spec
 schema_version: 1
 status: ready
-author_agent: analyst
+author_agent: planner
 updated_at: '2026-12-29T21:00:00Z'
 ---
 ```
@@ -55,7 +56,7 @@ Allowed `status` values by stage:
 - `impl`: `ready`
 - `review`: `approved` | `changes_requested`
 - `qa`: `pass` | `fail`
-- `learnings`: `ready`
+- `learnings` _(legacy per-ticket packs only)_: `ready`
 
 ---
 

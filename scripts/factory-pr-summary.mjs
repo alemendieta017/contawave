@@ -24,7 +24,14 @@ function getSection(parsed, prefix, fallback = '_No disponible._') {
 
 function getGitDiffStat(repoRoot, baseBranch) {
   try {
-    return runGit(['diff', '--stat', `${baseBranch}...HEAD`], {
+    const committed = runGit(['diff', '--stat', `${baseBranch}...HEAD`], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    if (committed) return committed;
+
+    return runGit(['diff', '--stat', baseBranch], {
       cwd: repoRoot,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -41,6 +48,70 @@ function listEvidenceFiles(specDir) {
     .readdirSync(evidenceDir)
     .filter((name) => name !== '.gitkeep')
     .sort();
+}
+
+function formatTokenPair(usage) {
+  const total = Number(usage?.total_tokens ?? 0);
+  const uncached = Number(usage?.input_tokens ?? 0) + Number(usage?.output_tokens ?? 0);
+  return `${total.toLocaleString('en-US')} total · ${uncached.toLocaleString('en-US')} uncached`;
+}
+
+function buildTelemetryAndLearningsSection(state, learnings) {
+  if (learnings) {
+    return [
+      '## 5. Propuestas de Aprendizaje Compuesto (`06-learnings.md`)',
+      '',
+      '> Solo propuestas (el agente `learner` no modifica guardrails, docs ni skills automáticamente).',
+      '',
+      '### Guardrails Deterministas Propuestos',
+      getSection(learnings, 'Propuestas de Guardrails Deterministas'),
+      '',
+      '### Verdad Viva / ADRs / Skills Propuestas',
+      getSection(learnings, 'Propuestas para Verdad Viva y ADRs'),
+      '',
+      getSection(learnings, 'Propuestas para Skills y Reglas'),
+      '',
+    ];
+  }
+
+  const lines = [
+    '## 5. Telemetría y Fricciones (Batch Learner)',
+    '',
+    '> Los aprendizajes compuestos se consolidan fuera del flujo por ticket vía `batch-learner` (cada ~5 días).',
+    '',
+  ];
+
+  const stages = state.telemetry?.stages ?? {};
+  const stageEntries = Object.entries(stages);
+  if (stageEntries.length > 0) {
+    lines.push(
+      '| Etapa | Total Tokens | Uncached (`in + out`) | Cache Read |',
+      '| :--- | ---: | ---: | ---: |',
+      ...stageEntries.map(([stage, u]) => {
+        const total = Number(u?.total_tokens ?? 0).toLocaleString('en-US');
+        const uncached = (
+          Number(u?.input_tokens ?? 0) + Number(u?.output_tokens ?? 0)
+        ).toLocaleString('en-US');
+        const cached = Number(u?.cache_read_tokens ?? 0).toLocaleString('en-US');
+        return `| \`${stage}\` | ${total} | ${uncached} | ${cached} |`;
+      }),
+      '',
+    );
+  }
+
+  const frictions = Array.isArray(state.frictions) ? state.frictions : [];
+  if (frictions.length > 0) {
+    lines.push(
+      '### Fricciones Registradas',
+      '',
+      ...frictions.map((f) => `- \`[${f.stage}/${f.kind}]\` ${f.summary}`),
+      '',
+    );
+  } else {
+    lines.push('- **Fricciones:** Ciclo limpio sin fricciones registradas.', '');
+  }
+
+  return lines;
 }
 
 export function buildPrBody(specDir, options = {}) {
@@ -67,6 +138,8 @@ export function buildPrBody(specDir, options = {}) {
   const evidence = listEvidenceFiles(resolvedDir);
   const evidenceFormatted = evidence.map((file) => `\`${file}\``).join(', ');
   const folderName = path.basename(resolvedDir);
+  const totalUsage = state.telemetry?.total;
+  const hasTelemetry = Number(totalUsage?.total_tokens ?? 0) > 0;
 
   const lines = [
     `# [${state.spec_id}] ${state.title}`,
@@ -80,6 +153,7 @@ export function buildPrBody(specDir, options = {}) {
     `| **Rama** | \`${state.feature_branch}\` → \`${state.base_branch}\` |`,
     `| **Notion** | ${state.notion?.url || 'N/A'} |`,
     `| **Ciclos Review / QA** | Review: ${state.counters?.review_cycles ?? 0} · QA: ${state.counters?.qa_cycles ?? 0} |`,
+    ...(hasTelemetry ? [`| **Tokens acumulados** | ${formatTokenPair(totalUsage)} |`] : []),
     `| **Spec Pack** | \`docs/specs/active/${folderName}/\` |`,
     '',
     '## 1. Problema y Requisitos (`01-spec.md`)',
@@ -143,18 +217,7 @@ export function buildPrBody(specDir, options = {}) {
     ...(evidence.length > 0
       ? [`Evidencia en \`docs/specs/active/${folderName}/evidence/\`: ${evidenceFormatted}`, '']
       : []),
-    '## 5. Propuestas de Aprendizaje Compuesto (`06-learnings.md`)',
-    '',
-    '> Solo propuestas (el agente `learner` no modifica guardrails, docs ni skills automáticamente).',
-    '',
-    '### Guardrails Deterministas Propuestos',
-    getSection(learnings, 'Propuestas de Guardrails Deterministas'),
-    '',
-    '### Verdad Viva / ADRs / Skills Propuestas',
-    getSection(learnings, 'Propuestas para Verdad Viva y ADRs'),
-    '',
-    getSection(learnings, 'Propuestas para Skills y Reglas'),
-    '',
+    ...buildTelemetryAndLearningsSection(state, learnings),
     '<details>',
     '<summary>Histórico completo de ejecuciones (history.log.md)</summary>',
     '',
@@ -164,7 +227,11 @@ export function buildPrBody(specDir, options = {}) {
     '## Checklist de Revisión Humana',
     '',
     '- [ ] Revisar diff de código y migraciones (si existen).',
-    '- [ ] Revisar propuestas de `06-learnings.md` y decidir cuáles promover (ej. con `/learn`).',
+    ...(learnings
+      ? [
+          '- [ ] Revisar propuestas de `06-learnings.md` y decidir cuáles promover (ej. con `/learn`).',
+        ]
+      : []),
     `- [ ] Tras el merge, archivar la spec: \`npm run spec:archive -- ${folderName}\`.`,
     '',
   ];

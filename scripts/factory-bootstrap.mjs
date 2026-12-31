@@ -88,8 +88,7 @@ function buildStateJson(opts, nowIso) {
       url: '',
     },
     counters: {
-      analyst_attempts: 0,
-      architect_attempts: 0,
+      planner_attempts: 0,
       impl_attempts: 0,
       review_cycles: 0,
       qa_cycles: 0,
@@ -101,8 +100,23 @@ function buildStateJson(opts, nowIso) {
       impl: 'pending',
       review: 'pending',
       qa: 'pending',
-      learnings: 'pending',
     },
+    plan_meta: {
+      bounded_contexts: [],
+      requires_migration: false,
+      requires_ui_qa: false,
+    },
+    telemetry: {
+      runs: 0,
+      total: {
+        input_tokens: 0,
+        output_tokens: 0,
+        cache_read_tokens: 0,
+        total_tokens: 0,
+      },
+      stages: {},
+    },
+    frictions: [],
     created_at: nowIso,
     updated_at: nowIso,
   };

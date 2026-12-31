@@ -1,17 +1,19 @@
 ---
 name: ticket-factory
 description: >-
-  End-to-end Agentic Software Factory runbook for ContaWave. Accepts either a
-  Notion ticket (01_Proyectos / Contawave / Tablero de tareas) or a direct
-  conversation/brainstorming//grill-me brief without Notion, creates an isolated
-  git worktree on feature/<CODIGO>/<slug> and Spec Pack, orchestrates the
-  6-stage pipeline via run_workflow, opens a structured GitHub PR for human
-  review, and optionally syncs status/comments back to Notion.
+  End-to-end Agentic Software Factory v2 runbook for ContaWave. Accepts either
+  a Notion ticket (01_Proyectos / Contawave / Tablero de tareas) or a direct
+  conversation/brainstorming//grill-me brief without Notion, creates an
+  isolated git worktree on feature/<CODIGO>/<slug> and Spec Pack, orchestrates
+  the unified 4-agent pipeline (Planner -> Implementer -> Dual-Axis Code
+  Reviewer -> Adversarial QA) via run_workflow with idempotent resume and token
+  telemetry, opens a structured GitHub PR for human review, and optionally
+  syncs status/comments back to Notion.
 ---
 
-# ContaWave Ticket Factory (Agentic Pipeline)
+# ContaWave Ticket Factory v2 (Unified 4-Agent Pipeline)
 
-Runbook for executing a Notion ticket autonomously from intake to an executive, review-ready GitHub Pull Request targeting `develop`.
+Runbook for executing a ticket autonomously from intake to an executive, review-ready GitHub Pull Request targeting `develop` — with **one uniform, high-rigor 4-agent pipeline** (`planner` → `implementer` → `code-reviewer` → `qa`), idempotent checkpointing, accumulated token telemetry, and out-of-band periodic learning (`batch-learner`).
 
 ---
 
@@ -80,7 +82,7 @@ Ensure dependencies are available in the new worktree if needed (`npm ci` only i
 
 - `Estado` → `En progreso`
 
-### Step 3 — Run the 6-Stage Dynamic Workflow (`run_workflow`)
+### Step 3 — Run the Unified 4-Agent Workflow (`run_workflow`)
 
 Launch the deterministic Python orchestrator directly in the isolated worktree:
 
@@ -95,12 +97,14 @@ run_workflow(
     "max_review_cycles": 2,
     "max_qa_cycles": 2,
     "max_stage_retries": 2,
-    "max_tokens": 2500000,
-    "max_agents": 18,
+    "max_tokens": 12000000,
+    "max_agents": 12,
     "max_seconds": 3600
   }
 )
 ```
+
+> **Checkpointing & Resuming:** `run.py` is **100% idempotent and resumable**. If a run ever stops on `PAUSED_BUDGET` or a transient error, never write ad-hoc resume scripts — simply call `run_workflow` again on the exact same `run.py` (with higher `max_tokens` if cumulative budget was reached). Already-validated stages (`01-spec.md`/`02-plan.md`, `03-impl.md`, `04-review.md`, `05-qa.md`) are skipped automatically, and token usage accumulates across resumes in `state.json`.
 
 Stop calling tools and wait for the workflow notification.
 
@@ -127,10 +131,13 @@ Inspect `<spec_dir>/state.json` and the workflow output:
        --title "[<spec_id>] <Ticket Title>" \
        --body-file "<spec_dir>/PR_BODY.md"
      ```
-   - Record the PR URL in `<spec_dir>/state.json` (`pr.url`, `pr.number`), _(Notion mode only)_ post a comment on the Notion page with the PR link and executive summary (keeping `Estado = "En progreso"` until merged), and share the PR link with the user.
-3. **`PAUSED_BUDGET` or `FAILED`:**
+   - Record the PR URL in `<spec_dir>/state.json` (`pr.url`, `pr.number`), _(Notion mode only)_ post a comment on the Notion page with the PR link and executive summary (keeping `Estado = "En progreso"` until merged), and share the PR link + token summary with the user.
+3. **`NEEDS_HUMAN_REVIEW`** (max Review or QA cycles reached):
+   - Keep `<worktree_path>` intact. `run.py` already generated `<spec_dir>/PR_BODY.md` detailing the exact open findings/defects.
+   - Commit and push `<feature_branch>` and open a **Draft PR** (`gh pr create --draft ...`) so the user can inspect and resolve in minutes, or report the exact blocking stage (`04-review.md` / `05-qa.md`) and ask how to proceed.
+4. **`PAUSED_BUDGET` or `FAILED`:**
    - Keep `<worktree_path>` intact (never destroy work in progress).
-   - _(Notion mode only)_ Post a comment on the Notion page with the blocking stage and exact failure summary. Report to the user with the path to `<spec_dir>/history.log.md`.
+   - _(Notion mode only)_ Post a comment on the Notion page with the blocking stage, cumulative token spend, and exact failure summary. Report to the user with `<spec_dir>/history.log.md` and note they can resume directly via `run.py` with a higher `max_tokens`.
 
 ### Step 5 — Post-Merge Archival (After Human Merges PR)
 
@@ -141,3 +148,5 @@ npm run spec:archive -- "<folder_name>"
 ```
 
 _(Notion mode only)_ Update `Estado` → `Listo` (and `Finalizado en`), and optionally remove the finished worktree (`git worktree remove "<worktree_path>"`).
+
+> **Periodic Compounding (`batch-learner`):** Learnings are no longer executed per ticket. Run the [`batch-learner`](../batch-learner/SKILL.md) skill on demand (or every 5 days via `/schedule`) to analyze accumulated frictions & token telemetry across recent tickets in a single pass.

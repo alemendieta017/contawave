@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "name": "batch-learner",
+  "description": "Periodic Compounding Learner workflow for ContaWave. Deterministically collects friction and token telemetry from the last N days of tickets and fix commits (0 tokens) and runs a single proposal-only Learner pass to generate one consolidated maintenance report.",
+  "script": "run.py",
+  "type": "object",
+  "properties": {
+    "days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30,
+      "default": 5,
+      "description": "Lookback window in days for tickets and fix commits."
+    },
+    "out_path": {
+      "type": "string",
+      "description": "Optional output markdown path (defaults to docs/specs/learnings/YYYY-MM-DD-batch-learnings.md)."
+    },
+    "max_tokens": {
+      "type": "integer",
+      "minimum": 200000,
+      "default": 2500000,
+      "description": "Hard token cap for the batch learner run."
+    },
+    "max_seconds": {
+      "type": "integer",
+      "minimum": 120,
+      "default": 900,
+      "description": "Hard wall-clock timeout in seconds."
+    }
+  }
+}

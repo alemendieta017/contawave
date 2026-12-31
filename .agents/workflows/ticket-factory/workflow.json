@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "name": "ticket-factory",
-  "description": "Six-stage deterministic Agentic Software Factory for ContaWave (Analyst -> Architect -> Implementer -> Parallel Dual-Axis Review -> Adversarial Hybrid QA -> Proposal-Only Learner) with contract gates and bounded retries.",
+  "description": "Four-agent deterministic Agentic Software Factory v2 for ContaWave (Unified Planner -> Implementer -> Dual-Axis Code Reviewer -> Adversarial QA) with idempotent checkpoint/resume, accumulated token telemetry, deterministic QA hygiene, and out-of-band Batch Learner friction capture.",
   "script": "run.py",
   "type": "object",
   "properties": {
@@ -26,7 +26,7 @@
       "minimum": 1,
       "maximum": 4,
       "default": 2,
-      "description": "Max Review -> Implementer remediation cycles."
+      "description": "Max Code Review -> Implementer remediation cycles."
     },
     "max_qa_cycles": {
       "type": "integer",
@@ -37,15 +37,15 @@
     },
     "max_tokens": {
       "type": "integer",
-      "minimum": 100000,
-      "default": 2500000,
-      "description": "Hard total_tokens budget cap for the entire ticket run."
+      "minimum": 500000,
+      "default": 12000000,
+      "description": "Cumulative total_tokens budget cap (including cache_read_tokens) persisted across resumes."
     },
     "max_agents": {
       "type": "integer",
-      "minimum": 7,
-      "default": 18,
-      "description": "Hard distinct-agent cap for the entire ticket run."
+      "minimum": 4,
+      "default": 12,
+      "description": "Hard distinct-agent cap for a single workflow run."
     },
     "max_seconds": {
       "type": "integer",
