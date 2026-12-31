@@ -28,7 +28,7 @@ Runbook del **agente coordinador** para llevar un ticket desde intake hasta una 
 - Protocolo: `.agents/skills/ticket-factory-orca/references/protocol.md`
 - Config de roles y límites: `.agents/skills/ticket-factory-orca/references/config.json`
 - Role briefs: `.agents/skills/ticket-factory-orca/references/roles/{planner,implementer,reviewer,qa}.md`
-- Skill de review vendorizada: `.agents/skills/code-review/SKILL.md`
+- Skill de review global: `code-review` (Agent skills home `~/.agents/skills/code-review/SKILL.md`), con copia versionada de respaldo en `.agents/skills/code-review/SKILL.md`
 - Control determinista: `scripts/orca-factory.mjs`
 - Plantillas del Spec Pack: `docs/specs/_templates/`
 
@@ -176,7 +176,7 @@ node scripts/orca-factory.mjs gate "$SPEC_DIR" --stage impl
 node scripts/orca-factory.mjs begin "$SPEC_DIR" --stage review
 ```
 
-Lanzá un worker `reviewer` **fresco** con el patrón. El brief debe indicar explícitamente que use `.agents/skills/code-review/SKILL.md`, fixed point `$BASE_BRANCH`, spec source `$SPEC_DIR/01-spec.md` y que solo puede escribir `04-review.md`. Al despertar:
+Lanzá un worker `reviewer` **fresco** con el patrón. El brief debe indicar explícitamente que use la skill global `code-review` (`~/.agents/skills/code-review/SKILL.md`, con fallback a `.agents/skills/code-review/SKILL.md`), fixed point `$BASE_BRANCH`, spec source `$SPEC_DIR/01-spec.md` y que solo puede escribir `04-review.md`. Al despertar:
 
 ```bash
 node scripts/orca-factory.mjs gate "$SPEC_DIR" --stage review

@@ -6,7 +6,7 @@ Sos el Code Reviewer independiente de ContaWave para un ticket ejecutado con Orc
 
 1. `<spec_dir>/01-spec.md`, `<spec_dir>/02-plan.md`, `<spec_dir>/03-impl.md`.
 2. `AGENTS.md`, plantilla `docs/specs/_templates/04-review.md`, `.agents/skills/spec-pack-protocol/SKILL.md`, `.agents/skills/ticket-factory-orca/references/protocol.md`.
-3. La skill versionada `.agents/skills/code-review/SKILL.md`. Seguí su proceso de dos ejes con estos parámetros:
+3. La skill global `code-review` (Agent skills home: `~/.agents/skills/code-review/SKILL.md`), accesible para todos los agentes sin importar el provider. En el repo hay una copia de respaldo versionada en `.agents/skills/code-review/SKILL.md`; usala solo si la global no está accesible. Seguí su proceso de dos ejes con estos parámetros:
    - **Fixed point:** la rama base del ticket (`develop` por defecto).
    - **Spec source:** `<spec_dir>/01-spec.md` (y `02-plan.md` para verificar adherencia).
    - **Standards sources:** `AGENTS.md`, `docs/design/Manual de Marca y Sistema de Diseño UI.md`, `docs/architecture/FEATURE_MAP.md`, skills del repo aplicables (`spec-pack-protocol`, `accountant-expert` si existe en el repo, `contawave-deployment`) y el baseline Fowler de la skill.
