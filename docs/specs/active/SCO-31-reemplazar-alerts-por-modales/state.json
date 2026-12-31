@@ -3,8 +3,8 @@
   "spec_id": "SCO-31",
   "slug": "reemplazar-alerts-por-modales",
   "title": "Reemplazar todos los alerts por modales",
-  "status": "IMPL_READY",
-  "current_stage": "impl",
+  "status": "REVIEW_APPROVED",
+  "current_stage": "qa",
   "base_branch": "develop",
   "feature_branch": "feature/SCO-31/reemplazar-alerts-por-modales",
   "worktree_path": "/Users/alejandromendieta/orca/workspaces/contawave/SCO-31-reemplazar-alerts-por-modales",
@@ -20,7 +20,7 @@
   "counters": {
     "planner_attempts": 1,
     "impl_attempts": 1,
-    "review_cycles": 0,
+    "review_cycles": 1,
     "qa_cycles": 0
   },
   "stages": {
@@ -28,7 +28,7 @@
     "spec": "ready",
     "plan": "ready",
     "impl": "ready",
-    "review": "pending",
+    "review": "approved",
     "qa": "pending"
   },
   "plan_meta": {
@@ -55,7 +55,7 @@
     }
   ],
   "created_at": "2026-12-31T23:19:46.170Z",
-  "updated_at": "2026-12-31T23:29:03Z",
+  "updated_at": "2026-12-31T23:30:59Z",
   "limits": {
     "max_review_cycles": 3,
     "max_qa_cycles": 3
@@ -66,17 +66,17 @@
     "workers": {
       "planner": ["ctx_1fd327cc40c7"],
       "implementer": ["ctx_781016da157f", "ctx_96257db6e930"],
-      "reviewer": [],
+      "reviewer": ["ctx_4079325d0716"],
       "qa": []
     },
     "current": {
-      "role": "implementer",
-      "task_id": "task_057d0946a354",
-      "dispatch_id": "ctx_96257db6e930"
+      "role": "reviewer",
+      "task_id": "task_fa4fa92b8967",
+      "dispatch_id": "ctx_4079325d0716"
     },
     "commits": {
       "plan": "99bf724adf2910e0cefc3537866f9eb643d971a1",
-      "impl": "",
+      "impl": "b3628d1a7f76319ef497635ac643eca80ded6085",
       "review": "",
       "qa": ""
     }
