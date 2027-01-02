@@ -303,35 +303,25 @@ describe('Loans UI & Components (Spec 02)', () => {
     expect(screen.getByText(/Pagar cuota #2/i)).toBeInTheDocument();
   });
 
-  test('LoanPlanForm create mode supports recalculate + Deshacer, custom charge column drawer, and submit', async () => {
+  test('LoanPlanForm create mode supports live calculation, custom charge rules, and submit', async () => {
     (api.loans.create as jest.Mock).mockResolvedValue(makeSampleLoan({ id: 'loan-created' }));
 
     render(<LoanPlanForm mode="create" accounts={sampleAccounts} currencies={[baseCurrency]} />);
 
-    const nameInput = screen.getByLabelText(/Nombre del préstamo/i);
-    fireEvent.change(nameInput, { target: { value: 'Préstamo Personal' } });
-    expect(
-      screen.getByText(/Se creará la cuenta de pasivo «Préstamo Personal»/i),
-    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Nombre del préstamo/i), {
+      target: { value: 'Préstamo Personal' },
+    });
+    fireEvent.change(screen.getByLabelText(/Cantidad de cuotas/i), { target: { value: '6' } });
+    fireEvent.change(screen.getByLabelText('Cuota mensual'), { target: { value: '850000' } });
 
-    // Modify calculator count from 12 -> 6 and recalculate + Deshacer
-    const countInput = screen.getByLabelText(/Cuotas totales/i) as HTMLInputElement;
-    fireEvent.change(countInput, { target: { value: '6' } });
-    fireEvent.click(screen.getByRole('button', { name: /Recalcular tabla/i }));
+    expect(screen.getAllByText('Auto').length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(screen.getByRole('button', { name: /Agregar cargo del banco/i }));
+    fireEvent.change(screen.getByLabelText(/Nombre del cargo/i), { target: { value: 'Seguro' } });
+    fireEvent.click(screen.getByText('Elegir categoría…'));
+    fireEvent.click(screen.getByRole('option', { name: /Intereses y Cargos Financieros/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
 
-    expect(screen.getByText(/\(6 cuotas #1 a #6\)/i)).toBeInTheDocument();
-    const undoBtn = screen.getByRole('button', { name: 'Deshacer' });
-    fireEvent.click(undoBtn);
-    expect(screen.getByText(/\(12 cuotas #1 a #12\)/i)).toBeInTheDocument();
-
-    // Open column drawer & add preset fixed column
-    fireEvent.click(screen.getByRole('button', { name: /Agregar columna de cargo/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Gasto fijo mensual/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Aplicar columna/i }));
-
-    expect(screen.getByText('Gastos Adm.')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar Préstamo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar préstamo' }));
 
     await waitFor(() => {
       expect(api.loans.create).toHaveBeenCalledTimes(1);
@@ -339,10 +329,10 @@ describe('Loans UI & Components (Spec 02)', () => {
     expect(api.loans.create).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'Préstamo Personal',
-        openingMode: 'NEW',
+        openingMode: 'ONGOING',
+        isEstimated: true,
         chargeColumns: expect.arrayContaining([
-          expect.objectContaining({ name: 'Interés', expenseAccountId: 'acc-int' }),
-          expect.objectContaining({ name: 'Gastos Adm.' }),
+          expect.objectContaining({ name: 'Seguro', expenseAccountId: 'acc-int' }),
         ]),
       }),
     );
@@ -362,25 +352,16 @@ describe('Loans UI & Components (Spec 02)', () => {
       />,
     );
 
-    // Header pill uses clear non-verbose copy and section 3 title matches user wording
-    expect(screen.getByText('1 cuota pagada')).toBeInTheDocument();
-    expect(screen.getByText('3. Verificá tus cambios antes de guardar')).toBeInTheDocument();
+    expect(screen.getByText(/1 cuota pagada bloqueada/i)).toBeInTheDocument();
 
-    // Tab 'Incluir pagadas' shows non-editable PAID row labeled simply 'Pagada'
-    fireEvent.click(screen.getByRole('tab', { name: 'Incluir pagadas' }));
-    expect(screen.getByText('Pagada')).toBeInTheDocument();
-    expect(screen.queryByText(/Protegida/i)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Capital cuota #1')).not.toBeInTheDocument();
-
-    // Change pending principal of #2 from 500,000 -> 400,000 (-100,000)
-    const cap2Input = screen.getByLabelText('Capital cuota #2');
+    // Edit pending principal of installment #2 -> triggers capital change adjustment section
+    const cap2Input = screen.getByLabelText('Capital cuota 2');
     fireEvent.change(cap2Input, { target: { value: '400000' } });
 
-    expect(screen.getByText(/El capital pendiente cambió en - ₲ 100.000/i)).toBeInTheDocument();
+    expect(screen.getByText(/El capital pendiente cambió/i)).toBeInTheDocument();
 
-    // Pick CAPITAL_ADJUSTMENT
-    fireEvent.click(screen.getByRole('button', { name: /Ajuste contra Capital/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios del préstamo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ajuste de capital' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
 
     await waitFor(() => {
       expect(api.loans.updatePlan).toHaveBeenCalledTimes(1);

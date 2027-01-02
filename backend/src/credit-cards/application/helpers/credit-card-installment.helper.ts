@@ -1,12 +1,16 @@
 import {
   comparePeriods,
   CREDIT_CARD_BALANCE_TOLERANCE,
+  CreditCardPlanChargeRuleInput,
   roundCreditCardMoney,
 } from '@sistema-contable/shared';
 import { AccountRepository } from '../../../accounts/domain/repositories/account.repository';
 import { UserCurrencyService } from '../../../currencies/application/services/user-currency.service';
 import { isControlAccount } from '../../../ledger/application/helpers/transaction-guards.helper';
-import { DomainValidationException } from '../../../shared/domain/exceptions/domain.exception';
+import {
+  DomainValidationException,
+  EntityNotFoundException,
+} from '../../../shared/domain/exceptions/domain.exception';
 import { getOrCreateDefaultInterestExpenseAccount } from './credit-card-interest-account.helper';
 
 export async function resolveInterestExpenseAccountId(params: {
@@ -92,4 +96,65 @@ export function assertInstallmentCapitalMatchesTotal(
     throw new DomainValidationException(errorMessage);
   }
   return rowsCapitalSum;
+}
+
+export async function validateCreditCardChargeRules(
+  accountRepository: AccountRepository,
+  userId: string,
+  rules: ReadonlyArray<CreditCardPlanChargeRuleInput>,
+): Promise<
+  Array<{
+    id?: string;
+    clientKey: string;
+    name: string;
+    kind: 'fixed' | 'pct' | 'variable';
+    value: number;
+    included: boolean;
+    expenseAccountId: string;
+    expenseAccountName: string | null;
+    sortOrder: number;
+  }>
+> {
+  const out = [];
+  for (let idx = 0; idx < rules.length; idx += 1) {
+    const rule = rules[idx];
+    const account = await accountRepository.findById(rule.expenseAccountId, userId);
+    if (!account) {
+      throw new EntityNotFoundException(`Categoría del cargo "${rule.name}" no encontrada`);
+    }
+    if (account.status === 'INACTIVE') {
+      throw new DomainValidationException(`La categoría "${account.name}" está inactiva`);
+    }
+    if (account.type !== 'EXPENSE' || account.isCashOrBank || isControlAccount(account)) {
+      throw new DomainValidationException(
+        `La categoría del cargo "${rule.name}" debe ser una cuenta de Gasto.`,
+      );
+    }
+    out.push({
+      ...(rule.id ? { id: rule.id } : {}),
+      clientKey: rule.clientKey,
+      name: rule.name.trim(),
+      kind: rule.kind ?? 'fixed',
+      value: rule.value ?? 0,
+      included: rule.included ?? true,
+      expenseAccountId: account.id!,
+      expenseAccountName: account.name,
+      sortOrder: rule.sortOrder ?? idx,
+    });
+  }
+  return out;
+}
+
+export function collectInstallmentPostedTxIds(inst: {
+  interestTransactionId?: string | null;
+  chargesTransactionIdsJson?: Record<string, string> | null;
+}): string[] {
+  const ids: string[] = [];
+  if (inst.interestTransactionId) {
+    ids.push(inst.interestTransactionId);
+  }
+  for (const txId of Object.values(inst.chargesTransactionIdsJson || {})) {
+    if (txId) ids.push(txId);
+  }
+  return ids;
 }

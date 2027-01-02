@@ -427,14 +427,15 @@ describe('credit-cards contracts & domain engine', () => {
       expect(withRate.totalInterest).toBeGreaterThan(0);
       expect(withRate.impliedAnnualRate).toBe(24);
 
-      const onlyPmt = buildCreditCardInstallmentSchedule({
+      const zeroRatePmt = buildCreditCardInstallmentSchedule({
         ...base,
         baseInput: 'PMT',
         installmentAmount: 100,
         hasInterest: true,
-        extraKnowledge: 'ONLY_PMT',
+        annualRate: 0,
       });
-      expect(onlyPmt.impliedAnnualRate).toBeNull();
+      expect(zeroRatePmt.impliedAnnualRate).toBe(0);
+      expect(zeroRatePmt.totalInterest).toBe(0);
     });
 
     it('handles CAPITAL with interest for RATE, zero RATE, and PMT modes', () => {

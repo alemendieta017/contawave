@@ -332,7 +332,7 @@ describe('Credit Cards Spec 03B (E2E)', () => {
     expect(Number(afterSummary.body.totalLiabilities)).toBe(liabBeforeBase);
 
     // 9. Spec 03E: PUT statements/:period, JIT due-interest materialization, free Ledger edit/delete, and POST cancel-pending
-    const pastClosing = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+    const pastClosing = today;
     const pastDue = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
     const currentMonth = today.slice(0, 7);
     const jitCardRes = await request(app.getHttpServer())

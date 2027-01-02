@@ -1,10 +1,15 @@
 import {
   assertInstallmentCapitalMatchesTotal,
+  collectInstallmentPostedTxIds,
   resolveInterestExpenseAccountId,
   validateAscendingUniqueInstallmentPeriods,
+  validateCreditCardChargeRules,
 } from '@/credit-cards/application/helpers/credit-card-installment.helper';
 import { Account } from '@/accounts/domain/models/account.model';
-import { DomainValidationException } from '@/shared/domain/exceptions/domain.exception';
+import {
+  DomainValidationException,
+  EntityNotFoundException,
+} from '@/shared/domain/exceptions/domain.exception';
 import { createInMemoryCardHarness } from '../../helpers/credit-card-harness';
 
 describe('credit-card-installment.helper', () => {
@@ -124,6 +129,90 @@ describe('credit-card-installment.helper', () => {
           0,
         ),
       ).toThrow(DomainValidationException);
+    });
+  });
+
+  describe('validateCreditCardChargeRules', () => {
+    it('returns validated rules for active expense accounts', async () => {
+      const h = createInMemoryCardHarness();
+      const result = await validateCreditCardChargeRules(h.accountRepository, h.userId, [
+        {
+          clientKey: 'seg',
+          name: 'Seguro',
+          kind: 'fixed',
+          value: 25000,
+          included: true,
+          expenseAccountId: h.expAccId,
+        },
+      ]);
+      expect(result).toHaveLength(1);
+      expect(result[0]).toMatchObject({
+        clientKey: 'seg',
+        name: 'Seguro',
+        expenseAccountId: h.expAccId,
+        sortOrder: 0,
+      });
+    });
+
+    it('throws EntityNotFoundException when expense account does not exist', async () => {
+      const h = createInMemoryCardHarness();
+      await expect(
+        validateCreditCardChargeRules(h.accountRepository, h.userId, [
+          {
+            clientKey: 'seg',
+            name: 'Seguro',
+            expenseAccountId: '00000000-0000-4000-8000-000000000001',
+          },
+        ]),
+      ).rejects.toThrow(EntityNotFoundException);
+    });
+
+    it('throws DomainValidationException when account is inactive or non-expense', async () => {
+      const h = createInMemoryCardHarness();
+      const inactive = await h.accountRepository.save(
+        new Account(
+          undefined,
+          h.userId,
+          'Inactiva',
+          'EXPENSE',
+          h.pygId,
+          null,
+          'INACTIVE',
+          false,
+          null,
+          null,
+          false,
+          null,
+        ),
+      );
+      await expect(
+        validateCreditCardChargeRules(h.accountRepository, h.userId, [
+          { clientKey: 'a', name: 'A', expenseAccountId: inactive.id! },
+        ]),
+      ).rejects.toThrow(DomainValidationException);
+
+      await expect(
+        validateCreditCardChargeRules(h.accountRepository, h.userId, [
+          { clientKey: 'b', name: 'B', expenseAccountId: h.bankAccId },
+        ]),
+      ).rejects.toThrow(DomainValidationException);
+    });
+  });
+
+  describe('collectInstallmentPostedTxIds', () => {
+    it('collects interestTransactionId and all charge transaction IDs', () => {
+      expect(
+        collectInstallmentPostedTxIds({
+          interestTransactionId: 'tx-int',
+          chargesTransactionIdsJson: { seg: 'tx-seg', iva: 'tx-iva', empty: '' },
+        }),
+      ).toEqual(['tx-int', 'tx-seg', 'tx-iva']);
+      expect(
+        collectInstallmentPostedTxIds({
+          interestTransactionId: null,
+          chargesTransactionIdsJson: null,
+        }),
+      ).toEqual([]);
     });
   });
 });

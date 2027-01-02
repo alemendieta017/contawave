@@ -23,6 +23,7 @@ import {
 } from '../../../shared/domain/exceptions/domain.exception';
 import { resolveTodayIso } from '../../domain/calculators/credit-card-calculator';
 import { CreditCardRepository } from '../../domain/repositories/credit-card.repository';
+import { validateCreditCardChargeRules } from '../helpers/credit-card-installment.helper';
 import { getOrCreateDefaultInterestExpenseAccount } from '../helpers/credit-card-interest-account.helper';
 import { CreditCardReadService } from '../services/credit-card-read.service';
 
@@ -35,6 +36,8 @@ interface NormalizedPreexistingPlan {
     targetStatementPeriod: string;
     principalAmount: number;
     interestAmount: number;
+    charges?: Record<string, number>;
+    manualOverrides?: string[];
   }>;
 }
 
@@ -106,6 +109,8 @@ export class CreateCreditCardUseCase {
           targetStatementPeriod: r.targetStatementPeriod,
           principalAmount: roundCreditCardMoney(r.principalAmount, decimals),
           interestAmount: roundCreditCardMoney(r.interestAmount ?? 0, decimals),
+          charges: r.charges ?? {},
+          manualOverrides: r.manualOverrides ?? [],
         }));
         const totalCapital = roundCreditCardMoney(
           rows.reduce((sum, r) => sum + r.principalAmount, 0),
@@ -428,6 +433,12 @@ export class CreateCreditCardUseCase {
       ? await this.resolvePlanInterestAccountId(userId, item.interestExpenseAccountId)
       : null;
 
+    const validatedChargeRules = await validateCreditCardChargeRules(
+      this.accountRepository,
+      userId,
+      item.chargeRules || [],
+    );
+
     const lastRowNumber = rows.length > 0 ? Math.max(...rows.map((r) => r.installmentNumber)) : 1;
     const effectiveInstallmentsCount = Math.max(item.installmentsCount, lastRowNumber);
 
@@ -442,6 +453,10 @@ export class CreateCreditCardUseCase {
       startInstallmentNumber: item.startInstallmentNumber,
       installmentsCount: effectiveInstallmentsCount,
       withInterest,
+      annualRate: roundCreditCardMoney(item.annualRate ?? 0, 4),
+      isEstimated: Boolean(item.isEstimated),
+      chargeRulesJson: validatedChargeRules,
+      calculatorMetaJson: item.calculatorMeta ?? null,
       isPreexisting: true,
       status: 'ACTIVE',
       terminatedAtDate: null,
@@ -476,6 +491,9 @@ export class CreateCreditCardUseCase {
         interestAmount,
         interestTransactionId: null,
         interestPostingState: (shouldSkipInterest ? 'SKIPPED' : 'PENDING') as 'SKIPPED' | 'PENDING',
+        chargesJson: r.charges ?? {},
+        manualOverridesJson: r.manualOverrides ?? [],
+        chargesTransactionIdsJson: {},
         status: 'SCHEDULED' as const,
       };
     });

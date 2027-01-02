@@ -166,6 +166,10 @@ export function buildRawPlans(
       startInstallmentNumber: plan.startInstallmentNumber,
       installmentsCount: plan.installmentsCount,
       withInterest: Boolean(plan.withInterest),
+      annualRate: Number(plan.annualRate ?? 0),
+      isEstimated: Boolean(plan.isEstimated),
+      chargeRules: Array.isArray(plan.chargeRulesJson) ? plan.chargeRulesJson : [],
+      calculatorMeta: plan.calculatorMetaJson ?? null,
       isPreexisting: Boolean(plan.isPreexisting),
       status: plan.status,
       terminatedAtDate: plan.terminatedAtDate ? String(plan.terminatedAtDate) : null,
@@ -188,6 +192,9 @@ export function buildRawPlans(
         interestAmount: roundCreditCardMoney(Number(inst.interestAmount || 0), decimalPlaces),
         interestTransactionId: inst.interestTransactionId || null,
         interestPostingState: inst.interestPostingState,
+        charges: inst.chargesJson || {},
+        manualOverrides: Array.isArray(inst.manualOverridesJson) ? inst.manualOverridesJson : [],
+        chargesTransactionIds: inst.chargesTransactionIdsJson || {},
         status: inst.status,
       })),
     });
@@ -288,15 +295,25 @@ export function collectExcludedTransactionIds(
   return excludedTransactionIds;
 }
 
+function addInstallmentPostedTxIds(
+  inst: CreditCardInstallmentPlan['installments'][number],
+  target: Set<string>,
+): void {
+  if (inst.interestTransactionId) {
+    target.add(inst.interestTransactionId);
+  }
+  for (const txId of Object.values(inst.chargesTransactionIdsJson || {})) {
+    if (txId) target.add(txId);
+  }
+}
+
 export function collectPostedInterestTransactionIds(
   plans: CreditCardInstallmentPlan[],
 ): Set<string> {
   const postedInterestTxIds = new Set<string>();
   for (const plan of plans) {
     for (const inst of plan.installments || []) {
-      if (inst.interestTransactionId) {
-        postedInterestTxIds.add(inst.interestTransactionId);
-      }
+      addInstallmentPostedTxIds(inst, postedInterestTxIds);
     }
   }
   return postedInterestTxIds;
@@ -357,6 +374,16 @@ function resolveArchiveState(
   return { canArchive: true, archiveBlockReason: null };
 }
 
+function addPreexistingPlanPostedTxIds(
+  plan: CreditCardInstallmentPlan,
+  allowedTxIds: Set<string>,
+): void {
+  if (!plan.isPreexisting) return;
+  for (const inst of plan.installments || []) {
+    addInstallmentPostedTxIds(inst, allowedTxIds);
+  }
+}
+
 function resolveDeleteState(params: {
   card: CreditCard;
   plans: CreditCardInstallmentPlan[];
@@ -368,13 +395,7 @@ function resolveDeleteState(params: {
   if (card.openingTransactionId) allowedTxIds.add(card.openingTransactionId);
   for (const p of plans) {
     allowedTxIds.add(p.purchaseTransactionId);
-    if (p.isPreexisting) {
-      for (const inst of p.installments || []) {
-        if (inst.interestTransactionId) {
-          allowedTxIds.add(inst.interestTransactionId);
-        }
-      }
-    }
+    addPreexistingPlanPostedTxIds(p, allowedTxIds);
   }
   const additionalMovementsCount = transactions.filter((t) => !allowedTxIds.has(t.id)).length;
 

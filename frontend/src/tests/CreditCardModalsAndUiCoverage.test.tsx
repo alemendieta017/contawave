@@ -648,14 +648,14 @@ describe('CreditCardOnboardingForm Coverage', () => {
     );
     expect(screen.getByText(/supera tu deuda total hoy/i)).toBeInTheDocument();
 
-    // Add a new preexisting plan through wizard
+    // Add a new preexisting plan through unified wizard
     fireEvent.click(screen.getByRole('button', { name: /Agregar compra en cuotas/i }));
     fireEvent.change(screen.getByLabelText('¿Qué compraste?'), { target: { value: 'Laptop' } });
-    fireEvent.change(screen.getByLabelText('¿Cuántas cuotas te faltan?'), {
+    fireEvent.change(screen.getByLabelText('Cantidad de cuotas'), {
       target: { value: '2' },
     });
-    fireEvent.change(screen.getByLabelText('Valor de cada cuota'), { target: { value: '100000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Agregar directo' }));
+    fireEvent.change(screen.getByLabelText('Cuota mensual'), { target: { value: '100000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar compra' }));
     expect(screen.getByText('Laptop')).toBeInTheDocument();
 
     // Edit newly added plan and cancel wizard
@@ -666,7 +666,7 @@ describe('CreditCardOnboardingForm Coverage', () => {
     // Edit again and confirm
     fireEvent.click(screen.getByRole('button', { name: 'Editar Laptop' }));
     fireEvent.change(screen.getByLabelText('¿Qué compraste?'), { target: { value: 'Laptop Pro' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Agregar directo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar compra' }));
     expect(screen.getByText('Laptop Pro')).toBeInTheDocument();
 
     // Remove first plan (remaps meta index for Laptop Pro)

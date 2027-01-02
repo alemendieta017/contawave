@@ -1,4 +1,5 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
@@ -7,11 +8,13 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
+import { LoanChargeColumnKind } from '@sistema-contable/shared';
 import { AccountEntity } from '../../../../accounts/infrastructure/persistence/entities/account.entity';
 import { LoanEntity } from './loan.entity';
 
 @Entity('loan_charge_columns')
 @Index(['loanId'])
+@Check(`"charge_kind" IN ('calc', 'fixed', 'pct', 'variable')`)
 export class LoanChargeColumnEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -38,6 +41,15 @@ export class LoanChargeColumnEntity {
 
   @Column({ name: 'sort_order', type: 'int', default: 0 })
   sortOrder: number;
+
+  @Column({ name: 'charge_kind', type: 'varchar', length: 16, default: 'fixed' })
+  chargeKind: LoanChargeColumnKind;
+
+  @Column({ name: 'rule_value', type: 'decimal', precision: 18, scale: 4, default: 0 })
+  ruleValue: number;
+
+  @Column({ name: 'included_in_payment', type: 'boolean', default: false })
+  includedInPayment: boolean;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamp with time zone' })
   createdAt: Date;

@@ -10,7 +10,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { LoanStatus } from '@sistema-contable/shared';
+import { LoanStatus, PlanCalculatorMeta } from '@sistema-contable/shared';
 import { AccountEntity } from '../../../../accounts/infrastructure/persistence/entities/account.entity';
 import { UserEntity } from '../../../../auth/infrastructure/persistence/entities/user.entity';
 import { CurrencyEntity } from '../../../../currencies/infrastructure/persistence/entities/currency.entity';
@@ -53,6 +53,12 @@ export class LoanEntity {
 
   @Column({ name: 'annual_rate', type: 'decimal', precision: 8, scale: 4, default: 0 })
   annualRate: number;
+
+  @Column({ name: 'is_estimated', type: 'boolean', default: false })
+  isEstimated: boolean;
+
+  @Column({ name: 'calculator_meta_json', type: 'jsonb', nullable: true })
+  calculatorMetaJson: PlanCalculatorMeta | null;
 
   @Column({ name: 'opening_date', type: 'date' })
   openingDate: string;

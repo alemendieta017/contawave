@@ -92,6 +92,8 @@ export class TypeOrmLoanRepository extends LoanRepository {
       currencyId: input.currencyId,
       initialPrincipal: input.initialPrincipal,
       annualRate: input.annualRate,
+      isEstimated: Boolean(input.isEstimated),
+      calculatorMetaJson: input.calculatorMetaJson ?? null,
       openingDate: input.openingDate,
       startInstallmentNumber: input.startInstallmentNumber,
       totalInstallmentsCount: input.totalInstallmentsCount,
@@ -117,6 +119,9 @@ export class TypeOrmLoanRepository extends LoanRepository {
       expenseAccountId: input.expenseAccountId,
       isActive: input.isActive,
       sortOrder: input.sortOrder,
+      chargeKind: input.chargeKind ?? 'fixed',
+      ruleValue: input.ruleValue ?? 0,
+      includedInPayment: Boolean(input.includedInPayment),
     });
     const saved = await manager.save(LoanChargeColumnEntity, entity);
     return LoanMapper.toDomainChargeColumn(saved);
@@ -139,6 +144,7 @@ export class TypeOrmLoanRepository extends LoanRepository {
         dueDate: input.dueDate,
         principalAmount: input.principalAmount,
         chargesJson: input.chargesJson,
+        manualOverridesJson: input.manualOverridesJson ?? [],
       }),
     );
     const saved = await manager.save(LoanInstallmentEntity, entities);

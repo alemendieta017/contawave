@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, CalendarPlus, Plus } from 'lucide-react';
+import { ArrowRight, Plus } from 'lucide-react';
 import {
   CreditCardInstallmentPlanDto,
   CreditCardListItemDto,
@@ -10,7 +10,6 @@ import {
 } from '@sistema-contable/shared';
 import { cn, formatCurrency, type CurrencyInfo } from '../../lib/utils';
 import {
-  CC_BTN_SECONDARY,
   CC_BTN_TONAL,
   formatCardDateShort,
   getInstallmentPlanStatusBadgeMeta,
@@ -20,15 +19,14 @@ export interface InstallmentPlansTabProps {
   card: CreditCardListItemDto;
   plans: CreditCardInstallmentPlanDto[];
   currency: CurrencyInfo;
-  onOpenPreexistingWizard: () => void;
   onOpenNewPurchaseWizard: () => void;
+  onOpenPreexistingWizard?: () => void;
 }
 
 export function InstallmentPlansTab({
   card,
   plans,
   currency,
-  onOpenPreexistingWizard,
   onOpenNewPurchaseWizard,
 }: InstallmentPlansTabProps) {
   const openingRemaining = card.openingBalanceRemaining ?? 0;
@@ -43,17 +41,10 @@ export function InstallmentPlansTab({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={onOpenPreexistingWizard} className={CC_BTN_SECONDARY}>
-            <CalendarPlus className="w-4 h-4 text-muted-foreground" />
-            <span>Cuotas ya existentes</span>
-          </button>
-
-          <button type="button" onClick={onOpenNewPurchaseWizard} className={CC_BTN_TONAL}>
-            <Plus className="w-4 h-4" />
-            <span>Nueva compra en cuotas</span>
-          </button>
-        </div>
+        <button type="button" onClick={onOpenNewPurchaseWizard} className={CC_BTN_TONAL}>
+          <Plus className="w-4 h-4" />
+          <span>Agregar compra en cuotas</span>
+        </button>
       </div>
 
       {plans.length === 0 ? (
@@ -100,6 +91,11 @@ export function InstallmentPlansTab({
                       {plan.isPreexisting && (
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-muted/70 text-muted-foreground border border-border/70">
                           Existente
+                        </span>
+                      )}
+                      {plan.isEstimated && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800/60">
+                          Estimado
                         </span>
                       )}
                     </div>

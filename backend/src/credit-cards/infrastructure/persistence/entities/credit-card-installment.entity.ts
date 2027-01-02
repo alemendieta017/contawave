@@ -60,6 +60,15 @@ export class CreditCardInstallmentEntity {
   @Column({ name: 'interest_posting_state', type: 'varchar', length: 10, default: 'PENDING' })
   interestPostingState: CreditCardInstallmentInterestPostingState;
 
+  @Column({ name: 'charges_json', type: 'jsonb', default: () => "'{}'" })
+  chargesJson: Record<string, number>;
+
+  @Column({ name: 'manual_overrides_json', type: 'jsonb', default: () => "'[]'" })
+  manualOverridesJson: string[];
+
+  @Column({ name: 'charges_transaction_ids_json', type: 'jsonb', default: () => "'{}'" })
+  chargesTransactionIdsJson: Record<string, string>;
+
   @Column({ type: 'varchar', length: 15, default: 'SCHEDULED' })
   status: CreditCardInstallmentStatus;
 }

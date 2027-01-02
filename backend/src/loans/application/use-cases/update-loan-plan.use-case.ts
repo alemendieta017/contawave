@@ -111,15 +111,23 @@ export class UpdateLoanPlanUseCase {
 
         const nextName = parsed.name.trim();
         const deltaPrincipal = roundMoney(newPendingPrincipal - oldPendingPrincipal, decimals);
+        let initialPrincipalPatch: number | undefined;
+        let initialTransactionIdPatch: string | undefined;
         if (Math.abs(deltaPrincipal) > 0.0001) {
-          await this.postCapitalAdjustment(
+          const replacement = await this.postCapitalAdjustment(
             userId,
             loan,
+            paidInstallments.length === 0,
+            newPendingPrincipal,
             deltaPrincipal,
             rateToBase,
             parsed.capitalAdjustment,
             nextName,
           );
+          if (replacement) {
+            initialPrincipalPatch = replacement.initialPrincipal;
+            initialTransactionIdPatch = replacement.initialTransactionId;
+          }
         }
 
         await this.syncLiabilityAccountName(userId, loan, nextName);
@@ -137,6 +145,16 @@ export class UpdateLoanPlanUseCase {
         await this.loanRepository.updateLoan(loan.id, userId, {
           name: nextName,
           annualRate: roundMoney(parsed.annualRate, 4),
+          ...(parsed.isEstimated !== undefined ? { isEstimated: parsed.isEstimated } : {}),
+          ...(parsed.calculatorMeta !== undefined
+            ? { calculatorMetaJson: parsed.calculatorMeta }
+            : {}),
+          ...(initialPrincipalPatch !== undefined
+            ? { initialPrincipal: initialPrincipalPatch }
+            : {}),
+          ...(initialTransactionIdPatch !== undefined
+            ? { initialTransactionId: initialTransactionIdPatch }
+            : {}),
           defaultPaymentAccountId: nextDefaultPaymentAccountId,
           totalInstallmentsCount: nextTotalInstallmentsCount,
           status: nextStatus,
@@ -229,6 +247,9 @@ export class UpdateLoanPlanUseCase {
         expenseAccountId: colInput.expenseAccountId,
         isActive: colInput.isActive !== false,
         sortOrder: colInput.sortOrder ?? idx,
+        chargeKind: colInput.chargeKind ?? 'fixed',
+        ruleValue: roundMoney(colInput.ruleValue ?? 0, 4),
+        includedInPayment: Boolean(colInput.includedInPayment),
       });
       clientKeyToColId.set(colInput.clientKey, createdCol.id);
       if (createdCol.isActive) {
@@ -258,6 +279,9 @@ export class UpdateLoanPlanUseCase {
           expenseAccountId: existingCol.expenseAccountId,
           sortOrder: existingCol.sortOrder,
           isActive: false,
+          chargeKind: existingCol.chargeKind ?? 'fixed',
+          ruleValue: existingCol.ruleValue ?? 0,
+          includedInPayment: Boolean(existingCol.includedInPayment),
         });
         clientKeyToColId.set(existingCol.id, existingCol.id);
       } else {
@@ -287,6 +311,12 @@ export class UpdateLoanPlanUseCase {
       expenseAccountId: nextExpenseAccountId,
       sortOrder: inputMatch.sortOrder ?? existingCol.sortOrder,
       isActive: nextIsActive,
+      chargeKind: inputMatch.chargeKind ?? existingCol.chargeKind ?? 'fixed',
+      ruleValue: roundMoney(inputMatch.ruleValue ?? existingCol.ruleValue ?? 0, 4),
+      includedInPayment:
+        inputMatch.includedInPayment !== undefined
+          ? Boolean(inputMatch.includedInPayment)
+          : Boolean(existingCol.includedInPayment),
     });
 
     clientKeyToColId.set(existingCol.id, existingCol.id);
@@ -407,6 +437,9 @@ export class UpdateLoanPlanUseCase {
         dueDate: rowInput.dueDate,
         principalAmount: newPrincipal,
         chargesJson: mappedCharges,
+        manualOverridesJson: Array.isArray(rowInput.manualOverrides)
+          ? rowInput.manualOverrides.map((key) => clientKeyToColId.get(key) ?? key)
+          : (existingInfo?.entity.manualOverridesJson ?? []),
       },
     };
   }
@@ -436,15 +469,67 @@ export class UpdateLoanPlanUseCase {
   private async postCapitalAdjustment(
     userId: string,
     loan: Loan,
+    hasNoPaidInstallments: boolean,
+    newPendingPrincipal: number,
     deltaPrincipal: number,
     rateToBase: number,
     adjustment: UpdateLoanPlanRequest['capitalAdjustment'],
     nextName: string,
-  ): Promise<void> {
+  ): Promise<{ initialPrincipal: number; initialTransactionId: string } | null> {
     if (!adjustment) {
       throw new DomainValidationException(
         'El capital pendiente cambió; debés seleccionar cómo reflejar el ajuste en tu Balance.',
       );
+    }
+
+    if (adjustment.type === 'ESTIMATE_CORRECTION') {
+      const capitalAcc = await this.systemAccountService.getOrCreateSystemAccount(
+        userId,
+        'CAPITAL',
+      );
+      const initialEntries = loan.initialTransaction?.entries || [];
+      const openedAgainstCapital =
+        initialEntries.length > 0 && initialEntries.some((e) => e.accountId === capitalAcc.id);
+
+      if (hasNoPaidInstallments && openedAgainstCapital && loan.initialTransactionId) {
+        const replacementAmountBase = roundMoney(Math.max(0, newPendingPrincipal) * rateToBase, 4);
+        const { transaction } = await this.systemAccountService.postDoubleEntry(userId, {
+          accountingDate: loan.openingDate,
+          description: `[Préstamo] Apertura estimada · ${nextName}`,
+          debitAccountId: capitalAcc.id,
+          creditAccountId: loan.liabilityAccountId,
+          amountBase: replacementAmountBase,
+          originModule: 'LOAN',
+          originEntityId: loan.id,
+        });
+        await this.loanRepository.updateLoan(loan.id, userId, {
+          initialPrincipal: newPendingPrincipal,
+          initialTransactionId: transaction.id!,
+        });
+        await this.systemAccountService.deleteTransactionWithBalances(
+          userId,
+          loan.initialTransactionId,
+        );
+        return {
+          initialPrincipal: newPendingPrincipal,
+          initialTransactionId: transaction.id!,
+        };
+      }
+
+      const isIncrease = deltaPrincipal > 0;
+      const debitAccountId = isIncrease ? capitalAcc.id : loan.liabilityAccountId;
+      const creditAccountId = isIncrease ? loan.liabilityAccountId : capitalAcc.id;
+      const adjAmountBase = roundMoney(Math.abs(deltaPrincipal) * rateToBase, 4);
+      await this.systemAccountService.postDoubleEntry(userId, {
+        accountingDate: adjustment.adjustmentDate,
+        description: `[Préstamo] Corrección de estimación · ${nextName}`,
+        debitAccountId,
+        creditAccountId,
+        amountBase: adjAmountBase,
+        originModule: 'LOAN',
+        originEntityId: loan.id,
+      });
+      return null;
     }
 
     const isIncrease = deltaPrincipal > 0;
@@ -468,6 +553,7 @@ export class UpdateLoanPlanUseCase {
       originModule: 'LOAN',
       originEntityId: loan.id,
     });
+    return null;
   }
 
   private async resolveAdjustmentCounterpart(

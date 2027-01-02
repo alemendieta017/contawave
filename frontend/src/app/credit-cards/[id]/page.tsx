@@ -3,15 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import {
-  AlertCircle,
-  ArrowLeft,
-  Banknote,
-  CalendarClock,
-  CreditCard,
-  Pencil,
-  X,
-} from 'lucide-react';
+import { AlertCircle, ArrowLeft, Banknote, CalendarClock, CreditCard, Pencil } from 'lucide-react';
 import { CREDIT_CARD_BALANCE_TOLERANCE, CreditCardDetailResponse } from '@sistema-contable/shared';
 import { api } from '../../../services/api';
 import type { AccountOption } from '../../../types/account';
@@ -20,10 +12,6 @@ import { KpiCard } from '../../../components/ui/KpiCard';
 import { EditCreditCardModal } from '../../../components/credit-cards/EditCreditCardModal';
 import { RecordCardPaymentModal } from '../../../components/credit-cards/RecordCardPaymentModal';
 import { RecordCardRefundModal } from '../../../components/credit-cards/RecordCardRefundModal';
-import {
-  CreditCardInstallmentWizard,
-  type CreditCardInstallmentWizardResult,
-} from '../../../components/credit-cards/CreditCardInstallmentWizard';
 import { StatementCompactBar } from '../../../components/credit-cards/StatementCompactBar';
 import { StatementMovementsList } from '../../../components/credit-cards/StatementMovementsList';
 import { InstallmentPlansTab } from '../../../components/credit-cards/InstallmentPlansTab';
@@ -31,11 +19,7 @@ import { PaymentPlanningTab } from '../../../components/credit-cards/PaymentPlan
 import {
   CC_BTN_PRIMARY,
   CC_BTN_SECONDARY,
-  CC_ICON_BADGE,
-  CC_MODAL_CARD,
-  CC_MODAL_OVERLAY,
   formatCardDateShort,
-  getTodayLocalIso,
 } from '../../../components/credit-cards/credit-card-ui';
 
 type DetailTab = 'statements' | 'installments' | 'planning';
@@ -84,35 +68,6 @@ function formatNextPaymentDueFooter(
   return `${card.nextPaymentDue.label} · Vence ${formatCardDateShort(card.nextPaymentDue.dueDate)}${paidSuffix}`;
 }
 
-function getWizardSubtitle(
-  mode: 'PREEXISTING' | 'NEW_PURCHASE',
-  card: CreditCardDetailResponse['card'],
-  cardCurrency: CurrencyInfo,
-): string {
-  if (mode !== 'PREEXISTING') {
-    return `${card.name} · ${card.currencyCode}`;
-  }
-  const remaining = card.openingBalanceRemaining ?? 0;
-  if (remaining > 0) {
-    return `Se descontará de tu saldo inicial (${formatCurrency(remaining, cardCurrency)} disponible).`;
-  }
-  return 'No queda saldo inicial por reclasificar; este plan se sumará como deuda adicional.';
-}
-
-function getClosedOpeningStatement(
-  mode: 'PREEXISTING' | 'NEW_PURCHASE',
-  card: CreditCardDetailResponse['card'],
-) {
-  if (mode !== 'PREEXISTING' || card.nextPaymentDue?.derivedStatus !== 'CLOSED') {
-    return null;
-  }
-  return {
-    period: card.nextPaymentDue.period,
-    closingDate: card.nextPaymentDue.closingDate,
-    dueDate: card.nextPaymentDue.dueDate,
-  };
-}
-
 function getDebtFooterText(
   card: CreditCardDetailResponse['card'],
   cardCurrency: CurrencyInfo,
@@ -144,11 +99,6 @@ export default function CreditCardDetailPage() {
   );
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showRefundModal, setShowRefundModal] = useState(false);
-  const [installmentWizardMode, setInstallmentWizardMode] = useState<
-    'PREEXISTING' | 'NEW_PURCHASE' | null
-  >(null);
-  const [wizardSubmitting, setWizardSubmitting] = useState(false);
-  const [wizardError, setWizardError] = useState('');
 
   const loadData = useCallback(
     async (periodOverride?: string) => {
@@ -189,37 +139,6 @@ export default function CreditCardDetailPage() {
   const handleCycleChange = (nextPeriod: string) => {
     setSelectedPeriod(nextPeriod);
     void loadData(nextPeriod);
-  };
-
-  const handleWizardConfirm = async (result: CreditCardInstallmentWizardResult) => {
-    if (!detail || !installmentWizardMode) return;
-    setWizardError('');
-    setWizardSubmitting(true);
-    try {
-      const isPreexisting = installmentWizardMode === 'PREEXISTING';
-      const canReclassify = isPreexisting && (detail.card.openingBalanceRemaining ?? 0) > 0;
-      const updated = await api.creditCards.createInstallmentPlan(detail.card.id, {
-        description: result.description,
-        purchaseDate: getTodayLocalIso(),
-        categoryAccountId: isPreexisting ? null : result.categoryAccountId || null,
-        totalCapital: result.totalCapital,
-        startInstallmentNumber: result.startInstallmentNumber,
-        installmentsCount: result.installmentsCount,
-        firstStatementPeriod: result.firstStatementPeriod,
-        withInterest: result.withInterest,
-        interestInputMode: 'PER_INSTALLMENT',
-        interestAmountPerInstallment: 0,
-        isPreexisting,
-        reclassifyFromOpeningBalance: canReclassify,
-        installments: result.installments,
-      });
-      setDetail(updated);
-      setInstallmentWizardMode(null);
-    } catch (err: unknown) {
-      setWizardError(getErrorMessage(err, 'No se pudo guardar el plan de cuotas.'));
-    } finally {
-      setWizardSubmitting(false);
-    }
   };
 
   if (loading) {
@@ -475,13 +394,8 @@ export default function CreditCardDetailPage() {
           card={card}
           plans={installmentPlans}
           currency={cardCurrency}
-          onOpenPreexistingWizard={() => {
-            setWizardError('');
-            setInstallmentWizardMode('PREEXISTING');
-          }}
           onOpenNewPurchaseWizard={() => {
-            setWizardError('');
-            setInstallmentWizardMode('NEW_PURCHASE');
+            router.push(`/credit-cards/${card.id}/installments/new`);
           }}
         />
       )}
@@ -524,79 +438,6 @@ export default function CreditCardDetailPage() {
         accounts={accounts}
         onSuccess={(updated) => setDetail(updated)}
       />
-
-      {installmentWizardMode && (
-        <div
-          className={CC_MODAL_OVERLAY}
-          role="dialog"
-          aria-modal="true"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setInstallmentWizardMode(null);
-          }}
-        >
-          <div className={cn(CC_MODAL_CARD, 'max-w-2xl')}>
-            <div className="flex items-center justify-between px-5 py-4 border-b border-border/70 shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className={CC_ICON_BADGE}>
-                  <CreditCard className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="text-lg font-semibold text-foreground">
-                    {installmentWizardMode === 'PREEXISTING'
-                      ? 'Cuotas ya existentes'
-                      : 'Nueva compra en cuotas'}
-                  </h2>
-                  <p className="text-xs text-muted-foreground">
-                    {getWizardSubtitle(installmentWizardMode, card, cardCurrency)}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setInstallmentWizardMode(null)}
-                aria-label="Cerrar"
-                className="min-h-11 min-w-11 flex items-center justify-center rounded-lg text-muted-foreground hover:bg-muted cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-5 space-y-4">
-              {installmentWizardMode === 'PREEXISTING' &&
-                (card.openingBalanceRemaining ?? 0) <= 0 && (
-                  <div
-                    role="status"
-                    className="rounded-lg border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200"
-                  >
-                    No queda saldo inicial disponible para reclasificar. Las cuotas que agregues se
-                    registrarán como deuda adicional en tu tarjeta.
-                  </div>
-                )}
-              {wizardError && (
-                <div
-                  role="alert"
-                  className="rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:text-rose-300"
-                >
-                  {wizardError}
-                </div>
-              )}
-              <CreditCardInstallmentWizard
-                mode={installmentWizardMode}
-                currency={cardCurrency}
-                defaultClosingDay={card.defaultClosingDay}
-                defaultDueDay={card.defaultDueDay}
-                openCyclePeriod={
-                  cycles.find((c) => c.derivedStatus === 'OPEN')?.period || card.activePeriod
-                }
-                closedOpeningStatement={getClosedOpeningStatement(installmentWizardMode, card)}
-                accounts={accounts}
-                submitting={wizardSubmitting}
-                onCancel={() => setInstallmentWizardMode(null)}
-                onConfirm={handleWizardConfirm}
-              />
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

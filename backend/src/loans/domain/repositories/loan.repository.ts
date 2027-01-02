@@ -2,6 +2,7 @@ import {
   Loan,
   LoanAllocationWithParent,
   LoanChargeColumn,
+  LoanChargeColumnKind,
   LoanExtraCharge,
   LoanInstallment,
   LoanInstallmentWithParent,
@@ -9,6 +10,7 @@ import {
   LoanPrincipalAdjustment,
   LoanStatus,
   LoanTransactionRef,
+  PlanCalculatorMeta,
 } from '../models/loan.model';
 
 export interface CreateLoanRecordInput {
@@ -17,6 +19,8 @@ export interface CreateLoanRecordInput {
   currencyId: string;
   initialPrincipal: number;
   annualRate: number;
+  isEstimated?: boolean;
+  calculatorMetaJson?: PlanCalculatorMeta | null;
   openingDate: string;
   startInstallmentNumber: number;
   totalInstallmentsCount: number;
@@ -29,6 +33,10 @@ export interface CreateLoanRecordInput {
 export interface UpdateLoanRecordInput {
   name?: string;
   annualRate?: number;
+  isEstimated?: boolean;
+  calculatorMetaJson?: PlanCalculatorMeta | null;
+  initialPrincipal?: number;
+  initialTransactionId?: string;
   defaultPaymentAccountId?: string | null;
   totalInstallmentsCount?: number;
   status?: LoanStatus;
@@ -41,6 +49,9 @@ export interface SaveLoanChargeColumnInput {
   expenseAccountId: string;
   isActive: boolean;
   sortOrder: number;
+  chargeKind?: LoanChargeColumnKind;
+  ruleValue?: number;
+  includedInPayment?: boolean;
 }
 
 export interface SaveLoanInstallmentInput {
@@ -50,6 +61,7 @@ export interface SaveLoanInstallmentInput {
   dueDate: string;
   principalAmount: number;
   chargesJson: Record<string, number>;
+  manualOverridesJson?: string[];
 }
 
 export interface CreateLoanPaymentAllocationInput {

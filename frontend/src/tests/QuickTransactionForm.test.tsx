@@ -26,6 +26,11 @@ jest.mock('lucide-react', () => ({
       ArrowLeftRight
     </span>
   ),
+  CreditCard: ({ className }: { className?: string }) => (
+    <span data-testid="icon-credit-card" className={className}>
+      CreditCard
+    </span>
+  ),
   Search: () => <span data-testid="search-icon">Search</span>,
   ChevronDown: ({ className }: { className?: string }) => (
     <span data-testid="chevron-icon" className={className}>
@@ -660,9 +665,8 @@ describe('QuickTransactionForm Component (T007)', () => {
       createdAt: '2026-10-01T00:00:00Z',
     };
 
-    test('submits normal transaction for 1-pay credit card expense and installment plan when N > 1 with A1 interest', async () => {
+    test('shows installment handoff CTA linking to /credit-cards/<id>/installments/new for managed cards and submits normal 1-pay transaction', async () => {
       const onSubmit = jest.fn().mockResolvedValue(undefined);
-      const onSubmitPlan = jest.fn().mockResolvedValue(undefined);
 
       render(
         <QuickTransactionForm
@@ -670,7 +674,6 @@ describe('QuickTransactionForm Component (T007)', () => {
           accounts={[...mockAccounts, cardAccount]}
           creditCards={[mockCardItem]}
           onSubmit={onSubmit}
-          onSubmitInstallmentPlan={onSubmitPlan}
           initialValues={{
             operationType: QuickOperationType.EXPENSE,
             accountingDate: '2026-10-10',
@@ -682,37 +685,54 @@ describe('QuickTransactionForm Component (T007)', () => {
         />,
       );
 
-      expect(screen.getByTestId('credit-card-installments-panel')).toBeInTheDocument();
+      expect(screen.getByTestId('credit-card-installments-handoff')).toBeInTheDocument();
+      const link = screen.getByRole('link', { name: /Cargar compra en cuotas/i });
+      expect(link).toHaveAttribute(
+        'href',
+        '/credit-cards/cc-1/installments/new?situation=NEW_PURCHASE&amount=300000&description=Compra+Tarjeta&date=2026-10-10&expenseAccountId=acc-exp-fuel',
+      );
 
-      // Default 1 pago -> calls onSubmit
       fireEvent.click(screen.getByRole('button', { name: /guardar transacción/i }));
       await waitFor(() => {
         expect(onSubmit).toHaveBeenCalledTimes(1);
       });
-      expect(onSubmitPlan).not.toHaveBeenCalled();
+    });
 
-      // Switch to 3 cuotas with interest (total installment amount 115000)
-      fireEvent.click(screen.getByRole('button', { name: '3 cuotas' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Con interés' }));
-      const installmentInput = screen.getByLabelText(/Valor de cuota aprox\./i);
-      fireEvent.change(installmentInput, { target: { value: '115000' } });
+    it('shows generic card installment handoff linking to single active card or /credit-cards when liability is not managed', () => {
+      const genericLiability = {
+        id: 'acc-generic-cc',
+        name: 'Tarjeta de Crédito',
+        type: AccountType.LIABILITY,
+        status: 'ACTIVE' as const,
+        currencyId: 'pyg',
+        currencyCode: 'PYG',
+        currencySymbol: '₲',
+        decimalPlaces: 0,
+        rateToBase: 1,
+        isCashOrBank: false,
+      };
+      render(
+        <QuickTransactionForm
+          {...defaultProps}
+          accounts={[...mockAccounts, genericLiability]}
+          creditCards={[mockCardItem]}
+          onSubmit={jest.fn()}
+          initialValues={{
+            operationType: QuickOperationType.EXPENSE,
+            accountingDate: '2026-10-10',
+            primaryAccountId: 'acc-generic-cc',
+            secondaryAccountId: 'acc-exp-fuel',
+            amount: 150000,
+            description: 'Heladera',
+          }}
+        />,
+      );
 
-      fireEvent.click(screen.getByRole('button', { name: /guardar transacción/i }));
-      await waitFor(() => {
-        expect(onSubmitPlan).toHaveBeenCalledWith(
-          'cc-1',
-          expect.objectContaining({
-            installmentsCount: 3,
-            totalCapital: 300000,
-            withInterest: true,
-            installments: expect.arrayContaining([
-              expect.objectContaining({ installmentNumber: 1 }),
-              expect.objectContaining({ installmentNumber: 2 }),
-              expect.objectContaining({ installmentNumber: 3 }),
-            ]),
-          }),
-        );
-      });
+      expect(screen.getByText('¿Compra en cuotas con tarjeta?')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /Cargar compra en cuotas/i })).toHaveAttribute(
+        'href',
+        '/credit-cards/cc-1/installments/new?situation=NEW_PURCHASE&amount=150000&description=Heladera&date=2026-10-10&expenseAccountId=acc-exp-fuel',
+      );
     });
   });
 });

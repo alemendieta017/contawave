@@ -1,4 +1,11 @@
 import { z } from 'zod';
+import {
+  buildUnifiedPlan,
+  PlanCalculatorMetaSchema,
+  PlanChargeKindSchema,
+  type PlanCalculatorMeta,
+  type PlanChargeKind,
+} from './plan-calculator';
 
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const PERIOD_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -69,11 +76,40 @@ export const CreditCardMovementKindSchema = z.enum([
 ]);
 export type CreditCardMovementKind = z.infer<typeof CreditCardMovementKindSchema>;
 
+export const CreditCardPlanChargeRuleInputSchema = z.object({
+  id: z.string().uuid().optional(),
+  clientKey: z.string().trim().min(1, 'La clave del cargo es obligatoria').max(80),
+  name: z.string().trim().min(1, 'El nombre del cargo es obligatorio').max(80),
+  kind: PlanChargeKindSchema.default('fixed'),
+  value: z.number().min(0, 'El valor del cargo no puede ser negativo').default(0),
+  included: z.boolean().default(true),
+  expenseAccountId: z.string().uuid('Categoría de gasto inválida'),
+  sortOrder: z.number().int().min(0).optional().default(0),
+});
+export type CreditCardPlanChargeRuleInput = z.input<typeof CreditCardPlanChargeRuleInputSchema>;
+
+export interface CreditCardPlanChargeRuleDto {
+  id?: string;
+  clientKey: string;
+  name: string;
+  kind: PlanChargeKind;
+  value: number;
+  included: boolean;
+  expenseAccountId: string;
+  expenseAccountName?: string | null;
+  sortOrder: number;
+}
+
 export const CreditCardInstallmentRowInputSchema = z.object({
   installmentNumber: z.number().int().min(1),
   targetStatementPeriod: z.string().regex(PERIOD_REGEX, 'Período debe tener formato YYYY-MM'),
   principalAmount: z.number().positive('El capital de cada cuota debe ser mayor a 0'),
   interestAmount: z.number().min(0, 'El interés no puede ser negativo').default(0),
+  charges: z
+    .record(z.string(), z.number().min(0, 'Los cargos no pueden ser negativos'))
+    .optional()
+    .default({}),
+  manualOverrides: z.array(z.string()).optional().default([]),
 });
 export type CreditCardInstallmentRowInput = z.infer<typeof CreditCardInstallmentRowInputSchema>;
 
@@ -87,11 +123,15 @@ export const PreexistingInstallmentInputSchema = z
       .positive('El capital por cuota debe ser mayor a 0')
       .optional(),
     withInterest: z.boolean().optional().default(false),
+    annualRate: z.number().min(0).max(999.9999).optional().default(0),
+    isEstimated: z.boolean().optional().default(false),
     interestPerInstallment: z
       .number()
       .min(0, 'El interés por cuota no puede ser negativo')
       .optional()
       .default(0),
+    chargeRules: z.array(CreditCardPlanChargeRuleInputSchema).optional().default([]),
+    calculatorMeta: PlanCalculatorMetaSchema.nullable().optional(),
     installments: z.array(CreditCardInstallmentRowInputSchema).min(1).optional(),
     categoryAccountId: z.string().uuid('Categoría inválida').nullable().optional(),
     interestExpenseAccountId: z
@@ -120,7 +160,7 @@ export const PreexistingInstallmentInputSchema = z
       });
     }
   });
-export type PreexistingInstallmentInput = z.infer<typeof PreexistingInstallmentInputSchema>;
+export type PreexistingInstallmentInput = z.input<typeof PreexistingInstallmentInputSchema>;
 
 export function validateCreditCardScheduleDates(
   data: {
@@ -200,7 +240,7 @@ export const CreateCreditCardRequestSchema = z
       });
     }
   });
-export type CreateCreditCardRequest = z.infer<typeof CreateCreditCardRequestSchema>;
+export type CreateCreditCardRequest = z.input<typeof CreateCreditCardRequestSchema>;
 
 export const CreditCardBalanceAdjustmentInputSchema = z
   .object({
@@ -264,6 +304,10 @@ export const CreateCreditCardInstallmentPlanRequestSchema = z
     installmentsCount: z.number().int().min(1, 'Debe tener al menos 1 cuota'),
     firstStatementPeriod: z.string().regex(PERIOD_REGEX, 'Período debe tener formato YYYY-MM'),
     withInterest: z.boolean().optional().default(false),
+    annualRate: z.number().min(0).max(999.9999).optional().default(0),
+    isEstimated: z.boolean().optional().default(false),
+    chargeRules: z.array(CreditCardPlanChargeRuleInputSchema).optional().default([]),
+    calculatorMeta: PlanCalculatorMetaSchema.nullable().optional(),
     interestInputMode: z
       .enum(['PER_INSTALLMENT', 'TOTAL_INSTALLMENT_AMOUNT'])
       .optional()
@@ -301,18 +345,23 @@ export const CreateCreditCardInstallmentPlanRequestSchema = z
       });
     }
   });
-export type CreateCreditCardInstallmentPlanRequest = z.infer<
+export type CreateCreditCardInstallmentPlanRequest = z.input<
   typeof CreateCreditCardInstallmentPlanRequestSchema
 >;
 
 export const UpdateCreditCardInstallmentPlanRequestSchema = z.object({
   description: z.string().trim().min(1, 'La descripción es obligatoria').max(200).optional(),
   interestExpenseAccountId: z.string().uuid('Categoría de interés inválida').nullable().optional(),
+  annualRate: z.number().min(0).max(999.9999).optional(),
+  isEstimated: z.boolean().optional(),
+  chargeRules: z.array(CreditCardPlanChargeRuleInputSchema).optional(),
+  calculatorMeta: PlanCalculatorMetaSchema.nullable().optional(),
+  allowCapitalCorrection: z.boolean().optional().default(false),
   pendingInstallments: z
     .array(CreditCardInstallmentRowInputSchema)
     .min(1, 'El plan activo debe conservar al menos una cuota pendiente'),
 });
-export type UpdateCreditCardInstallmentPlanRequest = z.infer<
+export type UpdateCreditCardInstallmentPlanRequest = z.input<
   typeof UpdateCreditCardInstallmentPlanRequestSchema
 >;
 
@@ -593,6 +642,9 @@ export interface CreditCardInstallmentDto {
   interestAmount: number;
   interestTransactionId: string | null;
   interestPostingState: CreditCardInstallmentInterestPostingState;
+  charges?: Record<string, number>;
+  manualOverrides?: string[];
+  chargesTransactionIds?: Record<string, string>;
   status: CreditCardInstallmentStatus;
   isLocked?: boolean;
 }
@@ -613,6 +665,10 @@ export interface CreditCardInstallmentPlanDto {
   remainingInstallmentsCount: number;
   billedInstallmentsCount: number;
   withInterest: boolean;
+  annualRate?: number;
+  isEstimated?: boolean;
+  chargeRules?: CreditCardPlanChargeRuleDto[];
+  calculatorMeta?: PlanCalculatorMeta | null;
   isPreexisting: boolean;
   status: CreditCardInstallmentPlanStatus;
   terminatedAtDate: string | null;
@@ -1030,7 +1086,7 @@ export function computeCreditCardNextPaymentDue(params: {
 }
 
 export type CreditCardInstallmentBaseInput = 'PMT' | 'CAPITAL';
-export type CreditCardInstallmentExtraKnowledge = 'RATE' | 'CAPITAL' | 'PMT' | 'ONLY_PMT';
+export type CreditCardInstallmentExtraKnowledge = 'RATE' | 'CAPITAL' | 'PMT';
 
 export interface BuildCreditCardInstallmentScheduleInput {
   installmentsCount: number; // >= 1, <= 60
@@ -1063,86 +1119,6 @@ export interface ComputedCreditCardInstallmentSchedule {
   totalInterest: number;
   totalPayable: number;
   impliedAnnualRate: number | null;
-}
-
-function solveImpliedMonthlyRate(capital: number, pmt: number, count: number): number {
-  if (count <= 0 || capital <= 0 || pmt <= 0) return 0;
-  if (pmt * count <= capital + CREDIT_CARD_BALANCE_TOLERANCE) return 0;
-  if (count === 1) return (pmt - capital) / capital;
-
-  let lo = 0;
-  let hi = 0.5;
-  for (let iter = 0; iter < 40; iter += 1) {
-    const mid = (lo + hi) / 2;
-    const estPmt = (capital * mid) / (1 - Math.pow(1 + mid, -count));
-    if (estPmt < pmt) {
-      lo = mid;
-    } else {
-      hi = mid;
-    }
-  }
-  return (lo + hi) / 2;
-}
-
-function resolvePmtWithInterestRows(params: {
-  n: number;
-  pmtVal: number;
-  rateVal: number;
-  decimals: number;
-  extraKnowledge?: CreditCardInstallmentExtraKnowledge;
-  buildRow: (
-    offset: number,
-    principal: number,
-    interest: number,
-  ) => ComputedCreditCardInstallmentRow;
-  buildFrenchRows: (capital: number, monthlyRate: number) => ComputedCreditCardInstallmentRow[];
-  resolveCapitalAndPmtRows: () => {
-    rows: ComputedCreditCardInstallmentRow[];
-    impliedAnnualRate: number;
-  };
-}): { rows: ComputedCreditCardInstallmentRow[]; impliedAnnualRate: number | null } {
-  const { n, pmtVal, rateVal, decimals, extraKnowledge, buildRow, buildFrenchRows } = params;
-  const knowledge = extraKnowledge ?? 'ONLY_PMT';
-  if (knowledge === 'CAPITAL') {
-    return params.resolveCapitalAndPmtRows();
-  }
-  if (knowledge === 'RATE' && rateVal > 0) {
-    const monthlyRate = rateVal / 1200;
-    const pv = roundCreditCardMoney(
-      (pmtVal * (1 - Math.pow(1 + monthlyRate, -n))) / monthlyRate,
-      decimals,
-    );
-    return { rows: buildFrenchRows(pv, monthlyRate), impliedAnnualRate: rateVal };
-  }
-  const perInst = roundCreditCardMoney(pmtVal, decimals);
-  return {
-    rows: Array.from({ length: n }, (_, i) => buildRow(i, perInst, 0)),
-    impliedAnnualRate: knowledge === 'RATE' ? 0 : null,
-  };
-}
-
-function resolveCapitalWithInterestRows(params: {
-  capVal: number;
-  rateVal: number;
-  extraKnowledge?: CreditCardInstallmentExtraKnowledge;
-  buildEqualCapitalRows: (capital: number) => ComputedCreditCardInstallmentRow[];
-  buildFrenchRows: (capital: number, monthlyRate: number) => ComputedCreditCardInstallmentRow[];
-  resolveCapitalAndPmtRows: () => {
-    rows: ComputedCreditCardInstallmentRow[];
-    impliedAnnualRate: number;
-  };
-}): { rows: ComputedCreditCardInstallmentRow[]; impliedAnnualRate: number } {
-  const knowledge = params.extraKnowledge ?? 'RATE';
-  if (knowledge === 'PMT') {
-    return params.resolveCapitalAndPmtRows();
-  }
-  if (params.rateVal <= 0) {
-    return { rows: params.buildEqualCapitalRows(params.capVal), impliedAnnualRate: 0 };
-  }
-  return {
-    rows: params.buildFrenchRows(params.capVal, params.rateVal / 1200),
-    impliedAnnualRate: params.rateVal,
-  };
 }
 
 export function buildCreditCardInstallmentSchedule(
@@ -1178,104 +1154,39 @@ export function buildCreditCardInstallmentSchedule(
     };
   };
 
-  const buildEqualCapitalRows = (capital: number): ComputedCreditCardInstallmentRow[] => {
-    const factor = Math.pow(10, decimals);
-    const totalUnits = Math.round(Math.max(0, capital) * factor);
-    const baseUnits = Math.floor(totalUnits / n);
-    const remainderUnits = totalUnits - baseUnits * n;
-    const result: ComputedCreditCardInstallmentRow[] = [];
-    for (let i = 0; i < n; i += 1) {
-      const units = i === n - 1 ? baseUnits + remainderUnits : baseUnits;
-      result.push(buildRow(i, units / factor, 0));
-    }
-    return result;
-  };
-
-  const buildFrenchRows = (
-    capital: number,
-    monthlyRate: number,
-  ): ComputedCreditCardInstallmentRow[] => {
-    const roundedCap = roundCreditCardMoney(Math.max(0, capital), decimals);
-    if (monthlyRate <= 0) {
-      return buildEqualCapitalRows(roundedCap);
-    }
-    const pmt = (roundedCap * monthlyRate) / (1 - Math.pow(1 + monthlyRate, -n));
-    let remaining = roundedCap;
-    const result: ComputedCreditCardInstallmentRow[] = [];
-
-    for (let i = 0; i < n; i += 1) {
-      const interest = roundCreditCardMoney(remaining * monthlyRate, decimals);
-      const principal =
-        i === n - 1
-          ? roundCreditCardMoney(remaining, decimals)
-          : Math.max(0, Math.min(remaining, roundCreditCardMoney(pmt - interest, decimals)));
-      result.push(buildRow(i, principal, interest));
-      remaining = roundCreditCardMoney(Math.max(0, remaining - principal), decimals);
-    }
-    return result;
-  };
-
   const pmtVal = Math.max(0, Number(input.installmentAmount ?? 0));
   const capVal = Math.max(0, Number(input.capitalAmount ?? 0));
-  const rateVal = Math.max(0, Number(input.annualRate ?? 0));
+  const rateVal = input.hasInterest ? Math.max(0, Number(input.annualRate ?? 0)) : 0;
 
-  const resolveCapitalAndPmtRows = (): {
-    rows: ComputedCreditCardInstallmentRow[];
-    impliedAnnualRate: number;
-  } => {
-    if (n === 1) {
-      const principal = roundCreditCardMoney(capVal, decimals);
-      const interest = roundCreditCardMoney(Math.max(0, pmtVal - principal), decimals);
-      return {
-        rows: [buildRow(0, principal, interest)],
-        impliedAnnualRate:
-          principal > 0 ? roundCreditCardMoney((interest / principal) * 1200, 2) : 0,
-      };
-    }
-    if (pmtVal * n <= capVal + CREDIT_CARD_BALANCE_TOLERANCE) {
-      return { rows: buildEqualCapitalRows(capVal), impliedAnnualRate: 0 };
-    }
-    const monthlyRate = solveImpliedMonthlyRate(capVal, pmtVal, n);
-    return {
-      rows: buildFrenchRows(capVal, monthlyRate),
-      impliedAnnualRate: roundCreditCardMoney(monthlyRate * 1200, 2),
-    };
-  };
-
-  let resolved: { rows: ComputedCreditCardInstallmentRow[]; impliedAnnualRate: number | null };
+  let solve: 'pmt' | 'capital' | 'rate';
   if (!input.hasInterest) {
-    if (input.baseInput === 'PMT') {
-      const perInst = roundCreditCardMoney(pmtVal, decimals);
-      resolved = {
-        rows: Array.from({ length: n }, (_, i) => buildRow(i, perInst, 0)),
-        impliedAnnualRate: 0,
-      };
-    } else {
-      resolved = { rows: buildEqualCapitalRows(capVal), impliedAnnualRate: 0 };
-    }
+    solve = input.baseInput === 'PMT' ? 'capital' : 'pmt';
   } else if (input.baseInput === 'PMT') {
-    resolved = resolvePmtWithInterestRows({
-      n,
-      pmtVal,
-      rateVal,
-      decimals,
-      extraKnowledge: input.extraKnowledge,
-      buildRow,
-      buildFrenchRows,
-      resolveCapitalAndPmtRows,
-    });
+    solve = input.extraKnowledge === 'CAPITAL' ? 'rate' : 'capital';
   } else {
-    resolved = resolveCapitalWithInterestRows({
-      capVal,
-      rateVal,
-      extraKnowledge: input.extraKnowledge,
-      buildEqualCapitalRows,
-      buildFrenchRows,
-      resolveCapitalAndPmtRows,
-    });
+    solve = input.extraKnowledge === 'PMT' ? 'rate' : 'pmt';
   }
 
-  const { rows, impliedAnnualRate } = resolved;
+  const firstDue =
+    input.firstCycleDueDateOverride ||
+    computeCycleDatesForPeriod(
+      input.firstStatementPeriod,
+      input.defaultClosingDay,
+      input.defaultDueDay,
+    ).dueDate;
+
+  const unified = buildUnifiedPlan({
+    count: n,
+    pmt: pmtVal,
+    capital: capVal,
+    rate: rateVal,
+    solve,
+    charges: [],
+    firstDue,
+    decimalPlaces: decimals,
+  });
+
+  const rows = unified.rows.map((r, i) => buildRow(i, r.principal, r.interest));
   const totalCapital = roundCreditCardMoney(
     rows.reduce((sum, r) => sum + r.principalAmount, 0),
     decimals,
@@ -1286,7 +1197,13 @@ export function buildCreditCardInstallmentSchedule(
   );
   const totalPayable = roundCreditCardMoney(totalCapital + totalInterest, decimals);
 
-  return { rows, totalCapital, totalInterest, totalPayable, impliedAnnualRate };
+  return {
+    rows,
+    totalCapital,
+    totalInterest,
+    totalPayable,
+    impliedAnnualRate: unified.ready ? unified.rate : 0,
+  };
 }
 
 export interface PersistedStatementSnapshot {
@@ -1501,6 +1418,10 @@ export interface RawCardInstallmentPlan {
   startInstallmentNumber: number;
   installmentsCount: number;
   withInterest: boolean;
+  annualRate?: number;
+  isEstimated?: boolean;
+  chargeRules?: CreditCardPlanChargeRuleDto[];
+  calculatorMeta?: PlanCalculatorMeta | null;
   isPreexisting: boolean;
   status: CreditCardInstallmentPlanStatus;
   terminatedAtDate: string | null;
@@ -1521,6 +1442,9 @@ export interface RawCardInstallmentPlan {
     interestAmount: number;
     interestTransactionId: string | null;
     interestPostingState: CreditCardInstallmentInterestPostingState;
+    charges?: Record<string, number>;
+    manualOverrides?: string[];
+    chargesTransactionIds?: Record<string, string>;
     status: CreditCardInstallmentStatus;
   }>;
 }
@@ -1535,6 +1459,7 @@ interface ScheduledInstallmentEntry {
   principalAmount: number;
   interestAmount: number;
   interestPostingState: CreditCardInstallmentInterestPostingState;
+  unpostedChargesAmount: number;
 }
 
 function resolveMovementOriginModule(
@@ -1607,6 +1532,61 @@ function appendLedgerMovements(params: {
   }
 }
 
+function computeUnpostedChargesTotal(
+  charges?: Record<string, number>,
+  chargesTransactionIds?: Record<string, string>,
+): number {
+  if (!charges) return 0;
+  let sum = 0;
+  for (const [key, raw] of Object.entries(charges)) {
+    const val = Number(raw || 0);
+    if (val > 0 && !chargesTransactionIds?.[key]) {
+      sum += val;
+    }
+  }
+  return sum;
+}
+
+function appendUnpostedChargeMovements(params: {
+  plan: RawCardInstallmentPlan;
+  inst: RawCardInstallmentPlan['installments'][number];
+  closingDate: string;
+  rulesByKey: Map<string, CreditCardPlanChargeRuleDto>;
+  decimalPlaces: number;
+  list: CreditCardMovementDto[];
+}): void {
+  const { plan, inst, closingDate, rulesByKey, decimalPlaces, list } = params;
+  if (!inst.charges) return;
+  for (const [key, rawAmount] of Object.entries(inst.charges)) {
+    const amt = Number(rawAmount || 0);
+    if (amt <= 0 || inst.chargesTransactionIds?.[key]) continue;
+    const rule = rulesByKey.get(key);
+    list.push({
+      id: `inst-chg-${inst.id}-${key}`,
+      kind: 'INSTALLMENT_INTEREST',
+      transactionId: null,
+      installmentId: inst.id,
+      planId: plan.id,
+      installmentNumber: inst.installmentNumber,
+      installmentsCount: plan.installmentsCount,
+      date: closingDate,
+      description: `${plan.description} — ${rule?.name || key} cuota ${inst.installmentNumber}/${plan.installmentsCount}`,
+      counterpartAccountId: rule?.expenseAccountId || plan.interestExpenseAccountId,
+      counterpartAccountName: rule?.expenseAccountName || plan.interestExpenseAccountName,
+      amount: roundCreditCardMoney(amt, decimalPlaces),
+      touchesCash: false,
+      originModule: 'CREDIT_CARD',
+      naturalPeriod: inst.targetStatementPeriod,
+      effectivePeriod: inst.targetStatementPeriod,
+      isOverridden: false,
+      canEditInline: false,
+      canDeferToNext: false,
+      canRevertDefer: false,
+      interestPosted: false,
+    });
+  }
+}
+
 function appendScheduledInstallmentMovements(
   plan: RawCardInstallmentPlan,
   windowByPeriod: Map<string, CreditCardCycleWindow>,
@@ -1614,14 +1594,24 @@ function appendScheduledInstallmentMovements(
   decimalPlaces: number,
   allScheduledInstallments: ScheduledInstallmentEntry[],
 ): void {
+  const rulesByKey = new Map<string, CreditCardPlanChargeRuleDto>();
+  for (const rule of plan.chargeRules || []) {
+    rulesByKey.set(rule.clientKey, rule);
+  }
+
   for (const inst of plan.installments) {
     if (inst.status !== 'SCHEDULED') continue;
 
+    const unpostedChargesAmount = computeUnpostedChargesTotal(
+      inst.charges,
+      inst.chargesTransactionIds,
+    );
     allScheduledInstallments.push({
       targetStatementPeriod: inst.targetStatementPeriod,
       principalAmount: Number(inst.principalAmount),
       interestAmount: Number(inst.interestAmount || 0),
       interestPostingState: inst.interestPostingState,
+      unpostedChargesAmount,
     });
 
     const win = windowByPeriod.get(inst.targetStatementPeriod);
@@ -1677,6 +1667,15 @@ function appendScheduledInstallmentMovements(
         interestPosted: false,
       });
     }
+
+    appendUnpostedChargeMovements({
+      plan,
+      inst,
+      closingDate: win.closingDate,
+      rulesByKey,
+      decimalPlaces,
+      list,
+    });
   }
 }
 
@@ -1944,13 +1943,14 @@ export function computeCreditCardStatementChain(params: {
 
     const unpostedInstallmentInterest = roundCreditCardMoney(
       allScheduledInstallments
-        .filter(
-          (inst) =>
-            comparePeriods(inst.targetStatementPeriod, win.period) <= 0 &&
-            inst.interestPostingState === 'PENDING' &&
-            inst.interestAmount > 0,
-        )
-        .reduce((sum, inst) => sum + inst.interestAmount, 0),
+        .filter((inst) => comparePeriods(inst.targetStatementPeriod, win.period) <= 0)
+        .reduce((sum, inst) => {
+          const pendingInt =
+            inst.interestPostingState === 'PENDING' && inst.interestAmount > 0
+              ? inst.interestAmount
+              : 0;
+          return sum + pendingInt + inst.unpostedChargesAmount;
+        }, 0),
       decimalPlaces,
     );
 
@@ -2188,11 +2188,16 @@ function collectActiveScheduledInstallments(
   for (const plan of installmentPlans) {
     for (const inst of plan.installments) {
       if (inst.status === 'SCHEDULED') {
+        const chargesSum = Object.values(inst.charges || {}).reduce(
+          (sum, v) => sum + Math.max(0, Number(v || 0)),
+          0,
+        );
         result.push({
           targetStatementPeriod: inst.targetStatementPeriod,
           principalAmount: Number(inst.principalAmount),
           interestAmount:
-            inst.interestPostingState === 'SKIPPED' ? 0 : Number(inst.interestAmount || 0),
+            (inst.interestPostingState === 'SKIPPED' ? 0 : Number(inst.interestAmount || 0)) +
+            chargesSum,
         });
       }
     }

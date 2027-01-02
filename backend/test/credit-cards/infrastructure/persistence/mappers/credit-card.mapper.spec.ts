@@ -100,6 +100,9 @@ describe('CreditCardMapper (Persistence -> Domain)', () => {
       interestAmount: 15000,
       interestTransactionId: 'tx-int',
       interestPostingState: 'POSTED',
+      chargesJson: {},
+      manualOverridesJson: [],
+      chargesTransactionIdsJson: {},
       status: 'SCHEDULED',
     });
 

@@ -22,6 +22,9 @@ export class LoanMapper {
       expenseAccountName: entity.expenseAccount?.name ?? null,
       isActive: entity.isActive !== false,
       sortOrder: Number(entity.sortOrder ?? 0),
+      chargeKind: entity.chargeKind ?? 'fixed',
+      ruleValue: Number(entity.ruleValue ?? 0),
+      includedInPayment: Boolean(entity.includedInPayment),
       createdAt: entity.createdAt,
     };
   }
@@ -80,6 +83,9 @@ export class LoanMapper {
       dueDate: String(entity.dueDate),
       principalAmount: Number(entity.principalAmount || 0),
       chargesJson: entity.chargesJson || {},
+      manualOverridesJson: Array.isArray(entity.manualOverridesJson)
+        ? entity.manualOverridesJson
+        : [],
       allocations: Array.isArray(entity.allocations)
         ? entity.allocations.map((a) => LoanMapper.toDomainAllocation(a, chargeColumns))
         : [],
@@ -112,6 +118,8 @@ export class LoanMapper {
         : null,
       initialPrincipal: Number(entity.initialPrincipal || 0),
       annualRate: Number(entity.annualRate || 0),
+      isEstimated: Boolean(entity.isEstimated),
+      calculatorMetaJson: entity.calculatorMetaJson ?? null,
       openingDate: String(entity.openingDate),
       startInstallmentNumber: Number(entity.startInstallmentNumber),
       totalInstallmentsCount: Number(entity.totalInstallmentsCount),

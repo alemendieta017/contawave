@@ -529,6 +529,7 @@ describe('credit-card-statement-calculator', () => {
                 interestAmount: 50,
                 interestTransactionId: 'tx-int-edited',
                 interestPostingState: 'POSTED',
+                chargesTransactionIdsJson: { 'charge-1': 'tx-charge-1' },
                 status: 'SCHEDULED',
               },
             ],

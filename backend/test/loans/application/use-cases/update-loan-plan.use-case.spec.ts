@@ -786,4 +786,156 @@ describe('UpdateLoanPlanUseCase', () => {
 
     expect(ctx.loanRepository.deleteInstallments).toHaveBeenCalledWith([unallocInstId]);
   });
+
+  it('posts ESTIMATE_CORRECTION against CAPITAL without touching cash accounts', async () => {
+    const ctx = buildUpdateContext();
+    await ctx.useCase.execute(USER_ID, LOAN_ID, {
+      name: 'Préstamo Personal',
+      annualRate: 18,
+      isEstimated: false,
+      chargeColumns: [],
+      installments: [
+        {
+          id: INST_2_ID,
+          installmentNumber: 2,
+          dueDate: '2026-12-05',
+          principalAmount: 400000,
+          charges: {},
+        },
+      ],
+      capitalAdjustment: {
+        type: 'ESTIMATE_CORRECTION',
+        adjustmentDate: '2026-12-01',
+      },
+    });
+
+    expect(ctx.systemAccountService.getOrCreateSystemAccount).toHaveBeenCalledWith(
+      USER_ID,
+      'CAPITAL',
+    );
+    expect(ctx.systemAccountService.postDoubleEntry).toHaveBeenCalledWith(
+      USER_ID,
+      expect.objectContaining({
+        description: expect.stringContaining('Corrección de estimación'),
+        debitAccountId: ACC_LIABILITY_ID,
+        creditAccountId: ACC_CAPITAL_ID,
+      }),
+    );
+  });
+
+  it('repoints initialTransactionId before deleting old initial transaction on ESTIMATE_CORRECTION (FK RESTRICT)', async () => {
+    const ctx = buildUpdateContext();
+    const loan = await ctx.loanRepository.findById(LOAN_ID, USER_ID);
+    loan!.isEstimated = true;
+    loan!.initialTransactionId = 'tx-init-old';
+    loan!.initialTransaction = {
+      id: 'tx-init-old',
+      entries: [
+        {
+          accountId: ACC_CAPITAL_ID,
+          entryType: 'DEBIT',
+          amountBase: 500000,
+          amountCurrency: 500000,
+        },
+        {
+          accountId: ACC_LIABILITY_ID,
+          entryType: 'CREDIT',
+          amountBase: 500000,
+          amountCurrency: 500000,
+        },
+      ],
+    } as unknown as NonNullable<typeof loan>['initialTransaction'];
+    loan!.installments = [
+      {
+        id: INST_2_ID,
+        loanId: LOAN_ID,
+        installmentNumber: 2,
+        dueDate: '2026-12-05',
+        principalAmount: 500000,
+        chargesJson: {},
+        allocations: [],
+      },
+    ];
+    const callOrder: string[] = [];
+    const origUpdateLoan = ctx.loanRepository.updateLoan;
+    ctx.loanRepository.updateLoan = jest.fn(async (...args) => {
+      callOrder.push('updateLoan');
+      return origUpdateLoan(...args);
+    });
+    const origDeleteTx = ctx.systemAccountService.deleteTransactionWithBalances;
+    ctx.systemAccountService.deleteTransactionWithBalances = jest.fn(async (...args) => {
+      callOrder.push('deleteTx');
+      if (typeof origDeleteTx === 'function') {
+        return origDeleteTx(...args);
+      }
+      return undefined;
+    });
+
+    await ctx.useCase.execute(USER_ID, LOAN_ID, {
+      name: 'Préstamo Personal',
+      annualRate: 18,
+      isEstimated: false,
+      chargeColumns: [],
+      installments: [
+        {
+          id: INST_2_ID,
+          installmentNumber: 2,
+          dueDate: '2026-12-05',
+          principalAmount: 650000,
+          charges: {},
+        },
+      ],
+      capitalAdjustment: {
+        type: 'ESTIMATE_CORRECTION',
+        adjustmentDate: '2026-12-01',
+      },
+    });
+
+    expect(callOrder.indexOf('updateLoan')).toBeGreaterThanOrEqual(0);
+    expect(callOrder.indexOf('deleteTx')).toBeGreaterThan(callOrder.indexOf('updateLoan'));
+  });
+
+  it('remaps newly added custom charge clientKey to persisted column ID in manualOverridesJson (AC-06)', async () => {
+    const ctx = buildUpdateContext();
+    const newColId = '99999999-1111-4111-8111-111111111111';
+    ctx.loanRepository.saveChargeColumn = jest.fn(async (input) => ({
+      ...input,
+      id: input.id ?? newColId,
+    }));
+
+    await ctx.useCase.execute(USER_ID, LOAN_ID, {
+      name: 'Préstamo Personal',
+      annualRate: 18,
+      isEstimated: false,
+      chargeColumns: [
+        {
+          clientKey: 'chg_new_1',
+          name: 'Seguro Nuevo',
+          expenseAccountId: ACC_INSURANCE_ID,
+          isActive: true,
+          sortOrder: 0,
+          chargeKind: 'fixed',
+          ruleValue: 25000,
+          includedInPayment: true,
+        },
+      ],
+      installments: [
+        {
+          id: INST_2_ID,
+          installmentNumber: 2,
+          dueDate: '2026-12-05',
+          principalAmount: 500000,
+          charges: { chg_new_1: 40000 },
+          manualOverrides: ['chg_new_1', 'date'],
+        },
+      ],
+    });
+
+    expect(ctx.loanRepository.saveInstallments).toHaveBeenCalledWith([
+      expect.objectContaining({
+        chargesJson: expect.objectContaining({ [newColId]: 40000 }),
+        manualOverridesJson: [newColId, 'date'],
+      }),
+    ]);
+  });
 });

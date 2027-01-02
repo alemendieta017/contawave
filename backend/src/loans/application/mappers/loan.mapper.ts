@@ -62,6 +62,7 @@ export function mapLoanToDto(loan: Loan, todayIso: string, meta: LoanMappingMeta
       pendingTotal: derivedInst.pendingTotal,
       status: derivedInst.status,
       isOverdue: derivedInst.isOverdue,
+      manualOverrides: Array.isArray(inst.manualOverridesJson) ? inst.manualOverridesJson : [],
       allocations: mappedAllocations,
     };
   });
@@ -75,6 +76,9 @@ export function mapLoanToDto(loan: Loan, todayIso: string, meta: LoanMappingMeta
       isActive: column.isActive !== false,
       sortOrder: column.sortOrder,
       hasAllocations,
+      chargeKind: column.chargeKind ?? 'fixed',
+      ruleValue: Number(column.ruleValue ?? 0),
+      includedInPayment: Boolean(column.includedInPayment),
     }),
   );
 
@@ -102,6 +106,8 @@ export function mapLoanToDto(loan: Loan, todayIso: string, meta: LoanMappingMeta
     rateToBase: meta.rateToBase ?? Number(loan.currency?.rateToBase ?? 1),
     initialPrincipal: roundMoney(Number(loan.initialPrincipal || 0)),
     annualRate: Number(loan.annualRate || 0),
+    isEstimated: Boolean(loan.isEstimated),
+    calculatorMeta: loan.calculatorMetaJson ?? null,
     openingDate: String(loan.openingDate),
     startInstallmentNumber: loan.startInstallmentNumber,
     totalInstallmentsCount: loan.totalInstallmentsCount,

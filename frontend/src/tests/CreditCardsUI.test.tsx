@@ -622,7 +622,7 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
     });
   });
 
-  it('runs CreditCardInstallmentWizard 2-step flow and edits/recalculates preview', async () => {
+  it('runs unified CreditCardInstallmentWizard flow and submits statement-aligned plan', async () => {
     const onConfirm = jest.fn();
     render(
       <CreditCardInstallmentWizard
@@ -641,26 +641,21 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
       />,
     );
 
-    expect(screen.getByText('¿Cuándo pagás la próxima cuota?')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Vence 06\/01/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Vence 06\/02/i })).toBeInTheDocument();
+    expect(screen.getByText('¿En qué extracto entra la próxima cuota?')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /pagás 06\/01/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /pagás 06\/02/i })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/¿Qué compraste\?/i), {
       target: { value: 'Heladera' },
     });
-    fireEvent.change(screen.getByLabelText(/¿Cuántas cuotas te faltan\?/i), {
+    fireEvent.change(screen.getByLabelText(/Cantidad de cuotas/i), {
       target: { value: '3' },
     });
-    fireEvent.change(screen.getByLabelText(/Valor de cada cuota/i), {
+    fireEvent.change(screen.getByLabelText(/Cuota mensual/i), {
       target: { value: '500000' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Vence 06\/01/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Ver preview de cuotas/i }));
-
-    expect(
-      screen.getByText('Puedes ajustar cualquier cuota antes de confirmar.'),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Confirmar cuotas/i }));
+    fireEvent.click(screen.getByRole('button', { name: /pagás 06\/01/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Guardar compra/i }));
 
     await waitFor(() => {
       expect(onConfirm).toHaveBeenCalledWith(
@@ -833,18 +828,12 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
       />,
     );
 
-    // Edit cuota #2 capital -> imbalance alert + Cuadrar en última cuota
-    fireEvent.change(screen.getByLabelText('Capital cuota 2'), {
-      target: { value: '600000' },
-    });
-    expect(screen.getByRole('button', { name: /Cuadrar en última cuota/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Cuadrar en última cuota/i }));
-
-    // Collapsible Wizard Helper + Undo
-    fireEvent.click(screen.getByRole('button', { name: /Recalcular cuotas pendientes/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Aplicar a cuotas pendientes/i }));
+    // Edit cuota #2 capital inside UnifiedPlanCalculator schedule table
+    const cap2Input = screen.getByLabelText('Capital cuota 2');
+    fireEvent.focus(cap2Input);
+    fireEvent.change(cap2Input, { target: { value: '600000' } });
+    fireEvent.blur(cap2Input);
     expect(screen.getByRole('button', { name: /Deshacer/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Deshacer/i }));
 
     // Save balanced edit
     const saveBtns = screen.getAllByRole('button', { name: /Guardar cambios/i });
@@ -855,8 +844,8 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
         'plan-1',
         expect.objectContaining({
           pendingInstallments: [
-            expect.objectContaining({ principalAmount: 600000 }),
-            expect.objectContaining({ principalAmount: 400000 }),
+            expect.objectContaining({ principalAmount: 600000, manualOverrides: ['principal'] }),
+            expect.objectContaining({ principalAmount: 500000, manualOverrides: [] }),
           ],
         }),
       );
@@ -908,13 +897,8 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
       />,
     );
 
-    expect(
-      screen.getByText(/Se proyectarán 3 pagos: Enero 2027 → Marzo 2027/i),
-    ).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /Ver preview de cuotas/i }));
-    expect(screen.getByText('Extracto (Vence)')).toBeInTheDocument();
-    expect(screen.getByText(/Diciembre 2026 \(06\/01\)/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/ene 2027 – mar 2027/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('06/01/2027').length).toBeGreaterThanOrEqual(1);
   });
 
   it('clears hidden preexistingInstallments when totalDebtToday goes back to 0', () => {
@@ -976,7 +960,7 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
     expect(screen.getByTestId('validation-error')).toHaveTextContent('VALID');
   });
 
-  it('preserves manually editedRows when advancing to preview without changing Step 1, and resets when a Step 1 parameter changes', () => {
+  it('supports inline row overrides and preserves manual edits when moving levers', () => {
     render(
       <CreditCardInstallmentWizard
         mode="PREEXISTING"
@@ -992,39 +976,41 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
           withInterest: false,
           baseInput: 'PMT',
           installmentAmount: 500000,
-          editedRows: [
-            {
-              installmentNumber: 1,
-              targetStatementPeriod: '2026-11',
-              principalAmount: 650000,
-              interestAmount: 0,
-            },
-            {
-              installmentNumber: 2,
-              targetStatementPeriod: '2026-12',
-              principalAmount: 350000,
-              interestAmount: 0,
-            },
-          ],
         }}
         onCancel={jest.fn()}
         onConfirm={jest.fn()}
       />,
     );
 
-    // Go to Step 2 without touching Step 1 -> custom rows must be preserved
-    fireEvent.click(screen.getByRole('button', { name: /Ver preview de cuotas/i }));
-    expect(screen.getByLabelText(/Capital cuota 1/i)).toHaveValue('650.000');
-    expect(screen.getByLabelText(/Capital cuota 2/i)).toHaveValue('350.000');
+    const cap1 = screen.getByLabelText(/Capital cuota 1/i);
+    fireEvent.change(cap1, { target: { value: '650000' } });
+    expect(cap1).toHaveValue('650.000');
 
-    // Go back to Step 1 and change startInstallmentNumber -> preview must recalculate
-    fireEvent.click(screen.getByRole('button', { name: /Volver a datos/i }));
-    fireEvent.change(screen.getByLabelText(/Número de la próxima cuota/i), {
-      target: { value: '2' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Ver preview de cuotas/i }));
-    expect(screen.getByLabelText(/Capital cuota 2/i)).toHaveValue('500.000');
-    expect(screen.getByLabelText(/Capital cuota 3/i)).toHaveValue('500.000');
+    // Move rate lever -> manual override on row 1 survives
+    fireEvent.change(screen.getByLabelText('Tasa anual'), { target: { value: '12' } });
+    expect(screen.getByLabelText('Capital cuota 1')).toHaveValue('650.000');
+  });
+
+  it('excludes closedOpeningStatement options when mode is NEW_PURCHASE', () => {
+    render(
+      <CreditCardInstallmentWizard
+        mode="NEW_PURCHASE"
+        currency={{ code: 'PYG', symbol: '₲', decimalPlaces: 0 }}
+        defaultClosingDay={20}
+        defaultDueDay={5}
+        openCyclePeriod="2026-11"
+        closedOpeningStatement={{
+          period: '2026-10',
+          closingDate: '2026-10-20',
+          dueDate: '2026-11-05',
+        }}
+        onCancel={jest.fn()}
+        onConfirm={jest.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: /Octubre 2026/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Noviembre 2026/i })).toBeInTheDocument();
   });
 
   test('PaymentPlanningTab applies advance payment live to next month and warns on permanent surplus', async () => {

@@ -42,6 +42,31 @@ export class CreateLoanUseCase {
     return validateExpenseLoanAccount(this.accountRepository, userId, accountId);
   }
 
+  private async resolveOpeningEntry(
+    userId: string,
+    openingMode: CreateLoanRequest['openingMode'],
+    disbursementAccount: Account | null,
+    skipDisbursementEntry: boolean | undefined,
+    uniqueLiabilityName: string,
+  ): Promise<{ counterpartAccountId: string; txDescription: string }> {
+    if (openingMode === 'NEW' && disbursementAccount?.id) {
+      return {
+        counterpartAccountId: disbursementAccount.id,
+        txDescription: `[Préstamo] Desembolso · ${uniqueLiabilityName}`,
+      };
+    }
+    const capitalAccount = await this.systemAccountService.getOrCreateSystemAccount(
+      userId,
+      'CAPITAL',
+    );
+    const label =
+      openingMode === 'NEW' && skipDisbursementEntry ? 'Apertura estimada' : 'Apertura de deuda';
+    return {
+      counterpartAccountId: capitalAccount.id,
+      txDescription: `[Préstamo] ${label} · ${uniqueLiabilityName}`,
+    };
+  }
+
   async execute(userId: string, dto: CreateLoanRequest): Promise<LoanDto> {
     const parsed = CreateLoanRequestSchema.parse(dto);
 
@@ -60,7 +85,7 @@ export class CreateLoanUseCase {
 
         // Validar cuentas líquidas
         let disbursementAccount: Account | null = null;
-        if (parsed.openingMode === 'NEW') {
+        if (parsed.openingMode === 'NEW' && !parsed.skipDisbursementEntry) {
           disbursementAccount = await this.validateLiquidAccount(
             userId,
             parsed.disbursementAccountId!,
@@ -70,7 +95,9 @@ export class CreateLoanUseCase {
 
         const defaultPaymentId =
           parsed.defaultPaymentAccountId ||
-          (parsed.openingMode === 'NEW' ? parsed.disbursementAccountId || null : null);
+          (parsed.openingMode === 'NEW' && !parsed.skipDisbursementEntry
+            ? parsed.disbursementAccountId || null
+            : null);
 
         if (defaultPaymentId) {
           await this.validateLiquidAccount(userId, defaultPaymentId, 'Cuenta de pago habitual');
@@ -112,20 +139,13 @@ export class CreateLoanUseCase {
           ),
         );
 
-        // Determinar contrapartida contable del asiento de apertura
-        let counterpartAccountId: string;
-        let txDescription: string;
-        if (parsed.openingMode === 'NEW' && disbursementAccount?.id) {
-          counterpartAccountId = disbursementAccount.id;
-          txDescription = `[Préstamo] Desembolso · ${uniqueLiabilityName}`;
-        } else {
-          const capitalAccount = await this.systemAccountService.getOrCreateSystemAccount(
-            userId,
-            'CAPITAL',
-          );
-          counterpartAccountId = capitalAccount.id;
-          txDescription = `[Préstamo] Apertura de deuda · ${uniqueLiabilityName}`;
-        }
+        const { counterpartAccountId, txDescription } = await this.resolveOpeningEntry(
+          userId,
+          parsed.openingMode,
+          disbursementAccount,
+          parsed.skipDisbursementEntry,
+          uniqueLiabilityName,
+        );
 
         const amountBase = roundMoney(initialPrincipal * rateToBase, 4);
         const { transaction } = await this.systemAccountService.postDoubleEntry(userId, {
@@ -151,6 +171,8 @@ export class CreateLoanUseCase {
           currencyId: currency.id,
           initialPrincipal,
           annualRate: roundMoney(parsed.annualRate ?? 0, 4),
+          isEstimated: Boolean(parsed.isEstimated || parsed.skipDisbursementEntry),
+          calculatorMetaJson: parsed.calculatorMeta ?? null,
           openingDate: parsed.openingDate,
           startInstallmentNumber,
           totalInstallmentsCount,
@@ -176,6 +198,9 @@ export class CreateLoanUseCase {
             expenseAccountId: colInput.expenseAccountId,
             isActive: colInput.isActive !== false,
             sortOrder: colInput.sortOrder ?? idx,
+            chargeKind: colInput.chargeKind ?? 'fixed',
+            ruleValue: roundMoney(colInput.ruleValue ?? 0, 4),
+            includedInPayment: Boolean(colInput.includedInPayment),
           });
           clientKeyToColId.set(colInput.clientKey, savedCol.id);
         }
@@ -197,6 +222,9 @@ export class CreateLoanUseCase {
             dueDate: row.dueDate,
             principalAmount: roundMoney(Number(row.principalAmount), decimals),
             chargesJson: mappedCharges,
+            manualOverridesJson: Array.isArray(row.manualOverrides)
+              ? row.manualOverrides.map((key) => clientKeyToColId.get(key) ?? key)
+              : [],
           };
         });
 
