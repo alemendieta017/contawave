@@ -21,6 +21,7 @@ import {
 } from '../../domain/calculators/credit-card-statement-calculator';
 import { resolveCardRateToBase } from '../services/credit-card-read.service';
 import { CreditCardBudgetQueryPort } from '../ports/credit-card-budget-query.port';
+import { collectInstallmentPostedTxIds } from './credit-card-installment.helper';
 
 export interface BuildPaymentPlanOptions {
   monthsCount?: number;
@@ -29,8 +30,6 @@ export interface BuildPaymentPlanOptions {
   rateToBase?: number;
   userCurrencyService?: UserCurrencyService;
 }
-
-import { collectInstallmentPostedTxIds } from './credit-card-installment.helper';
 
 function addIfPresent(set: Set<string>, id: string | null | undefined): void {
   if (id) set.add(id);

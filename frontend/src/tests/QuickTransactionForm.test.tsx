@@ -713,5 +713,49 @@ describe('QuickTransactionForm Component (T007)', () => {
         );
       });
     });
+
+    it('persists custom chargeRules and populated installments[].charges from the single unified plan', async () => {
+      const onSubmitPlan = jest.fn().mockResolvedValue(undefined);
+      render(
+        <QuickTransactionForm
+          {...defaultProps}
+          accounts={[...mockAccounts, cardAccount]}
+          creditCards={[mockCardItem]}
+          onSubmit={jest.fn()}
+          onSubmitInstallmentPlan={onSubmitPlan}
+          initialValues={{
+            operationType: QuickOperationType.EXPENSE,
+            accountingDate: '2026-10-10',
+            primaryAccountId: 'acc-visa',
+            secondaryAccountId: 'acc-exp-fuel',
+            amount: 300000,
+            description: 'Compra con seguro',
+          }}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: '3 cuotas' }));
+      fireEvent.click(screen.getByRole('button', { name: /Agregar cargo del banco/i }));
+      fireEvent.change(screen.getByLabelText('Nombre del cargo'), { target: { value: 'Seguro' } });
+      fireEvent.click(screen.getByText('Elegir categoría…'));
+      const dialog = screen.getByRole('dialog');
+      fireEvent.click(dialog.querySelector('[role="option"]')!);
+      fireEvent.change(screen.getByLabelText('Monto por mes'), { target: { value: '15000' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
+      expect(screen.getByText('Seguro')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /guardar transacción/i }));
+      await waitFor(() => {
+        expect(onSubmitPlan).toHaveBeenCalledTimes(1);
+      });
+      const [, payload] = onSubmitPlan.mock.calls[0];
+      expect(payload.chargeRules).toHaveLength(1);
+      expect(payload.chargeRules[0].name).toBe('Seguro');
+      const chargeKey = payload.chargeRules[0].clientKey;
+      expect(payload.installments).toHaveLength(3);
+      for (const inst of payload.installments) {
+        expect(inst.charges[chargeKey]).toBe(15000);
+      }
+    });
   });
 });

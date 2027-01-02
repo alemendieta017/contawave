@@ -105,9 +105,6 @@ export function CreditCardInstallmentWizard({
 }: CreditCardInstallmentWizardProps) {
   const todayIso = getTodayLocalIso();
   const [error, setError] = useState<string | null>(null);
-  const [selectedStatementPeriod, setSelectedStatementPeriod] = useState<string>(
-    initialValue?.firstStatementPeriod ?? openCyclePeriod,
-  );
 
   const statementOptions = useMemo<UnifiedStatementOption[]>(() => {
     const out: UnifiedStatementOption[] = [];
@@ -199,27 +196,44 @@ export function CreditCardInstallmentWizard({
     };
   }, [initialDue, initialPeriod, initialValue, mode, todayIso]);
 
-  const selectedDueDate =
-    statementOptions.find((s) => s.period === selectedStatementPeriod)?.dueDate ?? initialDue;
-
   const calc = useUnifiedPlanState({
     product: 'card',
     initialState,
     decimalPlaces: currency.decimalPlaces ?? 0,
-    statementDueOverride: selectedDueDate,
   });
 
+  const visibleStatementOptions = useMemo(
+    () => (calc.state.isNew ? statementOptions.filter((s) => !s.isClosed) : statementOptions),
+    [calc.state.isNew, statementOptions],
+  );
+
+  const selectedDueDate =
+    statementOptions.find((s) => s.period === calc.state.statementPeriod)?.dueDate ?? initialDue;
+
   const handlePatch = (partial: Partial<UnifiedPlanState>) => {
+    if (partial.isNew === true && !calc.state.isNew) {
+      const currentIsClosed = statementOptions.find(
+        (s) => s.period === (partial.statementPeriod ?? calc.state.statementPeriod),
+      )?.isClosed;
+      const firstOpen = statementOptions.find((s) => !s.isClosed);
+      if (currentIsClosed && firstOpen) {
+        calc.patch({
+          ...partial,
+          statementPeriod: firstOpen.period,
+          firstDue: firstOpen.dueDate,
+        });
+        return;
+      }
+    }
     if (partial.statementPeriod) {
-      setSelectedStatementPeriod(partial.statementPeriod);
       const nextDue = statementOptions.find((s) => s.period === partial.statementPeriod)?.dueDate;
       calc.patch({ ...partial, ...(nextDue ? { firstDue: nextDue } : {}) });
       return;
     }
     if (partial.eventDate && calc.state.isNew) {
-      const matched = statementOptions.find((s) => partial.eventDate! <= s.closingDate);
+      const openOptions = statementOptions.filter((s) => !s.isClosed);
+      const matched = openOptions.find((s) => partial.eventDate! <= s.closingDate);
       if (matched) {
-        setSelectedStatementPeriod(matched.period);
         calc.patch({ ...partial, statementPeriod: matched.period, firstDue: matched.dueDate });
         return;
       }
@@ -342,7 +356,7 @@ export function CreditCardInstallmentWizard({
         decimalPlaces: currency.decimalPlaces ?? 0,
       }}
       accounts={accounts}
-      statements={statementOptions}
+      statements={visibleStatementOptions}
       state={{ ...calc.state, firstDue: selectedDueDate }}
       computed={calc.computed}
       hasUndo={calc.hasUndo}

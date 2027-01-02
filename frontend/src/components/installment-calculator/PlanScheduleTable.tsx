@@ -49,6 +49,7 @@ function EditableMoneyCell({
   onRelease: () => void;
 }) {
   const [draft, setDraft] = React.useState<string | null>(null);
+  const snapshotSavedRef = React.useRef(false);
   return (
     <div
       className={cn(
@@ -80,14 +81,25 @@ function EditableMoneyCell({
         value={draft !== null ? draft : value}
         decimalPlaces={decimalPlaces}
         onFocus={(e) => {
-          onStartEdit?.();
+          snapshotSavedRef.current = false;
           e.currentTarget.select();
         }}
         onBlur={() => {
-          if (draft === '') onChange(0);
+          if (draft === '') {
+            if (!snapshotSavedRef.current) {
+              onStartEdit?.();
+              snapshotSavedRef.current = true;
+            }
+            onChange(0);
+          }
+          snapshotSavedRef.current = false;
           setDraft(null);
         }}
         onValueChange={(raw, n) => {
+          if (!snapshotSavedRef.current) {
+            onStartEdit?.();
+            snapshotSavedRef.current = true;
+          }
           setDraft(raw);
           if (raw !== '') onChange(n ?? 0);
         }}

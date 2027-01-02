@@ -991,6 +991,28 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
     expect(screen.getByLabelText('Capital cuota 1')).toHaveValue('650.000');
   });
 
+  it('excludes closedOpeningStatement options when mode is NEW_PURCHASE', () => {
+    render(
+      <CreditCardInstallmentWizard
+        mode="NEW_PURCHASE"
+        currency={{ code: 'PYG', symbol: '₲', decimalPlaces: 0 }}
+        defaultClosingDay={20}
+        defaultDueDay={5}
+        openCyclePeriod="2026-11"
+        closedOpeningStatement={{
+          period: '2026-10',
+          closingDate: '2026-10-20',
+          dueDate: '2026-11-05',
+        }}
+        onCancel={jest.fn()}
+        onConfirm={jest.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: /Octubre 2026/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Noviembre 2026/i })).toBeInTheDocument();
+  });
+
   test('PaymentPlanningTab applies advance payment live to next month and warns on permanent surplus', async () => {
     const sampleRows = Array.from({ length: 12 }, (_, idx) => {
       const m = (idx % 12) + 1;

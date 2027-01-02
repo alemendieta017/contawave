@@ -5,6 +5,7 @@ import { SystemAccountService } from '../../../ledger/application/services/syste
 import { TransactionManager } from '../../../shared/application/ports/transaction-manager.port';
 import { EntityNotFoundException } from '../../../shared/domain/exceptions/domain.exception';
 import { CreditCardRepository } from '../../domain/repositories/credit-card.repository';
+import { collectInstallmentPostedTxIds } from '../helpers/credit-card-installment.helper';
 
 @Injectable()
 export class DeleteInstallmentPlanUseCase {
@@ -54,8 +55,6 @@ export class DeleteInstallmentPlanUseCase {
     );
   }
 }
-
-import { collectInstallmentPostedTxIds } from '../helpers/credit-card-installment.helper';
 
 function collectPlanReferences(plan: {
   purchaseTransactionId?: string | null;

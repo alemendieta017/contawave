@@ -6,17 +6,17 @@ import {
   QuickOperationType,
   AccountType,
   addMonthsToPeriod,
-  buildCreditCardInstallmentSchedule,
   buildUnifiedPlan,
   computeCycleDatesForPeriod,
   computeUnifiedPlanSummary,
-  CREDIT_CARD_BALANCE_TOLERANCE,
   formatStatementPeriodLabel,
+  getUnifiedRowTotal,
   roundCreditCardMoney,
   type CreateCreditCardInstallmentPlanRequest,
   type CreateTransactionRequest,
   type CreditCardListItemDto,
   type PlanChargeRule,
+  type UnifiedPlanResult,
 } from '@sistema-contable/shared';
 import AccountPickerSheet from './AccountPickerSheet';
 import type { AccountOption } from '../../types/account';
@@ -135,29 +135,12 @@ function isSecondaryIncompatibleWithOperation(
   return acc.type !== AccountType.ASSET && acc.type !== AccountType.LIABILITY && !acc.isCashOrBank;
 }
 
-function validateInstallmentInterestFields(params: {
-  numericAmount: number;
-  installmentsCount: number;
-  withInterest: boolean;
-  interestInputMode: 'PMT' | 'RATE';
-  totalInstallmentAmount: number | string;
-  annualRateInput: string;
-}): string | null {
-  if (!params.withInterest) return null;
-  if (params.interestInputMode === 'PMT') {
-    const totInst = Number(params.totalInstallmentAmount);
-    const avgCap = params.numericAmount / params.installmentsCount;
-    if (!params.totalInstallmentAmount || isNaN(totInst) || totInst <= 0) {
-      return 'Ingresa el valor de cuota aprox.';
-    }
-    if (params.numericAmount > 0 && totInst + CREDIT_CARD_BALANCE_TOLERANCE < avgCap) {
-      return 'La cuota con interés no puede ser menor al capital por cuota';
-    }
-    return null;
+function validateInstallmentPlanReady(params: { unifiedPlan: UnifiedPlanResult }): string | null {
+  if (!params.unifiedPlan.ready) {
+    return params.unifiedPlan.warning ?? 'Completá los datos del plan de cuotas.';
   }
-  const rateNum = Number(params.annualRateInput || 0);
-  if (isNaN(rateNum) || rateNum < 0) {
-    return 'La tasa anual no puede ser negativa';
+  if (params.unifiedPlan.rows.some((r) => r.principal <= 0)) {
+    return 'El capital de cada cuota debe ser mayor a 0.';
   }
   return null;
 }
@@ -187,29 +170,13 @@ function buildInstallmentPlanRequest(params: {
   decimals: number;
   installmentsCount: number;
   effectiveFirstPeriod: string;
-  defaultClosingDay: number;
-  defaultDueDay: number;
   withInterest: boolean;
   interestInputMode: 'PMT' | 'RATE';
   annualRateInput: string;
-  totalInstallmentAmount: number | string;
-  chargeRules?: PlanChargeRule[];
+  chargeRules: PlanChargeRule[];
+  unifiedPlan: UnifiedPlanResult;
 }): CreateCreditCardInstallmentPlanRequest {
-  const effectiveRules = params.chargeRules ?? [];
-  const computedPlan = buildCreditCardInstallmentSchedule({
-    installmentsCount: params.installmentsCount,
-    startInstallmentNumber: 1,
-    firstStatementPeriod: params.effectiveFirstPeriod,
-    defaultClosingDay: params.defaultClosingDay,
-    defaultDueDay: params.defaultDueDay,
-    decimalPlaces: params.decimals,
-    baseInput: 'CAPITAL',
-    capitalAmount: roundCreditCardMoney(params.numericAmount, params.decimals),
-    hasInterest: params.withInterest,
-    extraKnowledge: params.withInterest ? params.interestInputMode : undefined,
-    annualRate: Number(params.annualRateInput || 0),
-    installmentAmount: Number(params.totalInstallmentAmount || 0),
-  });
+  const { unifiedPlan, chargeRules: effectiveRules } = params;
   return {
     description: params.description.trim(),
     purchaseDate: params.accountingDate,
@@ -220,7 +187,7 @@ function buildInstallmentPlanRequest(params: {
     installmentsCount: params.installmentsCount,
     firstStatementPeriod: params.effectiveFirstPeriod,
     withInterest: params.withInterest,
-    annualRate: computedPlan.impliedAnnualRate ?? Number(params.annualRateInput || 0),
+    annualRate: unifiedPlan.rate,
     isEstimated:
       !params.withInterest || (params.interestInputMode === 'RATE' && !params.annualRateInput),
     chargeRules: effectiveRules.map((c, idx) => ({
@@ -248,12 +215,12 @@ function buildInstallmentPlanRequest(params: {
     interestAmountPerInstallment: 0,
     isPreexisting: false,
     reclassifyFromOpeningBalance: false,
-    installments: computedPlan.rows.map((r) => ({
-      installmentNumber: r.installmentNumber,
-      targetStatementPeriod: r.targetStatementPeriod,
-      principalAmount: r.principalAmount,
-      interestAmount: r.interestAmount,
-      charges: {},
+    installments: unifiedPlan.rows.map((r, idx) => ({
+      installmentNumber: idx + 1,
+      targetStatementPeriod: addMonthsToPeriod(params.effectiveFirstPeriod, idx),
+      principalAmount: r.principal,
+      interestAmount: r.interest,
+      charges: { ...r.charges },
       manualOverrides: [],
     })),
   };
@@ -266,12 +233,12 @@ interface CreditCardInstallmentsPanelProps {
   isZeroDecimal: boolean;
   accounts: AccountOption[];
   baseCurrency: CurrencyInfo;
-  numericCapital: number;
   installmentsCount: number;
   setInstallmentsCount: (n: number) => void;
   firstStatementPeriod: string;
   setFirstStatementPeriod: (p: string) => void;
-  upcomingCardPeriods: { period: string; label: string }[];
+  statementOptions: UnifiedStatementOption[];
+  unifiedPlan: UnifiedPlanResult;
   withInterest: boolean;
   setWithInterest: (v: boolean) => void;
   interestInputMode: 'PMT' | 'RATE';
@@ -284,7 +251,6 @@ interface CreditCardInstallmentsPanelProps {
   setInterestExpenseAccountId: (id: string) => void;
   chargeRules: PlanChargeRule[];
   setChargeRules: React.Dispatch<React.SetStateAction<PlanChargeRule[]>>;
-  computedSchedule: ReturnType<typeof buildCreditCardInstallmentSchedule> | null;
   showInstallmentPreview: boolean;
   setShowInstallmentPreview: React.Dispatch<React.SetStateAction<boolean>>;
   errors: Record<string, string>;
@@ -298,12 +264,12 @@ function CreditCardInstallmentsPanel({
   isZeroDecimal,
   accounts,
   baseCurrency,
-  numericCapital,
   installmentsCount,
   setInstallmentsCount,
   firstStatementPeriod,
   setFirstStatementPeriod,
-  upcomingCardPeriods,
+  statementOptions,
+  unifiedPlan,
   withInterest,
   setWithInterest,
   interestInputMode,
@@ -316,60 +282,13 @@ function CreditCardInstallmentsPanel({
   setInterestExpenseAccountId,
   chargeRules,
   setChargeRules,
-  computedSchedule,
   showInstallmentPreview,
   setShowInstallmentPreview,
   errors,
   clearFieldError,
 }: CreditCardInstallmentsPanelProps) {
-  const statementOptions = useMemo<UnifiedStatementOption[]>(
-    () =>
-      upcomingCardPeriods.map((opt) => {
-        const dates = computeCycleDatesForPeriod(
-          opt.period,
-          selectedCreditCard?.defaultClosingDay ?? 20,
-          selectedCreditCard?.defaultDueDay ?? 5,
-        );
-        return {
-          period: opt.period,
-          label: opt.label,
-          closingDate: dates.closingDate,
-          dueDate: dates.dueDate,
-          isClosed: false,
-        };
-      }),
-    [upcomingCardPeriods, selectedCreditCard?.defaultClosingDay, selectedCreditCard?.defaultDueDay],
-  );
-
-  const firstDue =
-    statementOptions.find((s) => s.period === firstStatementPeriod)?.dueDate ??
-    statementOptions[0]?.dueDate ??
-    `${firstStatementPeriod}-05`;
-
-  const unifiedPlan = useMemo(
-    () =>
-      buildUnifiedPlan({
-        count: Math.max(1, installmentsCount),
-        capital: numericCapital,
-        pmt: Number(totalInstallmentAmount || 0),
-        rate: Number(annualRateInput || 0),
-        solve: withInterest && interestInputMode === 'PMT' ? 'rate' : 'pmt',
-        charges: chargeRules,
-        firstDue,
-        decimalPlaces: activeDecimalPlaces,
-      }),
-    [
-      installmentsCount,
-      numericCapital,
-      totalInstallmentAmount,
-      annualRateInput,
-      withInterest,
-      interestInputMode,
-      chargeRules,
-      firstDue,
-      activeDecimalPlaces,
-    ],
-  );
+  const [countDraft, setCountDraft] = useState<string | null>(null);
+  const effectiveFirstPeriod = firstStatementPeriod || statementOptions[0]?.period || '';
 
   const unifiedSummary = useMemo(
     () =>
@@ -443,11 +362,25 @@ function CreditCardInstallmentsPanel({
               min={1}
               max={60}
               aria-label="Cantidad personalizada de cuotas"
-              value={installmentsCount}
+              value={countDraft !== null ? countDraft : installmentsCount}
+              onFocus={() => setCountDraft(String(installmentsCount))}
               onChange={(e) => {
-                const val = Math.min(60, Math.max(1, Math.floor(Number(e.target.value) || 1)));
-                setInstallmentsCount(val);
-                clearFieldError('installmentsCount');
+                const raw = e.target.value;
+                setCountDraft(raw);
+                if (raw !== '') {
+                  const n = Math.floor(Number(raw));
+                  if (Number.isFinite(n) && n >= 1) {
+                    setInstallmentsCount(Math.min(60, n));
+                    clearFieldError('installmentsCount');
+                  }
+                }
+              }}
+              onBlur={() => {
+                const n = Math.floor(Number(countDraft));
+                if (countDraft !== null && countDraft !== '' && Number.isFinite(n) && n >= 1) {
+                  setInstallmentsCount(Math.min(60, n));
+                }
+                setCountDraft(null);
               }}
               className="w-20 min-h-11 rounded-lg border border-border bg-card px-2.5 py-2 text-xs font-semibold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
@@ -477,8 +410,10 @@ function CreditCardInstallmentsPanel({
                   decimalPlaces={activeDecimalPlaces}
                   value={shownPmt}
                   onValueChange={(raw) => {
-                    setWithInterest(raw !== '');
-                    setInterestInputMode('PMT');
+                    if (raw !== '') {
+                      setWithInterest(true);
+                      setInterestInputMode('PMT');
+                    }
                     setTotalInstallmentAmount(raw);
                     clearFieldError('installmentInterest');
                   }}
@@ -538,7 +473,7 @@ function CreditCardInstallmentsPanel({
             estimated={!withInterest}
           />
 
-          {computedSchedule && computedSchedule.rows.length > 0 && (
+          {unifiedPlan.ready && unifiedPlan.rows.length > 0 && (
             <div className="space-y-2">
               <button
                 type="button"
@@ -549,17 +484,14 @@ function CreditCardInstallmentsPanel({
               </button>
               {showInstallmentPreview && (
                 <div className="rounded-lg bg-card border border-border p-3 text-xs space-y-1 max-h-40 overflow-y-auto">
-                  {computedSchedule.rows.map((r) => (
-                    <div
-                      key={r.installmentNumber}
-                      className="flex items-center justify-between tabular-nums"
-                    >
+                  {unifiedPlan.rows.map((r, idx) => (
+                    <div key={idx + 1} className="flex items-center justify-between tabular-nums">
                       <span>
-                        #{r.installmentNumber} ·{' '}
-                        {formatStatementPeriodLabel(r.targetStatementPeriod)}
+                        #{idx + 1} ·{' '}
+                        {formatStatementPeriodLabel(addMonthsToPeriod(effectiveFirstPeriod, idx))}
                       </span>
                       <span className="font-semibold text-foreground">
-                        {formatCurrency(r.totalAmount, activeCurrency)}
+                        {formatCurrency(getUnifiedRowTotal(r, activeDecimalPlaces), activeCurrency)}
                       </span>
                     </div>
                   ))}
@@ -864,6 +796,57 @@ export function QuickTransactionForm({
     }
   }, [accounts, interestExpenseAccountId]);
 
+  const { decimalPlaces: activeDecimalPlaces } = resolveCurrencyInfo(activeCurrency);
+  const numericAmountValue = Number(amount) || 0;
+  const statementOptions = useMemo<UnifiedStatementOption[]>(
+    () =>
+      upcomingCardPeriods.map((opt) => {
+        const dates = computeCycleDatesForPeriod(
+          opt.period,
+          selectedCreditCard?.defaultClosingDay ?? 20,
+          selectedCreditCard?.defaultDueDay ?? 5,
+        );
+        return {
+          period: opt.period,
+          label: opt.label,
+          closingDate: dates.closingDate,
+          dueDate: dates.dueDate,
+          isClosed: false,
+        };
+      }),
+    [upcomingCardPeriods, selectedCreditCard?.defaultClosingDay, selectedCreditCard?.defaultDueDay],
+  );
+  const effectiveFirstPeriod =
+    firstStatementPeriod || upcomingCardPeriods[0]?.period || accountingDate.substring(0, 7);
+  const firstDue =
+    statementOptions.find((s) => s.period === effectiveFirstPeriod)?.dueDate ??
+    statementOptions[0]?.dueDate ??
+    `${effectiveFirstPeriod}-05`;
+  const unifiedPlan = useMemo(
+    () =>
+      buildUnifiedPlan({
+        count: Math.max(1, installmentsCount),
+        capital: roundCreditCardMoney(numericAmountValue, activeDecimalPlaces),
+        pmt: Number(totalInstallmentAmount || 0),
+        rate: Number(annualRateInput || 0),
+        solve: withInterest && interestInputMode === 'PMT' ? 'rate' : 'pmt',
+        charges: chargeRules,
+        firstDue,
+        decimalPlaces: activeDecimalPlaces,
+      }),
+    [
+      installmentsCount,
+      numericAmountValue,
+      activeDecimalPlaces,
+      totalInstallmentAmount,
+      annualRateInput,
+      withInterest,
+      interestInputMode,
+      chargeRules,
+      firstDue,
+    ],
+  );
+
   const validateForm = useCallback((): boolean => {
     const newErrors: Record<string, string> = {};
 
@@ -897,14 +880,7 @@ export function QuickTransactionForm({
       if (!Number.isInteger(installmentsCount) || installmentsCount < 2) {
         newErrors.installmentsCount = 'La cantidad de cuotas debe ser mayor o igual a 2';
       }
-      const interestErr = validateInstallmentInterestFields({
-        numericAmount,
-        installmentsCount,
-        withInterest,
-        interestInputMode,
-        totalInstallmentAmount,
-        annualRateInput,
-      });
+      const interestErr = validateInstallmentPlanReady({ unifiedPlan });
       if (interestErr) {
         newErrors.installmentInterest = interestErr;
       }
@@ -921,10 +897,7 @@ export function QuickTransactionForm({
     description,
     isCreditCardExpense,
     installmentsCount,
-    withInterest,
-    interestInputMode,
-    totalInstallmentAmount,
-    annualRateInput,
+    unifiedPlan,
   ]);
 
   const handleSubmit = useCallback(
@@ -955,16 +928,14 @@ export function QuickTransactionForm({
           secondaryAccountId,
           interestExpenseAccountId,
           numericAmount,
-          decimals: activeCurrency?.decimalPlaces ?? 0,
+          decimals: activeDecimalPlaces,
           installmentsCount,
           effectiveFirstPeriod,
-          defaultClosingDay: selectedCreditCard?.defaultClosingDay ?? 20,
-          defaultDueDay: selectedCreditCard?.defaultDueDay ?? 5,
           withInterest,
           interestInputMode,
           annualRateInput,
-          totalInstallmentAmount,
           chargeRules,
+          unifiedPlan,
         });
 
         setIsSubmitting(true);
@@ -1040,7 +1011,7 @@ export function QuickTransactionForm({
       installmentsCount,
       resolvedCardId,
       onSubmitInstallmentPlan,
-      activeCurrency,
+      activeDecimalPlaces,
       description,
       accountingDate,
       secondaryAccountId,
@@ -1050,8 +1021,8 @@ export function QuickTransactionForm({
       upcomingCardPeriods,
       interestInputMode,
       annualRateInput,
-      totalInstallmentAmount,
-      selectedCreditCard,
+      chargeRules,
+      unifiedPlan,
       primaryAccount,
       secondaryAccount,
       operationType,
@@ -1072,50 +1043,14 @@ export function QuickTransactionForm({
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, [handleSubmit]);
 
-  const { decimalPlaces: activeDecimalPlaces } = resolveCurrencyInfo(activeCurrency);
   const isZeroDecimal = activeDecimalPlaces === 0;
   const primaryConfig = getPrimaryConfig();
   const secondaryConfig = getSecondaryConfig();
-  const numericAmountValue = Number(amount) || 0;
   const { showCrossCurrencyHint, convertedPreviewAmount } = computeCrossCurrencyPreview(
     numericAmountValue,
     primaryAccount,
     secondaryAccount,
   );
-
-  const computedSchedule = useMemo(() => {
-    if (installmentsCount <= 1 || numericAmountValue <= 0) {
-      return null;
-    }
-    const decimals = activeCurrency?.decimalPlaces ?? 0;
-    return buildCreditCardInstallmentSchedule({
-      installmentsCount,
-      startInstallmentNumber: 1,
-      firstStatementPeriod:
-        firstStatementPeriod || upcomingCardPeriods[0]?.period || accountingDate.substring(0, 7),
-      defaultClosingDay: selectedCreditCard?.defaultClosingDay ?? 20,
-      defaultDueDay: selectedCreditCard?.defaultDueDay ?? 5,
-      decimalPlaces: decimals,
-      baseInput: 'CAPITAL',
-      capitalAmount: roundCreditCardMoney(numericAmountValue, decimals),
-      hasInterest: withInterest,
-      extraKnowledge: withInterest ? interestInputMode : undefined,
-      annualRate: Number(annualRateInput || 0),
-      installmentAmount: Number(totalInstallmentAmount || 0),
-    });
-  }, [
-    installmentsCount,
-    numericAmountValue,
-    activeCurrency?.decimalPlaces,
-    firstStatementPeriod,
-    upcomingCardPeriods,
-    accountingDate,
-    selectedCreditCard,
-    withInterest,
-    interestInputMode,
-    annualRateInput,
-    totalInstallmentAmount,
-  ]);
 
   return (
     <form
@@ -1353,12 +1288,12 @@ export function QuickTransactionForm({
             isZeroDecimal={isZeroDecimal}
             accounts={accounts}
             baseCurrency={baseCurrency}
-            numericCapital={numericAmountValue}
             installmentsCount={installmentsCount}
             setInstallmentsCount={setInstallmentsCount}
             firstStatementPeriod={firstStatementPeriod}
             setFirstStatementPeriod={setFirstStatementPeriod}
-            upcomingCardPeriods={upcomingCardPeriods}
+            statementOptions={statementOptions}
+            unifiedPlan={unifiedPlan}
             withInterest={withInterest}
             setWithInterest={setWithInterest}
             interestInputMode={interestInputMode}
@@ -1371,7 +1306,6 @@ export function QuickTransactionForm({
             setInterestExpenseAccountId={setInterestExpenseAccountId}
             chargeRules={chargeRules}
             setChargeRules={setChargeRules}
-            computedSchedule={computedSchedule}
             showInstallmentPreview={showInstallmentPreview}
             setShowInstallmentPreview={setShowInstallmentPreview}
             errors={errors}

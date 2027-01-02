@@ -75,8 +75,22 @@ export default function InstallmentPlanDetailPage() {
     );
   }
 
+  const planKey = [
+    plan.id,
+    plan.status,
+    plan.description,
+    plan.totalCapital,
+    plan.annualRate ?? 0,
+    plan.isEstimated ? 1 : 0,
+    plan.chargeRules?.length ?? 0,
+    (plan.installments ?? [])
+      .map((i) => `${i.id}:${i.principalAmount}:${i.interestAmount}:${i.isLocked ? 1 : 0}`)
+      .join(','),
+  ].join('|');
+
   return (
     <InstallmentPlanDetailWorkspace
+      key={planKey}
       detail={detail}
       plan={plan}
       accounts={accounts}

@@ -4,8 +4,8 @@ stage: impl
 schema_version: 1
 status: ready
 author_agent: implementer
-updated_at: '2027-01-02T02:41:00Z'
-iteration: 4
+updated_at: '2027-01-02T02:51:00Z'
+iteration: 5
 ---
 
 # Resumen de Implementación: Calculadora unificada de cuotas para préstamos y compras en cuotas de tarjetas
@@ -65,15 +65,24 @@ Se resolvieron todos los hallazgos `blocker` y `major` (más `nit` puntuales) re
 - **Spec blocker 2 (`InstallmentPlanDetailWorkspace` `REQ-25`):** Migrado a `UnifiedPlanCalculator` preservando `chargeRules`, `annualRate`, `isEstimated`, `calculatorMeta`, `charges`, `manualOverrides` y `allowCapitalCorrection`.
 - **Spec major 5, 6, 7, 9 y Standards nit 6/7:** `Fecha de compra` con sugerencia de extracto en `CreditCardInstallmentWizard`, `resolveNextSolveLever` al limpiar tasa sin dejar 3 palancas en `Auto`, borradores locales en `PlanScheduleTable`/`InstallmentRowSheet`/`UnifiedPlanCalculator` (permite vacío mientras enfocado), `onStartEdit` (`onSaveUndoSnapshot`) en focus con ícono `Pencil` en celdas editadas, `sanitizeDecimalDraft` compartido en `shared/src/plan-calculator.ts` y tope de `solveAnnualRate` en `999.99%`.
 
+## Revisión Ciclo 2 — Correcciones Aplicadas
+
+Se resolvieron todos los hallazgos `blocker` y `major` (más 3 `nit` puntuales) de `04-review.md` (ciclo 2):
+
+- **Standards blocker 1 / Spec blocker 1 (`QuickTransactionForm.tsx`):** Eliminada la ruta duplicada `buildCreditCardInstallmentSchedule` y `validateInstallmentInterestFields`. Una única llamada `useMemo(buildUnifiedPlan)` en el componente padre ahora alimenta validación, `PlanSummaryCard`, vista previa `Ver cuotas` (`getUnifiedRowTotal`) y `buildInstallmentPlanRequest` (incluyendo `annualRate`, `isEstimated`, `chargeRules` y `installments[].charges`). Se agregaron `chargeRules` y `unifiedPlan` a las dependencias de `handleSubmit`, se añadió borrador local `countDraft` para la cantidad personalizada de cuotas (sin clamp `|| 1` al borrar) y se dejó de apagar `withInterest` al limpiar la cuota mensual.
+- **Standards major 2 (`InstallmentPlanDetailWorkspace` estado tras mutación):** `frontend/src/app/credit-cards/[id]/installments/[planId]/page.tsx` ahora pasa una `key` derivada de la versión/snapshot del plan para re-sincronizar `useUnifiedPlanState` tras guardar cambios o cancelar cuotas pendientes vía `onUpdated`.
+- **Standards major 3 / Spec major 2 (`CreditCardInstallmentWizard.tsx` extractos cerrados):** `visibleStatementOptions` filtra `!s.isClosed` cuando `calc.state.isNew === true`, el emparejamiento por `eventDate` solo considera extractos abiertos y al cambiar de `En curso` a `Compra nueva` se reubica al primer extracto abierto si el actual estaba cerrado.
+- **Standards nit 4 (`credit-card-payment-plan-builder.helper.ts` y `delete-installment-plan.use-case.ts`):** Movido `import { collectInstallmentPostedTxIds }` al bloque superior de imports.
+- **Standards nit 6 (`CreditCardInstallmentWizard.tsx`):** Eliminado estado duplicado `selectedStatementPeriod`; `selectedDueDate` se deriva de `calc.state.statementPeriod`.
+- **Standards nit 7 / Spec nit 4 (`PlanScheduleTable.tsx`):** `onStartEdit` (snapshot de deshacer) ahora se dispara perezosamente en el primer cambio real dentro de la sesión de foco en vez de en `onFocus`.
+
 ## Evidencia de Validación
 
-- `npm run shared:build`: **PASS**
 - `npm run type-check`: **PASS** (`shared`, `backend`, `frontend` con 0 errores).
 - `npm run lint`: **PASS** (0 errores, 0 warnings en todo el monorepo).
 - `npm run check:guardrails`: **PASS** (0 violaciones).
-- `npm run check:duplication`: **PASS** (`< 2%`).
+- `npm run check:duplication`: **PASS** (`1.12%` < `2%`, 54 clones).
 - `npm run check:dead-code`: **PASS** (0 issues en `knip`).
-- `npm test --workspace=shared -- --coverage`: **PASS** (`7/7` suites, `79/79` tests, `94.54%` S / `81.54%` B / `98.7%` F / `96.38%` L) + `plan-calculator.spec.ts` (`12/12`, incluye `sanitizeDecimalDraft`).
-- `npm run test:unit --workspace=backend -- --coverage`: **PASS** (`145/145` suites, `730/730` tests, umbrales globales y de dominio/calculadores en verde, incluyendo `credit-card-statement-calculator.ts`).
-- `npm test --workspace=frontend -- --coverage`: **PASS** (3 tests legados actualizados a CW-001: `QuickTransactionForm.test.tsx`, `CreditCardsUI.test.tsx`, `CreditCardWorkspacesCoverage.test.tsx`).
-- **Base aislada `sistema_contable_cw001`:** `npm run test:e2e --workspace=backend -- test/credit-cards/e2e/credit-cards-spec-03b.e2e-spec.ts` ejecutó `11/11` suites E2E, `32/32` tests **PASS**. Migraciones `up/down/up` y seeds verificados previamente sin `db:reset`/`db:drop`.
+- Frontend dirigido: `QuickTransactionForm.test.tsx` (`24/24`, incluye persistencia de `chargeRules` e `installments[].charges`), `CreditCardsUI.test.tsx` (`16/16`, incluye exclusión de `closedOpeningStatement` en `NEW_PURCHASE`), `CreditCardWorkspacesCoverage.test.tsx` y `UnifiedPlanCalculator.test.tsx` (**PASS**).
+- Backend dirigido: `credit-card-payment-plan-builder.helper.spec.ts` y `delete-installment-plan.use-case.spec.ts` (`5/5` **PASS**).
+- **Base aislada `sistema_contable_cw001`:** sin cambios de esquema/migraciones en ciclo 2; suite E2E `11/11` (`32/32`) y migraciones `up/down/up` + seeds verificadas previamente.
