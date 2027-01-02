@@ -222,7 +222,9 @@ export class CreateLoanUseCase {
             dueDate: row.dueDate,
             principalAmount: roundMoney(Number(row.principalAmount), decimals),
             chargesJson: mappedCharges,
-            manualOverridesJson: Array.isArray(row.manualOverrides) ? row.manualOverrides : [],
+            manualOverridesJson: Array.isArray(row.manualOverrides)
+              ? row.manualOverrides.map((key) => clientKeyToColId.get(key) ?? key)
+              : [],
           };
         });
 

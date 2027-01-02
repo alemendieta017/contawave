@@ -933,7 +933,7 @@ describe('UpdateLoanPlanUseCase', () => {
 
     expect(ctx.loanRepository.saveInstallments).toHaveBeenCalledWith([
       expect.objectContaining({
-        chargesJson: { [newColId]: 40000 },
+        chargesJson: expect.objectContaining({ [newColId]: 40000 }),
         manualOverridesJson: [newColId, 'date'],
       }),
     ]);

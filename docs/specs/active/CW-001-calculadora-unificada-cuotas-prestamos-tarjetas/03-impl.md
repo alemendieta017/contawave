@@ -4,8 +4,8 @@ stage: impl
 schema_version: 1
 status: ready
 author_agent: implementer
-updated_at: '2027-01-02T02:51:00Z'
-iteration: 5
+updated_at: '2027-01-02T03:20:00Z'
+iteration: 6
 ---
 
 # Resumen de Implementación: Calculadora unificada de cuotas para préstamos y compras en cuotas de tarjetas
@@ -75,6 +75,12 @@ Se resolvieron todos los hallazgos `blocker` y `major` (más 3 `nit` puntuales) 
 - **Standards nit 4 (`credit-card-payment-plan-builder.helper.ts` y `delete-installment-plan.use-case.ts`):** Movido `import { collectInstallmentPostedTxIds }` al bloque superior de imports.
 - **Standards nit 6 (`CreditCardInstallmentWizard.tsx`):** Eliminado estado duplicado `selectedStatementPeriod`; `selectedDueDate` se deriva de `calc.state.statementPeriod`.
 - **Standards nit 7 / Spec nit 4 (`PlanScheduleTable.tsx`):** `onStartEdit` (snapshot de deshacer) ahora se dispara perezosamente en el primer cambio real dentro de la sesión de foco en vez de en `onFocus`.
+
+## Corrección QA Ciclo 1 (`AC-06` / `INV-02`)
+
+- **Defecto #1 (`blocker`):** En `backend/src/loans/application/use-cases/create-loan.use-case.ts` y `backend/src/loans/application/use-cases/update-loan-plan.use-case.ts`, `manualOverridesJson` ahora remapea cada entrada mediante `clientKeyToColId.get(key) ?? key` para que los overrides manuales de cargos custom recién creados persistan con el UUID de `loan_charge_columns` y se restauren al reabrir `/loans/[id]/edit`.
+- Verificado en `backend/src/loans/application/mappers/loan.mapper.ts` y `infrastructure/persistence/mappers/loan.mapper.ts` que lectura y escritura preservan `manualOverrides` sin transformación adicional.
+- Ajustada la aserción de `chargesJson` en `backend/test/loans/application/use-cases/update-loan-plan.use-case.spec.ts` (`expect.objectContaining({ [newColId]: 40000 })`) porque el harness existente agrega las 2 columnas previas con valor `0`.
 
 ## Evidencia de Validación
 

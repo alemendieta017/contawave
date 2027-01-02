@@ -438,7 +438,7 @@ export class UpdateLoanPlanUseCase {
         principalAmount: newPrincipal,
         chargesJson: mappedCharges,
         manualOverridesJson: Array.isArray(rowInput.manualOverrides)
-          ? rowInput.manualOverrides
+          ? rowInput.manualOverrides.map((key) => clientKeyToColId.get(key) ?? key)
           : (existingInfo?.entity.manualOverridesJson ?? []),
       },
     };
