@@ -129,8 +129,8 @@ function NewInstallmentPlanContent() {
 
   if (loading) {
     return (
-      <div className="max-w-6xl mx-auto p-4 md:p-8 space-y-6 animate-pulse">
-        <div className="h-8 w-64 rounded-lg bg-muted" />
+      <div className="space-y-4 animate-pulse">
+        <div className="h-11 w-64 rounded-lg bg-muted" />
         <div className="h-96 rounded-xl bg-muted border border-border" />
       </div>
     );
@@ -138,14 +138,19 @@ function NewInstallmentPlanContent() {
 
   if (!detail) {
     return (
-      <div className="max-w-4xl mx-auto p-6 space-y-4">
-        <Link
-          href={cardId ? `/credit-cards/${cardId}?tab=installments` : '/credit-cards'}
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Volver a Cuotas</span>
-        </Link>
+      <div className="max-w-2xl space-y-4">
+        <div className="flex items-center gap-3">
+          <Link
+            href={cardId ? `/credit-cards/${cardId}?tab=installments` : '/credit-cards'}
+            aria-label="Volver a Cuotas"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+            Agregar compra en cuotas
+          </h1>
+        </div>
         <div className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 p-4 text-sm text-rose-700 dark:text-rose-300">
           {error || 'Tarjeta de crédito no encontrada.'}
         </div>
@@ -156,21 +161,23 @@ function NewInstallmentPlanContent() {
   const { card, cycles } = detail;
 
   return (
-    <div className="max-w-6xl mx-auto p-4 md:p-8 space-y-6">
-      <div className="space-y-1">
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
         <Link
           href={`/credit-cards/${card.id}?tab=installments`}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
+          aria-label="Volver a Cuotas"
+          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Volver a Cuotas</span>
+          <ArrowLeft className="h-4 w-4" />
         </Link>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-          Agregar compra en cuotas
-        </h1>
-        <p className="text-xs text-muted-foreground">
-          {card.name} · {card.currencyCode}
-        </p>
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+            Agregar compra en cuotas
+          </h1>
+          <p className="truncate text-xs text-muted-foreground">
+            {card.name} · {card.currencyCode}
+          </p>
+        </div>
       </div>
 
       {error && (
@@ -205,8 +212,8 @@ export default function NewInstallmentPlanPage() {
   return (
     <Suspense
       fallback={
-        <div className="max-w-6xl mx-auto p-4 md:p-8 space-y-6 animate-pulse">
-          <div className="h-8 w-64 rounded-lg bg-muted" />
+        <div className="space-y-4 animate-pulse">
+          <div className="h-11 w-64 rounded-lg bg-muted" />
           <div className="h-96 rounded-xl bg-muted border border-border" />
         </div>
       }

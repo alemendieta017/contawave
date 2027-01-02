@@ -4,8 +4,8 @@ stage: impl
 schema_version: 1
 status: ready
 author_agent: implementer
-updated_at: '2027-01-02T04:36:00Z'
-iteration: 8
+updated_at: '2027-01-02T04:42:00Z'
+iteration: 9
 ---
 
 # Resumen de Implementación: Calculadora unificada de cuotas para préstamos y compras en cuotas de tarjetas
@@ -97,6 +97,12 @@ Se aplicaron las 3 mejoras solicitadas tras la segunda revisión en vivo en nave
 1. **`InstallmentRowSheet` con `Cancelar` / `Guardar`:** Ahora mantiene borrador local (`localValues`, `localDate`, `drafts`, `resetRequested`) sin mutar la fila padre ni crear snapshot de deshacer mientras el usuario escribe, actualizando el total del encabezado en vivo. Pie con `Cancelar` (descarta), `Automático` (reset local confirmable con `Guardar` o reversible con `Cancelar`) y `Guardar` (aplica cambios/reset guardando snapshot de undo una sola vez). Soporta `Escape` y click en backdrop para cancelar.
 2. **Segmented control móvil `Datos` / `Plan (N)` abajo en `UnifiedPlanCalculator`:** Se removió de la parte superior en móvil y se ubicó como barra inferior sticky solo en móvil (`sticky bottom-2 z-20 lg:hidden`) dentro de un contenedor `rounded-xl border border-border bg-card/95 p-1.5 shadow-lg backdrop-blur`, separado del selector `Situación` y sin tapar el botón principal de guardar.
 3. **`PlanSummaryCard` más limpia y visual:** Rediseñada con tokens de marca (`rounded-xl bg-brand-gradient text-white shadow-brand-glow`, `font-bold tracking-tight tabular-nums`, cero brackets arbitrarios): fila superior compacta (`Capital pendiente` + pill discreta `Estimado` + monto grande + delta a la izquierda; `N × cuota` y `mes inicio – mes fin` a la derecha) y franja inferior en mini-grid (`grid-cols-2`, o `grid-cols-3` con `Cargos` cuando `chargesTotal > 0`) para `Total a pagar`, `Interés` y `Cargos`.
+
+## Ajuste Layout Ancho Completo `/credit-cards/[id]/installments/new`
+
+- Alineado `frontend/src/app/credit-cards/[id]/installments/new/page.tsx` al mismo patrón de layout que `LoanPlanForm` (`/loans/new`): eliminada la restricción `max-w-6xl mx-auto p-4 md:p-8` en estado cargado, skeleton y fallback de `Suspense`, usando `space-y-4` directo dentro de `MainLayout` (`max-w-screen-2xl`).
+- Encabezado compactado a una sola fila (`flex items-center gap-3`) con botón cuadrado `ArrowLeft` (`min-h-11 min-w-11`, `aria-label="Volver a Cuotas"`) y `h1` inline (`text-xl font-bold tracking-tight sm:text-2xl`) más subtítulo compacto `<card.name> · <currencyCode>`.
+- Estado de error/no encontrada con el mismo encabezado compacto y `max-w-2xl`.
 
 ## Evidencia de Validación
 
