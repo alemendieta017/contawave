@@ -178,7 +178,7 @@ export interface CreditCardOnboardingFormProps {
 
 function getPlanSamplePmt(item: PreexistingInstallmentInput): number {
   if (item.installments && item.installments.length > 0) {
-    return item.installments[0].principalAmount + item.installments[0].interestAmount;
+    return item.installments[0].principalAmount + (item.installments[0].interestAmount ?? 0);
   }
   return item.principalPerInstallment ?? 0;
 }
@@ -527,7 +527,8 @@ export function CreditCardOnboardingForm({
                   Math.max(1, plan.installmentsCount - plan.startInstallmentNumber + 1);
                 const samplePmt =
                   plan.installments && plan.installments.length > 0
-                    ? plan.installments[0].principalAmount + plan.installments[0].interestAmount
+                    ? plan.installments[0].principalAmount +
+                      (plan.installments[0].interestAmount ?? 0)
                     : (plan.principalPerInstallment ?? 0);
 
                 return (

@@ -266,4 +266,64 @@ describe('CreateLoanUseCase', () => {
       }),
     );
   });
+
+  it('opens NEW estimated loan against CAPITAL when skipDisbursementEntry is true', async () => {
+    const { useCase, loanRepository, systemAccountService } = buildCreateContext();
+
+    await useCase.execute(USER_ID, {
+      name: 'Préstamo Estimado',
+      openingMode: 'NEW',
+      openingDate: '2027-01-01',
+      disbursementAccountId: null,
+      defaultPaymentAccountId: null,
+      annualRate: 24,
+      isEstimated: true,
+      skipDisbursementEntry: true,
+      startInstallmentNumber: 1,
+      totalInstallmentsCount: 1,
+      chargeColumns: [
+        {
+          clientKey: 'seguro',
+          name: 'Seguro',
+          expenseAccountId: ACC_INTEREST_ID,
+          isActive: true,
+          sortOrder: 0,
+          chargeKind: 'fixed',
+          ruleValue: 25000,
+          includedInPayment: true,
+        },
+      ],
+      installments: [
+        {
+          installmentNumber: 1,
+          dueDate: '2027-02-01',
+          principalAmount: 825000,
+          charges: { seguro: 25000 },
+          manualOverrides: ['seguro'],
+        },
+      ],
+    });
+
+    expect(systemAccountService.getOrCreateSystemAccount).toHaveBeenCalledWith(USER_ID, 'CAPITAL');
+    expect(systemAccountService.postDoubleEntry).toHaveBeenCalledWith(
+      USER_ID,
+      expect.objectContaining({
+        debitAccountId: ACC_CAPITAL_ID,
+        creditAccountId: ACC_LIABILITY_ID,
+        description: expect.stringContaining('Apertura estimada'),
+      }),
+    );
+    expect(loanRepository.createLoan).toHaveBeenCalledWith(
+      expect.objectContaining({
+        isEstimated: true,
+      }),
+    );
+    expect(loanRepository.saveChargeColumn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        chargeKind: 'fixed',
+        ruleValue: 25000,
+        includedInPayment: true,
+      }),
+    );
+  });
 });

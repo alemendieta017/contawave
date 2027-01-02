@@ -4,7 +4,9 @@ import {
   CreditCardInstallmentInterestPostingState,
   CreditCardInstallmentPlanStatus,
   CreditCardInstallmentStatus,
+  CreditCardPlanChargeRuleDto,
   CreditCardStatus,
+  PlanCalculatorMeta,
   SystemRole,
   TransactionOriginModule,
 } from '@sistema-contable/shared';
@@ -51,6 +53,9 @@ export interface CreditCardInstallment {
   interestAmount: number;
   interestTransactionId: string | null;
   interestPostingState: CreditCardInstallmentInterestPostingState;
+  chargesJson?: Record<string, number>;
+  manualOverridesJson?: string[];
+  chargesTransactionIdsJson?: Record<string, string>;
   status: CreditCardInstallmentStatus;
 }
 
@@ -68,6 +73,10 @@ export interface CreditCardInstallmentPlan {
   startInstallmentNumber: number;
   installmentsCount: number;
   withInterest: boolean;
+  annualRate?: number;
+  isEstimated?: boolean;
+  chargeRulesJson?: CreditCardPlanChargeRuleDto[];
+  calculatorMetaJson?: PlanCalculatorMeta | null;
   isPreexisting: boolean;
   status: CreditCardInstallmentPlanStatus;
   terminatedAtDate: string | null;

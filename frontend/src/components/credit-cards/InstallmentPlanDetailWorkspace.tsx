@@ -156,6 +156,8 @@ function mapPendingInstallmentRows(
       originalPrincipal: roundCreditCardMoney(i.principalAmount, decimals),
       originalInterest: roundCreditCardMoney(i.interestAmount, decimals),
       originalPeriod: i.targetStatementPeriod,
+      charges: i.charges ?? {},
+      manualOverrides: i.manualOverrides ?? [],
     }));
 }
 
@@ -273,7 +275,9 @@ export function InstallmentPlanDetailWorkspace({
     currentPendingPrincipal - originalPendingPrincipal,
     decimals,
   );
-  const isCapitalBalanced = Math.abs(capitalDiff) < CREDIT_CARD_BALANCE_TOLERANCE;
+  const allowCapitalCorrection = Boolean(plan.isEstimated);
+  const isCapitalBalanced =
+    allowCapitalCorrection || Math.abs(capitalDiff) < CREDIT_CARD_BALANCE_TOLERANCE;
   const hasZeroPrincipal = rows.some((r) => r.principalAmount <= 0);
   const hasDuplicateOrClosedPeriod = useMemo(
     () => isPlanRowScheduleInvalid(rows, closedPeriods),
@@ -311,11 +315,26 @@ export function InstallmentPlanDetailWorkspace({
     try {
       const updated = await api.creditCards.updateInstallmentPlan(card.id, plan.id, {
         description: description.trim(),
+        annualRate: plan.annualRate,
+        isEstimated: plan.isEstimated,
+        chargeRules: plan.chargeRules?.map((c, idx) => ({
+          id: c.id,
+          clientKey: c.clientKey,
+          name: c.name,
+          kind: c.kind,
+          value: c.value,
+          included: c.included,
+          expenseAccountId: c.expenseAccountId,
+          sortOrder: c.sortOrder ?? idx,
+        })),
+        allowCapitalCorrection,
         pendingInstallments: rows.map((r, idx) => ({
           installmentNumber: baseNumber + idx + 1,
           targetStatementPeriod: r.targetStatementPeriod,
           principalAmount: roundCreditCardMoney(r.principalAmount, decimals),
           interestAmount: roundCreditCardMoney(r.interestAmount, decimals),
+          charges: r.charges,
+          manualOverrides: r.manualOverrides,
         })),
       });
       onUpdated(updated);
@@ -326,7 +345,20 @@ export function InstallmentPlanDetailWorkspace({
     } finally {
       setSaving(false);
     }
-  }, [canSave, card.id, plan.id, description, rows, baseNumber, decimals, onUpdated]);
+  }, [
+    canSave,
+    card.id,
+    plan.id,
+    plan.annualRate,
+    plan.isEstimated,
+    plan.chargeRules,
+    allowCapitalCorrection,
+    description,
+    rows,
+    baseNumber,
+    decimals,
+    onUpdated,
+  ]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -369,6 +401,8 @@ export function InstallmentPlanDetailWorkspace({
         originalPrincipal: r.principalAmount,
         originalInterest: r.interestAmount,
         originalPeriod: r.targetStatementPeriod,
+        charges: {},
+        manualOverrides: [],
       })),
     );
     setSavedNotice('');
@@ -406,6 +440,8 @@ export function InstallmentPlanDetailWorkspace({
         originalPrincipal: 0,
         originalInterest: 0,
         originalPeriod: nextPeriod,
+        charges: {},
+        manualOverrides: [],
       },
     ]);
   };

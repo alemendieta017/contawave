@@ -3,8 +3,8 @@
   "spec_id": "CW-001",
   "slug": "calculadora-unificada-cuotas-prestamos-tarjetas",
   "title": "Calculadora unificada de cuotas para préstamos y compras en cuotas de tarjetas",
-  "status": "PLAN_READY",
-  "current_stage": "plan",
+  "status": "IMPL_READY",
+  "current_stage": "impl",
   "base_branch": "develop",
   "feature_branch": "feature/CW-001/calculadora-unificada-cuotas-prestamos-tarjetas",
   "worktree_path": "/Users/alejandromendieta/orca/workspaces/contawave/CW-001-calculadora-unificada-cuotas-prestamos-tarjetas",
@@ -19,7 +19,7 @@
   },
   "counters": {
     "planner_attempts": 1,
-    "impl_attempts": 0,
+    "impl_attempts": 1,
     "review_cycles": 0,
     "qa_cycles": 0
   },
@@ -27,7 +27,7 @@
     "intake": "ready",
     "spec": "ready",
     "plan": "ready",
-    "impl": "pending",
+    "impl": "ready",
     "review": "pending",
     "qa": "pending"
   },
@@ -46,9 +46,22 @@
     },
     "stages": {}
   },
-  "frictions": [],
+  "frictions": [
+    {
+      "timestamp": "2027-01-02T02:15:44Z",
+      "stage": "impl",
+      "kind": "validate_fail",
+      "summary": "npm run validate failed (tail): > sistema-contable-monorepo@1.0.0 validate > npm run format:check && npm run shared:build && npm run type-check && npm run lint && npm run check:guardrails && npm run check:duplication && npm run check:dead-code && npm run test:scripts && npm test --workspace=shared -- --coverage && npm run test:unit --workspace=backend -- --coverage && npm run test:integration --wo"
+    },
+    {
+      "timestamp": "2027-01-02T02:25:37Z",
+      "stage": "impl",
+      "kind": "validate_fail",
+      "summary": "npm run validate failed (tail):     console.log       query: SELECT \"UserEntity\".\"id\" AS \"UserEntity_id\", \"UserEntity\".\"full_name\" AS \"UserEntity_full_name\", \"UserEntity\".\"email\" AS \"UserEntity_email\", \"UserEntity\".\"password_hash\" AS \"UserEntity_password_hash\", \"UserEntity\".\"google_id\" AS \"UserEntity_google_id\", \"UserEntity\".\"avatar_url\" AS \"UserEntity_avatar_url\", \"UserEntity\".\"is_onboarded\" AS \""
+    }
+  ],
   "created_at": "2027-01-02T01:37:38.003Z",
-  "updated_at": "2027-01-02T02:04:38Z",
+  "updated_at": "2027-01-02T02:28:33Z",
   "limits": {
     "max_review_cycles": 3,
     "max_qa_cycles": 3
@@ -58,17 +71,17 @@
     "worktree_selector": "path:/Users/alejandromendieta/orca/workspaces/contawave/CW-001-calculadora-unificada-cuotas-prestamos-tarjetas",
     "workers": {
       "planner": ["ctx_d919f0a512f5", "ctx_6c37cdcf4a62"],
-      "implementer": [],
+      "implementer": ["ctx_cb10df04d538", "ctx_cf064abe665e", "ctx_836db6b4022e"],
       "reviewer": [],
       "qa": []
     },
     "current": {
-      "role": "planner",
-      "task_id": "task_78762fa9d8b8",
-      "dispatch_id": "ctx_6c37cdcf4a62"
+      "role": "implementer",
+      "task_id": "task_97d81fd57d33",
+      "dispatch_id": "ctx_836db6b4022e"
     },
     "commits": {
-      "plan": "",
+      "plan": "abb26064069eee31975298bda0d454613845d592",
       "impl": "",
       "review": "",
       "qa": ""

@@ -239,3 +239,7 @@ input::-webkit-inner-spin-button {
 input[type='number'] {
   -moz-appearance: textfield;
 }
+
+.plan-table-scroll {
+  max-height: 65vh;
+}

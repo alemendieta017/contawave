@@ -33,6 +33,12 @@ interface PendingInterestCandidate {
   roundedInterest: number;
 }
 
+function hasPendingChargeInstallment(inst: CreditCardInstallment): boolean {
+  const charges = inst.chargesJson || {};
+  const postedIds = inst.chargesTransactionIdsJson || {};
+  return Object.entries(charges).some(([key, val]) => Number(val || 0) > 0 && !postedIds[key]);
+}
+
 function hasPendingInterestInstallment(card: CreditCard): boolean {
   return (card.installmentPlans || []).some(
     (plan) =>
@@ -40,8 +46,8 @@ function hasPendingInterestInstallment(card: CreditCard): boolean {
       (plan.installments || []).some(
         (inst) =>
           inst.status === 'SCHEDULED' &&
-          inst.interestPostingState === 'PENDING' &&
-          Number(inst.interestAmount || 0) > 0,
+          ((inst.interestPostingState === 'PENDING' && Number(inst.interestAmount || 0) > 0) ||
+            hasPendingChargeInstallment(inst)),
       ),
   );
 }
@@ -51,9 +57,13 @@ function collectPendingCandidates(card: CreditCard, decimals: number): PendingIn
   for (const plan of card.installmentPlans || []) {
     if (plan.status !== 'ACTIVE') continue;
     for (const inst of plan.installments || []) {
-      if (inst.status !== 'SCHEDULED' || inst.interestPostingState !== 'PENDING') continue;
-      const roundedInterest = roundCreditCardMoney(Number(inst.interestAmount || 0), decimals);
-      if (roundedInterest <= 0) continue;
+      if (inst.status !== 'SCHEDULED') continue;
+      const roundedInterest =
+        inst.interestPostingState === 'PENDING'
+          ? roundCreditCardMoney(Number(inst.interestAmount || 0), decimals)
+          : 0;
+      const hasPendingCharge = hasPendingChargeInstallment(inst);
+      if (roundedInterest <= 0 && !hasPendingCharge) continue;
       candidates.push({ plan, inst, roundedInterest });
     }
   }
@@ -139,6 +149,46 @@ export class CreditCardDueInterestService {
     );
   }
 
+  private async materializePendingChargesForInstallment(params: {
+    userId: string;
+    card: CreditCard;
+    plan: CreditCardInstallmentPlan;
+    inst: CreditCardInstallment;
+    closingDate: string;
+    decimals: number;
+    rateToBase: number;
+    getDefaultInterestAcc: () => Promise<Account>;
+  }): Promise<Record<string, string>> {
+    const { userId, card, plan, inst, closingDate, decimals, rateToBase, getDefaultInterestAcc } =
+      params;
+    const nextChargeTxIds: Record<string, string> = {
+      ...(inst.chargesTransactionIdsJson || {}),
+    };
+    const rulesByKey = new Map((plan.chargeRulesJson || []).map((r) => [r.clientKey, r]));
+    for (const [key, rawAmt] of Object.entries(inst.chargesJson || {})) {
+      const amt = roundCreditCardMoney(Number(rawAmt || 0), decimals);
+      if (amt <= 0 || nextChargeTxIds[key]) continue;
+      const rule = rulesByKey.get(key);
+      const chargeAccId = await this.resolveInterestAccountId(
+        userId,
+        rule?.expenseAccountId ?? plan.interestExpenseAccountId,
+        getDefaultInterestAcc,
+      );
+      const amountBase = roundCreditCardMoney(amt * rateToBase, 4);
+      const { transaction } = await this.systemAccountService.postDoubleEntry(userId, {
+        accountingDate: closingDate,
+        description: `${rule?.name || key} cuota ${inst.installmentNumber}/${plan.installmentsCount} · ${plan.description}`,
+        debitAccountId: chargeAccId,
+        creditAccountId: card.liabilityAccountId,
+        amountBase,
+        originModule: 'MANUAL',
+        originEntityId: null,
+      });
+      nextChargeTxIds[key] = transaction.id!;
+    }
+    return nextChargeTxIds;
+  }
+
   async materializeDueInterestsForCardInCurrentTx(
     params: MaterializeDueInterestsParams,
   ): Promise<number> {
@@ -196,26 +246,45 @@ export class CreditCardDueInterestService {
     const updatedInstallments: CreditCardInstallment[] = [];
 
     for (const { plan, inst, roundedInterest, win } of dueItems) {
-      const interestAccId = await this.resolveInterestAccountId(
+      let nextInterestTxId = inst.interestTransactionId;
+      let nextInterestState = inst.interestPostingState;
+
+      if (roundedInterest > 0 && inst.interestPostingState === 'PENDING') {
+        const interestAccId = await this.resolveInterestAccountId(
+          userId,
+          plan.interestExpenseAccountId,
+          getDefaultInterestAcc,
+        );
+        const amountBase = roundCreditCardMoney(roundedInterest * rateToBase, 4);
+        const { transaction } = await this.systemAccountService.postDoubleEntry(userId, {
+          accountingDate: win.closingDate,
+          description: `Interés cuota ${inst.installmentNumber}/${plan.installmentsCount} · ${plan.description}`,
+          debitAccountId: interestAccId,
+          creditAccountId: card.liabilityAccountId,
+          amountBase,
+          originModule: 'MANUAL',
+          originEntityId: null,
+        });
+        nextInterestTxId = transaction.id!;
+        nextInterestState = 'POSTED';
+      }
+
+      const nextChargeTxIds = await this.materializePendingChargesForInstallment({
         userId,
-        plan.interestExpenseAccountId,
+        card,
+        plan,
+        inst,
+        closingDate: win.closingDate,
+        decimals,
+        rateToBase,
         getDefaultInterestAcc,
-      );
-      const amountBase = roundCreditCardMoney(roundedInterest * rateToBase, 4);
-      const { transaction } = await this.systemAccountService.postDoubleEntry(userId, {
-        accountingDate: win.closingDate,
-        description: `Interés cuota ${inst.installmentNumber}/${plan.installmentsCount} · ${plan.description}`,
-        debitAccountId: interestAccId,
-        creditAccountId: card.liabilityAccountId,
-        amountBase,
-        originModule: 'MANUAL',
-        originEntityId: null,
       });
 
       const updated: CreditCardInstallment = {
         ...inst,
-        interestTransactionId: transaction.id!,
-        interestPostingState: 'POSTED',
+        interestTransactionId: nextInterestTxId,
+        interestPostingState: nextInterestState,
+        chargesTransactionIdsJson: nextChargeTxIds,
       };
       updatedInstallments.push(updated);
     }

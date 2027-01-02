@@ -196,7 +196,7 @@ export default function CreditCardDetailPage() {
     setWizardError('');
     setWizardSubmitting(true);
     try {
-      const isPreexisting = installmentWizardMode === 'PREEXISTING';
+      const isPreexisting = result.isPreexisting;
       const canReclassify = isPreexisting && (detail.card.openingBalanceRemaining ?? 0) > 0;
       const updated = await api.creditCards.createInstallmentPlan(detail.card.id, {
         description: result.description,
@@ -207,6 +207,10 @@ export default function CreditCardDetailPage() {
         installmentsCount: result.installmentsCount,
         firstStatementPeriod: result.firstStatementPeriod,
         withInterest: result.withInterest,
+        annualRate: result.annualRate,
+        isEstimated: result.isEstimated,
+        chargeRules: result.chargeRules,
+        calculatorMeta: result.calculatorMeta,
         interestInputMode: 'PER_INSTALLMENT',
         interestAmountPerInstallment: 0,
         isPreexisting,
@@ -475,10 +479,6 @@ export default function CreditCardDetailPage() {
           card={card}
           plans={installmentPlans}
           currency={cardCurrency}
-          onOpenPreexistingWizard={() => {
-            setWizardError('');
-            setInstallmentWizardMode('PREEXISTING');
-          }}
           onOpenNewPurchaseWizard={() => {
             setWizardError('');
             setInstallmentWizardMode('NEW_PURCHASE');
@@ -534,7 +534,7 @@ export default function CreditCardDetailPage() {
             if (e.target === e.currentTarget) setInstallmentWizardMode(null);
           }}
         >
-          <div className={cn(CC_MODAL_CARD, 'max-w-2xl')}>
+          <div className={cn(CC_MODAL_CARD, 'max-w-5xl')}>
             <div className="flex items-center justify-between px-5 py-4 border-b border-border/70 shrink-0">
               <div className="flex items-center gap-2.5">
                 <div className={CC_ICON_BADGE}>
@@ -542,9 +542,7 @@ export default function CreditCardDetailPage() {
                 </div>
                 <div>
                   <h2 className="text-lg font-semibold text-foreground">
-                    {installmentWizardMode === 'PREEXISTING'
-                      ? 'Cuotas ya existentes'
-                      : 'Nueva compra en cuotas'}
+                    Agregar compra en cuotas
                   </h2>
                   <p className="text-xs text-muted-foreground">
                     {getWizardSubtitle(installmentWizardMode, card, cardCurrency)}

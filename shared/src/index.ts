@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PreexistingInstallmentInputSchema, validateCreditCardScheduleDates } from './credit-cards';
+import { PlanCalculatorMetaSchema } from './plan-calculator';
 
 export enum AuthErrorCode {
   EMAIL_ALREADY_EXISTS = 'AUTH_EMAIL_ALREADY_EXISTS',
@@ -759,7 +760,7 @@ export const OnboardingCreditCardInputSchema = z
     validateCreditCardScheduleDates(data, ctx);
   });
 
-export type OnboardingCreditCardInput = z.infer<typeof OnboardingCreditCardInputSchema>;
+export type OnboardingCreditCardInput = z.input<typeof OnboardingCreditCardInputSchema>;
 
 export const CompleteOnboardingRequestSchema = z.object({
   baseCurrencyId: z.string().uuid('Moneda principal inválida'),
@@ -767,7 +768,7 @@ export const CompleteOnboardingRequestSchema = z.object({
   creditCards: z.array(OnboardingCreditCardInputSchema).optional().default([]),
 });
 
-export type CompleteOnboardingRequest = z.infer<typeof CompleteOnboardingRequestSchema>;
+export type CompleteOnboardingRequest = z.input<typeof CompleteOnboardingRequestSchema>;
 
 export interface CompleteOnboardingResponse {
   success: boolean;
@@ -1239,8 +1240,12 @@ export const LoanCapitalAdjustmentTypeSchema = z.enum([
   'CASH_TRANSFER',
   'CATEGORY',
   'CAPITAL_ADJUSTMENT',
+  'ESTIMATE_CORRECTION',
 ]);
 export type LoanCapitalAdjustmentType = z.infer<typeof LoanCapitalAdjustmentTypeSchema>;
+
+export const LoanChargeColumnKindSchema = z.enum(['calc', 'fixed', 'pct', 'variable']);
+export type LoanChargeColumnKind = z.infer<typeof LoanChargeColumnKindSchema>;
 
 export const LoanChargeColumnInputSchema = z.object({
   id: z.string().uuid().optional(),
@@ -1249,8 +1254,11 @@ export const LoanChargeColumnInputSchema = z.object({
   expenseAccountId: z.string().uuid('Categoría de gasto inválida'),
   isActive: z.boolean().optional().default(true),
   sortOrder: z.number().int().min(0).optional().default(0),
+  chargeKind: LoanChargeColumnKindSchema.optional().default('fixed'),
+  ruleValue: z.number().min(0).optional().default(0),
+  includedInPayment: z.boolean().optional().default(false),
 });
-export type LoanChargeColumnInput = z.infer<typeof LoanChargeColumnInputSchema>;
+export type LoanChargeColumnInput = z.input<typeof LoanChargeColumnInputSchema>;
 
 export const LoanInstallmentInputSchema = z.object({
   id: z.string().uuid().optional(),
@@ -1261,8 +1269,9 @@ export const LoanInstallmentInputSchema = z.object({
     .record(z.string(), z.number().min(0, 'Los cargos no pueden ser negativos'))
     .optional()
     .default({}),
+  manualOverrides: z.array(z.string()).optional().default([]),
 });
-export type LoanInstallmentInput = z.infer<typeof LoanInstallmentInputSchema>;
+export type LoanInstallmentInput = z.input<typeof LoanInstallmentInputSchema>;
 
 const validateUniqueLoanColumnsAndInstallments = (
   data: {
@@ -1315,13 +1324,16 @@ export const CreateLoanRequestSchema = z
       .max(999.9999)
       .optional()
       .default(0),
+    isEstimated: z.boolean().optional().default(false),
+    skipDisbursementEntry: z.boolean().optional().default(false),
+    calculatorMeta: PlanCalculatorMetaSchema.nullable().optional(),
     startInstallmentNumber: z.number().int().min(1).optional().default(1),
     totalInstallmentsCount: z.number().int().min(1).optional(),
     chargeColumns: z.array(LoanChargeColumnInputSchema).optional().default([]),
     installments: z.array(LoanInstallmentInputSchema).min(1, 'Debe incluir al menos 1 cuota'),
   })
   .superRefine((data, ctx) => {
-    if (data.openingMode === 'NEW' && !data.disbursementAccountId) {
+    if (data.openingMode === 'NEW' && !data.skipDisbursementEntry && !data.disbursementAccountId) {
       ctx.addIssue({
         code: 'custom',
         message: 'Debe seleccionar la cuenta bancaria donde ingresó el desembolso',
@@ -1330,7 +1342,7 @@ export const CreateLoanRequestSchema = z
     }
     validateUniqueLoanColumnsAndInstallments(data, ctx);
   });
-export type CreateLoanRequest = z.infer<typeof CreateLoanRequestSchema>;
+export type CreateLoanRequest = z.input<typeof CreateLoanRequestSchema>;
 
 export const LoanPaymentExtraChargeInputSchema = z.object({
   label: z
@@ -1402,6 +1414,8 @@ export const UpdateLoanPlanRequestSchema = z
   .object({
     name: z.string().trim().min(1, 'El nombre del préstamo es obligatorio').max(120),
     annualRate: z.number().min(0, 'La tasa no puede ser negativa').max(999.9999),
+    isEstimated: z.boolean().optional(),
+    calculatorMeta: PlanCalculatorMetaSchema.nullable().optional(),
     defaultPaymentAccountId: z
       .string()
       .uuid('Cuenta habitual de pago inválida')
@@ -1414,7 +1428,7 @@ export const UpdateLoanPlanRequestSchema = z
   .superRefine((data, ctx) => {
     validateUniqueLoanColumnsAndInstallments(data, ctx);
   });
-export type UpdateLoanPlanRequest = z.infer<typeof UpdateLoanPlanRequestSchema>;
+export type UpdateLoanPlanRequest = z.input<typeof UpdateLoanPlanRequestSchema>;
 
 export interface LoanChargeColumnDto {
   id: string;
@@ -1424,6 +1438,9 @@ export interface LoanChargeColumnDto {
   isActive: boolean;
   sortOrder: number;
   hasAllocations: boolean;
+  chargeKind?: LoanChargeColumnKind;
+  ruleValue?: number;
+  includedInPayment?: boolean;
 }
 
 export interface LoanPaymentExtraChargeDto {
@@ -1567,6 +1584,7 @@ export interface LoanInstallmentDto {
   pendingTotal: number;
   status: LoanInstallmentStatus;
   isOverdue: boolean;
+  manualOverrides?: string[];
   allocations: LoanPaymentAllocationDto[];
 }
 
@@ -1580,6 +1598,8 @@ export interface LoanDto {
   rateToBase: number;
   initialPrincipal: number;
   annualRate: number;
+  isEstimated?: boolean;
+  calculatorMeta?: z.infer<typeof PlanCalculatorMetaSchema> | null;
   openingDate: string;
   startInstallmentNumber: number;
   totalInstallmentsCount: number;
@@ -1686,3 +1706,4 @@ export * from './account-policies';
 export * from './credit-cards';
 export * from './dashboard';
 export * from './money-input';
+export * from './plan-calculator';

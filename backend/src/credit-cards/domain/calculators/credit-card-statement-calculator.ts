@@ -166,6 +166,10 @@ export function buildRawPlans(
       startInstallmentNumber: plan.startInstallmentNumber,
       installmentsCount: plan.installmentsCount,
       withInterest: Boolean(plan.withInterest),
+      annualRate: Number(plan.annualRate ?? 0),
+      isEstimated: Boolean(plan.isEstimated),
+      chargeRules: Array.isArray(plan.chargeRulesJson) ? plan.chargeRulesJson : [],
+      calculatorMeta: plan.calculatorMetaJson ?? null,
       isPreexisting: Boolean(plan.isPreexisting),
       status: plan.status,
       terminatedAtDate: plan.terminatedAtDate ? String(plan.terminatedAtDate) : null,
@@ -188,6 +192,9 @@ export function buildRawPlans(
         interestAmount: roundCreditCardMoney(Number(inst.interestAmount || 0), decimalPlaces),
         interestTransactionId: inst.interestTransactionId || null,
         interestPostingState: inst.interestPostingState,
+        charges: inst.chargesJson || {},
+        manualOverrides: Array.isArray(inst.manualOverridesJson) ? inst.manualOverridesJson : [],
+        chargesTransactionIds: inst.chargesTransactionIdsJson || {},
         status: inst.status,
       })),
     });
@@ -296,6 +303,9 @@ export function collectPostedInterestTransactionIds(
     for (const inst of plan.installments || []) {
       if (inst.interestTransactionId) {
         postedInterestTxIds.add(inst.interestTransactionId);
+      }
+      for (const txId of Object.values(inst.chargesTransactionIdsJson || {})) {
+        if (txId) postedInterestTxIds.add(txId);
       }
     }
   }

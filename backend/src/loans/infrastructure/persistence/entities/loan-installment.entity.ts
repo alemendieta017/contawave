@@ -40,6 +40,9 @@ export class LoanInstallmentEntity {
   @Column({ name: 'charges_json', type: 'jsonb', default: () => "'{}'" })
   chargesJson: Record<string, number>;
 
+  @Column({ name: 'manual_overrides_json', type: 'jsonb', default: () => "'[]'" })
+  manualOverridesJson: string[];
+
   @OneToMany(() => LoanPaymentAllocationEntity, (allocation) => allocation.installment)
   allocations: LoanPaymentAllocationEntity[];
 

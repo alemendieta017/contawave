@@ -786,4 +786,40 @@ describe('UpdateLoanPlanUseCase', () => {
 
     expect(ctx.loanRepository.deleteInstallments).toHaveBeenCalledWith([unallocInstId]);
   });
+
+  it('posts ESTIMATE_CORRECTION against CAPITAL without touching cash accounts', async () => {
+    const ctx = buildUpdateContext();
+    await ctx.useCase.execute(USER_ID, LOAN_ID, {
+      name: 'Préstamo Personal',
+      annualRate: 18,
+      isEstimated: false,
+      chargeColumns: [],
+      installments: [
+        {
+          id: INST_2_ID,
+          installmentNumber: 2,
+          dueDate: '2026-12-05',
+          principalAmount: 400000,
+          charges: {},
+        },
+      ],
+      capitalAdjustment: {
+        type: 'ESTIMATE_CORRECTION',
+        adjustmentDate: '2026-12-01',
+      },
+    });
+
+    expect(ctx.systemAccountService.getOrCreateSystemAccount).toHaveBeenCalledWith(
+      USER_ID,
+      'CAPITAL',
+    );
+    expect(ctx.systemAccountService.postDoubleEntry).toHaveBeenCalledWith(
+      USER_ID,
+      expect.objectContaining({
+        description: expect.stringContaining('Corrección de estimación'),
+        debitAccountId: ACC_LIABILITY_ID,
+        creditAccountId: ACC_CAPITAL_ID,
+      }),
+    );
+  });
 });

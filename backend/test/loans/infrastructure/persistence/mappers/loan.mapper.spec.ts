@@ -30,6 +30,9 @@ describe('LoanMapper (Persistence -> Domain)', () => {
       expenseAccountName: 'Intereses Financieros',
       isActive: true,
       sortOrder: 2,
+      chargeKind: 'fixed',
+      ruleValue: 0,
+      includedInPayment: false,
       createdAt: colEntity.createdAt,
     });
   });

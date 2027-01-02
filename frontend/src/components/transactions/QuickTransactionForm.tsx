@@ -207,6 +207,21 @@ function buildInstallmentPlanRequest(params: {
     installmentsCount: params.installmentsCount,
     firstStatementPeriod: params.effectiveFirstPeriod,
     withInterest: params.withInterest,
+    annualRate: computedPlan.impliedAnnualRate ?? Number(params.annualRateInput || 0),
+    isEstimated:
+      !params.withInterest || (params.interestInputMode === 'RATE' && !params.annualRateInput),
+    calculatorMeta: {
+      solve: params.withInterest && params.interestInputMode === 'PMT' ? 'rate' : 'pmt',
+      typed: {
+        pmt: params.withInterest && params.interestInputMode === 'PMT',
+        capital: true,
+        rate:
+          params.withInterest &&
+          params.interestInputMode === 'RATE' &&
+          Boolean(params.annualRateInput),
+      },
+      suggestedAnnualRate: 0,
+    },
     interestInputMode: 'PER_INSTALLMENT',
     interestAmountPerInstallment: 0,
     isPreexisting: false,

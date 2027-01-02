@@ -625,7 +625,7 @@ describe('AdjustStatementWorkspace Coverage', () => {
 });
 
 describe('CreditCardInstallmentWizard Coverage', () => {
-  test('validates NEW_PURCHASE, toggles base input and interest modes, edits Step 2, and resets auto', async () => {
+  test('validates NEW_PURCHASE, live lever calculation, inline cell edits, and confirm', async () => {
     const onConfirm = jest.fn();
     render(
       <CreditCardInstallmentWizard
@@ -640,62 +640,31 @@ describe('CreditCardInstallmentWizard Coverage', () => {
       />,
     );
 
-    // Empty description error
-    fireEvent.click(screen.getByRole('button', { name: /Ver preview de cuotas/i }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/qué compraste/i);
-
-    // Less than 2 installments error
-    fireEvent.change(screen.getByLabelText('¿Qué compraste?'), { target: { value: 'TV' } });
-    fireEvent.change(screen.getByLabelText('Cantidad de cuotas'), { target: { value: '1' } });
-    fireEvent.click(screen.getByRole('button', { name: /Ver preview de cuotas/i }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/al menos 2 cuotas/i);
-
-    // Missing category error
     fireEvent.change(screen.getByLabelText('Cantidad de cuotas'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: /Ver preview de cuotas/i }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/categoría de gasto/i);
-
-    // Pick category, missing capital error
-    fireEvent.change(screen.getByLabelText('Categoría'), { target: { value: 'acc-super' } });
-    fireEvent.click(screen.getByRole('button', { name: /Ver preview de cuotas/i }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/monto total/i);
-
-    // Enter capital, enable interest -> PMT missing error -> PMT too low warning
-    fireEvent.change(screen.getByLabelText('Monto de la compra'), {
+    fireEvent.change(screen.getByLabelText('Precio de la compra'), {
       target: { value: '300000' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Sí, con interés' }));
-    fireEvent.click(screen.getByRole('button', { name: /Ver preview de cuotas/i }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/valor de cuota aprox/i);
+    fireEvent.change(screen.getByLabelText('Tasa anual'), { target: { value: '24' } });
 
-    fireEvent.change(screen.getByLabelText('Valor de cuota aprox.'), {
-      target: { value: '50000' },
-    });
-    expect(screen.getByText(/menor al capital ingresado/i)).toBeInTheDocument();
+    // Submit missing description -> alert
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar compra' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/qué compraste/i);
 
-    // Switch to RATE
-    fireEvent.click(screen.getByRole('button', { name: /Tasa anual aprox/i }));
-    fireEvent.change(screen.getByLabelText(/Tasa anual aprox/i), { target: { value: '24' } });
+    fireEvent.change(screen.getByLabelText('¿Qué compraste?'), { target: { value: 'TV' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar compra' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/categoría de gasto/i);
 
-    // Go to Step 2 preview
-    fireEvent.click(screen.getByRole('button', { name: /Ver preview de cuotas/i }));
-    expect(screen.getByText('#1 / 3')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Categoría'), { target: { value: 'acc-super' } });
 
-    // Edit row 1 principal to 0 -> error on confirm
-    fireEvent.change(screen.getByLabelText('Capital cuota 1'), { target: { value: '0' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cuotas' }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/mayor a 0/i);
+    // Edit row 1 & reset all automatic
+    fireEvent.change(screen.getByLabelText('Capital cuota 1'), { target: { value: '120000' } });
+    fireEvent.click(screen.getByRole('button', { name: /Todo automático/i }));
 
-    // Edit interest & reset automatic
-    fireEvent.change(screen.getByLabelText('Interés cuota 1'), { target: { value: '5000' } });
-    fireEvent.click(screen.getByRole('button', { name: /Recalcular automático/i }));
-
-    // Confirm valid
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cuotas' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar compra' }));
     await waitFor(() => expect(onConfirm).toHaveBeenCalled());
   });
 
-  test('supports PREEXISTING with closedOpeningStatement, PMT toggle, and ONLY_PMT / CAPITAL modes', () => {
+  test('supports PREEXISTING with closedOpeningStatement and statement picker', () => {
     render(
       <CreditCardInstallmentWizard
         mode="PREEXISTING"
@@ -713,22 +682,13 @@ describe('CreditCardInstallmentWizard Coverage', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Extracto Octubre 2026/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Otro mes/i }));
-    fireEvent.change(screen.getByLabelText(/¿Cuándo pagás la próxima cuota/i), {
+    fireEvent.click(screen.getByRole('button', { name: /Octubre 2026/i }));
+    fireEvent.change(screen.getByLabelText('Otro extracto'), {
       target: { value: '2026-12' },
     });
-
     fireEvent.change(screen.getByLabelText('¿Qué compraste?'), { target: { value: 'Celular' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Sí, con interés' }));
-    fireEvent.click(screen.getByRole('button', { name: /Capital pendiente/i }));
-    fireEvent.change(screen.getByLabelText('Valor de cada cuota'), { target: { value: '100' } });
-    fireEvent.click(screen.getByRole('button', { name: /Ver preview de cuotas/i }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/capital pendiente/i);
-
-    // Toggle base input to CAPITAL and back to PMT
-    fireEvent.click(screen.getByRole('button', { name: /Usar monto total/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Usar valor cuota/i }));
+    fireEvent.change(screen.getByLabelText('Cuota mensual'), { target: { value: '100' } });
+    expect(screen.getAllByText('Auto').length).toBeGreaterThanOrEqual(1);
   });
 });
 
@@ -889,12 +849,12 @@ describe('CreditCardDetailPage Coverage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Extractos y movimientos' }));
     fireEvent.click(screen.getByRole('button', { name: /Cuotas \(1\)/i }));
 
-    // Open preexisting wizard with 0 openingBalanceRemaining notice
-    fireEvent.click(screen.getByRole('button', { name: /Cuotas ya existentes/i }));
-    expect(screen.getByText(/No queda saldo inicial disponible/i)).toBeInTheDocument();
+    // Open unified wizard CTA
+    fireEvent.click(screen.getByRole('button', { name: /Agregar compra en cuotas/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ya lo estoy pagando' }));
     fireEvent.change(screen.getByLabelText('¿Qué compraste?'), { target: { value: 'Silla' } });
-    fireEvent.change(screen.getByLabelText('Valor de cada cuota'), { target: { value: '10000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Agregar directo' }));
+    fireEvent.change(screen.getByLabelText('Cuota mensual'), { target: { value: '10000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar compra' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Wizard fail'));
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
   });

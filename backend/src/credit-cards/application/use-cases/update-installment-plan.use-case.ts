@@ -2,13 +2,16 @@ import { Injectable } from '@nestjs/common';
 import {
   buildCreditCardCycleWindows,
   comparePeriods,
+  CREDIT_CARD_BALANCE_TOLERANCE,
   CreditCardDetailResponse,
+  CreditCardPlanChargeRuleDto,
   roundCreditCardMoney,
   UpdateCreditCardInstallmentPlanRequest,
   UpdateCreditCardInstallmentPlanRequestSchema,
 } from '@sistema-contable/shared';
 import { AccountRepository } from '../../../accounts/domain/repositories/account.repository';
 import { UserCurrencyService } from '../../../currencies/application/services/user-currency.service';
+import { SystemAccountService } from '../../../ledger/application/services/system-account.service';
 import { TransactionManager } from '../../../shared/application/ports/transaction-manager.port';
 import {
   DomainValidationException,
@@ -20,9 +23,35 @@ import {
   assertInstallmentCapitalMatchesTotal,
   resolveInterestExpenseAccountId,
   validateAscendingUniqueInstallmentPeriods,
+  validateCreditCardChargeRules,
 } from '../helpers/credit-card-installment.helper';
 import { buildCardPersistedSnapshots } from '../helpers/credit-card-statement-window.helper';
 import { CreditCardReadService } from '../services/credit-card-read.service';
+
+function resolveUpdatedPlanMeta(
+  parsed: ReturnType<typeof UpdateCreditCardInstallmentPlanRequestSchema.parse>,
+  plan: {
+    description: string;
+    annualRate?: number;
+    isEstimated?: boolean;
+    calculatorMetaJson?: UpdateCreditCardInstallmentPlanRequest['calculatorMeta'];
+  },
+) {
+  return {
+    nextDescription:
+      parsed.description !== undefined ? parsed.description.trim() : plan.description,
+    nextAnnualRate:
+      parsed.annualRate !== undefined
+        ? roundCreditCardMoney(parsed.annualRate, 4)
+        : (plan.annualRate ?? 0),
+    nextIsEstimated:
+      parsed.isEstimated !== undefined ? parsed.isEstimated : Boolean(plan.isEstimated),
+    nextCalculatorMeta:
+      parsed.calculatorMeta !== undefined
+        ? parsed.calculatorMeta
+        : (plan.calculatorMetaJson ?? null),
+  };
+}
 
 @Injectable()
 export class UpdateInstallmentPlanUseCase {
@@ -30,6 +59,7 @@ export class UpdateInstallmentPlanUseCase {
     private readonly txManager: TransactionManager,
     private readonly creditCardRepository: CreditCardRepository,
     private readonly accountRepository: AccountRepository,
+    private readonly systemAccountService: SystemAccountService,
     private readonly userCurrencyService: UserCurrencyService,
     private readonly creditCardReadService: CreditCardReadService,
   ) {}
@@ -147,12 +177,63 @@ export class UpdateInstallmentPlanUseCase {
           },
         });
 
-        assertInstallmentCapitalMatchesTotal(
-          newPending,
-          originalPendingPrincipal,
+        const baseNumber =
+          lockedInstallments.length > 0
+            ? Math.max(...lockedInstallments.map((i) => i.installmentNumber))
+            : plan.startInstallmentNumber - 1;
+
+        const canCorrectCapital = Boolean(plan.isEstimated || parsed.allowCapitalCorrection);
+        const newPendingPrincipal = roundCreditCardMoney(
+          newPending.reduce((sum, r) => sum + roundCreditCardMoney(r.principalAmount, decimals), 0),
           decimals,
-          'La suma de capital de las cuotas pendientes debe coincidir con el capital pendiente del plan.',
         );
+        const lockedPrincipal = roundCreditCardMoney(
+          lockedInstallments
+            .filter((i) => i.status === 'SCHEDULED')
+            .reduce((sum, i) => sum + Number(i.principalAmount || 0), 0),
+          decimals,
+        );
+        const capitalChanged =
+          Math.abs(newPendingPrincipal - originalPendingPrincipal) > CREDIT_CARD_BALANCE_TOLERANCE;
+
+        if (!canCorrectCapital) {
+          assertInstallmentCapitalMatchesTotal(
+            newPending,
+            originalPendingPrincipal,
+            decimals,
+            'La suma de capital de las cuotas pendientes debe coincidir con el capital pendiente del plan.',
+          );
+        }
+
+        const nextTotalCapital = capitalChanged
+          ? roundCreditCardMoney(lockedPrincipal + newPendingPrincipal, decimals)
+          : plan.totalCapital;
+        if (nextTotalCapital <= 0) {
+          throw new DomainValidationException('El capital total del plan debe ser mayor a 0.');
+        }
+
+        const validatedChargeRules = parsed.chargeRules
+          ? await validateCreditCardChargeRules(this.accountRepository, userId, parsed.chargeRules)
+          : (plan.chargeRulesJson ?? []);
+
+        const { nextDescription, nextAnnualRate, nextIsEstimated, nextCalculatorMeta } =
+          resolveUpdatedPlanMeta(parsed, plan);
+
+        let nextPurchaseTransactionId = plan.purchaseTransactionId;
+        if (capitalChanged && canCorrectCapital) {
+          nextPurchaseTransactionId = await this.replacePurchaseTransactionForCorrection({
+            userId,
+            card,
+            plan,
+            nextDescription,
+            nextTotalCapital,
+            nextInstallmentsCount: baseNumber + newPending.length,
+            nextAnnualRate,
+            nextIsEstimated,
+            validatedChargeRules,
+            nextCalculatorMeta,
+          });
+        }
 
         const anyInterest =
           newPending.some((r) => roundCreditCardMoney(r.interestAmount ?? 0, decimals) > 0) ||
@@ -169,11 +250,6 @@ export class UpdateInstallmentPlanUseCase {
           requireAccount: anyInterest,
         });
 
-        const baseNumber =
-          lockedInstallments.length > 0
-            ? Math.max(...lockedInstallments.map((i) => i.installmentNumber))
-            : plan.startInstallmentNumber - 1;
-
         await this.creditCardRepository.deleteInstallmentsByIds(
           editableInstallments.map((i) => i.id),
         );
@@ -189,6 +265,9 @@ export class UpdateInstallmentPlanUseCase {
             interestTransactionId: null,
             interestPostingState: (interestAmount > 0 ? 'PENDING' : 'SKIPPED') as
               'PENDING' | 'SKIPPED',
+            chargesJson: r.charges ?? {},
+            manualOverridesJson: r.manualOverrides ?? [],
+            chargesTransactionIdsJson: {},
             status: 'SCHEDULED' as const,
           };
         });
@@ -197,16 +276,19 @@ export class UpdateInstallmentPlanUseCase {
         await this.creditCardRepository.saveInstallmentPlan({
           id: plan.id,
           creditCardId: plan.creditCardId,
-          purchaseTransactionId: plan.purchaseTransactionId,
-          description:
-            parsed.description !== undefined ? parsed.description.trim() : plan.description,
+          purchaseTransactionId: nextPurchaseTransactionId,
+          description: nextDescription,
           categoryAccountId: plan.categoryAccountId,
           interestExpenseAccountId,
           purchaseDate: plan.purchaseDate,
-          totalCapital: plan.totalCapital,
+          totalCapital: nextTotalCapital,
           startInstallmentNumber: plan.startInstallmentNumber,
           installmentsCount: baseNumber + newPending.length,
           withInterest: anyInterest,
+          annualRate: nextAnnualRate,
+          isEstimated: nextIsEstimated,
+          chargeRulesJson: validatedChargeRules,
+          calculatorMetaJson: nextCalculatorMeta,
           isPreexisting: plan.isPreexisting,
           status: plan.status,
           terminatedAtDate: plan.terminatedAtDate,
@@ -227,5 +309,103 @@ export class UpdateInstallmentPlanUseCase {
         }),
       { isolation: 'READ COMMITTED' },
     );
+  }
+
+  private async replacePurchaseTransactionForCorrection(params: {
+    userId: string;
+    card: { id: string; currencyId: string; liabilityAccountId: string };
+    plan: {
+      id: string;
+      creditCardId: string;
+      purchaseTransactionId: string;
+      categoryAccountId: string;
+      interestExpenseAccountId: string | null;
+      purchaseDate: string;
+      startInstallmentNumber: number;
+      withInterest: boolean;
+      isPreexisting: boolean;
+      status: 'ACTIVE' | 'FINISHED';
+      terminatedAtDate: string | null;
+      terminatedStatementPeriod: string | null;
+      acceleratedCapitalAmount: number | null;
+      refundedBilledCapital: number | null;
+      decayFeeTransactionId: string | null;
+      refundTransactionId: string | null;
+    };
+    nextDescription: string;
+    nextTotalCapital: number;
+    nextInstallmentsCount: number;
+    nextAnnualRate: number;
+    nextIsEstimated: boolean;
+    validatedChargeRules: CreditCardPlanChargeRuleDto[];
+    nextCalculatorMeta: UpdateCreditCardInstallmentPlanRequest['calculatorMeta'];
+  }): Promise<string> {
+    const {
+      userId,
+      card,
+      plan,
+      nextDescription,
+      nextTotalCapital,
+      nextInstallmentsCount,
+      nextAnnualRate,
+      nextIsEstimated,
+      validatedChargeRules,
+      nextCalculatorMeta,
+    } = params;
+    const rateToBase = await this.userCurrencyService.getRateToBase(userId, card.currencyId);
+    const existingOverride = await this.creditCardRepository.findCycleOverride(
+      card.id,
+      plan.purchaseTransactionId,
+    );
+    const descriptionPrefix = plan.isPreexisting
+      ? '[Tarjeta] Cuotas vigentes · '
+      : `[Tarjeta] Compra en ${nextInstallmentsCount} cuotas · `;
+    const { transaction: replacementTx } = await this.systemAccountService.postDoubleEntry(userId, {
+      accountingDate: plan.purchaseDate,
+      description: `${descriptionPrefix}${nextDescription}`,
+      debitAccountId: plan.categoryAccountId,
+      creditAccountId: card.liabilityAccountId,
+      amountBase: roundCreditCardMoney(nextTotalCapital * rateToBase, 4),
+      originModule: 'CREDIT_CARD',
+      originEntityId: card.id,
+    });
+    if (existingOverride) {
+      await this.creditCardRepository.saveCycleOverride({
+        creditCardId: card.id,
+        transactionId: replacementTx.id!,
+        targetStatementPeriod: existingOverride.targetStatementPeriod,
+      });
+      await this.creditCardRepository.deleteCycleOverride(existingOverride.id);
+    }
+    await this.creditCardRepository.saveInstallmentPlan({
+      id: plan.id,
+      creditCardId: plan.creditCardId,
+      purchaseTransactionId: replacementTx.id!,
+      description: nextDescription,
+      categoryAccountId: plan.categoryAccountId,
+      interestExpenseAccountId: plan.interestExpenseAccountId,
+      purchaseDate: plan.purchaseDate,
+      totalCapital: nextTotalCapital,
+      startInstallmentNumber: plan.startInstallmentNumber,
+      installmentsCount: nextInstallmentsCount,
+      withInterest: plan.withInterest,
+      annualRate: nextAnnualRate,
+      isEstimated: nextIsEstimated,
+      chargeRulesJson: validatedChargeRules,
+      calculatorMetaJson: nextCalculatorMeta ?? null,
+      isPreexisting: plan.isPreexisting,
+      status: plan.status,
+      terminatedAtDate: plan.terminatedAtDate,
+      terminatedStatementPeriod: plan.terminatedStatementPeriod,
+      acceleratedCapitalAmount: plan.acceleratedCapitalAmount,
+      refundedBilledCapital: plan.refundedBilledCapital,
+      decayFeeTransactionId: plan.decayFeeTransactionId,
+      refundTransactionId: plan.refundTransactionId,
+    });
+    await this.systemAccountService.deleteTransactionWithBalances(
+      userId,
+      plan.purchaseTransactionId,
+    );
+    return replacementTx.id!;
   }
 }
