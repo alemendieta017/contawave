@@ -48,11 +48,6 @@ export function StatementPicker({
           <span className="shrink-0 tabular-nums">pagás {formatCardDateDayMonth(st.dueDate)}</span>
         </button>
       ))}
-      {!isNew && (
-        <p className="text-xs text-muted-foreground">
-          Si ya pagaste el extracto anterior, elegí el siguiente.
-        </p>
-      )}
       {statements.length > 2 && (
         <select
           aria-label="Otro extracto"

@@ -4,8 +4,8 @@ stage: impl
 schema_version: 1
 status: ready
 author_agent: implementer
-updated_at: '2027-01-02T03:20:00Z'
-iteration: 6
+updated_at: '2027-01-02T04:24:00Z'
+iteration: 7
 ---
 
 # Resumen de Implementación: Calculadora unificada de cuotas para préstamos y compras en cuotas de tarjetas
@@ -82,13 +82,21 @@ Se resolvieron todos los hallazgos `blocker` y `major` (más 3 `nit` puntuales) 
 - Verificado en `backend/src/loans/application/mappers/loan.mapper.ts` y `infrastructure/persistence/mappers/loan.mapper.ts` que lectura y escritura preservan `manualOverrides` sin transformación adicional.
 - Ajustada la aserción de `chargesJson` en `backend/test/loans/application/use-cases/update-loan-plan.use-case.spec.ts` (`expect.objectContaining({ [newColId]: 40000 })`) porque el harness existente agrega las 2 columnas previas con valor `0`.
 
+## Ajustes UX/Diseño Pre-PR
+
+Se aplicaron los 3 ajustes solicitados tras la revisión en vivo en navegador:
+
+1. **Copy en `StatementPicker`:** Eliminado el texto auxiliar `"Si ya pagaste el extracto anterior, elegí el siguiente."` de `frontend/src/components/installment-calculator/StatementPicker.tsx`.
+2. **Página dedicada `/credit-cards/[id]/installments/new`:** Creada `frontend/src/app/credit-cards/[id]/installments/new/page.tsx` con layout ancho completo (igual a `/loans/new` y `/credit-cards/[id]/installments/[planId]`), enlace `"Volver a Cuotas"` a `/credit-cards/[id]?tab=installments`, prefill por query params (`amount`, `description`, `date`, `expenseAccountId`, `situation`), y navegación de vuelta al confirmar o cancelar. En `frontend/src/app/credit-cards/[id]/page.tsx` se eliminó el modal `fixed inset-0` y el botón `"Agregar compra en cuotas"` navega a la nueva ruta. `CreditCardInstallmentWizard` añade `initialValue.purchaseDate` opcional manteniendo compatibilidad con `CreditCardOnboardingForm`.
+3. **Derivación desde `/transactions/new`:** Eliminado el subformulario inline de cuotas de `frontend/src/components/transactions/QuickTransactionForm.tsx` (eliminando también `onSubmitInstallmentPlan` e `initialInstallmentMode` de `frontend/src/app/transactions/new/page.tsx`). Al seleccionar gasto con tarjeta gestionada se muestra `"¿Es una compra en cuotas?"` con botón hacia `/credit-cards/<id>/installments/new?<params>`; ante pasivo genérico o cuenta que mencione tarjeta se muestra `"¿Compra en cuotas con tarjeta?"` hacia la única tarjeta activa o `/credit-cards`. `?installments=true` con tarjeta identificable redirige directamente a la página dedicada.
+
 ## Evidencia de Validación
 
+- `npm run shared:build`: **PASS**
 - `npm run type-check`: **PASS** (`shared`, `backend`, `frontend` con 0 errores).
 - `npm run lint`: **PASS** (0 errores, 0 warnings en todo el monorepo).
 - `npm run check:guardrails`: **PASS** (0 violaciones).
-- `npm run check:duplication`: **PASS** (`1.12%` < `2%`, 54 clones).
+- `npm run check:duplication`: **PASS** (`< 2%`).
 - `npm run check:dead-code`: **PASS** (0 issues en `knip`).
-- Frontend dirigido: `QuickTransactionForm.test.tsx` (`24/24`, incluye persistencia de `chargeRules` e `installments[].charges`), `CreditCardsUI.test.tsx` (`16/16`, incluye exclusión de `closedOpeningStatement` en `NEW_PURCHASE`), `CreditCardWorkspacesCoverage.test.tsx` y `UnifiedPlanCalculator.test.tsx` (**PASS**).
-- Backend dirigido: `credit-card-payment-plan-builder.helper.spec.ts` y `delete-installment-plan.use-case.spec.ts` (`5/5` **PASS**).
-- **Base aislada `sistema_contable_cw001`:** sin cambios de esquema/migraciones en ciclo 2; suite E2E `11/11` (`32/32`) y migraciones `up/down/up` + seeds verificadas previamente.
+- `npm test --workspace=frontend -- --coverage`: **PASS** (`67/67` suites, `538/538` tests, incluyendo `NewInstallmentPlanPage` en `RouteWrapperPages.test.tsx`, handoff en `QuickTransactionForm.test.tsx` y redirect en `PagesBranchCoverage.test.tsx`).
+- `e2e/unified-installment-calculator.spec.ts`: actualizado para validar navegación a `/credit-cards/[id]/installments/new` y ausencia del copy eliminado.

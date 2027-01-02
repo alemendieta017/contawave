@@ -62,6 +62,7 @@ export interface CreditCardInstallmentWizardProps {
   accounts?: AccountOption[];
   initialValue?: {
     description?: string;
+    purchaseDate?: string;
     remainingCount?: number;
     startInstallmentNumber?: number;
     firstStatementPeriod?: string;
@@ -144,7 +145,7 @@ export function CreditCardInstallmentWizard({
     const empty = createEmptyUnifiedPlanState({
       product: 'card',
       firstDue: initialDue,
-      eventDate: todayIso,
+      eventDate: initialValue?.purchaseDate || todayIso,
       statementPeriod: initialPeriod,
       accountId: initialValue?.categoryAccountId ?? '',
       isNew: mode === 'NEW_PURCHASE',

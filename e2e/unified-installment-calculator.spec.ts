@@ -370,6 +370,8 @@ test.describe('CW-001 Unified Installment Calculator E2E', () => {
       await expect(page.getByRole('button', { name: /Cuotas ya existentes/i })).toHaveCount(0);
       await expect(page.getByRole('button', { name: /Nueva compra en cuotas/i })).toHaveCount(0);
       await page.getByRole('button', { name: /Agregar compra en cuotas/i }).click();
+      await page.waitForURL(/\/credit-cards\/[^/]+\/installments\/new/);
+      await expect(page.getByText(/Si ya pagaste el extracto anterior/i)).toHaveCount(0);
 
       await expect(page.getByLabel('¿Qué compraste?')).toBeVisible();
       await expect(page.getByText(/¿En qué extracto entra/i)).toBeVisible();

@@ -15,12 +15,13 @@ import CreditCardsPage from '../app/credit-cards/page';
 import { api } from '../services/api';
 
 const mockPush = jest.fn();
+const mockReplace = jest.fn();
 let mockSearchParams = new URLSearchParams();
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({
     push: mockPush,
-    replace: jest.fn(),
+    replace: mockReplace,
     prefetch: jest.fn(),
   }),
   useSearchParams: () => mockSearchParams,
@@ -96,16 +97,12 @@ jest.mock('../components/transactions', () => ({
   ),
   QuickTransactionForm: ({
     initialValues,
-    initialInstallmentMode,
     onSubmit,
-    onSubmitInstallmentPlan,
     onCancel,
     onQuickCreateAccount,
   }: {
     initialValues?: Record<string, unknown>;
-    initialInstallmentMode?: boolean;
     onSubmit: (payload: unknown) => void;
-    onSubmitInstallmentPlan: (cardId: string, payload: unknown) => void;
     onCancel: () => void;
     onQuickCreateAccount: (name: string, field: 'primary' | 'secondary', type?: string) => void;
   }) => (
@@ -114,25 +111,12 @@ jest.mock('../components/transactions', () => ({
       data-op={String(initialValues?.operationType ?? '')}
       data-primary={String(initialValues?.primaryAccountId ?? '')}
       data-secondary={String(initialValues?.secondaryAccountId ?? '')}
-      data-installment={String(Boolean(initialInstallmentMode))}
     >
       <button
         type="button"
         onClick={() => onSubmit({ accountingDate: '2026-05-01', description: 'tx', entries: [] })}
       >
         MockQuickSubmit
-      </button>
-      <button
-        type="button"
-        onClick={() =>
-          onSubmitInstallmentPlan('cc-1', {
-            totalAmount: 1000,
-            installmentsCount: 3,
-            description: 'TV',
-          })
-        }
-      >
-        MockInstallmentSubmit
       </button>
       <button type="button" onClick={onCancel}>
         MockQuickCancel
@@ -468,8 +452,8 @@ describe('NewTransactionPage branch coverage', () => {
     (api.creditCards.list as jest.Mock).mockResolvedValue({ cards: [buildCard()] });
   });
 
-  test('resolves URL params for INCOME, accountId, installments and non-base currency fallback', async () => {
-    mockSearchParams = new URLSearchParams('type=INCOME&accountId=acc-3&installments=true');
+  test('resolves URL params for INCOME, accountId, and non-base currency fallback', async () => {
+    mockSearchParams = new URLSearchParams('type=INCOME&accountId=acc-3');
     (api.currencies.list as jest.Mock).mockResolvedValue([]);
     (api.creditCards.list as jest.Mock).mockRejectedValue(new Error('cc fail'));
 
@@ -478,7 +462,6 @@ describe('NewTransactionPage branch coverage', () => {
     const form = await screen.findByTestId('quick-form');
     expect(form).toHaveAttribute('data-op', 'INCOME');
     expect(form).toHaveAttribute('data-primary', 'acc-3');
-    expect(form).toHaveAttribute('data-installment', 'true');
   });
 
   test('resolves URL param type=TRANSFER and handles summary fallback', async () => {
@@ -664,23 +647,6 @@ describe('NewTransactionPage branch coverage', () => {
     fireEvent.click(screen.getByText('MockQuickSubmit'));
     expect(await screen.findByText('Fallo genérico')).toBeInTheDocument();
 
-    // Installment plan error + success
-    (api.creditCards.createInstallmentPlan as jest.Mock).mockRejectedValueOnce(
-      new Error('Plan inválido'),
-    );
-    fireEvent.click(screen.getByText('MockInstallmentSubmit'));
-    expect(await screen.findByText('Plan inválido')).toBeInTheDocument();
-
-    (api.creditCards.createInstallmentPlan as jest.Mock).mockResolvedValueOnce({});
-    fireEvent.click(screen.getByText('MockInstallmentSubmit'));
-    expect(
-      await screen.findByText('Compra en cuotas registrada exitosamente.'),
-    ).toBeInTheDocument();
-    act(() => {
-      jest.advanceTimersByTime(900);
-    });
-    expect(mockPush).toHaveBeenCalledWith('/custom-dest');
-
     // Transaction create success + redirect
     (api.transactions.create as jest.Mock).mockResolvedValueOnce({});
     fireEvent.click(screen.getByText('MockQuickSubmit'));
@@ -690,26 +656,17 @@ describe('NewTransactionPage branch coverage', () => {
     act(() => {
       jest.advanceTimersByTime(1100);
     });
-    expect(mockPush).toHaveBeenCalledTimes(2);
+    expect(mockPush).toHaveBeenCalledWith('/custom-dest');
     jest.useRealTimers();
   });
 
-  test('handles installment plan default redirect when returnTo is absent', async () => {
-    jest.useFakeTimers();
-    (api.creditCards.createInstallmentPlan as jest.Mock).mockResolvedValueOnce({});
+  test('redirects to dedicated installment page when installments=true and creditCardId is provided', async () => {
+    mockSearchParams = new URLSearchParams('installments=true&creditCardId=cc-1');
 
     render(<NewTransactionPage />);
-    await screen.findByTestId('quick-form');
-
-    fireEvent.click(screen.getByText('MockInstallmentSubmit'));
-    expect(
-      await screen.findByText('Compra en cuotas registrada exitosamente.'),
-    ).toBeInTheDocument();
-    act(() => {
-      jest.advanceTimersByTime(900);
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith('/credit-cards/cc-1/installments/new');
     });
-    expect(mockPush).toHaveBeenCalledWith('/credit-cards/cc-1');
-    jest.useRealTimers();
   });
 
   test('handles quick create account callbacks, cancel confirmation and beforeunload', async () => {

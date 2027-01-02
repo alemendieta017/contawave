@@ -828,13 +828,8 @@ describe('CreditCardDetailPage Coverage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Extractos y movimientos' }));
     fireEvent.click(screen.getByRole('button', { name: /Cuotas \(1\)/i }));
 
-    // Open unified wizard CTA
+    // Navigate to dedicated new installment plan page
     fireEvent.click(screen.getByRole('button', { name: /Agregar compra en cuotas/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Ya lo estoy pagando' }));
-    fireEvent.change(screen.getByLabelText('¿Qué compraste?'), { target: { value: 'Silla' } });
-    fireEvent.change(screen.getByLabelText('Cuota mensual'), { target: { value: '10000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar compra' }));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Wizard fail'));
-    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
+    expect(mockPush).toHaveBeenCalledWith('/credit-cards/cc-1/installments/new');
   });
 });

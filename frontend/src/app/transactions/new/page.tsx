@@ -11,7 +11,6 @@ import {
   AccountType,
   getSubledgerOriginMeta,
   type CreateTransactionRequest,
-  type CreateCreditCardInstallmentPlanRequest,
   type CreditCardListItemDto,
 } from '@sistema-contable/shared';
 import {
@@ -160,6 +159,7 @@ function TransactionPageContent() {
   const modeParam = searchParams.get('mode');
   const typeParam = searchParams.get('type');
   const accountIdParam = searchParams.get('accountId');
+  const creditCardIdParam = searchParams.get('creditCardId');
   const installmentsParam = searchParams.get('installments');
   const returnToParam = searchParams.get('returnTo');
   const initialMode =
@@ -234,9 +234,24 @@ function TransactionPageContent() {
       ]);
       const rawAccounts: Account[] = Array.isArray(accData) ? accData : accData?.accounts || [];
       const activeAccs = rawAccounts.filter((a) => a.status !== 'INACTIVE');
+      const activeCards = ccData?.cards || [];
       setAccounts(activeAccs);
       setCurrencies(curData || []);
-      setCreditCards(ccData?.cards || []);
+      setCreditCards(activeCards);
+
+      if (installmentsParam === 'true' && !isEditMode && !isCloneMode) {
+        const linkedAcc = accountIdParam ? activeAccs.find((a) => a.id === accountIdParam) : null;
+        const matchedCardId =
+          creditCardIdParam ||
+          linkedAcc?.linkedCreditCardId ||
+          (accountIdParam
+            ? activeCards.find((c) => c.liabilityAccountId === accountIdParam)?.id
+            : null);
+        if (matchedCardId) {
+          router.replace(`/credit-cards/${matchedCardId}/installments/new`);
+          return;
+        }
+      }
 
       if (isEditMode || isCloneMode) {
         await loadTransactionDetails(editId || cloneId || '', activeAccs);
@@ -370,27 +385,6 @@ function TransactionPageContent() {
     }
   };
 
-  const handleInstallmentPlanSubmit = async (
-    creditCardId: string,
-    payload: CreateCreditCardInstallmentPlanRequest,
-  ) => {
-    setError('');
-    setSuccess('');
-    setLoading(true);
-    try {
-      await api.creditCards.createInstallmentPlan(creditCardId, payload);
-      setSuccess('Compra en cuotas registrada exitosamente.');
-      setIsDirty(false);
-      setTimeout(() => {
-        router.push(returnToParam || `/credit-cards/${creditCardId}`);
-      }, 800);
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Error al registrar la compra en cuotas.'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const baseCurrency = useMemo(() => {
     return (
       currencies.find((c) => c.isBase) || {
@@ -488,9 +482,7 @@ function TransactionPageContent() {
                   initialValues={quickInitialValues}
                   isEditMode={isEditMode}
                   creditCards={creditCards}
-                  initialInstallmentMode={installmentsParam === 'true'}
                   onSubmit={handleSubmit}
-                  onSubmitInstallmentPlan={handleInstallmentPlanSubmit}
                   onCancel={handleCancelClick}
                   loading={loading}
                   onQuickCreateAccount={(initialName, targetField, suggestedType) => {

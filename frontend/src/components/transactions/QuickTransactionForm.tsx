@@ -1,35 +1,18 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Loader2 } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, CreditCard, Loader2 } from 'lucide-react';
 import {
   QuickOperationType,
   AccountType,
-  addMonthsToPeriod,
-  buildUnifiedPlan,
-  computeCycleDatesForPeriod,
-  computeUnifiedPlanSummary,
-  formatStatementPeriodLabel,
-  getUnifiedRowTotal,
-  roundCreditCardMoney,
-  type CreateCreditCardInstallmentPlanRequest,
   type CreateTransactionRequest,
   type CreditCardListItemDto,
-  type PlanChargeRule,
-  type UnifiedPlanResult,
 } from '@sistema-contable/shared';
 import AccountPickerSheet from './AccountPickerSheet';
 import type { AccountOption } from '../../types/account';
 import { cn, formatCurrency, resolveCurrencyInfo, type CurrencyInfo } from '../../lib/utils';
 import { MoneyInput } from '../ui/MoneyInput';
-import {
-  ChargeRulesPanel,
-  LeverField,
-  PlanSummaryCard,
-  RateInput,
-  StatementPicker,
-  type UnifiedStatementOption,
-} from '../installment-calculator';
 import type { QuickTransactionFormValues } from './index';
 
 export interface QuickTransactionFormProps {
@@ -38,12 +21,7 @@ export interface QuickTransactionFormProps {
   initialValues?: Partial<QuickTransactionFormValues>;
   isEditMode?: boolean;
   creditCards?: CreditCardListItemDto[];
-  initialInstallmentMode?: boolean;
   onSubmit: (payload: CreateTransactionRequest) => Promise<void>;
-  onSubmitInstallmentPlan?: (
-    creditCardId: string,
-    payload: CreateCreditCardInstallmentPlanRequest,
-  ) => Promise<void>;
   onCancel: () => void;
   loading: boolean;
   onQuickCreateAccount?: (
@@ -106,26 +84,6 @@ function getSecondaryFieldConfig(operationType: QuickOperationType) {
   return configs[operationType];
 }
 
-function getStatementPeriodSuffix(offset: number): string {
-  if (offset === 0) return 'Extracto actual (sin gracia)';
-  if (offset === 1) return 'Próximo extracto (+30 días)';
-  return `+${offset * 30} días`;
-}
-
-function findDefaultInterestExpenseAccount(accounts: AccountOption[]): AccountOption | undefined {
-  const eligible = accounts.filter(
-    (a) =>
-      a.status !== 'INACTIVE' &&
-      a.type === AccountType.EXPENSE &&
-      !a.isCashOrBank &&
-      !a.isControlAccount,
-  );
-  return (
-    eligible.find((a) => a.name.toLowerCase().includes('intereses y cargos')) ||
-    eligible.find((a) => a.name.toLowerCase().includes('interes'))
-  );
-}
-
 function isSecondaryIncompatibleWithOperation(
   newType: QuickOperationType,
   acc: AccountOption,
@@ -133,16 +91,6 @@ function isSecondaryIncompatibleWithOperation(
   if (newType === QuickOperationType.EXPENSE) return acc.type !== AccountType.EXPENSE;
   if (newType === QuickOperationType.INCOME) return acc.type !== AccountType.INCOME;
   return acc.type !== AccountType.ASSET && acc.type !== AccountType.LIABILITY && !acc.isCashOrBank;
-}
-
-function validateInstallmentPlanReady(params: { unifiedPlan: UnifiedPlanResult }): string | null {
-  if (!params.unifiedPlan.ready) {
-    return params.unifiedPlan.warning ?? 'Completá los datos del plan de cuotas.';
-  }
-  if (params.unifiedPlan.rows.some((r) => r.principal <= 0)) {
-    return 'El capital de cada cuota debe ser mayor a 0.';
-  }
-  return null;
 }
 
 function computeCounterpartAmount(
@@ -161,348 +109,64 @@ function computeCounterpartAmount(
   return Number(((numericAmount * primaryRate) / secondaryRate).toFixed(decimals));
 }
 
-function buildInstallmentPlanRequest(params: {
+function buildInstallmentRedirectHref(params: {
+  cardId: string | null;
+  amount: number | string;
   description: string;
   accountingDate: string;
   secondaryAccountId: string;
-  interestExpenseAccountId: string;
-  numericAmount: number;
-  decimals: number;
-  installmentsCount: number;
-  effectiveFirstPeriod: string;
-  withInterest: boolean;
-  interestInputMode: 'PMT' | 'RATE';
-  annualRateInput: string;
-  chargeRules: PlanChargeRule[];
-  unifiedPlan: UnifiedPlanResult;
-}): CreateCreditCardInstallmentPlanRequest {
-  const { unifiedPlan, chargeRules: effectiveRules } = params;
-  return {
-    description: params.description.trim(),
-    purchaseDate: params.accountingDate,
-    categoryAccountId: params.secondaryAccountId,
-    interestExpenseAccountId: params.withInterest ? params.interestExpenseAccountId || null : null,
-    totalCapital: roundCreditCardMoney(params.numericAmount, params.decimals),
-    startInstallmentNumber: 1,
-    installmentsCount: params.installmentsCount,
-    firstStatementPeriod: params.effectiveFirstPeriod,
-    withInterest: params.withInterest,
-    annualRate: unifiedPlan.rate,
-    isEstimated:
-      !params.withInterest || (params.interestInputMode === 'RATE' && !params.annualRateInput),
-    chargeRules: effectiveRules.map((c, idx) => ({
-      clientKey: c.id,
-      name: c.name,
-      kind: c.kind,
-      value: c.value,
-      included: c.included,
-      expenseAccountId: c.expenseAccountId ?? '',
-      sortOrder: idx,
-    })),
-    calculatorMeta: {
-      solve: params.withInterest && params.interestInputMode === 'PMT' ? 'rate' : 'pmt',
-      typed: {
-        pmt: params.withInterest && params.interestInputMode === 'PMT',
-        capital: true,
-        rate:
-          params.withInterest &&
-          params.interestInputMode === 'RATE' &&
-          Boolean(params.annualRateInput),
-      },
-      suggestedAnnualRate: 0,
-    },
-    interestInputMode: 'PER_INSTALLMENT',
-    interestAmountPerInstallment: 0,
-    isPreexisting: false,
-    reclassifyFromOpeningBalance: false,
-    installments: unifiedPlan.rows.map((r, idx) => ({
-      installmentNumber: idx + 1,
-      targetStatementPeriod: addMonthsToPeriod(params.effectiveFirstPeriod, idx),
-      principalAmount: r.principal,
-      interestAmount: r.interest,
-      charges: { ...r.charges },
-      manualOverrides: [],
-    })),
-  };
+}): string {
+  if (!params.cardId) return '/credit-cards';
+  const qs = new URLSearchParams({ situation: 'NEW_PURCHASE' });
+  const numericAmount = Number(params.amount);
+  if (params.amount !== '' && Number.isFinite(numericAmount) && numericAmount > 0) {
+    qs.set('amount', String(numericAmount));
+  }
+  if (params.description.trim()) {
+    qs.set('description', params.description.trim());
+  }
+  if (params.accountingDate.trim()) {
+    qs.set('date', params.accountingDate.trim());
+  }
+  if (params.secondaryAccountId) {
+    qs.set('expenseAccountId', params.secondaryAccountId);
+  }
+  return `/credit-cards/${params.cardId}/installments/new?${qs.toString()}`;
 }
 
-interface CreditCardInstallmentsPanelProps {
+function resolveHandoffTarget(params: {
+  isEditMode: boolean;
+  operationType: QuickOperationType;
+  primaryAccount: AccountOption | undefined;
   selectedCreditCard: CreditCardListItemDto | null;
-  activeCurrency: CurrencyInfo;
-  activeDecimalPlaces: number;
-  isZeroDecimal: boolean;
-  accounts: AccountOption[];
-  baseCurrency: CurrencyInfo;
-  installmentsCount: number;
-  setInstallmentsCount: (n: number) => void;
-  firstStatementPeriod: string;
-  setFirstStatementPeriod: (p: string) => void;
-  statementOptions: UnifiedStatementOption[];
-  unifiedPlan: UnifiedPlanResult;
-  withInterest: boolean;
-  setWithInterest: (v: boolean) => void;
-  interestInputMode: 'PMT' | 'RATE';
-  setInterestInputMode: (m: 'PMT' | 'RATE') => void;
-  totalInstallmentAmount: number | string;
-  setTotalInstallmentAmount: (v: number | string) => void;
-  annualRateInput: string;
-  setAnnualRateInput: (v: string) => void;
-  interestExpenseAccountId: string;
-  setInterestExpenseAccountId: (id: string) => void;
-  chargeRules: PlanChargeRule[];
-  setChargeRules: React.Dispatch<React.SetStateAction<PlanChargeRule[]>>;
-  showInstallmentPreview: boolean;
-  setShowInstallmentPreview: React.Dispatch<React.SetStateAction<boolean>>;
-  errors: Record<string, string>;
-  clearFieldError: (field: string) => void;
-}
-
-function CreditCardInstallmentsPanel({
-  selectedCreditCard,
-  activeCurrency,
-  activeDecimalPlaces,
-  isZeroDecimal,
-  accounts,
-  baseCurrency,
-  installmentsCount,
-  setInstallmentsCount,
-  firstStatementPeriod,
-  setFirstStatementPeriod,
-  statementOptions,
-  unifiedPlan,
-  withInterest,
-  setWithInterest,
-  interestInputMode,
-  setInterestInputMode,
-  totalInstallmentAmount,
-  setTotalInstallmentAmount,
-  annualRateInput,
-  setAnnualRateInput,
-  interestExpenseAccountId,
-  setInterestExpenseAccountId,
-  chargeRules,
-  setChargeRules,
-  showInstallmentPreview,
-  setShowInstallmentPreview,
-  errors,
-  clearFieldError,
-}: CreditCardInstallmentsPanelProps) {
-  const [countDraft, setCountDraft] = useState<string | null>(null);
-  const effectiveFirstPeriod = firstStatementPeriod || statementOptions[0]?.period || '';
-
-  const unifiedSummary = useMemo(
-    () =>
-      computeUnifiedPlanSummary(
-        unifiedPlan,
-        unifiedPlan.rows,
-        {},
-        chargeRules,
-        activeDecimalPlaces,
-      ),
-    [unifiedPlan, chargeRules, activeDecimalPlaces],
-  );
-
-  const isPmtTyped = withInterest && interestInputMode === 'PMT';
-  const isRateTyped = withInterest && interestInputMode === 'RATE';
-  let shownPmt: number | string = '';
-  if (isPmtTyped) shownPmt = totalInstallmentAmount;
-  else if (unifiedPlan.ready) shownPmt = unifiedPlan.pmt;
-  let shownRate: number | '' = '';
-  if (isRateTyped) shownRate = Number(annualRateInput || 0);
-  else if (unifiedPlan.ready) shownRate = unifiedPlan.rate;
-
-  const currencyPayload = {
-    code: activeCurrency.code ?? 'PYG',
-    symbol: activeCurrency.symbol ?? '₲',
-    decimalPlaces: activeDecimalPlaces,
+  activeCreditCards: CreditCardListItemDto[];
+}): { show: boolean; isManaged: boolean; cardId: string | null } {
+  if (params.isEditMode || params.operationType !== QuickOperationType.EXPENSE) {
+    return { show: false, isManaged: false, cardId: null };
+  }
+  const acc = params.primaryAccount;
+  if (!acc) return { show: false, isManaged: false, cardId: null };
+  const isManaged =
+    acc.controlType === 'CREDIT_CARD' &&
+    Boolean(params.selectedCreditCard || acc.linkedCreditCardId);
+  if (isManaged) {
+    return {
+      show: true,
+      isManaged: true,
+      cardId: params.selectedCreditCard?.id || acc.linkedCreditCardId || null,
+    };
+  }
+  const lowerName = acc.name.toLowerCase();
+  const isGeneric =
+    (acc.type === AccountType.LIABILITY && acc.controlType !== 'CREDIT_CARD') ||
+    lowerName.includes('tarjeta') ||
+    lowerName.includes('card');
+  if (!isGeneric) return { show: false, isManaged: false, cardId: null };
+  return {
+    show: true,
+    isManaged: false,
+    cardId: params.activeCreditCards.length === 1 ? params.activeCreditCards[0].id : null,
   };
-
-  return (
-    <div
-      data-testid="credit-card-installments-panel"
-      className="rounded-xl border border-border bg-card-tint/50 dark:bg-slate-900/50 p-4 space-y-4"
-    >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-foreground">Forma de pago con tarjeta</h3>
-        {selectedCreditCard && selectedCreditCard.availableCredit !== null && (
-          <span className="text-xs font-semibold text-muted-foreground tabular-nums">
-            Línea disponible:{' '}
-            <strong className="text-foreground">
-              {formatCurrency(selectedCreditCard.availableCredit, activeCurrency)}
-            </strong>
-          </span>
-        )}
-      </div>
-
-      <div className="space-y-2">
-        <label className="block text-xs font-semibold text-foreground">Cantidad de pagos</label>
-        <div className="flex flex-wrap items-center gap-2">
-          {[1, 2, 3, 6, 12, 18, 24].map((n) => (
-            <button
-              key={n}
-              type="button"
-              onClick={() => {
-                setInstallmentsCount(n);
-                clearFieldError('installmentsCount');
-              }}
-              className={cn(
-                'min-h-11 px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                installmentsCount === n
-                  ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
-                  : 'bg-card text-foreground border-border hover:bg-muted',
-              )}
-            >
-              {n === 1 ? 'En 1 pago' : `${n} cuotas`}
-            </button>
-          ))}
-          <div className="flex items-center gap-1.5">
-            <input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={60}
-              aria-label="Cantidad personalizada de cuotas"
-              value={countDraft !== null ? countDraft : installmentsCount}
-              onFocus={() => setCountDraft(String(installmentsCount))}
-              onChange={(e) => {
-                const raw = e.target.value;
-                setCountDraft(raw);
-                if (raw !== '') {
-                  const n = Math.floor(Number(raw));
-                  if (Number.isFinite(n) && n >= 1) {
-                    setInstallmentsCount(Math.min(60, n));
-                    clearFieldError('installmentsCount');
-                  }
-                }
-              }}
-              onBlur={() => {
-                const n = Math.floor(Number(countDraft));
-                if (countDraft !== null && countDraft !== '' && Number.isFinite(n) && n >= 1) {
-                  setInstallmentsCount(Math.min(60, n));
-                }
-                setCountDraft(null);
-              }}
-              className="w-20 min-h-11 rounded-lg border border-border bg-card px-2.5 py-2 text-xs font-semibold tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-            <span className="text-xs text-muted-foreground">cuotas</span>
-          </div>
-        </div>
-        {errors.installmentsCount && (
-          <p className="text-xs font-medium text-destructive">{errors.installmentsCount}</p>
-        )}
-      </div>
-
-      {installmentsCount > 1 && (
-        <div className="space-y-4 pt-2 border-t border-border/70">
-          <StatementPicker
-            statements={statementOptions}
-            selectedPeriod={firstStatementPeriod}
-            isNew={true}
-            onChange={(period) => setFirstStatementPeriod(period)}
-          />
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <LeverField label="Cuota mensual" auto={unifiedPlan.ready && !isPmtTyped}>
-              {(inputClass) => (
-                <MoneyInput
-                  id="cc-total-installment-amount"
-                  aria-label="Cuota mensual"
-                  decimalPlaces={activeDecimalPlaces}
-                  value={shownPmt}
-                  onValueChange={(raw) => {
-                    if (raw !== '') {
-                      setWithInterest(true);
-                      setInterestInputMode('PMT');
-                    }
-                    setTotalInstallmentAmount(raw);
-                    clearFieldError('installmentInterest');
-                  }}
-                  placeholder={isZeroDecimal ? '—' : '0,00'}
-                  className={cn(inputClass, 'text-right')}
-                />
-              )}
-            </LeverField>
-
-            <LeverField label="Tasa anual (%)" auto={unifiedPlan.ready && !isRateTyped}>
-              {(inputClass) => (
-                <RateInput
-                  value={shownRate}
-                  auto={unifiedPlan.ready && !isRateTyped}
-                  className={inputClass}
-                  onChange={(val, empty) => {
-                    setWithInterest(!empty && val > 0);
-                    setInterestInputMode('RATE');
-                    setAnnualRateInput(empty ? '' : String(val));
-                    clearFieldError('installmentInterest');
-                  }}
-                />
-              )}
-            </LeverField>
-          </div>
-
-          {withInterest && (
-            <AccountPickerSheet
-              accounts={accounts}
-              selectedAccountId={interestExpenseAccountId}
-              onSelect={(acc) => setInterestExpenseAccountId(acc.id)}
-              filterMode="EXPENSES"
-              prioritizeFinancialExpenses={true}
-              label="Categoría de interés (opcional)"
-              placeholder="Intereses y Cargos Financieros"
-              baseCurrency={baseCurrency}
-            />
-          )}
-
-          {errors.installmentInterest && (
-            <p className="text-xs font-medium text-destructive">{errors.installmentInterest}</p>
-          )}
-
-          <ChargeRulesPanel
-            charges={chargeRules}
-            accounts={accounts}
-            currency={currencyPayload}
-            onAdd={(rule) => setChargeRules((prev) => [...prev, rule])}
-            onRemove={(id) => setChargeRules((prev) => prev.filter((r) => r.id !== id))}
-          />
-
-          <PlanSummaryCard
-            plan={unifiedPlan}
-            rows={unifiedPlan.rows}
-            summary={unifiedSummary}
-            currency={currencyPayload}
-            estimated={!withInterest}
-          />
-
-          {unifiedPlan.ready && unifiedPlan.rows.length > 0 && (
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => setShowInstallmentPreview((prev) => !prev)}
-                className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
-              >
-                {showInstallmentPreview ? 'Ocultar cuotas ▴' : 'Ver cuotas ▾'}
-              </button>
-              {showInstallmentPreview && (
-                <div className="rounded-lg bg-card border border-border p-3 text-xs space-y-1 max-h-40 overflow-y-auto">
-                  {unifiedPlan.rows.map((r, idx) => (
-                    <div key={idx + 1} className="flex items-center justify-between tabular-nums">
-                      <span>
-                        #{idx + 1} ·{' '}
-                        {formatStatementPeriodLabel(addMonthsToPeriod(effectiveFirstPeriod, idx))}
-                      </span>
-                      <span className="font-semibold text-foreground">
-                        {formatCurrency(getUnifiedRowTotal(r, activeDecimalPlaces), activeCurrency)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
 }
 
 const OPERATION_TYPE_OPTIONS = [
@@ -622,9 +286,7 @@ export function QuickTransactionForm({
   initialValues,
   isEditMode = false,
   creditCards = [],
-  initialInstallmentMode = false,
   onSubmit,
-  onSubmitInstallmentPlan,
   onCancel,
   loading = false,
   onQuickCreateAccount,
@@ -647,19 +309,6 @@ export function QuickTransactionForm({
     initialValues?.amount !== undefined ? initialValues.amount : '',
   );
   const [description, setDescription] = useState<string>(initialValues?.description || '');
-
-  // Credit card installments state (A1)
-  const [installmentsCount, setInstallmentsCount] = useState<number>(
-    initialInstallmentMode ? 3 : 1,
-  );
-  const [firstStatementPeriod, setFirstStatementPeriod] = useState<string>('');
-  const [withInterest, setWithInterest] = useState<boolean>(false);
-  const [interestInputMode, setInterestInputMode] = useState<'PMT' | 'RATE'>('PMT');
-  const [annualRateInput, setAnnualRateInput] = useState<string>('');
-  const [totalInstallmentAmount, setTotalInstallmentAmount] = useState<number | string>('');
-  const [interestExpenseAccountId, setInterestExpenseAccountId] = useState<string>('');
-  const [chargeRules, setChargeRules] = useState<PlanChargeRule[]>([]);
-  const [showInstallmentPreview, setShowInstallmentPreview] = useState<boolean>(false);
 
   // Validation error states
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -743,13 +392,31 @@ export function QuickTransactionForm({
     );
   }, [primaryAccount, creditCards]);
 
-  const isCreditCardExpense =
-    !isEditMode &&
-    operationType === QuickOperationType.EXPENSE &&
-    primaryAccount?.controlType === 'CREDIT_CARD' &&
-    Boolean(selectedCreditCard || primaryAccount.linkedCreditCardId);
+  const activeCreditCards = useMemo(
+    () => creditCards.filter((c) => c.status !== 'INACTIVE'),
+    [creditCards],
+  );
 
-  const resolvedCardId = selectedCreditCard?.id || primaryAccount?.linkedCreditCardId || null;
+  const handoff = useMemo(
+    () =>
+      resolveHandoffTarget({
+        isEditMode,
+        operationType,
+        primaryAccount,
+        selectedCreditCard,
+        activeCreditCards,
+      }),
+    [isEditMode, operationType, primaryAccount, selectedCreditCard, activeCreditCards],
+  );
+  const showInstallmentHandoff = handoff.show;
+  const isManagedCardExpense = handoff.isManaged;
+  const installmentHandoffHref = buildInstallmentRedirectHref({
+    cardId: handoff.cardId,
+    amount,
+    description,
+    accountingDate,
+    secondaryAccountId,
+  });
 
   const activeCurrency: CurrencyInfo = useMemo(() => {
     if (primaryAccount?.currencyCode) {
@@ -762,90 +429,8 @@ export function QuickTransactionForm({
     return baseCurrency;
   }, [primaryAccount, baseCurrency]);
 
-  const upcomingCardPeriods = useMemo(() => {
-    const baseMonth = (accountingDate || getLocalDateString()).substring(0, 7);
-    const closingDay = selectedCreditCard?.defaultClosingDay ?? 24;
-    const dueDay = selectedCreditCard?.defaultDueDay ?? 10;
-    const baseDates = computeCycleDatesForPeriod(baseMonth, closingDay, dueDay);
-    const currentCyclePeriod =
-      accountingDate <= baseDates.closingDate ? baseMonth : addMonthsToPeriod(baseMonth, 1);
-
-    return [0, 1, 2, 3].map((offset) => {
-      const p = addMonthsToPeriod(currentCyclePeriod, offset);
-      const label = formatStatementPeriodLabel(p);
-      return { period: p, label: `${label} · ${getStatementPeriodSuffix(offset)}` };
-    });
-  }, [accountingDate, selectedCreditCard]);
-
-  useEffect(() => {
-    if (
-      upcomingCardPeriods.length > 0 &&
-      (!firstStatementPeriod ||
-        !upcomingCardPeriods.some((opt) => opt.period === firstStatementPeriod))
-    ) {
-      setFirstStatementPeriod(upcomingCardPeriods[0].period);
-    }
-  }, [upcomingCardPeriods, firstStatementPeriod]);
-
-  useEffect(() => {
-    if (!interestExpenseAccountId && accounts.length > 0) {
-      const defaultExp = findDefaultInterestExpenseAccount(accounts);
-      if (defaultExp) {
-        setInterestExpenseAccountId(defaultExp.id);
-      }
-    }
-  }, [accounts, interestExpenseAccountId]);
-
   const { decimalPlaces: activeDecimalPlaces } = resolveCurrencyInfo(activeCurrency);
   const numericAmountValue = Number(amount) || 0;
-  const statementOptions = useMemo<UnifiedStatementOption[]>(
-    () =>
-      upcomingCardPeriods.map((opt) => {
-        const dates = computeCycleDatesForPeriod(
-          opt.period,
-          selectedCreditCard?.defaultClosingDay ?? 20,
-          selectedCreditCard?.defaultDueDay ?? 5,
-        );
-        return {
-          period: opt.period,
-          label: opt.label,
-          closingDate: dates.closingDate,
-          dueDate: dates.dueDate,
-          isClosed: false,
-        };
-      }),
-    [upcomingCardPeriods, selectedCreditCard?.defaultClosingDay, selectedCreditCard?.defaultDueDay],
-  );
-  const effectiveFirstPeriod =
-    firstStatementPeriod || upcomingCardPeriods[0]?.period || accountingDate.substring(0, 7);
-  const firstDue =
-    statementOptions.find((s) => s.period === effectiveFirstPeriod)?.dueDate ??
-    statementOptions[0]?.dueDate ??
-    `${effectiveFirstPeriod}-05`;
-  const unifiedPlan = useMemo(
-    () =>
-      buildUnifiedPlan({
-        count: Math.max(1, installmentsCount),
-        capital: roundCreditCardMoney(numericAmountValue, activeDecimalPlaces),
-        pmt: Number(totalInstallmentAmount || 0),
-        rate: Number(annualRateInput || 0),
-        solve: withInterest && interestInputMode === 'PMT' ? 'rate' : 'pmt',
-        charges: chargeRules,
-        firstDue,
-        decimalPlaces: activeDecimalPlaces,
-      }),
-    [
-      installmentsCount,
-      numericAmountValue,
-      activeDecimalPlaces,
-      totalInstallmentAmount,
-      annualRateInput,
-      withInterest,
-      interestInputMode,
-      chargeRules,
-      firstDue,
-    ],
-  );
 
   const validateForm = useCallback((): boolean => {
     const newErrors: Record<string, string> = {};
@@ -876,29 +461,9 @@ export function QuickTransactionForm({
       newErrors.description = 'El concepto es obligatorio';
     }
 
-    if (isCreditCardExpense && installmentsCount > 1) {
-      if (!Number.isInteger(installmentsCount) || installmentsCount < 2) {
-        newErrors.installmentsCount = 'La cantidad de cuotas debe ser mayor o igual a 2';
-      }
-      const interestErr = validateInstallmentPlanReady({ unifiedPlan });
-      if (interestErr) {
-        newErrors.installmentInterest = interestErr;
-      }
-    }
-
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
-  }, [
-    accountingDate,
-    primaryAccountId,
-    secondaryAccountId,
-    operationType,
-    amount,
-    description,
-    isCreditCardExpense,
-    installmentsCount,
-    unifiedPlan,
-  ]);
+  }, [accountingDate, primaryAccountId, secondaryAccountId, operationType, amount, description]);
 
   const handleSubmit = useCallback(
     async (e?: React.FormEvent) => {
@@ -913,42 +478,6 @@ export function QuickTransactionForm({
       }
 
       const numericAmount = Number(amount);
-
-      if (
-        isCreditCardExpense &&
-        installmentsCount > 1 &&
-        resolvedCardId &&
-        onSubmitInstallmentPlan
-      ) {
-        const effectiveFirstPeriod =
-          firstStatementPeriod || upcomingCardPeriods[0]?.period || accountingDate.substring(0, 7);
-        const planPayload = buildInstallmentPlanRequest({
-          description,
-          accountingDate,
-          secondaryAccountId,
-          interestExpenseAccountId,
-          numericAmount,
-          decimals: activeDecimalPlaces,
-          installmentsCount,
-          effectiveFirstPeriod,
-          withInterest,
-          interestInputMode,
-          annualRateInput,
-          chargeRules,
-          unifiedPlan,
-        });
-
-        setIsSubmitting(true);
-        try {
-          await onSubmitInstallmentPlan(resolvedCardId, planPayload);
-        } catch {
-          // Error feedback is handled by parent container
-        } finally {
-          setIsSubmitting(false);
-        }
-        return;
-      }
-
       const counterpartAmount = computeCounterpartAmount(
         numericAmount,
         primaryAccount,
@@ -1007,22 +536,9 @@ export function QuickTransactionForm({
       isSubmitting,
       validateForm,
       amount,
-      isCreditCardExpense,
-      installmentsCount,
-      resolvedCardId,
-      onSubmitInstallmentPlan,
-      activeDecimalPlaces,
       description,
       accountingDate,
       secondaryAccountId,
-      withInterest,
-      interestExpenseAccountId,
-      firstStatementPeriod,
-      upcomingCardPeriods,
-      interestInputMode,
-      annualRateInput,
-      chargeRules,
-      unifiedPlan,
       primaryAccount,
       secondaryAccount,
       operationType,
@@ -1279,38 +795,36 @@ export function QuickTransactionForm({
           )}
         </div>
 
-        {/* Dynamic Credit Card Installments Panel */}
-        {isCreditCardExpense && (
-          <CreditCardInstallmentsPanel
-            selectedCreditCard={selectedCreditCard}
-            activeCurrency={activeCurrency}
-            activeDecimalPlaces={activeDecimalPlaces}
-            isZeroDecimal={isZeroDecimal}
-            accounts={accounts}
-            baseCurrency={baseCurrency}
-            installmentsCount={installmentsCount}
-            setInstallmentsCount={setInstallmentsCount}
-            firstStatementPeriod={firstStatementPeriod}
-            setFirstStatementPeriod={setFirstStatementPeriod}
-            statementOptions={statementOptions}
-            unifiedPlan={unifiedPlan}
-            withInterest={withInterest}
-            setWithInterest={setWithInterest}
-            interestInputMode={interestInputMode}
-            setInterestInputMode={setInterestInputMode}
-            totalInstallmentAmount={totalInstallmentAmount}
-            setTotalInstallmentAmount={setTotalInstallmentAmount}
-            annualRateInput={annualRateInput}
-            setAnnualRateInput={setAnnualRateInput}
-            interestExpenseAccountId={interestExpenseAccountId}
-            setInterestExpenseAccountId={setInterestExpenseAccountId}
-            chargeRules={chargeRules}
-            setChargeRules={setChargeRules}
-            showInstallmentPreview={showInstallmentPreview}
-            setShowInstallmentPreview={setShowInstallmentPreview}
-            errors={errors}
-            clearFieldError={clearFieldError}
-          />
+        {/* Credit Card Installments Handoff Banner */}
+        {showInstallmentHandoff && (
+          <div
+            data-testid="credit-card-installments-handoff"
+            className="rounded-xl border border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/70 dark:bg-indigo-950/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
+                <CreditCard className="w-4 h-4" />
+              </div>
+              <div className="space-y-0.5 min-w-0">
+                <p className="text-xs font-semibold text-foreground">
+                  {isManagedCardExpense
+                    ? '¿Es una compra en cuotas?'
+                    : '¿Compra en cuotas con tarjeta?'}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {isManagedCardExpense
+                    ? 'Registrá las cuotas, tasa y cargos en la calculadora de la tarjeta.'
+                    : 'Cargala desde la sección de tarjetas para proyectar cada cuota en su extracto.'}
+                </p>
+              </div>
+            </div>
+            <Link
+              href={installmentHandoffHref}
+              className="inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span>Cargar compra en cuotas</span>
+            </Link>
+          </div>
         )}
       </div>
 

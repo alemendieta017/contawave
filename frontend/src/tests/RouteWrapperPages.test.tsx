@@ -10,6 +10,7 @@ import IncomeStatementForecastPage from '../app/reports/income-statement/forecas
 import NewLoanPage from '../app/loans/new/page';
 import EditLoanPage from '../app/loans/[id]/edit/page';
 import InstallmentPlanDetailPage from '../app/credit-cards/[id]/installments/[planId]/page';
+import NewInstallmentPlanPage from '../app/credit-cards/[id]/installments/new/page';
 import CreditCardStatementClosePage from '../app/credit-cards/[id]/statements/[period]/page';
 
 const mockPush = jest.fn();
@@ -39,6 +40,7 @@ jest.mock('../services/api', () => ({
     },
     creditCards: {
       get: jest.fn(),
+      createInstallmentPlan: jest.fn(),
     },
   },
 }));
@@ -109,6 +111,56 @@ jest.mock('../components/credit-cards/InstallmentPlanDetailWorkspace', () => ({
   ),
 }));
 
+jest.mock('../components/credit-cards/CreditCardInstallmentWizard', () => ({
+  CreditCardInstallmentWizard: ({
+    mode,
+    initialValue,
+    onCancel,
+    onConfirm,
+  }: {
+    mode: string;
+    initialValue?: { description?: string; capitalAmount?: number };
+    onCancel: () => void;
+    onConfirm: (result: Record<string, unknown>) => Promise<void>;
+  }) => (
+    <div data-testid="installment-wizard-mock">
+      <span data-testid="wizard-mode">{mode}</span>
+      <span data-testid="wizard-desc">{initialValue?.description ?? ''}</span>
+      <span data-testid="wizard-amount">{String(initialValue?.capitalAmount ?? '')}</span>
+      <button
+        type="button"
+        onClick={() =>
+          void onConfirm({
+            description: 'TV Cuotas',
+            purchaseDate: '2026-10-10',
+            startInstallmentNumber: 1,
+            installmentsCount: 3,
+            firstStatementPeriod: '2026-11',
+            withInterest: false,
+            annualRate: 0,
+            isEstimated: false,
+            isPreexisting: false,
+            categoryAccountId: 'acc-exp',
+            totalCapital: 300000,
+            chargeRules: [],
+            calculatorMeta: {
+              solve: 'pmt',
+              typed: { pmt: false, capital: true, rate: true },
+              suggestedAnnualRate: 0,
+            },
+            installments: [],
+          })
+        }
+      >
+        Wizard Confirm
+      </button>
+      <button type="button" onClick={onCancel}>
+        Wizard Cancel
+      </button>
+    </div>
+  ),
+}));
+
 jest.mock('../components/credit-cards/AdjustStatementWorkspace', () => ({
   AdjustStatementWorkspace: ({
     period,
@@ -141,7 +193,7 @@ const mockedApi = api as unknown as {
   accounts: { summary: jest.Mock };
   currencies: { list: jest.Mock };
   loans: { get: jest.Mock };
-  creditCards: { get: jest.Mock };
+  creditCards: { get: jest.Mock; createInstallmentPlan: jest.Mock };
 };
 
 const sampleAccount = { id: 'acc-1', name: 'Banco Principal' } as AccountOption;
@@ -418,5 +470,65 @@ describe('Credit Card Sub-Route Wrapper Pages', () => {
     mockParams = { id: 'card-1' };
     render(<CreditCardStatementClosePage />);
     expect(mockedApi.creditCards.get).not.toHaveBeenCalled();
+  });
+
+  it('renders NewInstallmentPlanPage with query prefill, submits, cancels, and handles error', async () => {
+    mockParams = { id: 'card-1' };
+    mockSearchParams = new URLSearchParams(
+      'amount=300000&description=TV&date=2026-10-10&expenseAccountId=acc-exp&situation=NEW_PURCHASE',
+    );
+    mockedApi.creditCards.get.mockResolvedValue({
+      card: {
+        id: 'card-1',
+        name: 'Visa Itaú',
+        currencyCode: 'PYG',
+        currencySymbol: '₲',
+        decimalPlaces: 0,
+        defaultClosingDay: 20,
+        defaultDueDay: 5,
+        activePeriod: '2026-11',
+      },
+      cycles: [{ period: '2026-11', derivedStatus: 'OPEN' }],
+      installmentPlans: [],
+    });
+    mockedApi.accounts.summary.mockResolvedValue([sampleAccount]);
+    mockedApi.creditCards.createInstallmentPlan.mockResolvedValueOnce({});
+
+    render(<NewInstallmentPlanPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('installment-wizard-mock')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('wizard-mode')).toHaveTextContent('NEW_PURCHASE');
+    expect(screen.getByTestId('wizard-desc')).toHaveTextContent('TV');
+    expect(screen.getByTestId('wizard-amount')).toHaveTextContent('300000');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Wizard Cancel' }));
+    expect(mockPush).toHaveBeenCalledWith('/credit-cards/card-1?tab=installments');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Wizard Confirm' }));
+    await waitFor(() => {
+      expect(mockedApi.creditCards.createInstallmentPlan).toHaveBeenCalledWith(
+        'card-1',
+        expect.objectContaining({ description: 'TV Cuotas', totalCapital: 300000 }),
+      );
+    });
+    expect(mockPush).toHaveBeenCalledWith('/credit-cards/card-1?tab=installments');
+
+    mockedApi.creditCards.createInstallmentPlan.mockRejectedValueOnce(new Error('Error plan'));
+    fireEvent.click(screen.getByRole('button', { name: 'Wizard Confirm' }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Error plan');
+    });
+  });
+
+  it('shows error state in NewInstallmentPlanPage when card fails to load', async () => {
+    mockParams = { id: 'card-missing' };
+    mockedApi.creditCards.get.mockRejectedValueOnce(new Error('Tarjeta no disponible'));
+    mockedApi.accounts.summary.mockResolvedValueOnce([]);
+
+    render(<NewInstallmentPlanPage />);
+    await waitFor(() => {
+      expect(screen.getByText('Tarjeta no disponible')).toBeInTheDocument();
+    });
   });
 });
