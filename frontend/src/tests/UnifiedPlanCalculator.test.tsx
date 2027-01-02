@@ -8,6 +8,8 @@ import {
   createEmptyUnifiedPlanState,
   useUnifiedPlanState,
 } from '../components/installment-calculator';
+import { InstallmentRowSheet } from '../components/installment-calculator/InstallmentRowSheet';
+import { PlanSummaryCard } from '../components/installment-calculator/PlanSummaryCard';
 import { InstallmentPlansTab } from '../components/credit-cards/InstallmentPlansTab';
 
 const PYG = { code: 'PYG', symbol: '₲', decimalPlaces: 0 };
@@ -167,5 +169,144 @@ describe('UnifiedPlanCalculator', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Agregar compra en cuotas/i }));
     expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('InstallmentRowSheet keeps local draft until Guardar, discards on Cancelar or Escape, and resets with Automático', () => {
+    const onSave = jest.fn();
+    const onCancel = jest.fn();
+    const baseRow = {
+      date: '2027-02-01',
+      principal: 500000,
+      interest: 50000,
+      charges: { seg: 25000 },
+    };
+    const editedRow = {
+      ...baseRow,
+      charges: { seg: 40000 },
+    };
+    const charges = [
+      { id: 'seg', name: 'Seguro', kind: 'fixed' as const, value: 25000, included: true },
+    ];
+
+    const { rerender } = render(
+      <InstallmentRowSheet
+        product="loan"
+        rowIndex={0}
+        installmentNumber={1}
+        row={editedRow}
+        baseRow={baseRow}
+        charges={charges}
+        currency={PYG}
+        hasRowOverride={true}
+        isEdited={(_, key) => key === 'seg'}
+        onSave={onSave}
+        onCancel={onCancel}
+      />,
+    );
+
+    const segInput = screen.getByLabelText('Seguro cuota 1');
+    fireEvent.change(segInput, { target: { value: '60000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onSave).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onCancel).toHaveBeenCalledTimes(2);
+
+    rerender(
+      <InstallmentRowSheet
+        product="loan"
+        rowIndex={0}
+        installmentNumber={1}
+        row={editedRow}
+        baseRow={baseRow}
+        charges={charges}
+        currency={PYG}
+        hasRowOverride={true}
+        isEdited={(_, key) => key === 'seg'}
+        onSave={onSave}
+        onCancel={onCancel}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Seguro cuota 1'), { target: { value: '65000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(onSave).toHaveBeenCalledWith({
+      resetToAuto: false,
+      updates: { seg: 65000 },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Automático/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(onSave).toHaveBeenLastCalledWith({
+      resetToAuto: true,
+      updates: {},
+    });
+  });
+
+  it('PlanSummaryCard renders structured hero and 2-col/3-col mini-grid with Cargos when > 0', () => {
+    const rows = [
+      {
+        date: '2027-02-01',
+        principal: 300000,
+        interest: 0,
+        charges: {},
+      },
+      {
+        date: '2027-07-01',
+        principal: 300000,
+        interest: 0,
+        charges: {},
+      },
+    ];
+    const plan = {
+      ready: true,
+      pmt: 300000,
+      capital: 600000,
+      rate: 0,
+      rows,
+      warning: null,
+    };
+    const { rerender } = render(
+      <PlanSummaryCard
+        plan={plan}
+        rows={rows}
+        summary={{
+          capital: 600000,
+          interest: 0,
+          chargesTotal: 0,
+          totalPayable: 600000,
+          manualCapitalDelta: 0,
+          editedCellsCount: 0,
+        }}
+        currency={PYG}
+        estimated={true}
+      />,
+    );
+
+    expect(screen.getByText('Capital pendiente')).toBeTruthy();
+    expect(screen.getByText('Estimado')).toBeTruthy();
+    expect(screen.getByText('Total a pagar')).toBeTruthy();
+    expect(screen.getByText('Interés')).toBeTruthy();
+    expect(screen.queryByText('Cargos')).toBeNull();
+    expect(screen.getByText(/feb 2027 – jul 2027/i)).toBeTruthy();
+
+    rerender(
+      <PlanSummaryCard
+        plan={plan}
+        rows={rows}
+        summary={{
+          capital: 600000,
+          interest: 50000,
+          chargesTotal: 25000,
+          totalPayable: 675000,
+          manualCapitalDelta: 0,
+          editedCellsCount: 0,
+        }}
+        currency={PYG}
+        estimated={false}
+      />,
+    );
+    expect(screen.queryByText('Estimado')).toBeNull();
+    expect(screen.getByText('Cargos')).toBeTruthy();
   });
 });

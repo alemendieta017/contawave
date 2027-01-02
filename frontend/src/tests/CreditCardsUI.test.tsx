@@ -897,7 +897,7 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
       />,
     );
 
-    expect(screen.getAllByText(/ene 2027 a mar 2027/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/ene 2027 – mar 2027/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('06/01/2027').length).toBeGreaterThanOrEqual(1);
   });
 

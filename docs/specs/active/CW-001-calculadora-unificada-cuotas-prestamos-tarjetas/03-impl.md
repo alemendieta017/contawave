@@ -4,8 +4,8 @@ stage: impl
 schema_version: 1
 status: ready
 author_agent: implementer
-updated_at: '2027-01-02T04:24:00Z'
-iteration: 7
+updated_at: '2027-01-02T04:36:00Z'
+iteration: 8
 ---
 
 # Resumen de Implementación: Calculadora unificada de cuotas para préstamos y compras en cuotas de tarjetas
@@ -89,6 +89,14 @@ Se aplicaron los 3 ajustes solicitados tras la revisión en vivo en navegador:
 1. **Copy en `StatementPicker`:** Eliminado el texto auxiliar `"Si ya pagaste el extracto anterior, elegí el siguiente."` de `frontend/src/components/installment-calculator/StatementPicker.tsx`.
 2. **Página dedicada `/credit-cards/[id]/installments/new`:** Creada `frontend/src/app/credit-cards/[id]/installments/new/page.tsx` con layout ancho completo (igual a `/loans/new` y `/credit-cards/[id]/installments/[planId]`), enlace `"Volver a Cuotas"` a `/credit-cards/[id]?tab=installments`, prefill por query params (`amount`, `description`, `date`, `expenseAccountId`, `situation`), y navegación de vuelta al confirmar o cancelar. En `frontend/src/app/credit-cards/[id]/page.tsx` se eliminó el modal `fixed inset-0` y el botón `"Agregar compra en cuotas"` navega a la nueva ruta. `CreditCardInstallmentWizard` añade `initialValue.purchaseDate` opcional manteniendo compatibilidad con `CreditCardOnboardingForm`.
 3. **Derivación desde `/transactions/new`:** Eliminado el subformulario inline de cuotas de `frontend/src/components/transactions/QuickTransactionForm.tsx` (eliminando también `onSubmitInstallmentPlan` e `initialInstallmentMode` de `frontend/src/app/transactions/new/page.tsx`). Al seleccionar gasto con tarjeta gestionada se muestra `"¿Es una compra en cuotas?"` con botón hacia `/credit-cards/<id>/installments/new?<params>`; ante pasivo genérico o cuenta que mencione tarjeta se muestra `"¿Compra en cuotas con tarjeta?"` hacia la única tarjeta activa o `/credit-cards`. `?installments=true` con tarjeta identificable redirige directamente a la página dedicada.
+
+## Ajustes UX/Diseño Ronda 2 (`installment-calculator`)
+
+Se aplicaron las 3 mejoras solicitadas tras la segunda revisión en vivo en navegador:
+
+1. **`InstallmentRowSheet` con `Cancelar` / `Guardar`:** Ahora mantiene borrador local (`localValues`, `localDate`, `drafts`, `resetRequested`) sin mutar la fila padre ni crear snapshot de deshacer mientras el usuario escribe, actualizando el total del encabezado en vivo. Pie con `Cancelar` (descarta), `Automático` (reset local confirmable con `Guardar` o reversible con `Cancelar`) y `Guardar` (aplica cambios/reset guardando snapshot de undo una sola vez). Soporta `Escape` y click en backdrop para cancelar.
+2. **Segmented control móvil `Datos` / `Plan (N)` abajo en `UnifiedPlanCalculator`:** Se removió de la parte superior en móvil y se ubicó como barra inferior sticky solo en móvil (`sticky bottom-2 z-20 lg:hidden`) dentro de un contenedor `rounded-xl border border-border bg-card/95 p-1.5 shadow-lg backdrop-blur`, separado del selector `Situación` y sin tapar el botón principal de guardar.
+3. **`PlanSummaryCard` más limpia y visual:** Rediseñada con tokens de marca (`rounded-xl bg-brand-gradient text-white shadow-brand-glow`, `font-bold tracking-tight tabular-nums`, cero brackets arbitrarios): fila superior compacta (`Capital pendiente` + pill discreta `Estimado` + monto grande + delta a la izquierda; `N × cuota` y `mes inicio – mes fin` a la derecha) y franja inferior en mini-grid (`grid-cols-2`, o `grid-cols-3` con `Cargos` cuando `chargesTotal > 0`) para `Total a pagar`, `Interés` y `Cargos`.
 
 ## Evidencia de Validación
 

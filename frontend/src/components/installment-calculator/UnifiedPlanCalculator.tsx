@@ -330,10 +330,7 @@ export function UnifiedPlanCalculator({
         overrides={state.overrides}
         startNumber={computed.startNumber}
         currency={currency}
-        onSelectRow={(idx) => {
-          onSaveUndoSnapshot();
-          setSheetRowIndex(idx);
-        }}
+        onSelectRow={(idx) => setSheetRowIndex(idx)}
       />
     </div>
   );
@@ -343,18 +340,6 @@ export function UnifiedPlanCalculator({
   return (
     <div className="space-y-4">
       <div className="sticky top-0 z-20 -mx-1 bg-background px-1 pb-2 lg:hidden">{summaryNode}</div>
-
-      <div className="lg:hidden">
-        <PlanSegmented
-          ariaLabel="Sección"
-          value={activeTab}
-          onChange={setActiveTab}
-          options={[
-            { id: 'data', label: 'Datos' },
-            { id: 'plan', label: `Plan (${computed.rows.length})` },
-          ]}
-        />
-      </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         <div className={cn('lg:col-span-4 lg:block', activeTab !== 'data' && 'hidden')}>
@@ -381,6 +366,20 @@ export function UnifiedPlanCalculator({
           {error}
         </div>
       )}
+
+      <div className="sticky bottom-2 z-20 lg:hidden">
+        <div className="rounded-xl border border-border bg-card/95 p-1.5 shadow-lg backdrop-blur">
+          <PlanSegmented
+            ariaLabel="Sección"
+            value={activeTab}
+            onChange={setActiveTab}
+            options={[
+              { id: 'data', label: 'Datos' },
+              { id: 'plan', label: `Plan (${computed.rows.length})` },
+            ]}
+          />
+        </div>
+      </div>
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         {onCancel && (
@@ -409,13 +408,27 @@ export function UnifiedPlanCalculator({
           rowIndex={sheetRowIndex}
           installmentNumber={computed.startNumber + sheetRowIndex}
           row={sheetRow}
+          baseRow={computed.plan.rows[sheetRowIndex]}
           charges={state.charges}
           currency={currency}
           hasRowOverride={rowHasOverride}
           isEdited={isEdited}
-          onCellChange={onCellChange}
-          onResetRow={onResetRow}
-          onClose={() => setSheetRowIndex(null)}
+          onSave={({ resetToAuto, updates }) => {
+            const entries = Object.entries(updates);
+            if (resetToAuto) {
+              if (rowHasOverride) {
+                onSaveUndoSnapshot();
+                onResetRow(sheetRowIndex);
+              }
+            } else if (entries.length > 0) {
+              onSaveUndoSnapshot();
+              for (const [key, value] of entries) {
+                onCellChange(sheetRowIndex, key, value);
+              }
+            }
+            setSheetRowIndex(null);
+          }}
+          onCancel={() => setSheetRowIndex(null)}
         />
       )}
     </div>

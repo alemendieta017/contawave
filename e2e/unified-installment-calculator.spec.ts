@@ -183,7 +183,7 @@ test.describe('CW-001 Unified Installment Calculator E2E', () => {
         const seguroCell = rowSheet.getByLabel('Seguro cuota 9');
         await seguroCell.click();
         await seguroCell.fill('40000');
-        await rowSheet.getByRole('button', { name: 'Listo', exact: true }).click();
+        await rowSheet.getByRole('button', { name: 'Guardar', exact: true }).click();
         await expect(rowSheet).toBeHidden();
         await expect(page.getByText(/1 cambio a mano/i)).toBeVisible();
       } else {
@@ -427,7 +427,7 @@ test.describe('CW-001 Unified Installment Calculator E2E', () => {
         const rowSheet = page.getByRole('dialog', { name: /Editar cuota #2/i });
         await expect(rowSheet).toBeVisible();
         await rowSheet.getByLabel('Seguro Tarjeta cuota 2').fill('22000');
-        await rowSheet.getByRole('button', { name: 'Listo', exact: true }).click();
+        await rowSheet.getByRole('button', { name: 'Guardar', exact: true }).click();
       } else {
         const cell2 = page.getByRole('textbox', { name: 'Seguro Tarjeta cuota 2', exact: true });
         await cell2.click();
