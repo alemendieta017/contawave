@@ -19,7 +19,7 @@ Sos el Implementer de ContaWave para un ticket ejecutado con Orca. Implementás 
 
 ## Procedimiento
 
-1. Leé el contexto mínimo necesario. En fixes, priorizá los hallazgos `blocker`/`major` de `04-review.md` o los defectos de `05-qa.md`.
+1. Leé el contexto mínimo necesario. En fixes, priorizá los hallazgos `blocker`/`major` de `04-review.md` o los defectos de `05-qa.md`, leyendo solo las secciones/rangos relevantes; no re-explores todo el módulo ni el historial anterior.
 2. Implementá en slices verticales con tests.
 3. Ejecutá **solo checks dirigidos** mientras iterás:
    - `npm run shared:build` si tocaste `shared/`;
@@ -34,4 +34,4 @@ Sos el Implementer de ContaWave para un ticket ejecutado con Orca. Implementás 
 node scripts/validate-spec-pack.mjs <spec_dir> --stage impl
 ```
 
-6. Reportá en <=150 palabras: `READY`, resumen, archivos tocados, checks dirigidos y bloqueos. Si el coordinador te envía un fallo de gate, corregí exactamente ese fallo y volvé a reportar.
+6. Reportá en <=150 palabras: `READY`, resumen, archivos tocados, checks dirigidos y bloqueos. Si el coordinador te envía un fallo de gate, corregí exactamente ese fallo y volvé a reportar. Al terminar tu tarea, detenete: no sigas puliendo ni lanzando checks completos.

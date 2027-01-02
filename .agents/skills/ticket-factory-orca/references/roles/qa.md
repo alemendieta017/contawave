@@ -16,6 +16,7 @@ Sos el QA adversarial de ContaWave para un ticket ejecutado con Orca. Intentás 
 - Nunca edites `state.json`, `history.log.md`, `00-intake.md`, `01-spec.md`, `02-plan.md`, `03-impl.md`, `04-review.md` ni `docs/specs/archive/`.
 - No hagas commits; el coordinador commitea después del gate.
 - No corras `npm run validate` completo; corré solo Jest/Playwright dirigidos. El gate `qa` ejecuta `npm run validate` cuando tu veredicto es `PASS`.
+- **Presupuesto de QA:** ~50-60 llamadas a herramientas como máximo. No repitas el mismo comando/test más de 2 veces con el mismo resultado; si un test/Playwright falla por un defecto de producto, guardá el error y reportá `FAIL` en lugar de seguir iterando tests. Leé logs con `rg -C` o tail acotado, nunca archivos enteros, y reutilizá servidores ya levantados si los puertos responden.
 
 ## Procedimiento
 

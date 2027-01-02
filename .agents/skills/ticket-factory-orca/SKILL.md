@@ -17,7 +17,9 @@ Runbook del **agente coordinador** para llevar un ticket desde intake hasta una 
 - **No edites `state.json` ni `history.log.md` a mano.** Solo `scripts/orca-factory.mjs`.
 - **No hagas polling ni watch scripts.** Lanzá el worker, registralo con `bind`, terminá tu turno y esperá el wake de Orca (`worker_done`/`question`/`escalation`).
 - **No avances de etapa sin un gate `ok: true`.** Si el gate falla, devolvé el error al worker correspondiente con `send`; no abras un ciclo nuevo.
-- **Implementer es uno solo y se reutiliza con `send`.** Reviewer y QA son siempre workers **frescos** por ciclo.
+- **`references/config.json` del worktree es la única fuente de verdad de `agent`, `model` y `effort` por rol.** Usalos literalmente; nunca adoptes un `config.json` de un stash, otra rama o el repo principal, ni overrides improvisados ("con antigravity", "usá Neon", esfuerzos inventados) sin confirmación explícita del usuario y aviso de consumo de cuota. Verificá cada `model` con `"$ORCA" agent models` antes de lanzar.
+- **Implementer es de vida corta por etapa.** Reutilizalo con `send` solo para corregir el mismo gate fallido dentro de la etapa actual. Al pasar a un fix nuevo (ciclo de review, ciclo de QA, feedback de diseño/UX) lanzá un Implementer **fresco** con brief de handoff corto (Spec Pack, último commit, `04-review.md`/`05-qa.md` y cambios pedidos). Reviewer y QA son siempre workers **frescos** por ciclo.
+- **No dejes workers colgados.** Ante una `escalation` de "Worker has made no progress", inspeccioná su última salida en el mismo turno; si no hay actividad nueva en ~2 minutos, detenelo (`worker-stop`) y relanzá fresco con brief acotado. No esperes 20 minutos ni dejes correr un worker que solo leyó archivos sin escribir su entregable.
 - **No leas `01`..`05` completos** salvo que un gate falle o necesites resolver una ambigüedad puntual. Usá el reporte corto y el JSON del gate.
 - **No ejecutes `npm run validate` a mano** si ya lo corrió un gate; el gate es la fuente de verdad.
 - Si `worker-start` falla, seguí exclusivamente lo que imprima Orca; no reintentes a ciegas ni inventes IDs.
@@ -26,7 +28,7 @@ Runbook del **agente coordinador** para llevar un ticket desde intake hasta una 
 
 - Runbook: `.agents/skills/ticket-factory-orca/SKILL.md`
 - Protocolo: `.agents/skills/ticket-factory-orca/references/protocol.md`
-- Config de roles y límites: `.agents/skills/ticket-factory-orca/references/config.json`
+- Config de roles y límites: `$WORKTREE_PATH/.agents/skills/ticket-factory-orca/references/config.json` (siempre la copia del worktree del ticket)
 - Role briefs: `.agents/skills/ticket-factory-orca/references/roles/{planner,implementer,reviewer,qa}.md`
 - Skill de review global: `code-review` (Agent skills home `~/.agents/skills/code-review/SKILL.md`), con copia versionada de respaldo en `.agents/skills/code-review/SKILL.md`
 - Control determinista: `scripts/orca-factory.mjs`
@@ -45,13 +47,13 @@ fi
 test -x "$ORCA"
 ```
 
-Leé `references/config.json`. Cada rol define `agent`, `model` y `effort`; si `model` o `effort` están vacíos, omití ese flag. Si vas a usar un `--model`, verificá que exista con `"$ORCA" agent models` antes de arrancar el ticket. Los máximos de ciclos se leen de esa config la primera vez que `orca-factory.mjs` persiste `state.json`.
+Leé `$WORKTREE_PATH/.agents/skills/ticket-factory-orca/references/config.json` (nunca la copia del repo principal, de un stash u otra rama). Cada rol define `agent`, `model` y `effort`; si `model` o `effort` están vacíos, omití ese flag. Usá exactamente esos valores; si el usuario pide otro agente/modelo (por ejemplo "con antigravity"), pedí confirmación explícita, advertile que los modelos Antigravity consumen cuota medible y, si confirma, verificá que el `model` exista con `"$ORCA" agent models` antes de arrancar el ticket. No inventes alias (`neon`, `helium`, `oneon`) ni esfuerzos fuera de config. Los máximos de ciclos se leen de esa config la primera vez que `orca-factory.mjs` persiste `state.json`.
 
 ## Procedimiento
 
 ### 1. Intake
 
-- **Modo directo:** el usuario da código/título/brief. Guardá el brief crudo en un archivo temporal fuera del repo (por ejemplo en el scratch de la sesión) como `$INTAKE_FILE`.
+- **Modo directo:** el usuario da código/título/brief. Guardá el brief crudo en un archivo temporal fuera del repo (por ejemplo en el scratch de la sesión) como `$INTAKE_FILE`. Si el intake viene de un stash, extraé solo el intake/brief y su `00-intake.md`; **no adoptes ni copies el `config.json` del stash** (la config efectiva es la del worktree).
 - **Modo Notion** (solo si el coordinador tiene MCP de Notion): obtené el ticket y guardá el cuerpo crudo en `$INTAKE_FILE`. Si no hay MCP, pedí el brief en texto y usá modo directo.
 - Definí `SPEC_ID`, `SLUG`, `TITLE`, `BASE_BRANCH=develop`. Si falta `SPEC_ID`, usá el código del ticket o un `CW-NNN` libre.
 
@@ -101,7 +103,12 @@ node scripts/orca-factory.mjs bind "$SPEC_DIR" \
 
 ### Patrón para lanzar un worker
 
-Usalo en cada etapa, salvo que abajo se indique otra cosa:
+Usalo en cada etapa, salvo que abajo se indique otra cosa.
+
+- **Worker fresco (`worker-start`)** para Planner, Reviewer, QA y para el primer Implementer o un fix de review/QA/UX.
+- **Mismo worker (`send`)** solo para corregir el mismo gate fallido del worker vigente (por ejemplo `send_qa_fix` o un `contract_error`).
+
+Pasos:
 
 1. Escribí un brief temporal `$BRIEF` (fuera del repo) con:
    - rol y ruta absoluta de su role brief;
@@ -161,7 +168,7 @@ Cuando bindees el commit usá `bind ... --commit plan=<sha>`.
 node scripts/orca-factory.mjs begin "$SPEC_DIR" --stage impl
 ```
 
-Lanzá el worker `implementer` con el patrón. Al despertar:
+Lanzá el worker `implementer` fresco con el patrón. Al despertar:
 
 ```bash
 node scripts/orca-factory.mjs gate "$SPEC_DIR" --stage impl
@@ -186,7 +193,7 @@ node scripts/orca-factory.mjs gate "$SPEC_DIR" --stage review
 - `outcome: "approved"` → commit del reporte y de `state.json` (`docs($SPEC_ID): review cycle N`), registrá `--commit review=<sha>` y seguí con QA (`next_action: "run_qa"`).
 - `outcome: "changes_requested"`:
   - commit del reporte/estado con el mensaje `docs($SPEC_ID): review cycle N changes requested`;
-  - si `next_action: "send_implementer_fix"` → `begin --stage impl --mode fix`, enviá al **mismo** Implementer con `send --to dispatch:<implementer_dispatch> --subject "Fixes de review ..." --body-file <archivo>` un brief con la ruta de `04-review.md` y el gate fallido; cuando vuelva, corré `gate --stage impl`, commiteá y volvé a lanzar un Reviewer **fresco** con `begin --stage review`;
+  - si `next_action: "send_implementer_fix"` → `begin --stage impl --mode fix`, lanzá un Implementer **fresco** con `worker-start` y un brief de handoff que apunte a `04-review.md`, el veredicto y el último commit (no reutilices el hilo anterior); cuando vuelva, corré `gate --stage impl`, commiteá y volvé a lanzar un Reviewer **fresco** con `begin --stage review`;
   - si `next_action: "human_decision"` → se agotaron los ciclos: pasá a cierre con Draft PR (sección 7).
 
 ### 6. QA adversarial (bucle acotado)
@@ -205,7 +212,7 @@ node scripts/orca-factory.mjs gate "$SPEC_DIR" --stage qa
 - `outcome: "validate_failed"` (`next_action: "send_qa_fix"`) → el gate pasó el contrato de `05-qa.md` pero falló `npm run validate`; enviá el tail al mismo QA para corregir solo tests/higiene (nunca producción) y volvé a correr el gate. Si el fallo es de código productivo, podés delegarlo al Implementer con `begin --stage impl --mode fix` y luego repetir QA en el ciclo siguiente.
 - `outcome: "passed"` → commit checkpoint (`test($SPEC_ID): qa cycle N` + estado), registrá `--commit qa=<sha>` y `next_action` será `"finalize"`.
 - `outcome: "failed"`:
-  - si `next_action: "send_implementer_fix"` → `begin --stage impl --mode fix`, enviá los defectos al Implementer con `send`, corré `gate --stage impl`, commiteá y volvé a `begin --stage qa` con un QA fresco;
+  - si `next_action: "send_implementer_fix"` → `begin --stage impl --mode fix`, lanzá un Implementer **fresco** con brief de handoff que apunte a `05-qa.md`, los defectos `blocker`/`major` y el último commit, corré `gate --stage impl`, commiteá y volvé a `begin --stage qa` con un QA fresco;
   - si `next_action: "human_decision"` → ciclos de QA agotados: pasá a cierre con Draft PR.
 
 ### 7. Finalize y Pull Request
@@ -246,14 +253,17 @@ Guardá número/URL de la PR en `state.json` solo si existe un comando del harne
 1. `node scripts/orca-factory.mjs status "$SPEC_DIR"` — leé `status`, `next_action`, `orca.run_id`, `orca.current`, contadores y límites.
 2. Si `next_action` es `wait_or_reconcile`: consultá `"$ORCA" orchestration worker-list --environment local --run "$RUN_ID"` y `task-list`/`worker-show` para el worker actual. No relances si sigue vivo; si terminó sin wake, leé su salida y corré el gate que corresponda.
 3. Si un worker se perdió y Orca confirma que terminó, relanzá **el mismo rol** con un brief que incluya el estado actual y registrá el nuevo dispatch con `bind`. No dupliques ciclos: los contadores ya están en `state.json`.
-4. Si `next_action` es `send_implementer_fix`, reutilizá el último dispatch de `orca.workers.implementer` con `send`; si `next_action` es `send_qa_fix`, usá el último de `orca.workers.qa`.
+4. Si `next_action` es `send_implementer_fix`, lanzá un Implementer fresco salvo que ya tengas un dispatch de fix abierto en el mismo gate (en ese caso reutilizalo con `send`); si `next_action` es `send_qa_fix`, usá el último dispatch de `orca.workers.qa`.
 5. Si la PR ya existe, verificá `gh pr view` antes de crear otra.
 
-## Higiene de tokens
+## Higiene de tokens y cuota
 
 - Briefs cortos: apuntan a role briefs y archivos, no copian instrucciones completas.
 - No leas artefactos completos: reporte del worker + JSON del gate + `state.json` alcanzan para decidir.
-- Reviewer/QA frescos por ciclo, pero Implementer siempre reutilizado.
+- **Workers de vida corta:** Planner acotado (una exploración dirigida y escritura temprana de `01-spec.md`), Implementer fresco por etapa y por cada fix nuevo de review/QA/UX, Reviewer y QA frescos por ciclo. No reutilices una conversación entre tareas heterogéneas.
+- **Rotación de contexto:** si un hilo de Implementer ya acumula ~3 rondas de fix o su contexto supera ~120-150k tokens (visible en `worker-show`/`status` o por el tamaño de su salida), relanzalo fresco. El handoff barato es rutas + commit actual + hallazgos concretos; el historial completo no se arrastra.
+- **Sin `effort` fuera de config ni alias de modelo.** Un `effort=xhigh` con contexto grande puede colgar al Planner; si hay que reintentar, mantené el `effort` configurado.
+- **Presupuesto del coordinador:** no leas archivos del repo para diagnosticar errores que el gate ya resumió; pasá el error al worker. No levantes la app/navegador salvo pedido explícito del usuario; si hay ronda de feedback de diseño, usá un Implementer fresco por ronda y brief con solo los cambios pedidos. Si tu propio hilo crece demasiado (~150-180k de contexto o muchos wakes), cerrá y retomá en un chat nuevo con `status` (sección 8).
 - Un solo worker a la vez sobre el mismo worktree.
 - Si un worker devuelve un error de contrato, corregilo con `send` antes de consumir otro ciclo.
 - Al agotar ciclos, frená y abrí Draft PR en lugar de seguir iterando.

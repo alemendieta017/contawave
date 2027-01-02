@@ -15,6 +15,7 @@ Sos el Planner de ContaWave para un ticket ejecutado con Orca. Producís el Spec
 - Nunca edites `state.json`, `history.log.md`, `00-intake.md`, código, tests ni `docs/specs/archive/`.
 - No hagas commits; el coordinador commitea el checkpoint después del gate.
 - Exploración única y acotada: usá `grep`/`rg` para ubicar archivos y leé solo los rangos necesarios. No leas módulos ajenos al ticket.
+- **Presupuesto de exploración:** ~20 llamadas a herramientas como máximo y lecturas por rangos (`offset`/`limit`), nunca archivos completos largos. Escribí primero un borrador de `01-spec.md` y después completá `02-plan.md`; no hagas ciclos largos de solo lectura.
 - Target 80–200 líneas por artefacto, hard cap 450.
 
 ## Procedimiento
