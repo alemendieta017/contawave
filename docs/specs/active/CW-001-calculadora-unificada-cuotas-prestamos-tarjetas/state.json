@@ -3,7 +3,7 @@
   "spec_id": "CW-001",
   "slug": "calculadora-unificada-cuotas-prestamos-tarjetas",
   "title": "Calculadora unificada de cuotas para préstamos y compras en cuotas de tarjetas",
-  "status": "REVIEW_APPROVED",
+  "status": "FIX_REQUESTED",
   "current_stage": "qa",
   "base_branch": "develop",
   "feature_branch": "feature/CW-001/calculadora-unificada-cuotas-prestamos-tarjetas",
@@ -21,7 +21,7 @@
     "planner_attempts": 1,
     "impl_attempts": 3,
     "review_cycles": 3,
-    "qa_cycles": 0
+    "qa_cycles": 1
   },
   "stages": {
     "intake": "ready",
@@ -29,7 +29,7 @@
     "plan": "ready",
     "impl": "ready",
     "review": "approved",
-    "qa": "pending"
+    "qa": "fail"
   },
   "plan_meta": {
     "bounded_contexts": [],
@@ -76,10 +76,16 @@
       "stage": "impl",
       "kind": "validate_fail",
       "summary": "npm run validate failed (tail):       at completeRootWhenReady (../node_modules/react-dom/cjs/react-dom-client.development.js:18363:7)       at performWorkOnRoot (../node_modules/react-dom/cjs/react-dom-client.development.js:18238:15)       at performWorkOnRootViaSchedulerTask (../node_modules/react-dom/cjs/react-dom-client.development.js:20665:7)       at Immediate.performWorkUntilDeadline [as _o"
+    },
+    {
+      "timestamp": "2027-01-02T03:17:47Z",
+      "stage": "qa",
+      "kind": "qa_fail",
+      "summary": "QA cycle 1 failed"
     }
   ],
   "created_at": "2027-01-02T01:37:38.003Z",
-  "updated_at": "2027-01-02T02:55:30Z",
+  "updated_at": "2027-01-02T03:17:47Z",
   "limits": {
     "max_review_cycles": 3,
     "max_qa_cycles": 3
@@ -98,17 +104,17 @@
         "ctx_6071f301395f"
       ],
       "reviewer": ["ctx_776c9cc2ae2a", "ctx_c2156b57ded5", "ctx_471c388693a0"],
-      "qa": []
+      "qa": ["ctx_94aa7ed264c8"]
     },
     "current": {
-      "role": "reviewer",
-      "task_id": "task_3830f84cc212",
-      "dispatch_id": "ctx_471c388693a0"
+      "role": "qa",
+      "task_id": "task_9b8d68f05044",
+      "dispatch_id": "ctx_94aa7ed264c8"
     },
     "commits": {
       "plan": "abb26064069eee31975298bda0d454613845d592",
       "impl": "cf1ff1f9655fb9153db295a669833f88fd836a67",
-      "review": "",
+      "review": "4edcdd5e1ced663d5cf2297f0fe6460faa37d66f",
       "qa": ""
     }
   }

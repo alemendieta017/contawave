@@ -326,4 +326,45 @@ describe('CreateLoanUseCase', () => {
       }),
     );
   });
+
+  it('remaps custom charge clientKey to persisted column ID in manualOverridesJson (AC-06)', async () => {
+    const { useCase, loanRepository } = buildCreateContext();
+
+    await useCase.execute(USER_ID, {
+      name: 'Préstamo con override en cargo custom',
+      currencyId: CUR_PYG_ID,
+      openingMode: 'ONGOING',
+      openingDate: '2027-01-01',
+      startInstallmentNumber: 1,
+      totalInstallmentsCount: 1,
+      chargeColumns: [
+        {
+          clientKey: 'chg_temp_seguro',
+          name: 'Seguro',
+          expenseAccountId: ACC_INTEREST_ID,
+          isActive: true,
+          sortOrder: 0,
+          chargeKind: 'fixed',
+          ruleValue: 25000,
+          includedInPayment: true,
+        },
+      ],
+      installments: [
+        {
+          installmentNumber: 1,
+          dueDate: '2027-02-01',
+          principalAmount: 825000,
+          charges: { chg_temp_seguro: 40000 },
+          manualOverrides: ['chg_temp_seguro', 'principal'],
+        },
+      ],
+    });
+
+    expect(loanRepository.saveInstallments).toHaveBeenCalledWith([
+      expect.objectContaining({
+        chargesJson: { [COL_INT_ID]: 40000 },
+        manualOverridesJson: [COL_INT_ID, 'principal'],
+      }),
+    ]);
+  });
 });

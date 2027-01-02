@@ -213,4 +213,70 @@ describe('plan-calculator', () => {
     expect(sanitizeDecimalDraft('18.5')).toBe('18.5');
     expect(sanitizeDecimalDraft('')).toBe('');
   });
+
+  it('handles 0% rate, count=1, variable charges, and pct apart charges conserving capital (INV-01, INV-03)', () => {
+    const zeroRate = buildUnifiedPlan({
+      count: 1,
+      pmt: 500000,
+      capital: 0,
+      rate: 0,
+      solve: 'capital',
+      charges: [{ id: 'var', name: 'Variable', kind: 'variable', value: 20000, included: true }],
+      firstDue: '2027-01-10',
+    });
+    expect(zeroRate.ready).toBe(true);
+    expect(zeroRate.capital).toBe(480000);
+    expect(zeroRate.rows[0].principal).toBe(480000);
+    expect(zeroRate.rows[0].interest).toBe(0);
+    expect(zeroRate.rows[0].charges.var).toBe(20000);
+    expect(getUnifiedRowTotal(zeroRate.rows[0])).toBe(500000);
+
+    const pctApart = buildUnifiedPlan({
+      count: 6,
+      pmt: 0,
+      capital: 1000,
+      rate: 0,
+      solve: 'pmt',
+      charges: [{ id: 'pct', name: 'Seguro %', kind: 'pct', value: 1, included: false }],
+      firstDue: '2027-01-10',
+      decimalPlaces: 2,
+    });
+    expect(pctApart.ready).toBe(true);
+    const sumPrincipal = roundPlanMoney(
+      pctApart.rows.reduce((s, r) => s + r.principal, 0),
+      2,
+    );
+    expect(sumPrincipal).toBe(1000);
+    expect(pctApart.rows[0].charges.pct).toBe(10);
+    expect(getUnifiedRowTotal(pctApart.rows[0], 2)).toBeCloseTo(
+      pctApart.rows[0].principal + pctApart.rows[0].interest + pctApart.rows[0].charges.pct,
+      2,
+    );
+  });
+
+  it('clamps non-positive count safely and rejects negative payment without invalid schedules', () => {
+    const zeroCount = buildUnifiedPlan({
+      count: 0,
+      pmt: 500000,
+      capital: 0,
+      rate: 12,
+      solve: 'capital',
+      charges: [],
+      firstDue: '2027-01-10',
+    });
+    expect(zeroCount.ready).toBe(true);
+    expect(zeroCount.rows).toHaveLength(1);
+    expect(zeroCount.rows[0].principal).toBeGreaterThan(0);
+
+    const negativePmt = buildUnifiedPlan({
+      count: 6,
+      pmt: -100000,
+      capital: 0,
+      rate: 12,
+      solve: 'capital',
+      charges: [],
+      firstDue: '2027-01-10',
+    });
+    expect(negativePmt.ready).toBe(false);
+  });
 });

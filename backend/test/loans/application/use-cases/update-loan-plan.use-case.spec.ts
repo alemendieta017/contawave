@@ -894,4 +894,48 @@ describe('UpdateLoanPlanUseCase', () => {
     expect(callOrder.indexOf('updateLoan')).toBeGreaterThanOrEqual(0);
     expect(callOrder.indexOf('deleteTx')).toBeGreaterThan(callOrder.indexOf('updateLoan'));
   });
+
+  it('remaps newly added custom charge clientKey to persisted column ID in manualOverridesJson (AC-06)', async () => {
+    const ctx = buildUpdateContext();
+    const newColId = '99999999-1111-4111-8111-111111111111';
+    ctx.loanRepository.saveChargeColumn = jest.fn(async (input) => ({
+      ...input,
+      id: input.id ?? newColId,
+    }));
+
+    await ctx.useCase.execute(USER_ID, LOAN_ID, {
+      name: 'Préstamo Personal',
+      annualRate: 18,
+      isEstimated: false,
+      chargeColumns: [
+        {
+          clientKey: 'chg_new_1',
+          name: 'Seguro Nuevo',
+          expenseAccountId: ACC_INSURANCE_ID,
+          isActive: true,
+          sortOrder: 0,
+          chargeKind: 'fixed',
+          ruleValue: 25000,
+          includedInPayment: true,
+        },
+      ],
+      installments: [
+        {
+          id: INST_2_ID,
+          installmentNumber: 2,
+          dueDate: '2026-12-05',
+          principalAmount: 500000,
+          charges: { chg_new_1: 40000 },
+          manualOverrides: ['chg_new_1', 'date'],
+        },
+      ],
+    });
+
+    expect(ctx.loanRepository.saveInstallments).toHaveBeenCalledWith([
+      expect.objectContaining({
+        chargesJson: { [newColId]: 40000 },
+        manualOverridesJson: [newColId, 'date'],
+      }),
+    ]);
+  });
 });
