@@ -21,7 +21,7 @@ El Reviewer usa la skill `code-review` sobre commits, no sobre cambios sin commi
 1. Después de un `gate --stage impl` exitoso, el coordinador commitea el checkpoint en el worktree del ticket.
 2. Recién entonces lanza un Reviewer nuevo.
 3. Después de `gate --stage review` o `gate --stage qa`, el coordinador commitea el reporte/artefacto generado antes de continuar.
-4. Si un gate falla, no se commitea: se devuelve el error al worker correspondiente con `send`.
+4. Si un gate falla, no se commitea: se devuelve el error al worker correspondiente con `send` si es el mismo gate/worker; si es un fix de review/QA/UX se abre un Implementer fresco con brief de handoff.
 
 ## 3. Contrato de reporte de workers
 
@@ -61,11 +61,14 @@ Responsabilidades de `gate`:
 
 Los máximos de ciclos (`max_review_cycles`, `max_qa_cycles`) se leen de `references/config.json` la primera vez que el script inicializa `state.json` y quedan persistidos en `state.limits`.
 
-## 5. Higiene de tokens
+## 5. Higiene de tokens y cuota
 
 - No cargar en el coordinador `01`..`05` completos; usar reportes cortos y la salida JSON de los gates.
-- Reutilizar siempre el mismo worker Implementer con `send` para fixes.
-- Reviewer y QA siempre son workers frescos por ciclo.
+- **Config efectiva:** `$WORKTREE_PATH/.agents/skills/ticket-factory-orca/references/config.json`. Nunca adoptar el `config.json` de un stash u otra rama, ni cambiar `agent`/`model`/`effort` por chat sin confirmación explícita del usuario.
+- **Workers de vida corta:** Planner con exploración dirigida y escritura temprana; Implementer fresco por etapa y por cada fix nuevo de review/QA/UX; Reviewer y QA siempre frescos por ciclo. Reutilizar con `send` solo para el mismo gate fallido del worker vigente.
+- **Rotación de contexto:** si un hilo de Implementer supera ~3 rondas de fix o ~120-150k tokens de contexto, relanzarlo fresco con handoff corto (rutas + commit actual + hallazgos concretos).
+- No usar `effort` fuera de config (evitar `xhigh` con contextos grandes: puede colgar al Planner).
 - No lanzar workers en paralelo cuando comparten el mismo worktree.
 - No ejecutar `npm run validate` en el coordinador si un gate ya lo hizo; el gate es la fuente de verdad.
 - Si un worker termina con error de contrato, corregir con el mismo worker antes de abrir otro ciclo.
+- Ante una `escalation` de "Worker has made no progress", revisar la última salida en el mismo turno y detener/relanzar si no hay actividad nueva en ~2 minutos.

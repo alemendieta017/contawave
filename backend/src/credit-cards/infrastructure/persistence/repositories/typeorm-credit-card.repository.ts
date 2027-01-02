@@ -150,6 +150,10 @@ export class TypeOrmCreditCardRepository extends CreditCardRepository {
       startInstallmentNumber: plan.startInstallmentNumber,
       installmentsCount: plan.installmentsCount,
       withInterest: plan.withInterest,
+      annualRate: plan.annualRate ?? 0,
+      isEstimated: Boolean(plan.isEstimated),
+      chargeRulesJson: plan.chargeRulesJson ?? [],
+      calculatorMetaJson: plan.calculatorMetaJson ?? null,
       isPreexisting: plan.isPreexisting,
       status: plan.status,
       terminatedAtDate: plan.terminatedAtDate,
@@ -178,6 +182,9 @@ export class TypeOrmCreditCardRepository extends CreditCardRepository {
         interestAmount: inst.interestAmount,
         interestTransactionId: inst.interestTransactionId,
         interestPostingState: inst.interestPostingState,
+        chargesJson: inst.chargesJson ?? {},
+        manualOverridesJson: inst.manualOverridesJson ?? [],
+        chargesTransactionIdsJson: inst.chargesTransactionIdsJson ?? {},
         status: inst.status,
       }),
     );
@@ -319,8 +326,10 @@ export class TypeOrmCreditCardRepository extends CreditCardRepository {
          AND c."status" = 'ACTIVE'
          AND p."status" = 'ACTIVE'
          AND i."status" = 'SCHEDULED'
-         AND i."interest_posting_state" = 'PENDING'
-         AND i."interest_amount" > 0
+         AND (
+           (i."interest_posting_state" = 'PENDING' AND i."interest_amount" > 0)
+           OR (i."charges_json" <> '{}'::jsonb)
+         )
        LIMIT 1`,
       [userId],
     );

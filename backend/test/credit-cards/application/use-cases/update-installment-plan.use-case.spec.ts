@@ -58,6 +58,7 @@ describe('UpdateInstallmentPlanUseCase', () => {
       h.txManager,
       h.creditCardRepository,
       h.accountRepository,
+      h.systemAccountService,
       h.userCurrencyService,
       h.creditCardReadService,
     );
@@ -318,5 +319,61 @@ describe('UpdateInstallmentPlanUseCase', () => {
         ],
       }),
     ).rejects.toThrow(DomainValidationException);
+  });
+
+  it('allows capital correction on estimated plan by replacing purchase transaction cleanly', async () => {
+    const { h, createUc, planUc, updatePlanUc } = setup();
+    const card = await createUc.execute(h.userId, {
+      name: 'Visa',
+      currencyId: h.pygId,
+      nextClosingDate: '2026-12-20',
+      nextDueDate: '2027-01-05',
+      openingMode: 'NEW',
+      openingBalance: 0,
+      counterpartType: 'CAPITAL_ADJUSTMENT',
+      preexistingInstallments: [],
+    });
+    const created = await planUc.execute(h.userId, card.card.id, {
+      description: 'Celular estimado',
+      purchaseDate: '2026-11-10',
+      categoryAccountId: h.expAccId,
+      totalCapital: 1000000,
+      startInstallmentNumber: 1,
+      installmentsCount: 2,
+      firstStatementPeriod: '2027-01',
+      withInterest: false,
+      isEstimated: true,
+      interestInputMode: 'PER_INSTALLMENT',
+      interestAmountPerInstallment: 0,
+      isPreexisting: false,
+      reclassifyFromOpeningBalance: false,
+    });
+    const planId = created.installmentPlans[0].id;
+    const oldTxId = created.installmentPlans[0].purchaseTransactionId;
+
+    const updated = await updatePlanUc.execute(h.userId, card.card.id, planId, {
+      description: 'Celular corregido',
+      isEstimated: false,
+      allowCapitalCorrection: true,
+      pendingInstallments: [
+        {
+          installmentNumber: 1,
+          targetStatementPeriod: '2027-01',
+          principalAmount: 420000,
+          interestAmount: 80000,
+        },
+        {
+          installmentNumber: 2,
+          targetStatementPeriod: '2027-02',
+          principalAmount: 430000,
+          interestAmount: 70000,
+        },
+      ],
+    });
+
+    const updatedPlan = updated.installmentPlans.find((p) => p.id === planId)!;
+    expect(updatedPlan.totalCapital).toBe(850000);
+    expect(updatedPlan.isEstimated).toBe(false);
+    expect(updatedPlan.purchaseTransactionId).not.toBe(oldTxId);
   });
 });

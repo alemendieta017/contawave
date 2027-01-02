@@ -10,7 +10,11 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { CreditCardInstallmentPlanStatus } from '@sistema-contable/shared';
+import {
+  CreditCardInstallmentPlanStatus,
+  CreditCardPlanChargeRuleDto,
+  PlanCalculatorMeta,
+} from '@sistema-contable/shared';
 import { AccountEntity } from '../../../../accounts/infrastructure/persistence/entities/account.entity';
 import { TransactionEntity } from '../../../../ledger/infrastructure/persistence/entities/transaction.entity';
 import { CreditCardInstallmentEntity } from './credit-card-installment.entity';
@@ -71,6 +75,18 @@ export class CreditCardInstallmentPlanEntity {
 
   @Column({ name: 'with_interest', type: 'boolean', default: false })
   withInterest: boolean;
+
+  @Column({ name: 'annual_rate', type: 'decimal', precision: 8, scale: 4, default: 0 })
+  annualRate: number;
+
+  @Column({ name: 'is_estimated', type: 'boolean', default: false })
+  isEstimated: boolean;
+
+  @Column({ name: 'charge_rules_json', type: 'jsonb', default: () => "'[]'" })
+  chargeRulesJson: CreditCardPlanChargeRuleDto[];
+
+  @Column({ name: 'calculator_meta_json', type: 'jsonb', nullable: true })
+  calculatorMetaJson: PlanCalculatorMeta | null;
 
   @Column({ name: 'is_preexisting', type: 'boolean', default: false })
   isPreexisting: boolean;

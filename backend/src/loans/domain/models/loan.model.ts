@@ -1,6 +1,6 @@
-import { LoanStatus } from '@sistema-contable/shared';
+import { LoanChargeColumnKind, LoanStatus, PlanCalculatorMeta } from '@sistema-contable/shared';
 
-export type { LoanStatus };
+export type { LoanChargeColumnKind, LoanStatus, PlanCalculatorMeta };
 
 export interface LoanExtraCharge {
   label: string;
@@ -37,6 +37,9 @@ export interface LoanChargeColumn {
   expenseAccountName?: string | null;
   isActive: boolean;
   sortOrder: number;
+  chargeKind?: LoanChargeColumnKind;
+  ruleValue?: number;
+  includedInPayment?: boolean;
   createdAt?: Date | string;
 }
 
@@ -47,6 +50,7 @@ export interface LoanInstallment {
   dueDate: string;
   principalAmount: number;
   chargesJson: Record<string, number>;
+  manualOverridesJson?: string[];
   allocations: LoanPaymentAllocation[];
   createdAt?: Date | string;
 }
@@ -81,6 +85,8 @@ export interface Loan {
   currency?: LoanCurrencyView | null;
   initialPrincipal: number;
   annualRate: number;
+  isEstimated?: boolean;
+  calculatorMetaJson?: PlanCalculatorMeta | null;
   openingDate: string;
   startInstallmentNumber: number;
   totalInstallmentsCount: number;

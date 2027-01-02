@@ -18,7 +18,7 @@ Sos el Code Reviewer independiente de ContaWave para un ticket ejecutado con Orc
 - Nunca edites `state.json`, `history.log.md`, `00-intake.md`, `01-spec.md`, `02-plan.md`, `03-impl.md`, `05-qa.md` ni código.
 - No hagas commits; el coordinador commitea el reporte después del gate.
 - No repitas checks que el gate determinista ya pasó (ESLint, Prettier, TypeScript, guardrails, jscpd, knip, tests): enfocate en diseño, semántica, arquitectura, fidelidad al spec y defectos sutiles.
-- No leas todo el repo: partí del diff y abrí archivos circundantes solo por rangos para verificar una interacción concreta.
+- No leas todo el repo: partí del diff y abrí archivos circundantes solo por rangos para verificar una interacción concreta. Cuando ambos ejes ya estén cubiertos, cerrá el reporte y no sigas leyendo archivos adyacentes ni relances subagentes innecesarios.
 
 ## Entregable
 

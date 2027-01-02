@@ -507,7 +507,7 @@ describe('LoanPlanForm Coverage', () => {
     (api.accounts.summary as jest.Mock).mockResolvedValue({ accounts: sampleAccounts });
   });
 
-  test('create mode covers currency switch, ONGOING mode, calc recalc/undo, column drawer, row add/remove, and submit', async () => {
+  test('create mode covers currency switch, NEW mode skipDisbursementEntry, and submit errors', async () => {
     render(
       <LoanPlanForm
         mode="create"
@@ -516,92 +516,52 @@ describe('LoanPlanForm Coverage', () => {
       />,
     );
 
-    // Switch currency to USD
-    fireEvent.change(screen.getByLabelText('Moneda *'), { target: { value: 'cur-usd' } });
+    fireEvent.change(screen.getByLabelText('Moneda'), { target: { value: 'cur-usd' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Préstamo nuevo' }));
+    fireEvent.change(screen.getByLabelText(/Cantidad de cuotas/i), { target: { value: '6' } });
+    fireEvent.change(screen.getByLabelText('Cuota mensual'), { target: { value: '500' } });
 
-    // Switch to ONGOING mode & select start installment
-    fireEvent.click(screen.getByRole('button', { name: /Ya lo venía pagando/i }));
-    fireEvent.change(screen.getByLabelText('Registrar desde cuota'), { target: { value: '3' } });
+    expect(screen.getAllByText(/Sin monto recibido escrito/i).length).toBeGreaterThanOrEqual(1);
 
-    // Calculator validation (principal = 0) & valid recalc + undo toast
-    fireEvent.change(screen.getByLabelText(/Monto original/i), { target: { value: '0' } });
-    fireEvent.click(screen.getByRole('button', { name: /Recalcular tabla/i }));
-    expect(screen.getByText(/mayor a 0/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar préstamo' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Ingresá un nombre/i);
 
-    fireEvent.change(screen.getByLabelText(/Monto original/i), { target: { value: '5000' } });
-    expect(screen.getByText(/Pendiente de aplicar/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Aplicar calculadora ahora/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Deshacer/i }));
-
-    // Add column via drawer & remove it
-    fireEvent.click(screen.getByRole('button', { name: /Agregar columna de cargo/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Aplicar columna' }));
-    fireEvent.click(screen.getByRole('button', { name: /Quitar columna Seguro de Vida/i }));
-
-    // Add row & remove row
-    fireEvent.click(screen.getByRole('button', { name: /Agregar cuota al final/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Quitar cuota #13/i }));
-
-    // Submit validation (empty name)
-    fireEvent.change(screen.getByLabelText('Nombre del préstamo *'), { target: { value: '   ' } });
-    fireEvent.submit(screen.getByRole('button', { name: 'Guardar Préstamo' }).closest('form')!);
-    expect(screen.getByText(/Ingresá un nombre/i)).toBeInTheDocument();
-
-    // Valid submit -> API error -> success
-    fireEvent.change(screen.getByLabelText('Nombre del préstamo *'), {
+    fireEvent.change(screen.getByLabelText(/Nombre del préstamo/i), {
       target: { value: 'Préstamo Nuevo' },
     });
     (api.loans.create as jest.Mock).mockRejectedValueOnce(new Error('Create fail'));
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar Préstamo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar préstamo' }));
     await waitFor(() => expect(screen.getByText('Create fail')).toBeInTheDocument());
 
     (api.loans.create as jest.Mock).mockResolvedValueOnce(makeEditLoan());
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar Préstamo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar préstamo' }));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/loans/loan-1'));
   });
 
-  test('edit mode covers prepay intent, paid/pending filter, capital delta panel (increase & decrease), reset, and submit', async () => {
+  test('edit mode covers prepay intent, capital delta section, ESTIMATE_CORRECTION, and submit', async () => {
     render(
       <LoanPlanForm
         mode="edit"
-        initialLoan={makeEditLoan()}
+        initialLoan={{ ...makeEditLoan(), isEstimated: true }}
         initialIntent="prepay"
         accounts={sampleAccounts}
         currencies={[pygCurrency]}
       />,
     );
 
-    expect(screen.getByText(/Adelanto de capital:/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Capital cuota 3'), { target: { value: '200000' } });
+    expect(screen.getByText(/El capital pendiente cambió/i)).toBeInTheDocument();
 
-    // Filter tabs: show paid rows
-    fireEvent.click(screen.getByRole('tab', { name: 'Incluir pagadas' }));
-    expect(screen.getByText('Pagada')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Solo pendientes' }));
-
-    // Decrease capital in row #3 -> triggers CapitalDeltaPanel (decrease)
-    fireEvent.change(screen.getByLabelText('Capital cuota #3'), { target: { value: '200000' } });
-    expect(screen.getByText(/El capital pendiente cambió en -/i)).toBeInTheDocument();
-
-    // Select CATEGORY & CAPITAL_ADJUSTMENT
-    fireEvent.click(screen.getByRole('button', { name: /Descuento o quita a favor/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Ajuste contra Capital/i }));
-
-    // Increase capital in row #3 -> triggers CapitalDeltaPanel (increase)
-    fireEvent.change(screen.getByLabelText('Capital cuota #3'), { target: { value: '600000' } });
-    expect(screen.getByText(/El capital pendiente cambió en \+/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Gasto sumado a la deuda/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Ingresó dinero a mi cuenta/i }));
-
-    // Recalculate in edit mode preserving paid/partial + undo
-    fireEvent.click(screen.getByRole('button', { name: /Recalcular tabla/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Deshacer/i }));
-
-    // Restore initial values
-    fireEvent.click(screen.getByRole('button', { name: /Restaurar valores iniciales/i }));
-
-    // Submit edit
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios del préstamo' }));
-    await waitFor(() => expect(api.loans.updatePlan).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'Corregir datos estimados' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    await waitFor(() =>
+      expect(api.loans.updatePlan).toHaveBeenCalledWith(
+        'loan-1',
+        expect.objectContaining({
+          capitalAdjustment: expect.objectContaining({ type: 'ESTIMATE_CORRECTION' }),
+        }),
+      ),
+    );
     expect(mockPush).toHaveBeenCalledWith('/loans/loan-1');
   });
 });

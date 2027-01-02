@@ -1394,8 +1394,8 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
       expect(bisected.impliedAnnualRate).toBeLessThan(28);
     });
 
-    it('handles ONLY_PMT, annualRate <= 0, single installment with interest, and PMT * n <= capital', () => {
-      const onlyPmt = buildCreditCardInstallmentSchedule({
+    it('handles zero annualRate with PMT, annualRate <= 0, single installment with interest, and PMT * n <= capital', () => {
+      const zeroRatePmt = buildCreditCardInstallmentSchedule({
         installmentsCount: 4,
         firstStatementPeriod: '2027-01',
         defaultClosingDay: 18,
@@ -1404,11 +1404,11 @@ describe('Credit Card Domain & Shared Pure Engine (Sub-Spec 01)', () => {
         baseInput: 'PMT',
         installmentAmount: 250000,
         hasInterest: true,
-        extraKnowledge: 'ONLY_PMT',
+        annualRate: 0,
       });
-      expect(onlyPmt.totalCapital).toBe(1000000);
-      expect(onlyPmt.totalInterest).toBe(0);
-      expect(onlyPmt.impliedAnnualRate).toBeNull();
+      expect(zeroRatePmt.totalCapital).toBe(1000000);
+      expect(zeroRatePmt.totalInterest).toBe(0);
+      expect(zeroRatePmt.impliedAnnualRate).toBe(0);
 
       const zeroRate = buildCreditCardInstallmentSchedule({
         installmentsCount: 3,

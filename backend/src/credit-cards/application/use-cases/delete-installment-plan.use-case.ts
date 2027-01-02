@@ -5,6 +5,7 @@ import { SystemAccountService } from '../../../ledger/application/services/syste
 import { TransactionManager } from '../../../shared/application/ports/transaction-manager.port';
 import { EntityNotFoundException } from '../../../shared/domain/exceptions/domain.exception';
 import { CreditCardRepository } from '../../domain/repositories/credit-card.repository';
+import { collectInstallmentPostedTxIds } from '../helpers/credit-card-installment.helper';
 
 @Injectable()
 export class DeleteInstallmentPlanUseCase {
@@ -59,15 +60,18 @@ function collectPlanReferences(plan: {
   purchaseTransactionId?: string | null;
   decayFeeTransactionId?: string | null;
   refundTransactionId?: string | null;
-  installments?: Array<{ interestTransactionId?: string | null }>;
+  installments?: Array<{
+    interestTransactionId?: string | null;
+    chargesTransactionIdsJson?: Record<string, string> | null;
+  }>;
 }): Set<string> {
   const txIdsToDelete = new Set<string>();
   if (plan.purchaseTransactionId) txIdsToDelete.add(plan.purchaseTransactionId);
   if (plan.decayFeeTransactionId) txIdsToDelete.add(plan.decayFeeTransactionId);
   if (plan.refundTransactionId) txIdsToDelete.add(plan.refundTransactionId);
   for (const inst of plan.installments || []) {
-    if (inst.interestTransactionId) {
-      txIdsToDelete.add(inst.interestTransactionId);
+    for (const txId of collectInstallmentPostedTxIds(inst)) {
+      txIdsToDelete.add(txId);
     }
   }
   return txIdsToDelete;

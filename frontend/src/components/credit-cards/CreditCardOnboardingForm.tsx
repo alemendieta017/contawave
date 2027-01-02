@@ -178,7 +178,7 @@ export interface CreditCardOnboardingFormProps {
 
 function getPlanSamplePmt(item: PreexistingInstallmentInput): number {
   if (item.installments && item.installments.length > 0) {
-    return item.installments[0].principalAmount + item.installments[0].interestAmount;
+    return item.installments[0].principalAmount + (item.installments[0].interestAmount ?? 0);
   }
   return item.principalPerInstallment ?? 0;
 }
@@ -206,10 +206,16 @@ function buildPreexistingWizardInitialValue(
     withInterest: editingItem.withInterest,
     baseInput: savedMeta?.baseInput,
     extraKnowledge: savedMeta?.extraKnowledge,
-    annualRate: savedMeta?.annualRate,
+    annualRate: editingItem.annualRate ?? savedMeta?.annualRate,
     installmentAmount: savedMeta?.installmentAmount || getPlanSamplePmt(editingItem),
     capitalAmount: savedMeta?.capitalAmount || getPreexistingPlanCapital(editingItem, decimals),
-    editedRows: savedMeta?.manuallyEdited ? editingItem.installments : undefined,
+    chargeRules: editingItem.chargeRules,
+    calculatorMeta: editingItem.calculatorMeta,
+    editedRows:
+      savedMeta?.manuallyEdited ||
+      editingItem.installments?.some((r) => (r.manualOverrides?.length ?? 0) > 0)
+        ? editingItem.installments
+        : undefined,
   };
 }
 
@@ -293,6 +299,10 @@ export function CreditCardOnboardingForm({
       startInstallmentNumber: result.startInstallmentNumber,
       installmentsCount: result.installmentsCount,
       withInterest: result.withInterest,
+      annualRate: result.annualRate,
+      isEstimated: result.isEstimated,
+      chargeRules: result.chargeRules,
+      calculatorMeta: result.calculatorMeta,
       interestPerInstallment: 0,
       firstStatementPeriod: result.firstStatementPeriod,
       installments: result.installments,
@@ -527,7 +537,8 @@ export function CreditCardOnboardingForm({
                   Math.max(1, plan.installmentsCount - plan.startInstallmentNumber + 1);
                 const samplePmt =
                   plan.installments && plan.installments.length > 0
-                    ? plan.installments[0].principalAmount + plan.installments[0].interestAmount
+                    ? plan.installments[0].principalAmount +
+                      (plan.installments[0].interestAmount ?? 0)
                     : (plan.principalPerInstallment ?? 0);
 
                 return (

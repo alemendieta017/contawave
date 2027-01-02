@@ -89,6 +89,8 @@ export async function seedDefaultLoans(
       currencyId: baseCurrency.id,
       initialPrincipal,
       annualRate: 13.5,
+      isEstimated: false,
+      calculatorMetaJson: null,
       openingDate,
       startInstallmentNumber: 1,
       totalInstallmentsCount: 6,
@@ -108,6 +110,9 @@ export async function seedDefaultLoans(
       expenseAccountId: acctInterest.id,
       isActive: true,
       sortOrder: 0,
+      chargeKind: 'calc',
+      ruleValue: 0,
+      includedInPayment: false,
     }),
   );
 
@@ -119,6 +124,9 @@ export async function seedDefaultLoans(
       expenseAccountId: acctSeguro.id,
       isActive: true,
       sortOrder: 1,
+      chargeKind: 'fixed',
+      ruleValue: 45000,
+      includedInPayment: false,
     }),
   );
 
@@ -140,6 +148,7 @@ export async function seedDefaultLoans(
           [colInterest.id]: interests[i],
           [colInsurance.id]: insurance,
         },
+        manualOverridesJson: [],
       }),
     );
     savedInstallments.push(inst);

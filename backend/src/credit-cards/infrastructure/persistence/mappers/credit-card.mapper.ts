@@ -45,6 +45,11 @@ export class CreditCardMapper {
       interestAmount: Number(entity.interestAmount ?? 0),
       interestTransactionId: entity.interestTransactionId ?? null,
       interestPostingState: entity.interestPostingState ?? 'PENDING',
+      chargesJson: entity.chargesJson || {},
+      manualOverridesJson: Array.isArray(entity.manualOverridesJson)
+        ? entity.manualOverridesJson
+        : [],
+      chargesTransactionIdsJson: entity.chargesTransactionIdsJson || {},
       status: entity.status,
     };
   }
@@ -64,6 +69,10 @@ export class CreditCardMapper {
       startInstallmentNumber: Number(entity.startInstallmentNumber),
       installmentsCount: Number(entity.installmentsCount),
       withInterest: Boolean(entity.withInterest),
+      annualRate: Number(entity.annualRate ?? 0),
+      isEstimated: Boolean(entity.isEstimated),
+      chargeRulesJson: Array.isArray(entity.chargeRulesJson) ? entity.chargeRulesJson : [],
+      calculatorMetaJson: entity.calculatorMetaJson ?? null,
       isPreexisting: Boolean(entity.isPreexisting),
       status: entity.status,
       terminatedAtDate: entity.terminatedAtDate ? String(entity.terminatedAtDate) : null,

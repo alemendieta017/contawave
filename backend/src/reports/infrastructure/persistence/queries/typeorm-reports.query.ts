@@ -690,14 +690,23 @@ export class TypeOrmReportsQuery extends ReportsQueryPort {
 
     if (planIds.length === 0) return;
 
-    const insts = await manager.query<Array<{ interestTransactionId: string | null }>>(
-      `SELECT "interest_transaction_id" AS "interestTransactionId"
+    const insts = await manager.query<
+      Array<{
+        interestTransactionId: string | null;
+        chargesTransactionIdsJson: Record<string, string> | null;
+      }>
+    >(
+      `SELECT "interest_transaction_id" AS "interestTransactionId",
+              "charges_transaction_ids_json" AS "chargesTransactionIdsJson"
        FROM "credit_card_installments"
        WHERE "plan_id" = ANY($1::uuid[])`,
       [planIds],
     );
     for (const inst of insts) {
       if (inst.interestTransactionId) excluded.add(inst.interestTransactionId);
+      for (const txId of Object.values(inst.chargesTransactionIdsJson || {})) {
+        if (txId) excluded.add(txId);
+      }
     }
   }
 

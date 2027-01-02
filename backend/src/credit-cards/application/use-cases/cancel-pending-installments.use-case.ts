@@ -20,6 +20,7 @@ import {
 import { resolveTodayIso } from '../../domain/calculators/credit-card-calculator';
 import { CreditCard, CreditCardInstallmentPlan } from '../../domain/models/credit-card.model';
 import { CreditCardRepository } from '../../domain/repositories/credit-card.repository';
+import { collectInstallmentPostedTxIds } from '../helpers/credit-card-installment.helper';
 import { getOrCreateDefaultInterestExpenseAccount } from '../helpers/credit-card-interest-account.helper';
 import {
   buildCardPersistedSnapshots,
@@ -185,12 +186,12 @@ export class CancelPendingInstallmentsUseCase {
 
     for (const inst of futureInstallments) {
       const win = windowByPeriod.get(inst.targetStatementPeriod);
-      if (inst.interestTransactionId && win && win.closingDate > todayIso) {
-        await this.systemAccountService.deleteTransactionWithBalances(
-          userId,
-          inst.interestTransactionId,
-        );
+      if (win && win.closingDate > todayIso) {
+        for (const txId of collectInstallmentPostedTxIds(inst)) {
+          await this.systemAccountService.deleteTransactionWithBalances(userId, txId);
+        }
         inst.interestTransactionId = null;
+        inst.chargesTransactionIdsJson = {};
       }
       inst.status = 'CANCELLED';
       inst.interestPostingState = 'SKIPPED';

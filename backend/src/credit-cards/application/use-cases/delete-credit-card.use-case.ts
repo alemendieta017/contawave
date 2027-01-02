@@ -6,6 +6,7 @@ import {
   DomainValidationException,
   EntityNotFoundException,
 } from '../../../shared/domain/exceptions/domain.exception';
+import { collectInstallmentPostedTxIds } from '../helpers/credit-card-installment.helper';
 import { CreditCardRepository } from '../../domain/repositories/credit-card.repository';
 
 @Injectable()
@@ -44,7 +45,9 @@ export class DeleteCreditCardUseCase {
         for (const p of plans) {
           if (p.purchaseTransactionId) txIdsToDelete.add(p.purchaseTransactionId);
           for (const inst of p.installments || []) {
-            if (inst.interestTransactionId) txIdsToDelete.add(inst.interestTransactionId);
+            for (const txId of collectInstallmentPostedTxIds(inst)) {
+              txIdsToDelete.add(txId);
+            }
           }
         }
         if (card.openingTransactionId) txIdsToDelete.add(card.openingTransactionId);

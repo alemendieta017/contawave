@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "spec_id": "CW-001",
+  "slug": "calculadora-unificada-cuotas-prestamos-tarjetas",
+  "title": "Calculadora unificada de cuotas para préstamos y compras en cuotas de tarjetas",
+  "status": "READY_FOR_REVIEW",
+  "current_stage": "done",
+  "base_branch": "develop",
+  "feature_branch": "feature/CW-001/calculadora-unificada-cuotas-prestamos-tarjetas",
+  "worktree_path": "/Users/alejandromendieta/orca/workspaces/contawave/CW-001-calculadora-unificada-cuotas-prestamos-tarjetas",
+  "notion": {
+    "page_id": "",
+    "url": "",
+    "priority": "P1"
+  },
+  "pr": {
+    "number": null,
+    "url": ""
+  },
+  "counters": {
+    "planner_attempts": 1,
+    "impl_attempts": 4,
+    "review_cycles": 3,
+    "qa_cycles": 2
+  },
+  "stages": {
+    "intake": "ready",
+    "spec": "ready",
+    "plan": "ready",
+    "impl": "ready",
+    "review": "approved",
+    "qa": "pass"
+  },
+  "plan_meta": {
+    "bounded_contexts": [],
+    "requires_migration": false,
+    "requires_ui_qa": true
+  },
+  "telemetry": {
+    "runs": 0,
+    "total": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_tokens": 0,
+      "total_tokens": 0
+    },
+    "stages": {}
+  },
+  "frictions": [
+    {
+      "timestamp": "2027-01-02T02:15:44Z",
+      "stage": "impl",
+      "kind": "validate_fail",
+      "summary": "npm run validate failed (tail): > sistema-contable-monorepo@1.0.0 validate > npm run format:check && npm run shared:build && npm run type-check && npm run lint && npm run check:guardrails && npm run check:duplication && npm run check:dead-code && npm run test:scripts && npm test --workspace=shared -- --coverage && npm run test:unit --workspace=backend -- --coverage && npm run test:integration --wo"
+    },
+    {
+      "timestamp": "2027-01-02T02:25:37Z",
+      "stage": "impl",
+      "kind": "validate_fail",
+      "summary": "npm run validate failed (tail):     console.log       query: SELECT \"UserEntity\".\"id\" AS \"UserEntity_id\", \"UserEntity\".\"full_name\" AS \"UserEntity_full_name\", \"UserEntity\".\"email\" AS \"UserEntity_email\", \"UserEntity\".\"password_hash\" AS \"UserEntity_password_hash\", \"UserEntity\".\"google_id\" AS \"UserEntity_google_id\", \"UserEntity\".\"avatar_url\" AS \"UserEntity_avatar_url\", \"UserEntity\".\"is_onboarded\" AS \""
+    },
+    {
+      "timestamp": "2027-01-02T02:33:04Z",
+      "stage": "review",
+      "kind": "request_changes",
+      "summary": "Review cycle 1 requested changes"
+    },
+    {
+      "timestamp": "2027-01-02T02:46:22Z",
+      "stage": "review",
+      "kind": "request_changes",
+      "summary": "Review cycle 2 requested changes"
+    },
+    {
+      "timestamp": "2027-01-02T02:50:27Z",
+      "stage": "impl",
+      "kind": "validate_fail",
+      "summary": "npm run validate failed (tail):       at completeRootWhenReady (../node_modules/react-dom/cjs/react-dom-client.development.js:18363:7)       at performWorkOnRoot (../node_modules/react-dom/cjs/react-dom-client.development.js:18238:15)       at performWorkOnRootViaSchedulerTask (../node_modules/react-dom/cjs/react-dom-client.development.js:20665:7)       at Immediate.performWorkUntilDeadline [as _o"
+    },
+    {
+      "timestamp": "2027-01-02T03:17:47Z",
+      "stage": "qa",
+      "kind": "qa_fail",
+      "summary": "QA cycle 1 failed"
+    },
+    {
+      "timestamp": "2027-01-02T04:02:58Z",
+      "stage": "qa",
+      "kind": "validate_fail",
+      "summary": "npm run validate failed after QA (tail): > sistema-contable-monorepo@1.0.0 validate > npm run format:check && npm run shared:build && npm run type-check && npm run lint && npm run check:guardrails && npm run check:duplication && npm run check:dead-code && npm run test:scripts && npm test --workspace=shared -- --coverage && npm run test:unit --workspace=backend -- --coverage && npm run test:integra"
+    }
+  ],
+  "created_at": "2027-01-02T01:37:38.003Z",
+  "updated_at": "2027-01-02T04:56:44Z",
+  "limits": {
+    "max_review_cycles": 3,
+    "max_qa_cycles": 3
+  },
+  "orca": {
+    "run_id": "run_bcc369e0b80a",
+    "worktree_selector": "path:/Users/alejandromendieta/orca/workspaces/contawave/CW-001-calculadora-unificada-cuotas-prestamos-tarjetas",
+    "workers": {
+      "planner": ["ctx_d919f0a512f5", "ctx_6c37cdcf4a62"],
+      "implementer": [
+        "ctx_cb10df04d538",
+        "ctx_cf064abe665e",
+        "ctx_836db6b4022e",
+        "ctx_b8365bbd01c7",
+        "ctx_38d0c89a0867",
+        "ctx_6071f301395f",
+        "ctx_7916f15c361d",
+        "ctx_535f411b7a0d",
+        "ctx_90202f8d41a2",
+        "ctx_2820cc96ab02"
+      ],
+      "reviewer": ["ctx_776c9cc2ae2a", "ctx_c2156b57ded5", "ctx_471c388693a0"],
+      "qa": ["ctx_94aa7ed264c8", "ctx_8fd4f5948c67"]
+    },
+    "current": {
+      "role": "implementer",
+      "task_id": "task_7c719584d014",
+      "dispatch_id": "ctx_2820cc96ab02"
+    },
+    "commits": {
+      "plan": "abb26064069eee31975298bda0d454613845d592",
+      "impl": "25db174301c20f5d01c0a3dad0fe2c54097b520a",
+      "review": "4edcdd5e1ced663d5cf2297f0fe6460faa37d66f",
+      "qa": "6ab8025d8149096eba3883740574a549a0fb3cf8"
+    }
+  }
+}

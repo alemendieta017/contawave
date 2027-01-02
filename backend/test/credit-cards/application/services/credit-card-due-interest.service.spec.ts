@@ -276,4 +276,93 @@ describe('CreditCardDueInterestService', () => {
     expect(count).toBe(0);
     expect(h.creditCardRepository.acquireDueInterestUserLock).toHaveBeenCalledWith(h.userId);
   });
+
+  it('materializes pending custom charges idempotently when statement closes', async () => {
+    const { h, service, createCardUc } = setup();
+    const cardRes = await createCardUc.execute(
+      h.userId,
+      CreateCreditCardRequestSchema.parse({
+        name: 'Visa Cargos',
+        currencyId: h.pygId,
+        defaultClosingDay: 25,
+        defaultDueDay: 10,
+        openingMode: 'NEW',
+        openingDate: '2026-10-01',
+        openingBalance: 0,
+        nextClosingDate: '2026-10-25',
+        nextDueDate: '2026-11-10',
+        preexistingInstallments: [],
+      }),
+      0,
+    );
+
+    const planId = 'plan-chg-1';
+    const instId = 'inst-chg-1';
+    h.plans.set(planId, {
+      id: planId,
+      creditCardId: cardRes.card.id,
+      purchaseTransactionId: 'tx-purch-1',
+      description: 'Compra con cargo',
+      categoryAccountId: h.expAccId,
+      interestExpenseAccountId: h.intExpAccId,
+      purchaseDate: '2026-10-05',
+      totalCapital: 100000,
+      startInstallmentNumber: 1,
+      installmentsCount: 1,
+      withInterest: false,
+      isPreexisting: false,
+      status: 'ACTIVE',
+      chargeRulesJson: [
+        {
+          clientKey: 'seg',
+          name: 'Seguro',
+          kind: 'fixed',
+          value: 10000,
+          included: true,
+          expenseAccountId: h.expAccId,
+          sortOrder: 0,
+        },
+      ],
+      terminatedAtDate: null,
+      terminatedStatementPeriod: null,
+      acceleratedCapitalAmount: null,
+      refundedBilledCapital: null,
+      decayFeeTransactionId: null,
+      refundTransactionId: null,
+    });
+    h.installments.set(instId, {
+      id: instId,
+      planId,
+      installmentNumber: 1,
+      targetStatementPeriod: '2026-10',
+      principalAmount: 100000,
+      interestAmount: 0,
+      interestTransactionId: null,
+      interestPostingState: 'SKIPPED',
+      chargesJson: { seg: 10000 },
+      chargesTransactionIdsJson: {},
+      manualOverridesJson: [],
+      status: 'SCHEDULED',
+    });
+
+    const refreshed = await h.creditCardRepository.findById(cardRes.card.id, h.userId);
+    const count = await service.materializeDueInterestsForCardInCurrentTx({
+      userId: h.userId,
+      card: refreshed!,
+      todayIso: '2026-10-26',
+      rateToBase: 1,
+    });
+    expect(count).toBe(1);
+    const updatedInst = h.installments.get(instId)!;
+    expect(updatedInst.chargesTransactionIdsJson?.seg).toBeTruthy();
+
+    // Re-running is idempotent: no duplicate transaction posted
+    const secondCount = await service.materializeDueInterestsForCardInCurrentTx({
+      userId: h.userId,
+      card: (await h.creditCardRepository.findById(cardRes.card.id, h.userId))!,
+      todayIso: '2026-10-26',
+      rateToBase: 1,
+    });
+    expect(secondCount).toBe(0);
+  });
 });

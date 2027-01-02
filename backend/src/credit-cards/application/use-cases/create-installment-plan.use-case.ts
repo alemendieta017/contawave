@@ -31,6 +31,7 @@ import {
   assertInstallmentCapitalMatchesTotal,
   resolveInterestExpenseAccountId,
   validateAscendingUniqueInstallmentPeriods,
+  validateCreditCardChargeRules,
 } from '../helpers/credit-card-installment.helper';
 import { buildCardPersistedSnapshots } from '../helpers/credit-card-statement-window.helper';
 import { CreditCardDueInterestService } from '../services/credit-card-due-interest.service';
@@ -43,6 +44,8 @@ interface PreparedInstallmentRow {
   targetStatementPeriod: string;
   principalAmount: number;
   interestAmount: number;
+  charges: Record<string, number>;
+  manualOverrides: string[];
 }
 
 function hasNoCustomStatementData(statement: CreditCardStatement): boolean {
@@ -69,6 +72,8 @@ function buildPreparedInstallmentRows(
       targetStatementPeriod: r.targetStatementPeriod,
       principalAmount: roundCreditCardMoney(r.principalAmount, decimals),
       interestAmount: roundCreditCardMoney(r.interestAmount ?? 0, decimals),
+      charges: r.charges ?? {},
+      manualOverrides: r.manualOverrides ?? [],
     }));
   }
 
@@ -97,6 +102,8 @@ function buildPreparedInstallmentRows(
       targetStatementPeriod: addMonthsToPeriod(parsed.firstStatementPeriod, idx),
       principalAmount,
       interestAmount,
+      charges: {},
+      manualOverrides: [],
     };
   });
 }
@@ -172,6 +179,12 @@ export class CreateInstallmentPlanUseCase {
             })
           : null;
 
+        const validatedChargeRules = await validateCreditCardChargeRules(
+          this.accountRepository,
+          userId,
+          parsed.chargeRules || [],
+        );
+
         let purchaseAccountingDate = parsed.purchaseDate;
         let purchaseAmountBase = roundCreditCardMoney(totalCapital * rateToBase, 4);
         let purchaseEntryOverrides:
@@ -233,6 +246,10 @@ export class CreateInstallmentPlanUseCase {
           startInstallmentNumber: parsed.startInstallmentNumber,
           installmentsCount: effectiveInstallmentsCount,
           withInterest: effectiveWithInterest,
+          annualRate: roundCreditCardMoney(parsed.annualRate ?? 0, 4),
+          isEstimated: Boolean(parsed.isEstimated),
+          chargeRulesJson: validatedChargeRules,
+          calculatorMetaJson: parsed.calculatorMeta ?? null,
           isPreexisting: Boolean(parsed.isPreexisting),
           status: 'ACTIVE',
           terminatedAtDate: null,
@@ -298,6 +315,9 @@ export class CreateInstallmentPlanUseCase {
               interestAmount,
               interestTransactionId: null,
               interestPostingState: (shouldSkip ? 'SKIPPED' : 'PENDING') as 'SKIPPED' | 'PENDING',
+              chargesJson: row.charges,
+              manualOverridesJson: row.manualOverrides,
+              chargesTransactionIdsJson: {},
               status: 'SCHEDULED' as const,
             };
           }),

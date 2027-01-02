@@ -21,6 +21,7 @@ import {
 } from '../../domain/calculators/credit-card-statement-calculator';
 import { resolveCardRateToBase } from '../services/credit-card-read.service';
 import { CreditCardBudgetQueryPort } from '../ports/credit-card-budget-query.port';
+import { collectInstallmentPostedTxIds } from './credit-card-installment.helper';
 
 export interface BuildPaymentPlanOptions {
   monthsCount?: number;
@@ -50,7 +51,9 @@ function collectExcludedNetPurchaseIds(
     if (plan.isPreexisting) excludedNetPurchaseIds.add(plan.purchaseTransactionId);
     addIfPresent(excludedNetPurchaseIds, plan.decayFeeTransactionId);
     for (const inst of plan.installments || []) {
-      addIfPresent(excludedNetPurchaseIds, inst.interestTransactionId);
+      for (const txId of collectInstallmentPostedTxIds(inst)) {
+        excludedNetPurchaseIds.add(txId);
+      }
     }
   }
   return excludedNetPurchaseIds;
