@@ -3,8 +3,8 @@
   "spec_id": "CW-001",
   "slug": "calculadora-unificada-cuotas-prestamos-tarjetas",
   "title": "Calculadora unificada de cuotas para préstamos y compras en cuotas de tarjetas",
-  "status": "IMPL_READY",
-  "current_stage": "impl",
+  "status": "QA_PASSED",
+  "current_stage": "qa",
   "base_branch": "develop",
   "feature_branch": "feature/CW-001/calculadora-unificada-cuotas-prestamos-tarjetas",
   "worktree_path": "/Users/alejandromendieta/orca/workspaces/contawave/CW-001-calculadora-unificada-cuotas-prestamos-tarjetas",
@@ -21,7 +21,7 @@
     "planner_attempts": 1,
     "impl_attempts": 4,
     "review_cycles": 3,
-    "qa_cycles": 1
+    "qa_cycles": 2
   },
   "stages": {
     "intake": "ready",
@@ -29,7 +29,7 @@
     "plan": "ready",
     "impl": "ready",
     "review": "approved",
-    "qa": "fail"
+    "qa": "pass"
   },
   "plan_meta": {
     "bounded_contexts": [],
@@ -82,10 +82,16 @@
       "stage": "qa",
       "kind": "qa_fail",
       "summary": "QA cycle 1 failed"
+    },
+    {
+      "timestamp": "2027-01-02T04:02:58Z",
+      "stage": "qa",
+      "kind": "validate_fail",
+      "summary": "npm run validate failed after QA (tail): > sistema-contable-monorepo@1.0.0 validate > npm run format:check && npm run shared:build && npm run type-check && npm run lint && npm run check:guardrails && npm run check:duplication && npm run check:dead-code && npm run test:scripts && npm test --workspace=shared -- --coverage && npm run test:unit --workspace=backend -- --coverage && npm run test:integra"
     }
   ],
   "created_at": "2027-01-02T01:37:38.003Z",
-  "updated_at": "2027-01-02T03:20:04Z",
+  "updated_at": "2027-01-02T04:04:06Z",
   "limits": {
     "max_review_cycles": 3,
     "max_qa_cycles": 3
@@ -105,16 +111,16 @@
         "ctx_7916f15c361d"
       ],
       "reviewer": ["ctx_776c9cc2ae2a", "ctx_c2156b57ded5", "ctx_471c388693a0"],
-      "qa": ["ctx_94aa7ed264c8"]
+      "qa": ["ctx_94aa7ed264c8", "ctx_8fd4f5948c67"]
     },
     "current": {
-      "role": "implementer",
-      "task_id": "task_0d7ee5affc06",
-      "dispatch_id": "ctx_7916f15c361d"
+      "role": "qa",
+      "task_id": "task_0af0a96463bf",
+      "dispatch_id": "ctx_8fd4f5948c67"
     },
     "commits": {
       "plan": "abb26064069eee31975298bda0d454613845d592",
-      "impl": "cf1ff1f9655fb9153db295a669833f88fd836a67",
+      "impl": "25db174301c20f5d01c0a3dad0fe2c54097b520a",
       "review": "4edcdd5e1ced663d5cf2297f0fe6460faa37d66f",
       "qa": ""
     }

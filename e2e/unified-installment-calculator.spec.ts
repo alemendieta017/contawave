@@ -239,6 +239,72 @@ test.describe('CW-001 Unified Installment Calculator E2E', () => {
         await expect(
           page.getByRole('textbox', { name: 'Seguro cuota 9', exact: true }),
         ).toHaveValue('40.000');
+
+        // AC-06: Move lever after reopen and verify custom charge rule + override survive recalculation
+        const editRateInput = page.getByLabel('Tasa anual');
+        await editRateInput.click();
+        await editRateInput.fill('22');
+        await editRateInput.blur();
+        await expect(
+          page.getByRole('textbox', { name: 'Seguro cuota 9', exact: true }),
+        ).toHaveValue('40.000');
+        await expect(
+          page.getByRole('textbox', { name: 'Seguro cuota 7', exact: true }),
+        ).toHaveValue('25.000');
+        await expect(page.getByText(/1 cambio a mano/i)).toBeVisible();
+
+        // Restore original rate, add a second custom charge on edit + override row #10, save via PATCH, and reopen
+        await editRateInput.click();
+        await editRateInput.fill('20');
+        await editRateInput.blur();
+
+        await page.getByRole('button', { name: /Agregar cargo del banco/i }).click();
+        await page.getByLabel('Nombre del cargo').fill('Gasto Admin');
+        await page
+          .getByRole('combobox')
+          .filter({ hasText: /Elegir categoría/i })
+          .click();
+        const editPickerDialog = page.getByRole('dialog');
+        await expect(editPickerDialog).toBeVisible();
+        await editPickerDialog
+          .getByRole('option', { name: /Seguros|Servicios/i })
+          .first()
+          .click();
+        await page.getByRole('button', { name: /Se paga aparte/i }).click();
+        const editChargeAmt = page.getByLabel('Monto por mes');
+        await editChargeAmt.click();
+        await editChargeAmt.fill('10000');
+        await page.getByRole('button', { name: 'Agregar', exact: true }).click();
+
+        const adminRow10 = page.getByRole('textbox', { name: 'Gasto Admin cuota 10', exact: true });
+        await adminRow10.click();
+        await adminRow10.fill('15000');
+        await adminRow10.blur();
+        await expect(page.getByText(/2 cambios a mano/i)).toBeVisible();
+
+        const updateLoanResPromise = page.waitForResponse(
+          (res) =>
+            res.url().includes(`/api/loans/${createdLoan.id}/plan`) &&
+            res.request().method() === 'PATCH' &&
+            res.status() === 200,
+        );
+        await page.getByRole('button', { name: /Guardar cambios/i }).click();
+        await updateLoanResPromise;
+        await page.waitForURL((url) => url.pathname === `/loans/${createdLoan.id}`, {
+          timeout: 15000,
+        });
+
+        await page.goto(`/loans/${createdLoan.id}/edit`);
+        await expect(page.getByLabel('Nombre del préstamo')).toHaveValue(loanName, {
+          timeout: 15000,
+        });
+        await expect(page.getByText(/2 cambios a mano/i)).toBeVisible();
+        await expect(
+          page.getByRole('textbox', { name: 'Seguro cuota 9', exact: true }),
+        ).toHaveValue('40.000');
+        await expect(
+          page.getByRole('textbox', { name: 'Gasto Admin cuota 10', exact: true }),
+        ).toHaveValue('15.000');
       }
       await assertNoHorizontalOverflow(page);
 
