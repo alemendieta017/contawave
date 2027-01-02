@@ -693,8 +693,7 @@ describe('QuickTransactionForm Component (T007)', () => {
 
       // Switch to 3 cuotas with interest (total installment amount 115000)
       fireEvent.click(screen.getByRole('button', { name: '3 cuotas' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Con interés' }));
-      const installmentInput = screen.getByLabelText(/Valor de cuota aprox\./i);
+      const installmentInput = screen.getByLabelText('Cuota mensual');
       fireEvent.change(installmentInput, { target: { value: '115000' } });
 
       fireEvent.click(screen.getByRole('button', { name: /guardar transacción/i }));

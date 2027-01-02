@@ -26,6 +26,7 @@ interface PlanScheduleTableProps {
   startNumber: number;
   currency: UnifiedPlanCurrency;
   isEdited: (idx: number, key: string) => boolean;
+  onStartEdit?: () => void;
   onCellChange: (idx: number, key: string, value: number | string) => void;
   onCellRelease: (idx: number, key: string) => void;
 }
@@ -35,6 +36,7 @@ function EditableMoneyCell({
   value,
   edited,
   decimalPlaces,
+  onStartEdit,
   onChange,
   onRelease,
 }: {
@@ -42,9 +44,11 @@ function EditableMoneyCell({
   value: number;
   edited: boolean;
   decimalPlaces: number;
+  onStartEdit?: () => void;
   onChange: (value: number) => void;
   onRelease: () => void;
 }) {
+  const [draft, setDraft] = React.useState<string | null>(null);
   return (
     <div
       className={cn(
@@ -52,25 +56,41 @@ function EditableMoneyCell({
         edited && 'bg-indigo-50 dark:bg-indigo-950/50',
       )}
     >
-      <span className="flex w-5 shrink-0 justify-center">
+      <span className="flex w-8 shrink-0 items-center justify-end gap-0.5">
         {edited && (
-          <button
-            type="button"
-            onClick={onRelease}
-            title="Volver al valor automático"
-            aria-label={`Volver al valor automático: ${label}`}
-            className="cursor-pointer rounded text-indigo-600 opacity-80 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-indigo-300"
-          >
-            <RotateCcw className="h-3 w-3" />
-          </button>
+          <>
+            <Pencil
+              className="h-2.5 w-2.5 text-indigo-500/80 dark:text-indigo-300/80"
+              aria-label="Editada manualmente"
+            />
+            <button
+              type="button"
+              onClick={onRelease}
+              title="Volver al valor automático"
+              aria-label={`Volver al valor automático: ${label}`}
+              className="cursor-pointer rounded text-indigo-600 opacity-80 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-indigo-300"
+            >
+              <RotateCcw className="h-3 w-3" />
+            </button>
+          </>
         )}
       </span>
       <MoneyInput
         aria-label={label}
-        value={value}
+        value={draft !== null ? draft : value}
         decimalPlaces={decimalPlaces}
-        onFocus={(e) => e.currentTarget.select()}
-        onValueChange={(_, n) => onChange(n ?? 0)}
+        onFocus={(e) => {
+          onStartEdit?.();
+          e.currentTarget.select();
+        }}
+        onBlur={() => {
+          if (draft === '') onChange(0);
+          setDraft(null);
+        }}
+        onValueChange={(raw, n) => {
+          setDraft(raw);
+          if (raw !== '') onChange(n ?? 0);
+        }}
         className={cn(
           'min-h-9 w-24 rounded-lg border border-transparent bg-transparent px-2 text-right text-xs tabular-nums outline-none hover:border-border focus-visible:ring-2 focus-visible:ring-ring',
           edited && 'font-semibold text-indigo-700 dark:text-indigo-300',
@@ -87,6 +107,7 @@ export function PlanScheduleTable({
   startNumber,
   currency,
   isEdited,
+  onStartEdit,
   onCellChange,
   onCellRelease,
 }: PlanScheduleTableProps) {
@@ -153,6 +174,7 @@ export function PlanScheduleTable({
                     value={col.getValue(row)}
                     edited={isEdited(idx, col.key)}
                     decimalPlaces={currency.decimalPlaces}
+                    onStartEdit={onStartEdit}
                     onChange={(v) => onCellChange(idx, col.key, v)}
                     onRelease={() => onCellRelease(idx, col.key)}
                   />

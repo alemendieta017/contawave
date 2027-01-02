@@ -114,6 +114,7 @@ export function UnifiedPlanCalculator({
 }: UnifiedPlanCalculatorProps) {
   const [activeTab, setActiveTab] = useState<'data' | 'plan'>('data');
   const [sheetRowIndex, setSheetRowIndex] = useState<number | null>(null);
+  const [countDraft, setCountDraft] = useState<string | null>(null);
   const isLoan = product === 'loan';
   const capitalLabel = resolveCapitalLabel(state.isNew, isLoan);
   const showSkipDisbursementWarning =
@@ -171,11 +172,25 @@ export function UnifiedPlanCalculator({
             aria-label="Cantidad de cuotas"
             className={cn(CC_INPUT_CLASS, 'text-center font-bold tabular-nums')}
             inputMode="numeric"
-            value={state.count}
+            value={countDraft !== null ? countDraft : String(state.count)}
             onFocus={(e) => e.currentTarget.select()}
-            onChange={(e) =>
-              onPatch({ count: Math.min(240, Math.max(1, Number(e.target.value) || 1)) })
-            }
+            onBlur={() => {
+              if (countDraft !== null) {
+                const parsed = Number(countDraft);
+                if (Number.isFinite(parsed) && parsed >= 1) {
+                  onPatch({ count: Math.min(240, Math.floor(parsed)) });
+                }
+              }
+              setCountDraft(null);
+            }}
+            onChange={(e) => {
+              const raw = e.target.value.replace(/\D/g, '');
+              setCountDraft(raw);
+              const parsed = Number(raw);
+              if (raw !== '' && Number.isFinite(parsed) && parsed >= 1) {
+                onPatch({ count: Math.min(240, Math.floor(parsed)) });
+              }
+            }}
           />
         </PlanStepper>
       </PlanField>
@@ -305,6 +320,7 @@ export function UnifiedPlanCalculator({
         startNumber={computed.startNumber}
         currency={currency}
         isEdited={isEdited}
+        onStartEdit={onSaveUndoSnapshot}
         onCellChange={onCellChange}
         onCellRelease={onCellRelease}
       />

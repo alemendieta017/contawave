@@ -25,6 +25,7 @@ import { getTodayLocalIso } from './credit-card-ui';
 
 export interface CreditCardInstallmentWizardResult {
   description: string;
+  purchaseDate: string;
   startInstallmentNumber: number;
   installmentsCount: number;
   firstStatementPeriod: string;
@@ -78,6 +79,8 @@ export interface CreditCardInstallmentWizardProps {
       charges?: Record<string, number>;
       manualOverrides?: string[];
     }>;
+    chargeRules?: CreditCardPlanChargeRuleInput[];
+    calculatorMeta?: PlanCalculatorMeta | null;
     categoryAccountId?: string | null;
   };
   submitLabel?: string;
@@ -102,6 +105,9 @@ export function CreditCardInstallmentWizard({
 }: CreditCardInstallmentWizardProps) {
   const todayIso = getTodayLocalIso();
   const [error, setError] = useState<string | null>(null);
+  const [selectedStatementPeriod, setSelectedStatementPeriod] = useState<string>(
+    initialValue?.firstStatementPeriod ?? openCyclePeriod,
+  );
 
   const statementOptions = useMemo<UnifiedStatementOption[]>(() => {
     const out: UnifiedStatementOption[] = [];
@@ -153,6 +159,24 @@ export function CreditCardInstallmentWizard({
     let initialSolve: 'pmt' | 'capital' | 'rate' = 'pmt';
     if (hasPmt && hasCap) initialSolve = 'rate';
     else if (hasPmt) initialSolve = 'capital';
+    const restoredCharges = (initialValue.chargeRules ?? []).map((r) => ({
+      id: r.clientKey,
+      name: r.name,
+      kind: r.kind ?? 'fixed',
+      value: r.value ?? 0,
+      included: r.included ?? true,
+      expenseAccountId: r.expenseAccountId,
+    }));
+    const restoredOverrides: Record<number, Record<string, number | string>> = {};
+    (initialValue.editedRows ?? []).forEach((row, idx) => {
+      const ov: Record<string, number | string> = {};
+      for (const key of row.manualOverrides ?? []) {
+        if (key === 'principal') ov.principal = row.principalAmount;
+        else if (key === 'interest') ov.interest = row.interestAmount ?? 0;
+        else if (row.charges && row.charges[key] !== undefined) ov[key] = row.charges[key];
+      }
+      if (Object.keys(ov).length > 0) restoredOverrides[idx] = ov;
+    });
     return {
       ...empty,
       name: initialValue.description ?? '',
@@ -164,23 +188,44 @@ export function CreditCardInstallmentWizard({
       pmt: initialValue.installmentAmount ?? 0,
       capital: initialValue.capitalAmount ?? 0,
       rate: initialValue.annualRate ?? 0,
-      solve: initialSolve,
-      typed: {
+      solve: initialValue.calculatorMeta?.solve ?? initialSolve,
+      typed: initialValue.calculatorMeta?.typed ?? {
         pmt: hasPmt,
         capital: hasCap,
         rate: hasRate,
       },
+      charges: restoredCharges,
+      overrides: restoredOverrides,
     };
   }, [initialDue, initialPeriod, initialValue, mode, todayIso]);
+
+  const selectedDueDate =
+    statementOptions.find((s) => s.period === selectedStatementPeriod)?.dueDate ?? initialDue;
 
   const calc = useUnifiedPlanState({
     product: 'card',
     initialState,
     decimalPlaces: currency.decimalPlaces ?? 0,
+    statementDueOverride: selectedDueDate,
   });
 
-  const selectedDueDate =
-    statementOptions.find((s) => s.period === calc.state.statementPeriod)?.dueDate ?? initialDue;
+  const handlePatch = (partial: Partial<UnifiedPlanState>) => {
+    if (partial.statementPeriod) {
+      setSelectedStatementPeriod(partial.statementPeriod);
+      const nextDue = statementOptions.find((s) => s.period === partial.statementPeriod)?.dueDate;
+      calc.patch({ ...partial, ...(nextDue ? { firstDue: nextDue } : {}) });
+      return;
+    }
+    if (partial.eventDate && calc.state.isNew) {
+      const matched = statementOptions.find((s) => partial.eventDate! <= s.closingDate);
+      if (matched) {
+        setSelectedStatementPeriod(matched.period);
+        calc.patch({ ...partial, statementPeriod: matched.period, firstDue: matched.dueDate });
+        return;
+      }
+    }
+    calc.patch(partial);
+  };
 
   const handleConfirm = async () => {
     setError(null);
@@ -236,6 +281,7 @@ export function CreditCardInstallmentWizard({
 
     await onConfirm({
       description: calc.state.name.trim(),
+      purchaseDate: calc.state.eventDate || todayIso,
       startInstallmentNumber: calc.computed.startNumber,
       installmentsCount: calc.computed.startNumber + installments.length - 1,
       firstStatementPeriod: calc.state.statementPeriod,
@@ -259,18 +305,33 @@ export function CreditCardInstallmentWizard({
     });
   };
 
-  const extraFields =
-    calc.state.isNew && accounts.length > 0 ? (
-      <AccountPickerSheet
-        accounts={accounts}
-        selectedAccountId={calc.state.accountId || undefined}
-        onSelect={(a) => calc.patch({ accountId: a.id })}
-        filterMode="EXPENSES"
-        label="Categoría"
-        placeholder="Elegir categoría…"
-        baseCurrency={currency}
-      />
-    ) : null;
+  const extraFields = (
+    <div className="space-y-4">
+      {calc.state.isNew && (
+        <label className="block space-y-1.5">
+          <span className="block text-xs font-semibold text-foreground">Fecha de compra</span>
+          <input
+            type="date"
+            aria-label="Fecha de compra"
+            className="w-full min-h-11 rounded-lg border border-border bg-slate-50/70 dark:bg-slate-950/50 px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring tabular-nums transition"
+            value={calc.state.eventDate}
+            onChange={(e) => e.target.value && handlePatch({ eventDate: e.target.value })}
+          />
+        </label>
+      )}
+      {calc.state.isNew && accounts.length > 0 && (
+        <AccountPickerSheet
+          accounts={accounts}
+          selectedAccountId={calc.state.accountId || undefined}
+          onSelect={(a) => calc.patch({ accountId: a.id })}
+          filterMode="EXPENSES"
+          label="Categoría"
+          placeholder="Elegir categoría…"
+          baseCurrency={currency}
+        />
+      )}
+    </div>
+  );
 
   return (
     <UnifiedPlanCalculator
@@ -288,7 +349,7 @@ export function CreditCardInstallmentWizard({
       isSaving={submitting}
       error={error}
       submitLabel={submitLabel ?? 'Guardar compra'}
-      onPatch={calc.patch}
+      onPatch={handlePatch}
       onSetLever={calc.setLever}
       isAuto={calc.isAuto}
       shownValue={calc.shownValue}

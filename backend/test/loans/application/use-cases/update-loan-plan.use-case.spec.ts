@@ -822,4 +822,76 @@ describe('UpdateLoanPlanUseCase', () => {
       }),
     );
   });
+
+  it('repoints initialTransactionId before deleting old initial transaction on ESTIMATE_CORRECTION (FK RESTRICT)', async () => {
+    const ctx = buildUpdateContext();
+    const loan = await ctx.loanRepository.findById(LOAN_ID, USER_ID);
+    loan!.isEstimated = true;
+    loan!.initialTransactionId = 'tx-init-old';
+    loan!.initialTransaction = {
+      id: 'tx-init-old',
+      entries: [
+        {
+          accountId: ACC_CAPITAL_ID,
+          entryType: 'DEBIT',
+          amountBase: 500000,
+          amountCurrency: 500000,
+        },
+        {
+          accountId: ACC_LIABILITY_ID,
+          entryType: 'CREDIT',
+          amountBase: 500000,
+          amountCurrency: 500000,
+        },
+      ],
+    } as unknown as NonNullable<typeof loan>['initialTransaction'];
+    loan!.installments = [
+      {
+        id: INST_2_ID,
+        loanId: LOAN_ID,
+        installmentNumber: 2,
+        dueDate: '2026-12-05',
+        principalAmount: 500000,
+        chargesJson: {},
+        allocations: [],
+      },
+    ];
+    const callOrder: string[] = [];
+    const origUpdateLoan = ctx.loanRepository.updateLoan;
+    ctx.loanRepository.updateLoan = jest.fn(async (...args) => {
+      callOrder.push('updateLoan');
+      return origUpdateLoan(...args);
+    });
+    const origDeleteTx = ctx.systemAccountService.deleteTransactionWithBalances;
+    ctx.systemAccountService.deleteTransactionWithBalances = jest.fn(async (...args) => {
+      callOrder.push('deleteTx');
+      if (typeof origDeleteTx === 'function') {
+        return origDeleteTx(...args);
+      }
+      return undefined;
+    });
+
+    await ctx.useCase.execute(USER_ID, LOAN_ID, {
+      name: 'Préstamo Personal',
+      annualRate: 18,
+      isEstimated: false,
+      chargeColumns: [],
+      installments: [
+        {
+          id: INST_2_ID,
+          installmentNumber: 2,
+          dueDate: '2026-12-05',
+          principalAmount: 650000,
+          charges: {},
+        },
+      ],
+      capitalAdjustment: {
+        type: 'ESTIMATE_CORRECTION',
+        adjustmentDate: '2026-12-01',
+      },
+    });
+
+    expect(callOrder.indexOf('updateLoan')).toBeGreaterThanOrEqual(0);
+    expect(callOrder.indexOf('deleteTx')).toBeGreaterThan(callOrder.indexOf('updateLoan'));
+  });
 });

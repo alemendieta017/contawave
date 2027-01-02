@@ -2,7 +2,11 @@
 
 import React, { useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import type { PlanChargeKind, PlanChargeRule } from '@sistema-contable/shared';
+import {
+  sanitizeDecimalDraft,
+  type PlanChargeKind,
+  type PlanChargeRule,
+} from '@sistema-contable/shared';
 import { cn, formatCurrency } from '../../lib/utils';
 import type { AccountOption } from '../../types/account';
 import AccountPickerSheet from '../transactions/AccountPickerSheet';
@@ -160,14 +164,7 @@ export function ChargeRulesPanel({
                 onFocus={(e) => {
                   if (e.currentTarget.value === '0') e.currentTarget.select();
                 }}
-                onChange={(e) =>
-                  setPctDraft(
-                    e.target.value
-                      .replace(',', '.')
-                      .replace(/[^\d.]/g, '')
-                      .replace(/^0+(?=\d)/, ''),
-                  )
-                }
+                onChange={(e) => setPctDraft(sanitizeDecimalDraft(e.target.value))}
               />
             ) : (
               <MoneyInput

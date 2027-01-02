@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
+import { sanitizeDecimalDraft } from '@sistema-contable/shared';
 import { cn } from '../../lib/utils';
 import { CC_BTN_SECONDARY, CC_INPUT_CLASS } from '../credit-cards/credit-card-ui';
 
@@ -144,12 +145,7 @@ export function RateInput({
       }}
       onBlur={() => setDraft(null)}
       onChange={(e) => {
-        const sanitized = e.target.value
-          .replace(',', '.')
-          .replace(/[^\d.]/g, '')
-          .replace(/^0+(?=\d)/, '');
-        const parts = sanitized.split('.');
-        const normalized = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : sanitized;
+        const normalized = sanitizeDecimalDraft(e.target.value);
         setDraft(normalized);
         const numeric = Number(normalized);
         onChange(Number.isFinite(numeric) && normalized !== '' ? numeric : 0, normalized === '');

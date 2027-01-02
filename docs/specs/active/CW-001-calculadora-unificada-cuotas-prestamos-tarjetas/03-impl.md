@@ -4,8 +4,8 @@ stage: impl
 schema_version: 1
 status: ready
 author_agent: implementer
-updated_at: '2027-01-01T23:28:00Z'
-iteration: 3
+updated_at: '2027-01-02T02:41:00Z'
+iteration: 4
 ---
 
 # Resumen de Implementación: Calculadora unificada de cuotas para préstamos y compras en cuotas de tarjetas
@@ -52,16 +52,28 @@ Se eliminó la opción muerta `ONLY_PMT`, los valores ficticios iniciales en los
 - Ninguna desviación funcional. Se mantuvieron los tests legacy de `QuickTransactionForm` y `CreditCardOnboardingForm` sin eliminarlos para evitar regresiones; `buildCreditCardInstallmentSchedule` delega en `buildUnifiedPlan` garantizando una sola fuente matemática.
 - Los tipos de entrada (`CreateLoanRequest`, `UpdateLoanPlanRequest`, `CreateCreditCardRequest`, `OnboardingCreditCardInput`, `CompleteOnboardingRequest`, `PreexistingInstallmentInput`, etc.) usan `z.input` para preservar retrocompatibilidad con campos con `.default(...)` en Zod.
 
+## Revisión Ciclo 1 — Correcciones Aplicadas
+
+Se resolvieron todos los hallazgos `blocker` y `major` (más `nit` puntuales) reportados en `04-review.md`:
+
+- **Standards blocker 1 (`UpdateLoanPlanUseCase` FK `ON DELETE RESTRICT`):** En `ESTIMATE_CORRECTION` con reemplazo del asiento inicial, `loanRepository.updateLoan(...)` ahora repunta `initialTransactionId` al nuevo asiento **antes** de ejecutar `deleteTransactionWithBalances(...)`. Verificado con test de orden de llamadas en `update-loan-plan.use-case.spec.ts`.
+- **Standards major 2 (`collectInstallmentPostedTxIds` DRY):** Helper compartido en `credit-card-installment.helper.ts` reutilizado en `credit-card-payment-plan-builder.helper.ts`, `delete-installment-plan.use-case.ts`, `delete-credit-card.use-case.ts` y `cancel-pending-installments.use-case.ts` (que además limpia `chargesTransactionIdsJson = {}`). En `credit-card-statement-calculator.ts` (dominio puro) se extrajo `addInstallmentPostedTxIds` y se cubrió `chargesTransactionIdsJson` en el spec.
+- **Standards major 3 / Spec major 8 (onboarding tarjetas):** `CreateCreditCardUseCase` valida `chargeRules` y persiste `annualRate`, `isEstimated`, `chargeRulesJson`, `calculatorMetaJson`, `chargesJson`, `manualOverridesJson` y `chargesTransactionIdsJson`. `CreditCardOnboardingForm` y `CreditCardInstallmentWizard` propagan y restauran estos campos.
+- **Standards major 4 / Spec blocker 3 (`CreditCardInstallmentWizard` fechas de extracto):** Conectado `statementDueOverride` a `useUnifiedPlanState` para actualizar `firstDue` al cambiar de extracto (`REQ-15`).
+- **Standards major 5 / Spec blocker 4 (`LoanPlanForm` cargos incluidos al editar):** `buildEditInitialState` incluye los cargos `included` de la primera cuota pendiente dentro de `pmt` (`REQ-10`/`REQ-25`).
+- **Spec blocker 1 (`QuickTransactionForm` motor/UI unificado `REQ-24`):** Reemplazados los controles legados por `StatementPicker`, `LeverField`, `RateInput`, `ChargeRulesPanel` y `PlanSummaryCard` respaldados por `buildUnifiedPlan`/`computeUnifiedPlanSummary`.
+- **Spec blocker 2 (`InstallmentPlanDetailWorkspace` `REQ-25`):** Migrado a `UnifiedPlanCalculator` preservando `chargeRules`, `annualRate`, `isEstimated`, `calculatorMeta`, `charges`, `manualOverrides` y `allowCapitalCorrection`.
+- **Spec major 5, 6, 7, 9 y Standards nit 6/7:** `Fecha de compra` con sugerencia de extracto en `CreditCardInstallmentWizard`, `resolveNextSolveLever` al limpiar tasa sin dejar 3 palancas en `Auto`, borradores locales en `PlanScheduleTable`/`InstallmentRowSheet`/`UnifiedPlanCalculator` (permite vacío mientras enfocado), `onStartEdit` (`onSaveUndoSnapshot`) en focus con ícono `Pencil` en celdas editadas, `sanitizeDecimalDraft` compartido en `shared/src/plan-calculator.ts` y tope de `solveAnnualRate` en `999.99%`.
+
 ## Evidencia de Validación
 
 - `npm run shared:build`: **PASS**
 - `npm run type-check`: **PASS** (`shared`, `backend`, `frontend` con 0 errores).
 - `npm run lint`: **PASS** (0 errores, 0 warnings en todo el monorepo).
 - `npm run check:guardrails`: **PASS** (0 violaciones).
-- `npm run check:duplication`: **PASS** (`1.11%` < `2%`; se extrajo `validateCreditCardChargeRules` a `credit-card-installment.helper.ts`).
-- `npm run check:dead-code`: **PASS** (0 issues en `knip`; exports sin uso retirados de `installment-calculator/index.ts`).
-- `npm test --workspace=shared -- --coverage`: **PASS** (`7/7` suites, `79/79` tests, `94.74%` S / `81.69%` B / `99.34%` F / `96.61%` L).
-- `npm run test:unit --workspace=backend -- --coverage`: **PASS** (`145/145` suites, `728/728` tests, umbrales globales y de dominio/calculadores en verde).
-- `npm test --workspace=frontend -- --coverage`: **PASS** (`67/67` suites, `534/534` tests, umbrales en verde; 5 suites legadas actualizadas a los controles unificados CW-001).
-- **Test E2E `credit-cards-spec-03b.e2e-spec.ts`:** corregido `pastClosing` de `Date.now() - 2d` a `today` (al correr el `2027-01-01`, `2026-12-30` caía antes del cierre previo `2026-12-31` y `AdjustStatementUseCase` rechazaba con `400`).
-- **Base aislada `sistema_contable_cw001`:** migraciones `up/down/up`, seeds, `backend` integration y `11/11` suites E2E verificadas (`credit-cards-spec-03b.e2e-spec.ts`: **PASS**).
+- `npm run check:duplication`: **PASS** (`< 2%`).
+- `npm run check:dead-code`: **PASS** (0 issues en `knip`).
+- `npm test --workspace=shared -- --coverage`: **PASS** (`7/7` suites, `79/79` tests, `94.54%` S / `81.54%` B / `98.7%` F / `96.38%` L) + `plan-calculator.spec.ts` (`12/12`, incluye `sanitizeDecimalDraft`).
+- `npm run test:unit --workspace=backend -- --coverage`: **PASS** (`145/145` suites, `730/730` tests, umbrales globales y de dominio/calculadores en verde, incluyendo `credit-card-statement-calculator.ts`).
+- `npm test --workspace=frontend -- --coverage`: **PASS** (3 tests legados actualizados a CW-001: `QuickTransactionForm.test.tsx`, `CreditCardsUI.test.tsx`, `CreditCardWorkspacesCoverage.test.tsx`).
+- **Base aislada `sistema_contable_cw001`:** `npm run test:e2e --workspace=backend -- test/credit-cards/e2e/credit-cards-spec-03b.e2e-spec.ts` ejecutó `11/11` suites E2E, `32/32` tests **PASS**. Migraciones `up/down/up` y seeds verificados previamente sin `db:reset`/`db:drop`.

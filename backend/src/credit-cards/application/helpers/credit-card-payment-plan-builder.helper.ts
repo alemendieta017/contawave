@@ -30,6 +30,8 @@ export interface BuildPaymentPlanOptions {
   userCurrencyService?: UserCurrencyService;
 }
 
+import { collectInstallmentPostedTxIds } from './credit-card-installment.helper';
+
 function addIfPresent(set: Set<string>, id: string | null | undefined): void {
   if (id) set.add(id);
 }
@@ -50,7 +52,9 @@ function collectExcludedNetPurchaseIds(
     if (plan.isPreexisting) excludedNetPurchaseIds.add(plan.purchaseTransactionId);
     addIfPresent(excludedNetPurchaseIds, plan.decayFeeTransactionId);
     for (const inst of plan.installments || []) {
-      addIfPresent(excludedNetPurchaseIds, inst.interestTransactionId);
+      for (const txId of collectInstallmentPostedTxIds(inst)) {
+        excludedNetPurchaseIds.add(txId);
+      }
     }
   }
   return excludedNetPurchaseIds;

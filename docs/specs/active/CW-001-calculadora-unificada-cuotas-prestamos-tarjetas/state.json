@@ -3,8 +3,8 @@
   "spec_id": "CW-001",
   "slug": "calculadora-unificada-cuotas-prestamos-tarjetas",
   "title": "Calculadora unificada de cuotas para préstamos y compras en cuotas de tarjetas",
-  "status": "FIX_REQUESTED",
-  "current_stage": "review",
+  "status": "IMPL_READY",
+  "current_stage": "impl",
   "base_branch": "develop",
   "feature_branch": "feature/CW-001/calculadora-unificada-cuotas-prestamos-tarjetas",
   "worktree_path": "/Users/alejandromendieta/orca/workspaces/contawave/CW-001-calculadora-unificada-cuotas-prestamos-tarjetas",
@@ -19,7 +19,7 @@
   },
   "counters": {
     "planner_attempts": 1,
-    "impl_attempts": 1,
+    "impl_attempts": 2,
     "review_cycles": 1,
     "qa_cycles": 0
   },
@@ -67,7 +67,7 @@
     }
   ],
   "created_at": "2027-01-02T01:37:38.003Z",
-  "updated_at": "2027-01-02T02:33:04Z",
+  "updated_at": "2027-01-02T02:42:59Z",
   "limits": {
     "max_review_cycles": 3,
     "max_qa_cycles": 3
@@ -77,14 +77,19 @@
     "worktree_selector": "path:/Users/alejandromendieta/orca/workspaces/contawave/CW-001-calculadora-unificada-cuotas-prestamos-tarjetas",
     "workers": {
       "planner": ["ctx_d919f0a512f5", "ctx_6c37cdcf4a62"],
-      "implementer": ["ctx_cb10df04d538", "ctx_cf064abe665e", "ctx_836db6b4022e"],
+      "implementer": [
+        "ctx_cb10df04d538",
+        "ctx_cf064abe665e",
+        "ctx_836db6b4022e",
+        "ctx_b8365bbd01c7"
+      ],
       "reviewer": ["ctx_776c9cc2ae2a"],
       "qa": []
     },
     "current": {
-      "role": "reviewer",
-      "task_id": "task_f966c1a01483",
-      "dispatch_id": "ctx_776c9cc2ae2a"
+      "role": "implementer",
+      "task_id": "task_f87d28b4a996",
+      "dispatch_id": "ctx_b8365bbd01c7"
     },
     "commits": {
       "plan": "abb26064069eee31975298bda0d454613845d592",

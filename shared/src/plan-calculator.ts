@@ -93,6 +93,15 @@ function presentValue(pmt: number, monthlyRate: number, n: number): number {
   return monthlyRate > 0 ? (pmt * (1 - Math.pow(1 + monthlyRate, -n))) / monthlyRate : pmt * n;
 }
 
+export function sanitizeDecimalDraft(raw: string): string {
+  const cleaned = raw
+    .replace(',', '.')
+    .replace(/[^\d.]/g, '')
+    .replace(/^0+(?=\d)/, '');
+  const parts = cleaned.split('.');
+  return parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : cleaned;
+}
+
 function solveAnnualRate(
   basePayment: number,
   capital: number,
@@ -101,7 +110,7 @@ function solveAnnualRate(
 ): number {
   if (n <= 0 || capital <= 0 || basePayment <= 0) return 0;
   let lo = 0;
-  let hi = 1;
+  let hi = 999.9999 / 1200;
   for (let k = 0; k < 60; k += 1) {
     const mid = (lo + hi) / 2;
     if (presentValue(basePayment, mid + includedPct, n) > capital) {
@@ -110,7 +119,7 @@ function solveAnnualRate(
       hi = mid;
     }
   }
-  return Math.round(((lo + hi) / 2) * 1200 * 100) / 100;
+  return Math.min(999.99, Math.round(((lo + hi) / 2) * 1200 * 100) / 100);
 }
 
 function computeRowCharges(

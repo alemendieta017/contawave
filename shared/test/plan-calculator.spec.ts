@@ -9,6 +9,7 @@ import {
   countActivePlanOverrides,
   getUnifiedRowTotal,
   roundPlanMoney,
+  sanitizeDecimalDraft,
   type PlanChargeRule,
 } from '../src';
 
@@ -205,5 +206,11 @@ describe('plan-calculator', () => {
     expect(schedule.totalCapital).toBe(1800000);
     expect(schedule.totalInterest).toBe(0);
     expect(schedule.impliedAnnualRate).toBe(0);
+  });
+
+  it('sanitizes decimal drafts allowing a single decimal separator', () => {
+    expect(sanitizeDecimalDraft('12,34.56abc')).toBe('12.3456');
+    expect(sanitizeDecimalDraft('18.5')).toBe('18.5');
+    expect(sanitizeDecimalDraft('')).toBe('');
   });
 });

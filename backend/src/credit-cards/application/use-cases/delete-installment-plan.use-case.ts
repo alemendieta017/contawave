@@ -55,19 +55,24 @@ export class DeleteInstallmentPlanUseCase {
   }
 }
 
+import { collectInstallmentPostedTxIds } from '../helpers/credit-card-installment.helper';
+
 function collectPlanReferences(plan: {
   purchaseTransactionId?: string | null;
   decayFeeTransactionId?: string | null;
   refundTransactionId?: string | null;
-  installments?: Array<{ interestTransactionId?: string | null }>;
+  installments?: Array<{
+    interestTransactionId?: string | null;
+    chargesTransactionIdsJson?: Record<string, string> | null;
+  }>;
 }): Set<string> {
   const txIdsToDelete = new Set<string>();
   if (plan.purchaseTransactionId) txIdsToDelete.add(plan.purchaseTransactionId);
   if (plan.decayFeeTransactionId) txIdsToDelete.add(plan.decayFeeTransactionId);
   if (plan.refundTransactionId) txIdsToDelete.add(plan.refundTransactionId);
   for (const inst of plan.installments || []) {
-    if (inst.interestTransactionId) {
-      txIdsToDelete.add(inst.interestTransactionId);
+    for (const txId of collectInstallmentPostedTxIds(inst)) {
+      txIdsToDelete.add(txId);
     }
   }
   return txIdsToDelete;

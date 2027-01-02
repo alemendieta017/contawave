@@ -502,6 +502,10 @@ export class UpdateLoanPlanUseCase {
           originModule: 'LOAN',
           originEntityId: loan.id,
         });
+        await this.loanRepository.updateLoan(loan.id, userId, {
+          initialPrincipal: newPendingPrincipal,
+          initialTransactionId: transaction.id!,
+        });
         await this.systemAccountService.deleteTransactionWithBalances(
           userId,
           loan.initialTransactionId,

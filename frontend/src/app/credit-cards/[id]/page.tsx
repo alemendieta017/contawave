@@ -200,7 +200,7 @@ export default function CreditCardDetailPage() {
       const canReclassify = isPreexisting && (detail.card.openingBalanceRemaining ?? 0) > 0;
       const updated = await api.creditCards.createInstallmentPlan(detail.card.id, {
         description: result.description,
-        purchaseDate: getTodayLocalIso(),
+        purchaseDate: result.purchaseDate || getTodayLocalIso(),
         categoryAccountId: isPreexisting ? null : result.categoryAccountId || null,
         totalCapital: result.totalCapital,
         startInstallmentNumber: result.startInstallmentNumber,
@@ -585,7 +585,7 @@ export default function CreditCardDetailPage() {
                 openCyclePeriod={
                   cycles.find((c) => c.derivedStatus === 'OPEN')?.period || card.activePeriod
                 }
-                closedOpeningStatement={getClosedOpeningStatement(installmentWizardMode, card)}
+                closedOpeningStatement={getClosedOpeningStatement('PREEXISTING', card)}
                 accounts={accounts}
                 submitting={wizardSubmitting}
                 onCancel={() => setInstallmentWizardMode(null)}

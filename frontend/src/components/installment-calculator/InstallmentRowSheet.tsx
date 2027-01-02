@@ -46,6 +46,7 @@ export function InstallmentRowSheet({
   onResetRow,
   onClose,
 }: InstallmentRowSheetProps) {
+  const [drafts, setDrafts] = React.useState<Record<string, string>>({});
   const fields = [
     { key: 'principal', label: 'Capital', value: row.principal },
     { key: 'interest', label: 'Interés', value: row.interest },
@@ -94,10 +95,21 @@ export function InstallmentRowSheet({
               </span>
               <MoneyInput
                 aria-label={`${field.label} cuota ${installmentNumber}`}
-                value={field.value}
+                value={drafts[field.key] !== undefined ? drafts[field.key] : field.value}
                 decimalPlaces={currency.decimalPlaces}
                 onFocus={(e) => e.currentTarget.select()}
-                onValueChange={(_, n) => onCellChange(rowIndex, field.key, n ?? 0)}
+                onBlur={() => {
+                  if (drafts[field.key] === '') onCellChange(rowIndex, field.key, 0);
+                  setDrafts((prev) => {
+                    const next = { ...prev };
+                    delete next[field.key];
+                    return next;
+                  });
+                }}
+                onValueChange={(raw, n) => {
+                  setDrafts((prev) => ({ ...prev, [field.key]: raw }));
+                  if (raw !== '') onCellChange(rowIndex, field.key, n ?? 0);
+                }}
                 className={cn(CC_INPUT_CLASS, 'text-right tabular-nums')}
               />
             </div>

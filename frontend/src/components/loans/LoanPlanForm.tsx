@@ -126,7 +126,14 @@ function buildEditInitialState(loan: LoanDto): {
   const firstPending = pendingInstallments[0];
   const firstInterest =
     interestCol && firstPending ? Number(firstPending.charges[interestCol.id] ?? 0) : 0;
-  const firstTotal = firstPending ? firstPending.principalAmount + firstInterest : 0;
+  const firstIncludedCharges = firstPending
+    ? customCharges
+        .filter((c) => c.included)
+        .reduce((sum, c) => sum + Number(firstPending.charges[c.id] ?? 0), 0)
+    : 0;
+  const firstTotal = firstPending
+    ? firstPending.principalAmount + firstInterest + firstIncludedCharges
+    : 0;
   const meta = loan.calculatorMeta;
 
   return {

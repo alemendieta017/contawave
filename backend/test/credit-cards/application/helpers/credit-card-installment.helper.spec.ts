@@ -1,5 +1,6 @@
 import {
   assertInstallmentCapitalMatchesTotal,
+  collectInstallmentPostedTxIds,
   resolveInterestExpenseAccountId,
   validateAscendingUniqueInstallmentPeriods,
   validateCreditCardChargeRules,
@@ -195,6 +196,23 @@ describe('credit-card-installment.helper', () => {
           { clientKey: 'b', name: 'B', expenseAccountId: h.bankAccId },
         ]),
       ).rejects.toThrow(DomainValidationException);
+    });
+  });
+
+  describe('collectInstallmentPostedTxIds', () => {
+    it('collects interestTransactionId and all charge transaction IDs', () => {
+      expect(
+        collectInstallmentPostedTxIds({
+          interestTransactionId: 'tx-int',
+          chargesTransactionIdsJson: { seg: 'tx-seg', iva: 'tx-iva', empty: '' },
+        }),
+      ).toEqual(['tx-int', 'tx-seg', 'tx-iva']);
+      expect(
+        collectInstallmentPostedTxIds({
+          interestTransactionId: null,
+          chargesTransactionIdsJson: null,
+        }),
+      ).toEqual([]);
     });
   });
 });

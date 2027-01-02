@@ -56,6 +56,26 @@ export function useFlashDelta(value: number): number {
   return delta;
 }
 
+function resolveNextSolveLever(params: {
+  prevSolve: PlanLever;
+  lever: PlanLever;
+  empty: boolean;
+  typed: Record<PlanLever, boolean>;
+}): PlanLever {
+  const { prevSolve, lever, empty, typed } = params;
+  if (empty) {
+    if (lever === 'rate') {
+      return prevSolve === 'rate' ? 'capital' : prevSolve;
+    }
+    return lever;
+  }
+  if (!typed.pmt && lever !== 'pmt') return 'pmt';
+  if (lever !== prevSolve) return prevSolve;
+  if (lever === 'capital') return 'rate';
+  if (lever === 'rate') return 'capital';
+  return typed.capital ? 'rate' : 'capital';
+}
+
 export function useUnifiedPlanState(params: {
   product: UnifiedPlanProduct;
   initialState: UnifiedPlanState;
@@ -121,16 +141,12 @@ export function useUnifiedPlanState(params: {
     (lever: PlanLever, value: number, empty = false) => {
       setState((prev) => {
         const typed = { ...prev.typed, [lever]: !empty };
-        let solve = prev.solve;
-        if (empty) {
-          solve = lever === 'rate' ? 'capital' : lever;
-        } else if (!typed.pmt && lever !== 'pmt') {
-          solve = 'pmt';
-        } else if (lever === solve) {
-          if (lever === 'capital') solve = 'rate';
-          else if (lever === 'rate') solve = 'capital';
-          else solve = typed.capital ? 'rate' : 'capital';
-        }
+        const solve = resolveNextSolveLever({
+          prevSolve: prev.solve,
+          lever,
+          empty,
+          typed,
+        });
         typed[solve] = false;
 
         const currentValues = {

@@ -828,18 +828,12 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
       />,
     );
 
-    // Edit cuota #2 capital -> imbalance alert + Cuadrar en última cuota
-    fireEvent.change(screen.getByLabelText('Capital cuota 2'), {
-      target: { value: '600000' },
-    });
-    expect(screen.getByRole('button', { name: /Cuadrar en última cuota/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Cuadrar en última cuota/i }));
-
-    // Collapsible Wizard Helper + Undo
-    fireEvent.click(screen.getByRole('button', { name: /Recalcular cuotas pendientes/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Aplicar a cuotas pendientes/i }));
+    // Edit cuota #2 capital inside UnifiedPlanCalculator schedule table
+    const cap2Input = screen.getByLabelText('Capital cuota 2');
+    fireEvent.focus(cap2Input);
+    fireEvent.change(cap2Input, { target: { value: '600000' } });
+    fireEvent.blur(cap2Input);
     expect(screen.getByRole('button', { name: /Deshacer/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Deshacer/i }));
 
     // Save balanced edit
     const saveBtns = screen.getAllByRole('button', { name: /Guardar cambios/i });
@@ -850,8 +844,8 @@ describe('Credit Cards UI (Sub-Spec 03)', () => {
         'plan-1',
         expect.objectContaining({
           pendingInstallments: [
-            expect.objectContaining({ principalAmount: 600000 }),
-            expect.objectContaining({ principalAmount: 400000 }),
+            expect.objectContaining({ principalAmount: 600000, manualOverrides: ['principal'] }),
+            expect.objectContaining({ principalAmount: 500000, manualOverrides: [] }),
           ],
         }),
       );

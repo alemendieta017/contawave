@@ -144,3 +144,17 @@ export async function validateCreditCardChargeRules(
   }
   return out;
 }
+
+export function collectInstallmentPostedTxIds(inst: {
+  interestTransactionId?: string | null;
+  chargesTransactionIdsJson?: Record<string, string> | null;
+}): string[] {
+  const ids: string[] = [];
+  if (inst.interestTransactionId) {
+    ids.push(inst.interestTransactionId);
+  }
+  for (const txId of Object.values(inst.chargesTransactionIdsJson || {})) {
+    if (txId) ids.push(txId);
+  }
+  return ids;
+}

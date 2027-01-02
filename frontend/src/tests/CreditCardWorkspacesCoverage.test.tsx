@@ -712,47 +712,27 @@ describe('InstallmentPlanDetailWorkspace Coverage', () => {
       />,
     );
 
-    // Show locked billed rows
-    fireEvent.click(screen.getByRole('button', { name: /Incluir facturadas/i }));
-    expect(screen.getAllByText('Facturada').length).toBeGreaterThan(0);
+    // Locked billed count banner
+    expect(screen.getByText(/1 cuota facturada bloqueada/i)).toBeInTheDocument();
 
-    // Edit principal to create negative diff, then balance last row
+    // Edit principal in unified schedule table (absorbs diff automatically in remaining rows)
+    fireEvent.focus(screen.getByLabelText('Capital cuota 2'));
     fireEvent.change(screen.getByLabelText('Capital cuota 2'), { target: { value: '80000' } });
-    expect(screen.getByText(/Faltan asignar/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Cuadrar en última cuota' }));
-
-    // Edit principal to create excessive positive diff where last row can't absorb it
-    fireEvent.change(screen.getByLabelText('Capital cuota 2'), { target: { value: '300000' } });
-    expect(screen.getByText(/Excede el capital/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Cuadrar en última cuota' }));
-    expect(screen.getByText(/No alcanza la última cuota/i)).toBeInTheDocument();
-
-    // Discard dirty changes
-    fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
-
-    // Add row and remove row
-    fireEvent.click(screen.getByRole('button', { name: 'Agregar cuota' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Quitar cuota 4' }));
-
-    // Helper recalc & undo
-    fireEvent.click(screen.getByRole('button', { name: /Recalcular cuotas pendientes/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Con interés' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Usar cuota' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Aplicar a cuotas pendientes' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }));
+    fireEvent.blur(screen.getByLabelText('Capital cuota 2'));
+    expect(screen.getByRole('button', { name: /Deshacer/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Deshacer/i }));
 
     // Unified cancel pending installments modal
-    fireEvent.click(screen.getByRole('button', { name: 'Cancelar cuotas pendientes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Terminar anticipadamente' }));
     expect(screen.getByTestId('mock-cancel-pending-modal')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'ConfirmCancelPending' }));
     await waitFor(() => expect(api.creditCards.cancelPendingInstallments).toHaveBeenCalled());
-    fireEvent.click(screen.getByRole('button', { name: 'CloseCancelPending' }));
 
-    // Change description and save via Ctrl+Enter
-    fireEvent.change(screen.getByLabelText('Descripción del plan'), {
+    // Change description and save
+    fireEvent.change(screen.getByLabelText('¿Qué compraste?'), {
       target: { value: 'Heladera Pro' },
     });
-    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     await waitFor(() => expect(api.creditCards.updateInstallmentPlan).toHaveBeenCalled());
   });
 
@@ -769,11 +749,10 @@ describe('InstallmentPlanDetailWorkspace Coverage', () => {
     );
 
     expect(
-      screen.queryByRole('button', { name: 'Cancelar cuotas pendientes' }),
+      screen.queryByRole('button', { name: 'Terminar anticipadamente' }),
     ).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar eliminación' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar plan' }));
     await waitFor(() => expect(onDeleted).toHaveBeenCalled());
   });
 });
